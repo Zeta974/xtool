@@ -53,6 +53,8 @@ let package = Package(
         .package(url: "https://github.com/xtool-org/xtool-core", .upToNextMinor(from: "1.5.1")),
         .package(url: "https://github.com/xtool-org/SwiftyMobileDevice", .upToNextMinor(from: "1.7.0")),
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
+        // Asset catalog (.xcassets -> Assets.car) compiler. See Vendor/AssetKit/VENDORED.md.
+        .package(path: "Vendor/AssetKit"),
 
         .package(url: "https://github.com/apple/swift-system", from: "1.4.0"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.3.1"),
@@ -222,6 +224,7 @@ let package = Package(
                 .product(name: "Superutils", package: "xtool-core"),
                 .product(name: "Yams", package: "Yams"),
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
+                .product(name: "AssetKit", package: "AssetKit"),
             ],
             swiftSettings: swiftSettings,
         ),
