@@ -83,8 +83,9 @@ def main() -> int:
             stage = os.path.join(tmp, "stage")
             subprocess.run(["rm", "-rf", stage], check=True)
             subprocess.run(["dpkg-deb", "-x", deb, stage], check=True)
-            subprocess.run(["cp", "-a", "--no-preserve=ownership", f"{stage}/.", args.root],
-                           check=True)
+            for entry in os.listdir(stage):
+                subprocess.run(["cp", "-a", "--no-preserve=ownership",
+                                os.path.join(stage, entry), args.root], check=True)
     return 0
 
 
