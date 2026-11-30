@@ -40,7 +40,13 @@ enum WiFiAutoConnect {
                 d.out.print("Connecting over Wi-Fi to \(device.udid) at \(device.address.ipAddress ?? "?")")
             }
         } catch {
-            d.out.print("Wi-Fi: \(error.localizedDescription)", stream: .stderr)
+            // Lost a race with a server started at the same moment (e.g. `xtool wifi serve &`)?
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if let socket = try? SocketAddress(unixDomainSocketPath: path),
+               await WiFiServeCommand.isReachable(socket) {
+                return
+            }
+            d.out.print("Wi-Fi: \(error)", stream: .stderr)
         }
         #endif
     }
