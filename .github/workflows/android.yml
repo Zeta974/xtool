@@ -15,40 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Swift ${{ env.SWIFT_VERSION }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            binutils git gnupg2 libc6-dev libcurl4-openssl-dev libedit2 libgcc-13-dev \
-            libncurses-dev libpython3-dev libsqlite3-0 libstdc++-13-dev libxml2-dev \
-            libz3-dev pkg-config tzdata unzip zlib1g-dev file
-          v=$SWIFT_VERSION
-          curl -fsSL "https://download.swift.org/swift-$v-release/ubuntu2404/swift-$v-RELEASE/swift-$v-RELEASE-ubuntu24.04.tar.gz" \
-            | sudo tar xz -C /opt
-          echo "/opt/swift-$v-RELEASE-ubuntu24.04/usr/bin" >> "$GITHUB_PATH"
-
-      - name: Install Swift SDK for Android
-        run: |
-          v=$SWIFT_VERSION
-          swift --version
-          swift sdk install \
-            "https://download.swift.org/swift-$v-release/android-sdk/swift-$v-RELEASE/swift-$v-RELEASE_android.artifactbundle.tar.gz" \
-            --checksum "$ANDROID_SDK_CHECKSUM"
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          setup="$(find "$HOME/.swiftpm" "$HOME/.config/swiftpm" -name setup-android-sdk.sh 2>/dev/null | head -1)"
-          echo "setup script: $setup"
-          bash "$setup"
-          swift sdk list
-
-      - name: Termux libraries
-        run: |
-          sudo mkdir -p /data/data/com.termux/files
-          sudo chown -R "$USER" /data
-          python3 Android/fetch-termux-deps.py --root / \
-            libimobiledevice libimobiledevice-glue libplist libusbmuxd openssl libxml2 zlib liblzma libc++
+      - uses: actions/checkout@v5
 
       - name: Cache SwiftPM
         uses: actions/cache@v4
@@ -57,7 +24,20 @@ jobs:
           key: spm-android-${{ hashFiles('Package.resolved') }}
 
       - name: Build
-        run: XTOOL_VERSION="android-${GITHUB_SHA::7}" ./Android/cross-build.sh . dist
+        run: |
+          set -o pipefail
+          XTOOL_VERSION="android-${GITHUB_SHA::7}" ./Android/ci.sh 2>&1 | tee build.log
+
+      - name: Report failure as annotations
+        if: failure()
+        run: |
+          # Surface the interesting lines as annotations so they are readable via the checks API.
+          log=build.log; [ -f "$log" ] || exit 0
+          grep -nE "error:|Error:|undefined|not found|cannot find|fatal" "$log" | head -9 | while IFS= read -r l; do
+            echo "::error title=build::${l:0:1500}"
+          done
+          # one annotation with the log tail (newlines encoded as %0A)
+          echo "::warning title=tail::$(tail -40 "$log" | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
 
       - name: Inspect binary
         run: |
