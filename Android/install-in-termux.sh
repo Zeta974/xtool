@@ -3,11 +3,14 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # runtime libraries the binary links against, plus swift for `xtool dev`
-pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl
+pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
+    libusb libimobiledevice-glue termux-api
 install -m 755 "$here/bin/xtool" "$PREFIX/bin/xtool"
-for tool in xtool-update adopt-sdk.sh; do
+for tool in xtool-update adopt-sdk.sh xtool-usb; do
     [[ -f "$here/$tool" ]] && install -m 755 "$here/$tool" "$PREFIX/bin/${tool%.sh}"
 done
+# USB without root: usbmuxd that adopts the fd from termux-usb (run via xtool-usb)
+[[ -f "$here/bin/xtool-usbmuxd" ]] && install -m 755 "$here/bin/xtool-usbmuxd" "$PREFIX/bin/xtool-usbmuxd"
 [[ -f "$here/BUILD_INFO" ]] && cat "$here/BUILD_INFO"
 echo "Installed: $(command -v xtool)"
 xtool --version || true

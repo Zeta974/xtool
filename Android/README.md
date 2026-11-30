@@ -9,3 +9,12 @@ Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (d
 - `xtool-update`: one-command update from the rolling `android-latest` release.
 - `adopt-sdk.sh`: make a Darwin SDK built on a PC usable from Termux.
 - `prepare-rcodesign.sh`: add an Android slice to the swift-rcodesign artifact bundle.
+- `build-usbmuxd.sh`: build `xtool-usbmuxd`, usbmuxd with an fd mode (`usbmuxd/fd-mode.patch`): it adopts a USB
+  device fd (`USBMUXD_USB_FD`) instead of scanning USB, so it runs without root.
+- `xtool-usb`: Termux launcher that gets the iPhone's fd from `termux-usb` (Termux:API) and runs `xtool-usbmuxd` on it.
+
+## Installing to an iPhone
+
+- **Wi-Fi**: on a computer with the iPhone plugged in, `xtool wifi pair` writes `<udid>.plist`. Copy it to the
+  phone, then `xtool wifi serve --pairing-file <udid>.plist --address <iPhone IP>` and use xtool in another session.
+- **USB (no root)**: `xtool-usb`, accept the Android prompt, and use xtool in another session.

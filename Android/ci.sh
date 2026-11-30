@@ -11,7 +11,7 @@ sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends \
     binutils git gnupg2 libc6-dev libcurl4-openssl-dev libedit2 libgcc-13-dev \
     libncurses-dev libpython3-dev libsqlite3-0 libstdc++-13-dev libxml2-dev \
-    libz3-dev pkg-config tzdata unzip zlib1g-dev file
+    libz3-dev pkg-config tzdata unzip zlib1g-dev file autoconf automake libtool
 if [[ ! -x "/opt/swift-$v-RELEASE-ubuntu24.04/usr/bin/swift" ]]; then
     curl -fsSL "https://download.swift.org/swift-$v-release/ubuntu2404/swift-$v-RELEASE/swift-$v-RELEASE-ubuntu24.04.tar.gz" \
         | sudo tar xz -C /opt
@@ -38,7 +38,7 @@ echo "::group::Termux libraries"
 sudo mkdir -p /data/data/com.termux/files
 sudo chown -R "$USER" /data
 python3 "$here/fetch-termux-deps.py" --root / \
-    libimobiledevice libimobiledevice-glue libplist libusbmuxd openssl libxml2 zlib liblzma libc++
+    libimobiledevice libimobiledevice-glue libplist libusbmuxd libusb openssl libxml2 zlib liblzma libc++
 echo "::endgroup::"
 
 "$here/cross-build.sh" "$root" "$root/dist"

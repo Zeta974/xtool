@@ -18,7 +18,7 @@ triple="aarch64-unknown-linux-android${api}"
 # 1. Termux libraries (libimobiledevice & co, OpenSSL, libxml2) at their on-device paths.
 if [[ ! -f "$prefix/lib/pkgconfig/libimobiledevice-1.0.pc" ]]; then
     python3 "$here/fetch-termux-deps.py" --root / \
-        libimobiledevice libimobiledevice-glue libplist libusbmuxd openssl libxml2 zlib liblzma libc++
+        libimobiledevice libimobiledevice-glue libplist libusbmuxd libusb openssl libxml2 zlib liblzma libc++
 fi
 
 # 2. Dependencies that need Android fixes (unxip, swift-rcodesign).
@@ -45,7 +45,12 @@ cp "$bin" "$out_dir/xtool-android-aarch64/bin/xtool"
 # ~245 MB with debug info; strip for the phone (keep the unstripped binary in .build).
 strip_tool="${ANDROID_NDK_HOME:+$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip}"
 "${strip_tool:-llvm-strip}" "$out_dir/xtool-android-aarch64/bin/xtool" || echo "warning: strip failed" >&2
-cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-update" "$out_dir/xtool-android-aarch64/"
+# usbmuxd for USB without root (see build-usbmuxd.sh); optional
+if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
+    "$here/build-usbmuxd.sh" "$out_dir/xtool-android-aarch64/bin" \
+        || echo "warning: building xtool-usbmuxd failed; USB support left out" >&2
+fi
+cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-update" "$here/xtool-usb" "$out_dir/xtool-android-aarch64/"
 printf "xtool %s (commit %s, built %s)\n" "${XTOOL_VERSION:-dev}" "$(git -C "$xtool_dir" rev-parse --short HEAD 2>/dev/null)" "$(date -u +%FT%TZ)" > "$out_dir/xtool-android-aarch64/BUILD_INFO"
 tar -C "$out_dir" -czf "$out_dir/xtool-android-aarch64.tar.gz" xtool-android-aarch64
 echo "built $out_dir/xtool-android-aarch64.tar.gz"

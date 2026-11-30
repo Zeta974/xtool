@@ -144,54 +144,20 @@ public actor IntegratedInstaller {
 
         try await updateProgress(to: 2/3)
 
-        // now create a new pair record based off the existing one, but replacing the
-        // SystemBUID and HostID. This is necessary because if two machines with the
-        // same HostID try accessing lockdown with the same device wirelessly, it'll
-        // fail during the heartbeat. The SystemBUID also has to be different because
-        // we can only have one HostID per SystemBUID on iOS 15+
-        let oldRecord = try USBMux.pairRecord(forUDID: udid)
-
-        var plistFormat: PropertyListSerialization.PropertyListFormat = .xml
-        guard var plist = try PropertyListSerialization
-                .propertyList(from: oldRecord, options: [], format: &plistFormat)
-                as? [String: Any],
-              let deviceCert = plist["DeviceCertificate"] as? Data,
-              let hostCert = plist["HostCertificate"] as? Data,
-              let rootCert = plist["RootCertificate"] as? Data,
-              let systemBUIDString = plist["SystemBUID"] as? String,
-              let systemBUID = UUID(uuidString: systemBUIDString)
-        else { throw Error.pairingFailed }
-
-        var bytes = systemBUID.uuid
-        // byte 7 MSBs 4-7 are the uuid version field
-        // byte 8 MSBs 6-7 are the variant field
-        // everything else *should* be fair game to modify
-        // for UUID v4
-        bytes.0 = ~bytes.0
-        let newSystemBUID = UUID(uuid: bytes).uuidString
-        plist["SystemBUID"] = newSystemBUID
-
-        let hostID = UUID().uuidString
-        plist["HostID"] = hostID
-
-        let record = LockdownClient.PairRecord(
-            deviceCertificate: deviceCert,
-            hostCertificate: hostCert,
-            rootCertificate: rootCert,
-            hostID: hostID,
-            systemBUID: newSystemBUID
-        )
-        try await performWithRecovery {
-            try lockdownClient.pair(withRecord: record)
+        // see WirelessPairRecord for why the HostID and SystemBUID are replaced
+        let record: WirelessPairRecord
+        do {
+            record = try WirelessPairRecord.derive(from: USBMux.pairRecord(forUDID: udid), udid: udid)
+        } catch is WirelessPairRecord.Error {
+            throw Error.pairingFailed
         }
-
-        let data = try PropertyListSerialization.data(
-            fromPropertyList: plist, format: plistFormat, options: 0
-        )
+        try await performWithRecovery {
+            try lockdownClient.pair(withRecord: record.lockdownRecord)
+        }
 
         try await updateProgress(to: 1)
 
-        return data
+        return record.fileData
     }
 
     @discardableResult

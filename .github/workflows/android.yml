@@ -48,7 +48,7 @@ jobs:
       - name: Inspect binary
         run: |
           bin=dist/xtool-android-aarch64/bin/xtool
-          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH")"
+          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true)"
           echo "$info"
           echo "::notice title=binary::$(echo "$info" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
 
@@ -68,3 +68,14 @@ jobs:
             --prerelease --target "$GITHUB_SHA" \
             --title "xtool for Android (latest CI build)" \
             --notes "Rolling build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update\`, or download, untar and run install-in-termux.sh."
+
+      - name: Publish "android-install-preview" prerelease (Wi-Fi/USB install work)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-3ucu9l'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-install-preview -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create android-install-preview -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "xtool for Android: Wi-Fi/USB install preview" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME} (PR #2). In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-install-preview/xtool-android-aarch64.tar.gz xtool-update\`"
