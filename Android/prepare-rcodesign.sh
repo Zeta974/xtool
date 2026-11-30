@@ -63,7 +63,7 @@ cargo build --locked --release --target "$rust_target"
 
 slice="$bundle_path/aarch64-unknown-linux-android"
 mkdir -p "$slice"
-cp "target/$rust_target/release/librcodesign_ffi.a" "$slice/"
+cp "${CARGO_TARGET_DIR:-target}/$rust_target/release/librcodesign_ffi.a" "$slice/"
 "$strip" --strip-debug "$slice/librcodesign_ffi.a" 2>/dev/null || true
 
 python3 "$here/lib/add-android-variant.py" "$bundle_path"

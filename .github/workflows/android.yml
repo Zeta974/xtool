@@ -29,9 +29,31 @@ jobs:
           path: .build/checkouts
           key: spm-android-${{ hashFiles('Package.resolved') }}
 
+      # Swift toolchain + Swift SDK for Android (~1.5 GB of downloads otherwise).
+      - name: Cache Swift toolchain and Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swift-toolchains
+            ~/.swiftpm/swift-sdks
+            ~/.config/swiftpm/swift-sdks
+          key: swift-android-${{ env.SWIFT_VERSION }}-${{ env.ANDROID_SDK_CHECKSUM }}-v1
+
+      # The Rust signing library (swift-rcodesign) only changes with Package.resolved.
+      - name: Cache Rust signing library build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/rcodesign-target
+          key: rcodesign-android-${{ env.ANDROID_API }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: rcodesign-android-${{ env.ANDROID_API }}-
+
       - name: Build
         run: |
           set -o pipefail
+          export CARGO_TARGET_DIR="$HOME/.cache/rcodesign-target"
           XTOOL_VERSION="android-${GITHUB_SHA::7}" ./Android/ci.sh 2>&1 | tee build.log
 
       - name: Report failure as annotations

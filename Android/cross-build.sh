@@ -22,7 +22,10 @@ if [[ ! -f "$prefix/lib/pkgconfig/libimobiledevice-1.0.pc" ]]; then
 fi
 
 # 2. Dependencies that need Android fixes (unxip, swift-rcodesign).
+t0=$SECONDS
 "$here/prepare-deps.sh" "$xtool_dir"
+[[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::prepare-deps (incl. Rust signing library) took $((SECONDS - t0))s"
+t0=$SECONDS
 
 # 3. Build.
 # The Swift SDK for Android ships a BoringSSL-flavoured libcrypto that lacks some OpenSSL
@@ -39,6 +42,7 @@ swift build -c release --product xtool \
     -Xcc -idirafter -Xcc "$prefix/include" \
     ${XTOOL_EXTRA_BUILD_FLAGS:-}
 
+[[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::swift build took $((SECONDS - t0))s"
 bin="$(swift build -c release --swift-sdk "$triple" --show-bin-path)/xtool"
 mkdir -p "$out_dir/xtool-android-aarch64/bin"
 cp "$bin" "$out_dir/xtool-android-aarch64/bin/xtool"
