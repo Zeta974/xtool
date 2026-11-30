@@ -45,7 +45,7 @@ cp "$bin" "$out_dir/xtool-android-aarch64/bin/xtool"
 # ~245 MB with debug info; strip for the phone (keep the unstripped binary in .build).
 strip_tool="${ANDROID_NDK_HOME:+$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip}"
 "${strip_tool:-llvm-strip}" "$out_dir/xtool-android-aarch64/bin/xtool" || echo "warning: strip failed" >&2
-cp "$here/install-in-termux.sh" "$out_dir/xtool-android-aarch64/"
+cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$out_dir/xtool-android-aarch64/"
 tar -C "$out_dir" -czf "$out_dir/xtool-android-aarch64.tar.gz" xtool-android-aarch64
 echo "built $out_dir/xtool-android-aarch64.tar.gz"
 file "$bin" || true
