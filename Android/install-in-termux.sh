@@ -2,7 +2,8 @@
 # Install a prebuilt xtool (from the CI tarball) into Termux.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-pkg install -y swift libimobiledevice openssl libxml2 zip unzip
+# runtime libraries the binary links against, plus swift for `xtool dev`
+pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip
 install -m 755 "$here/bin/xtool" "$PREFIX/bin/xtool"
 echo "Installed: $(command -v xtool)"
 xtool --version || true
