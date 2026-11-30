@@ -220,6 +220,7 @@ let package = Package(
         .executableTarget(
             name: "xtool",
             dependencies: [
+                "CXKit",
                 "SwiftyMobileDevice",
                 "XKit",
                 "XToolSupport",
