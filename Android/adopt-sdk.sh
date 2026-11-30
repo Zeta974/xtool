@@ -31,6 +31,7 @@ if grep -q '^exec "$bin_dir/orig/ld64.lld" "$@"$' "$ld"; then
 import sys
 p = sys.argv[1]
 s = open(p).read()
+s = s.rstrip("\n") + "\n"   # SDKs end the file without a newline
 s = s.replace('exec "$bin_dir/orig/ld64.lld" "$@"\n', """# lld warns "does not support linking for platform iOS" on every link; filter that line.
 exec 4>&1
 status=$( { { "$bin_dir/orig/ld64.lld" "$@" 2>&1 1>&4 4>&-; echo $? >&3; } \\
