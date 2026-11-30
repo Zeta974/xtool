@@ -141,8 +141,14 @@ import Testing
     let names = Set(entries.compactMap { $0["Name"] as? String })
     #expect(names.contains("Cars/red"))
     #expect(names.contains("AccentColor"))
-    let appearances = Set(entries.filter { $0["Name"] as? String == "Cars/red" }.compactMap { $0["Appearance"] as? String })
-    #expect(appearances.contains("NSAppearanceNameDarkAqua"))
+    // Both the light and the dark rendition are there; assetutil names the dark appearance
+    // differently across versions (e.g. "NSAppearanceNameDarkAqua", "UIAppearanceDark").
+    let red = entries.filter { $0["Name"] as? String == "Cars/red" }
+    let hasDark = red.contains { entry in
+        entry.values.contains { ($0 as? String)?.localizedCaseInsensitiveContains("dark") == true }
+    }
+    #expect(red.count >= 2, "\(red)")
+    #expect(hasDark, "\(red)")
     #endif
 }
 
