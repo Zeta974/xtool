@@ -46,7 +46,7 @@ jobs:
       - name: Inspect binary
         run: |
           bin=dist/xtool-android-aarch64/bin/xtool
-          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH")"
+          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true)"
           echo "$info"
           echo "::notice title=binary::$(echo "$info" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
 

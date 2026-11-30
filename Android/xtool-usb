@@ -1,0 +1,37 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Talk to an iPhone plugged into this Android phone over USB, without root.
+#
+# Asks Android for permission to use the iPhone (via the Termux:API app), then runs
+# xtool-usbmuxd on the device fd that Android hands over. Leave it running, and use
+# xtool (`xtool devices`, `xtool install app.ipa`, …) in another Termux session.
+#
+# usage: xtool-usb [/dev/bus/usb/BBB/DDD] [usbmuxd options, e.g. -v]
+set -eu
+
+# Called back by termux-usb with the device fd as the first argument
+# (or in $TERMUX_USB_FD with termux-usb -E).
+if [ "${XTOOL_USB_CALLBACK:-}" = 1 ]; then
+    fd="${1:-${TERMUX_USB_FD:-}}"
+    [ $# -gt 0 ] && shift
+    mkdir -p "$PREFIX/var/run" "$PREFIX/var/lib/lockdown"
+    USBMUXD_USB_FD="$fd" exec xtool-usbmuxd -f --pidfile NONE ${XTOOL_USBMUXD_ARGS:-}
+fi
+
+if ! command -v termux-usb >/dev/null 2>&1; then
+    echo "termux-usb not found: install the Termux:API app, then run: pkg install termux-api" >&2
+    exit 1
+fi
+
+case "${1:-}" in
+    /dev/*) dev="$1"; shift ;;
+    *) dev="$(termux-usb -l | tr -d '[]", ' | grep '^/dev/bus/usb/' | head -n 1 || true)" ;;
+esac
+if [ -z "$dev" ]; then
+    echo "No USB device found. Plug in the iPhone (USB-C, or Lightning with an OTG adapter) and unlock it." >&2
+    exit 1
+fi
+
+echo "Using $dev. Allow access in the Android dialog if asked."
+echo "Keep this running; use xtool in another Termux session. Ctrl-C to stop."
+export XTOOL_USB_CALLBACK=1 XTOOL_USBMUXD_ARGS="${*:-}"
+exec termux-usb -r -e "$(command -v xtool-usb)" "$dev"
