@@ -6,30 +6,51 @@ import Subprocess
 import Foundation
 
 extension ExecutionResult {
+    /// Throws if the process didn't exit successfully. Pass the `Configuration`
+    /// that was run so the error names the failing command.
     @discardableResult
-    public func checkSuccess() throws(SubprocessFailure) -> Self {
-        try terminationStatus.checkSuccess()
+    public func checkSuccess(_ configuration: Configuration? = nil) throws(SubprocessFailure) -> Self {
+        if let reason = SubprocessFailure.Reason(terminationStatus) {
+            throw SubprocessFailure(reason: reason, command: configuration.map(SubprocessFailure.describe))
+        }
         return self
     }
 }
 
-extension TerminationStatus {
-    fileprivate func checkSuccess() throws(SubprocessFailure) {
-        if let failure { throw failure }
-    }
+public struct SubprocessFailure: Error, CustomStringConvertible {
+    public enum Reason: Sendable, CustomStringConvertible {
+        case exited(TerminationStatus.Code)
+        case signaled(TerminationStatus.Code)
 
-    private var failure: SubprocessFailure? {
-        if isSuccess { return nil }
-        switch self {
-        case .exited(let code): return .exited(code)
-        case .signaled(let code): return .signaled(code)
+        init?(_ status: TerminationStatus) {
+            if status.isSuccess { return nil }
+            switch status {
+            case .exited(let code): self = .exited(code)
+            case .signaled(let code): self = .signaled(code)
+            }
+        }
+
+        public var description: String {
+            switch self {
+            case .exited(127): "exited(127): command not found"
+            case .exited(let code): "exited(\(code))"
+            case .signaled(let code): "signaled(\(code))"
+            }
         }
     }
-}
 
-public enum SubprocessFailure: Error {
-    case exited(TerminationStatus.Code)
-    case signaled(TerminationStatus.Code)
+    public var reason: Reason
+    /// The command line that failed, if known.
+    public var command: String?
+
+    public var description: String {
+        guard let command else { return reason.description }
+        return "\(reason) while running: \(command)"
+    }
+
+    static func describe(_ configuration: Configuration) -> String {
+        "\(configuration.executable) \(configuration.arguments)"
+    }
 }
 
 extension PlatformOptions {

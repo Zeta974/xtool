@@ -260,7 +260,7 @@ public struct Planner: Sendable {
             output: .data(limit: .max),
             error: .currentStandardError,
         )
-        .checkSuccess()
+        .checkSuccess(dumpConfig)
         .standardOutput
     }
 

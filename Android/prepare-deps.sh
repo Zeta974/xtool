@@ -8,6 +8,7 @@
 #   os(Android) branches (Bionic has glob() since API 28).
 # - swift-subprocess: on kernels that have pidfd_open but not waitid(P_PIDFD) (Android
 #   4.19 kernels), child monitoring mixed pidfds and pids and failed with ECHILD.
+#   Also always fork/exec on Android: Bionic's posix_spawn hides setup failures as exit 127.
 # - swift-rcodesign: no Android slice in the prebuilt bundle; see prepare-rcodesign.sh.
 #
 # usage: prepare-deps.sh <xtool-checkout>

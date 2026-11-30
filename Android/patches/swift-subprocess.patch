@@ -20,3 +20,29 @@ index c24b9aa..ead4676 100644
                          var newState = storage
                          // epoll rejects duplicate EPOLL_CTL_ADD for the same fd
                          // with EEXIST, so only register the pidfd the first
+diff --git a/Sources/Subprocess/Platforms/Subprocess+Spawn.swift b/Sources/Subprocess/Platforms/Subprocess+Spawn.swift
+index 6e8d5a1..925de9a 100644
+--- a/Sources/Subprocess/Platforms/Subprocess+Spawn.swift
++++ b/Sources/Subprocess/Platforms/Subprocess+Spawn.swift
+@@ -109,6 +109,13 @@ extension Configuration {
+         supplementaryGroups: [gid_t]?,
+         capabilities: SpawnCapabilities = .current
+     ) -> Bool {
++        #if os(Android)
++        // 0. Bionic's posix_spawn _exit(127)s the child when any attribute or
++        //    file action fails and still returns 0, so a failure there looks
++        //    like a program that exited 127 with no output. Seen on Android 13
++        //    with a 4.19 kernel. The fallback path reports the real errno.
++        return true
++        #else
+         // 1. setuid, setgid and setgroups have no posix_spawn attribute on any
+         //    platform. A non-nil supplementary group list, including an empty
+         //    one, is a request to call setgroups(); only nil inherits.
+@@ -161,6 +168,7 @@ extension Configuration {
+         }
+ 
+         return false
++        #endif
+     }
+ }
+ 

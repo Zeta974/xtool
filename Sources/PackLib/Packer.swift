@@ -82,7 +82,7 @@ public struct Packer: Sendable {
             output: .currentStandardOutput,
             error: .currentStandardError,
         )
-        .checkSuccess()
+        .checkSuccess(buildConfig)
     }
 
     public func pack() async throws -> URL {
