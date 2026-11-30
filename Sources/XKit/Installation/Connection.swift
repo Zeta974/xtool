@@ -74,6 +74,8 @@ public actor Connection {
     private var handle: AnyObject?
     private let heartbeatHandler: HeartbeatHandler?
     private let udid: String
+    /// Whether the device is connected over the network (Wi-Fi) rather than USB.
+    public nonisolated let isNetworkDevice: Bool
     public let device: Device
     public let client: LockdownClient
     public let preferences: Preferences
@@ -102,13 +104,14 @@ public actor Connection {
         client = try LockdownClient(device: device, label: Self.label, performHandshake: true)
 
         #if os(iOS)
+        isNetworkDevice = false
         progress(3/4)
         heartbeatHandler = try await HeartbeatHandler(device: device, client: client)
         #else
         // Over Wi-Fi the device closes service connections unless a host keeps a heartbeat
         // going. Apple's usbmuxd and netmuxd do that themselves; a plain usbmuxd stand-in
         // (e.g. `xtool wifi serve`) doesn't, so do it here for network devices.
-        let isNetworkDevice = (try? USBMux.allDevices())?
+        isNetworkDevice = (try? USBMux.allDevices())?
             .contains { $0.udid == udid && $0.connectionType == .network } ?? false
         if isNetworkDevice {
             progress(3/4)
