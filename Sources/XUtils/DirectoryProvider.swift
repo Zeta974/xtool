@@ -19,7 +19,7 @@ extension FileManager {
         if let home = ProcessInfo.processInfo.environment["HOME"], home.hasPrefix("/") {
             return URL(fileURLWithPath: home, isDirectory: true)
         }
-        return homeDirectoryForCurrentUser
+        return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
     }
 }
 
