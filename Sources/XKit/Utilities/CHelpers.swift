@@ -12,9 +12,16 @@ import Android
 import Foundation
 import CXKit
 
+#if os(Android)
+// Bionic's FILE is an opaque struct, imported as OpaquePointer.
+package var stdoutSafe: OpaquePointer {
+    get_stdout()
+}
+#else
 package var stdoutSafe: UnsafeMutablePointer<FILE> {
     get_stdout()
 }
+#endif
 
 extension Data {
     init?(deallocator: Deallocator = .free, acceptor: (inout Int) -> UnsafeMutableRawPointer?) {
