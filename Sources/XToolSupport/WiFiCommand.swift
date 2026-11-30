@@ -12,13 +12,16 @@ struct WiFiCommand: AsyncParsableCommand {
         abstract: "Talk to devices over Wi-Fi with a pairing file",
         discussion: """
         Useful where usbmuxd can't see devices on the network, e.g. on Android (Termux) or \
-        in containers. Create a pairing file once on a computer the device is plugged into \
-        with `xtool wifi pair`, copy it over, then run `xtool wifi serve` and use xtool \
-        (or any libimobiledevice tool) as usual.
+        in containers. Pair once over USB with `xtool wifi pair` (or bring a pairing file \
+        made elsewhere with `xtool wifi import`). xtool remembers it and finds the device \
+        on the network over Bonjour, like Xcode. On Android, `xtool dev` and `xtool install` \
+        then connect over Wi-Fi by themselves; elsewhere run `xtool wifi serve`.
         """,
         subcommands: [
             WiFiPairCommand.self,
             WiFiServeCommand.self,
+            WiFiDevicesCommand.self,
+            WiFiImportCommand.self,
         ]
     )
 }
@@ -39,7 +42,7 @@ struct WiFiPairCommand: AsyncParsableCommand {
 
     @Option(
         name: .shortAndLong,
-        help: "Where to write the pairing file. Defaults to <udid>.plist in the current directory."
+        help: "Also write the pairing file here, e.g. to copy it to another machine."
     ) var output: String?
 
     func run() async throws {
@@ -58,19 +61,22 @@ struct WiFiPairCommand: AsyncParsableCommand {
         try await Self.retryingUntilTrusted {
             try lockdown.pair(withRecord: record.lockdownRecord)
         }
+        // Bonjour names the device by its Wi-Fi MAC address; keep it to recognize the device.
+        let mac = try? lockdown.value(ofType: String.self, forDomain: nil, key: "WiFiAddress")
 
-        let url = URL(fileURLWithPath: output ?? "\(udid).plist")
-        try record.fileData.write(to: url, options: .atomic)
-        #if !os(Windows)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        #endif
+        let entry = try WiFiPairings.save(record.fileData, udid: udid, macAddress: mac)
+        if let output {
+            let url = URL(fileURLWithPath: output)
+            try FileManager.default.copyItem(at: entry.url, to: url)
+            d.out.print("Wrote \(url.path)")
+        }
 
         d.out.print("""
-        Wrote \(url.path)
+        Saved the pairing in \(entry.url.path).
 
-        Wi-Fi connections are on. Copy the file to the other machine, then run:
-          xtool wifi serve --pairing-file \(url.lastPathComponent) --address <device IP>
-        The device's IP is in Settings > Wi-Fi > (i). Both must be on the same network.
+        Wi-Fi connections are on. You can unplug the device: xtool finds it on the network \
+        when both are on the same Wi-Fi (see `xtool wifi devices`).
+        On another machine: copy the pairing file there and run `xtool wifi import <file>`.
         """)
     }
 
@@ -111,11 +117,14 @@ struct WiFiServeCommand: AsyncParsableCommand {
         """
     )
 
-    @Option(name: .shortAndLong, help: "Pairing file from `xtool wifi pair` (or SideStore, jitterbugpair)")
-    var pairingFile: String
+    @Option(
+        name: .shortAndLong,
+        help: "Pairing file from `xtool wifi pair` (or SideStore, jitterbugpair). Defaults to the remembered ones."
+    )
+    var pairingFile: String?
 
-    @Option(name: .shortAndLong, help: "The device's IP address or hostname")
-    var address: String
+    @Option(name: .shortAndLong, help: "The device's IP address or hostname. Found over Bonjour if omitted.")
+    var address: String?
 
     @Option(name: .shortAndLong, help: "The device's UDID, if the pairing file doesn't include it")
     var udid: String?
@@ -131,13 +140,8 @@ struct WiFiServeCommand: AsyncParsableCommand {
     @Flag(name: .shortAndLong, help: "Log requests") var verbose = false
 
     func run() async throws {
-        let pairingURL = URL(fileURLWithPath: pairingFile)
-        let deviceAddress = try SocketAddress.makeAddressResolvingHost(address, port: Int(SockaddrLayout.lockdownPort))
-        let device = try NetworkMuxDevice(
-            id: 1, address: deviceAddress, pairRecord: Data(contentsOf: pairingURL),
-            pairRecordURL: pairingURL, udid: udid
-        )
-        let mux = NetworkMux(devices: [device], advertisement: advertise, sockaddrLayout: sockaddr, verbose: verbose)
+        let devices = try await Self.resolveDevices(pairingFile: pairingFile, address: address, udid: udid)
+        let mux = NetworkMux(devices: devices, advertisement: advertise, sockaddrLayout: sockaddr, verbose: verbose)
 
         let endpoint = try Self.listenAddress(listen)
         if case .unixDomainSocket = endpoint {
@@ -145,20 +149,85 @@ struct WiFiServeCommand: AsyncParsableCommand {
         }
         let server = try await mux.bind(to: endpoint)
 
-        d.out.print("Serving \(device.udid) at \(deviceAddress.ipAddress ?? address) on \(Self.describe(endpoint))")
+        for device in devices {
+            d.out.print("Serving \(device.udid) at \(device.address.ipAddress ?? "?") on \(Self.describe(endpoint))")
+        }
         if Self.defaultSocketPath == nil || listen != nil {
             d.out.print("In other shells: export USBMUXD_SOCKET_ADDRESS=\(Self.environmentValue(for: endpoint))")
         }
-        if await Self.isReachable(deviceAddress) {
-            d.out.print("Device is reachable. Press Ctrl-C to stop.")
-        } else {
+        for device in devices {
+            if await Self.isReachable(device.address) { continue }
             d.out.print("""
-            Warning: can't reach lockdown on \(address):\(SockaddrLayout.lockdownPort) yet. \
+            Warning: can't reach lockdown on \(device.address.ipAddress ?? "?"):\(SockaddrLayout.lockdownPort) yet. \
             Make sure the device is unlocked and on the same Wi-Fi network. Serving anyway.
             """)
         }
+        d.out.print("Press Ctrl-C to stop.")
 
         try await mux.serve(server)
+    }
+
+    /// The devices to serve: the given pairing file and address, or the remembered
+    /// pairings at the addresses Bonjour reports.
+    static func resolveDevices(
+        pairingFile: String?, address: String?, udid: String?
+    ) async throws -> [NetworkMuxDevice] {
+        let port = Int(SockaddrLayout.lockdownPort)
+        if let pairingFile {
+            let url = URL(fileURLWithPath: pairingFile)
+            let host: String
+            if let address {
+                host = address
+            } else {
+                guard let entry = WiFiPairings.entry(at: url),
+                      let found = await WiFiPairings.locate([entry]).first?.address
+                else { throw ValidationError("Couldn't find the device on the network. Pass --address.") }
+                host = found
+            }
+            return [try NetworkMuxDevice(
+                id: 1, address: try SocketAddress.makeAddressResolvingHost(host, port: port),
+                pairRecord: Data(contentsOf: url), pairRecordURL: url, udid: udid
+            )]
+        }
+        return try await rememberedDevices(address: address, udid: udid)
+    }
+
+    private static func rememberedDevices(address: String?, udid: String?) async throws -> [NetworkMuxDevice] {
+        let port = Int(SockaddrLayout.lockdownPort)
+        var entries = WiFiPairings.all()
+        if let udid { entries = entries.filter { $0.udid == udid } }
+        guard !entries.isEmpty else {
+            throw ValidationError("""
+            No paired devices. Pair one over USB with `xtool wifi pair`, or import a pairing \
+            file with `xtool wifi import`.
+            """)
+        }
+        if let address, entries.count == 1 {
+            WiFiPairings.remember(address: address, for: entries[0])
+            return [try NetworkMuxDevice(
+                id: 1, address: try SocketAddress.makeAddressResolvingHost(address, port: port),
+                pairRecord: Data(contentsOf: entries[0].url), pairRecordURL: entries[0].url
+            )]
+        }
+        d.out.print("Looking for paired devices on the network...")
+        var devices: [NetworkMuxDevice] = []
+        for (index, located) in await WiFiPairings.locate(entries).enumerated() {
+            guard let host = located.address else {
+                d.out.print("Not found on the network: \(located.entry.udid)")
+                continue
+            }
+            devices.append(try NetworkMuxDevice(
+                id: index + 1, address: try SocketAddress.makeAddressResolvingHost(host, port: port),
+                pairRecord: Data(contentsOf: located.entry.url), pairRecordURL: located.entry.url
+            ))
+        }
+        guard !devices.isEmpty else {
+            throw ValidationError("""
+            No paired device found on the network. Make sure it's unlocked and on the same \
+            Wi-Fi, or pass --address.
+            """)
+        }
+        return devices
     }
 
     /// Termux's libusbmuxd looks for usbmuxd at $PREFIX/var/run/usbmuxd.
@@ -234,6 +303,50 @@ struct WiFiServeCommand: AsyncParsableCommand {
             return true
         } catch {
             return false
+        }
+    }
+}
+
+struct WiFiDevicesCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "devices",
+        abstract: "List paired Wi-Fi devices and where they are on the network"
+    )
+
+    func run() async throws {
+        let entries = WiFiPairings.all()
+        guard !entries.isEmpty else {
+            d.out.print("No paired devices. Pair one over USB with `xtool wifi pair`.")
+            return
+        }
+        d.out.print("Looking for paired devices on the network...")
+        for (entry, address) in await WiFiPairings.locate(entries) {
+            d.out.print("\(entry.udid)  \(address ?? "not found")")
+        }
+    }
+}
+
+struct WiFiImportCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "import",
+        abstract: "Remember a pairing file made on another machine (xtool, SideStore, jitterbugpair)"
+    )
+
+    @Argument(help: "The pairing file") var pairingFile: String
+    @Option(name: .shortAndLong, help: "The device's UDID, if the pairing file doesn't include it") var udid: String?
+    @Option(help: "The device's Wi-Fi MAC address (Settings > General > About > Wi-Fi Address)")
+    var macAddress: String?
+
+    func run() async throws {
+        let entry = try WiFiPairings.save(
+            Data(contentsOf: URL(fileURLWithPath: pairingFile)), udid: udid, macAddress: macAddress
+        )
+        d.out.print("Saved \(entry.udid) in \(entry.url.path)")
+        if entry.macAddress == nil {
+            d.out.print("""
+            The file has no Wi-Fi MAC address, so xtool will match the device only when it's \
+            the one paired device around. Add it with --mac-address to be sure.
+            """)
         }
     }
 }

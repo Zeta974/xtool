@@ -19,6 +19,9 @@ struct ConnectionOptions: ParsableArguments {
 
 extension ConnectionOptions.WithoutSearchMode {
     func client(searchMode search: ClientDevice.SearchMode) async throws -> ClientDevice {
+        if search != .usb {
+            await WiFiAutoConnect.startIfNeeded()
+        }
         d.out.print("Waiting for device to be connected...")
 
         let stream = try await ClientDevice.search(mode: search)
