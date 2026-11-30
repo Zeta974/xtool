@@ -22,12 +22,16 @@ fi
 for patch in "$here"/patches/*.patch; do
     [[ -e "$patch" ]] || continue
     name="$(basename "$patch" .patch)"
-    if [[ ! -d "Packages/$name" ]]; then
+    dir="$(ls Packages 2>/dev/null | grep -ix "$name" | head -1 || true)"
+    if [[ -z "$dir" ]]; then
         swift package edit "$name"
+        dir="$(ls Packages | grep -ix "$name" | head -1)"
     fi
-    if git -C "Packages/$name" apply --check "$patch" 2>/dev/null; then
-        git -C "Packages/$name" apply "$patch"
-        echo "patched $name"
+    if git -C "Packages/$dir" apply --check "$patch" 2>/dev/null; then
+        git -C "Packages/$dir" apply "$patch"
+        echo "patched $dir"
+    else
+        echo "$name: patch already applied or does not apply" >&2
     fi
 done
 
