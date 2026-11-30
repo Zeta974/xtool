@@ -96,6 +96,30 @@ resources:
 
 The file will be copied to `Hello.app/GoogleServices-Info.plist`.
 
+## Asset catalogs and string catalogs
+
+xtool compiles Xcode asset catalogs (`.xcassets`) and string catalogs (`.xcstrings`) on every platform, without Xcode:
+
+- An asset catalog becomes an `Assets.car`, so `Image("name")`, `UIImage(named:)`, `Color("name")` and folders with "Provides Namespace" (`Image("Folder/name")`) work as in Xcode. Image sets (PNG, JPEG, SVG; 1x/2x/3x; light/dark; sRGB/Display P3), color sets and the app icon set are supported. An `AccentColor` color set becomes the app's accent color, and a `WidgetBackground` color set becomes a widget's background.
+- A string catalog becomes `<language>.lproj/<Table>.strings` (and `.stringsdict` for plural and device variations), so `Text("key")`, `String(localized:)` and `NSLocalizedString` are translated. `InfoPlist.xcstrings` translates `Info.plist` keys such as permission prompts.
+
+To put catalogs in the app itself, as an Xcode app target does, list them in `resources`:
+
+```yaml
+resources:
+- Resources/Assets.xcassets
+- Resources/Localizable.xcstrings
+- Resources/InfoPlist.xcstrings
+```
+
+Catalogs declared as SwiftPM resources (e.g. `resources: [.process("Resources")]`) are compiled into that target's resource bundle, for use with `bundle: .module`. Catalogs of the app product's own targets are also compiled into the app itself, so code written for Xcode works without `bundle: .module`.
+
+If the asset catalog has an app icon set (`AppIcon`, or the only one) and `iconPath` isn't set, it becomes the app icon.
+
+> Note:
+>
+> Data sets, symbol sets, PDF images and a few other asset types aren't supported yet. xtool skips them with a warning instead of failing the build.
+
 ## Add an app icon
 
 Say your app icon is saved at `Resources/AppIcon.png`. You can make this your app icon by setting the `iconPath` key in `xtool.yml`:
