@@ -84,6 +84,26 @@ struct SDKBuilder {
     // tag from https://github.com/xtool-org/OpenAppleMacros
     static let oamVersion = "1.4.1"
 
+    /// Host triples that may use this SDK, as a JSON array.
+    ///
+    /// Android hosts (e.g. Termux) report `<arch>-unknown-linux-android<api>`; the toolset
+    /// binaries are statically linked, so the same SDK works there as on glibc Linux.
+    static let hostTriplesJSON = """
+    ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", \
+    "aarch64-unknown-linux-android", "x86_64-unknown-linux-android", \
+    "aarch64-unknown-linux-android24", "aarch64-unknown-linux-android28"]
+    """
+
+    /// Shell used for the generated toolset trampolines. Android has no `/bin/sh`
+    /// on older releases, but always has `/system/bin/sh`.
+    static var trampolineShell: String {
+        #if os(Android)
+        "/system/bin/sh"
+        #else
+        "/bin/sh"
+        #endif
+    }
+
     static var currentSDKVersion: String {
         """
         epoch=\(sdkEpoch),darwinTools=\(darwinToolsVersion),oam=\(oamVersion)
@@ -153,7 +173,7 @@ struct SDKBuilder {
                     "variants": [
                         {
                             "path": ".",
-                            "supportedTriples": ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+                            "supportedTriples": \(Self.hostTriplesJSON)
                         }
                     ]
                 }
@@ -352,7 +372,7 @@ struct SDKBuilder {
         // so instead, we write a trampoline that intercepts `ld64.lld -r` and instead runs
         // libtool to build a static archive.
         try """
-        #!/bin/sh
+        #!\(Self.trampolineShell)
 
         set -eu
 

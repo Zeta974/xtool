@@ -6,7 +6,7 @@ package enum XToolCache {
         if let tmpdir = env["XTL_TMPDIR"], !tmpdir.isEmpty {
             return URL(fileURLWithPath: tmpdir).appendingPathComponent("sh.xtool")
         }
-        #if os(Linux)
+        #if os(Linux) || os(Android)
         let xdgCache: URL
         if let xdgCachePath = env["XDG_CACHE_HOME"],
            (xdgCachePath as NSString).isAbsolutePath {

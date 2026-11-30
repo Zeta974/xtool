@@ -18,7 +18,7 @@ let (xtoolVersion, hasUncommittedChanges): (String?, Bool) = {
 }()
 
 let cSettings: [CSetting] = [
-    .define("_GNU_SOURCE", .when(platforms: [.linux])),
+    .define("_GNU_SOURCE", .when(platforms: [.linux, .android])),
 ]
 
 let swiftSettings: [SwiftSetting] = {
@@ -119,7 +119,7 @@ let package = Package(
                 .product(
                     name: "Subprocess",
                     package: "swift-subprocess",
-                    condition: .when(platforms: [.linux, .macOS])
+                    condition: .when(platforms: [.linux, .android, .macOS])
                 ),
             ],
             swiftSettings: swiftSettings,
@@ -146,17 +146,17 @@ let package = Package(
                 .product(
                     name: "OpenAPIAsyncHTTPClient",
                     package: "swift-openapi-async-http-client",
-                    condition: .when(platforms: [.linux])
+                    condition: .when(platforms: [.linux, .android])
                 ),
                 .product(
                     name: "AsyncHTTPClient",
                     package: "async-http-client",
-                    condition: .when(platforms: [.linux])
+                    condition: .when(platforms: [.linux, .android])
                 ),
                 .product(
                     name: "WebSocketKit",
                     package: "websocket-kit",
-                    condition: .when(platforms: [.linux])
+                    condition: .when(platforms: [.linux, .android])
                 ),
             ],
             cSettings: cSettings,

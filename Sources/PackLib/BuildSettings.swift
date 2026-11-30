@@ -182,6 +182,12 @@ public enum BuildSystem: Sendable {
     case swiftBuild
 
     public static func `default`() async throws -> Self {
+        // Escape hatch for hosts where one build system misbehaves (e.g. Android/Termux).
+        switch ProcessInfo.processInfo.environment["XTL_BUILD_SYSTEM"] {
+        case "native": return .swiftPM
+        case "swiftbuild": return .swiftBuild
+        default: break
+        }
         if try await SwiftVersion.current.supportsSwiftBuild {
             return .swiftBuild
         } else {
