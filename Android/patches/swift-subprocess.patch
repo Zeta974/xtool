@@ -1,0 +1,22 @@
+diff --git a/Sources/Subprocess/Platforms/Subprocess+Linux.swift b/Sources/Subprocess/Platforms/Subprocess+Linux.swift
+index c24b9aa..ead4676 100644
+--- a/Sources/Subprocess/Platforms/Subprocess+Linux.swift
++++ b/Sources/Subprocess/Platforms/Subprocess+Linux.swift
+@@ -81,8 +81,15 @@ internal func waitForProcessTermination(
+                 case .started(let storage):
+                     // pidfd is only supported on Linux kernel 5.4 and above
+                     // On older releases, use signalfd so we do not need
+-                    // to register anything with epoll
+-                    if processIdentifier.processDescriptor != .invalidDescriptor {
++                    // to register anything with epoll.
++                    // Some kernels (e.g. Android 4.19 with a backported
++                    // pidfd_open) hand out a pidfd while waitid(P_PIDFD) is
++                    // unsupported; the monitor thread then runs in signal
++                    // mode and keys continuations by pid, so only take the
++                    // pidfd path when the monitor thread actually uses it.
++                    if _waitProcessDescriptorSupported
++                        && processIdentifier.processDescriptor != .invalidDescriptor
++                    {
+                         var newState = storage
+                         // epoll rejects duplicate EPOLL_CTL_ADD for the same fd
+                         // with EEXIST, so only register the pidfd the first

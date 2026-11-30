@@ -6,6 +6,8 @@
 #   the Android NDK's module map. Use the fixed commit until unxip tags a release.
 # - PathKit and XcodeProj: glob() code assumes Darwin/Glibc/Musl. patches/*.patch add
 #   os(Android) branches (Bionic has glob() since API 28).
+# - swift-subprocess: on kernels that have pidfd_open but not waitid(P_PIDFD) (Android
+#   4.19 kernels), child monitoring mixed pidfds and pids and failed with ECHILD.
 # - swift-rcodesign: no Android slice in the prebuilt bundle; see prepare-rcodesign.sh.
 #
 # usage: prepare-deps.sh <xtool-checkout>
