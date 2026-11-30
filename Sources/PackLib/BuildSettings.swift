@@ -188,11 +188,16 @@ public enum BuildSystem: Sendable {
         case "swiftbuild": return .swiftBuild
         default: break
         }
+        #if os(Android)
+        // Termux's SwiftPM has no swiftbuild support ("Unable to determine host platform").
+        return .swiftPM
+        #else
         if try await SwiftVersion.current.supportsSwiftBuild {
             return .swiftBuild
         } else {
             return .swiftPM
         }
+        #endif
     }
 
     var pmName: String {
