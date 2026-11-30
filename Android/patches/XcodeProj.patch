@@ -1,0 +1,52 @@
+diff --git a/Sources/XcodeProj/Extensions/Path+Extras.swift b/Sources/XcodeProj/Extensions/Path+Extras.swift
+index e875718..8c7b124 100644
+--- a/Sources/XcodeProj/Extensions/Path+Extras.swift
++++ b/Sources/XcodeProj/Extensions/Path+Extras.swift
+@@ -2,6 +2,9 @@ import Foundation
+ 
+ // swiftlint:disable all
+ import PathKit
++#if os(Android)
++import Android
++#endif
+ 
+ // MARK: - Path extras.
+ 
+@@ -10,6 +13,8 @@ func systemGlob(_ pattern: UnsafePointer<CChar>!, _ flags: Int32, _ errfunc: (@c
+         return Darwin.glob(pattern, flags, errfunc, vector_ptr)
+     #elseif os(Linux) && canImport(Musl)
+         return Musl.glob(pattern, flags, errfunc, vector_ptr)
++    #elseif os(Android)
++        return Android.glob(pattern, flags, errfunc, vector_ptr)
+     #else
+         return Glibc.glob(pattern, flags, errfunc, vector_ptr)
+     #endif
+@@ -28,7 +33,18 @@ extension Path {
+     /// - Parameter pattern: glob pattern.
+     /// - Returns: found directories and files.
+     func glob(_ pattern: String) -> [Path] {
+-        var gt = glob_t()
++        #if os(Android)
++            // Bionic's glob_t has non-nullable function pointers, so there is no zero initializer.
++            var gt: glob_t = {
++                let storage = UnsafeMutableRawPointer.allocate(
++                    byteCount: MemoryLayout<glob_t>.size, alignment: MemoryLayout<glob_t>.alignment)
++                defer { storage.deallocate() }
++                memset(storage, 0, MemoryLayout<glob_t>.size)
++                return storage.load(as: glob_t.self)
++            }()
++        #else
++            var gt = glob_t()
++        #endif
+         guard let cPattern = strdup((self + pattern).string) else {
+             fatalError("strdup returned null: Likely out of memory")
+         }
+@@ -50,7 +66,7 @@ extension Path {
+                 let matchc = gt.gl_pathc
+             #endif
+             return (0 ..< Int(matchc)).compactMap { index in
+-                if let path = String(validatingCString: gt.gl_pathv[index]!) {
++                if let cPath = gt.gl_pathv?[index], let path = String(validatingCString: cPath) {
+                     return Path(path)
+                 }
+                 return nil
