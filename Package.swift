@@ -175,6 +175,7 @@ let package = Package(
                 .product(name: "CustomDump", package: "swift-custom-dump"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
+                .product(name: "usbmuxd", package: "xtool-core"),
                 "SwiftyMobileDevice",
             ],
             swiftSettings: swiftSettings,

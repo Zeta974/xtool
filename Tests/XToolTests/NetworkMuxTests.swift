@@ -6,6 +6,7 @@ import NIOPosix
 import SwiftyMobileDevice
 import Testing
 import XKit
+import usbmuxd
 
 private let udid = "00008110-0012345678901234"
 private let systemBUID = "6A7C1D52-8E36-4C55-A1F4-0B5D7C2E9F10"
@@ -157,12 +158,24 @@ struct NetworkMuxIntegrationTests {
         try await withMux(advertisement: .usb, deviceHost: "127.0.0.1") {
             let device = try #require(try USBMux.allDevices().first)
             #expect(device.connectionType == .usb)
-            let connection = try USBMux.connect(withHandle: device.handle, port: UInt16(echoPort))
-            let message = Data("hello over usbmux".utf8)
-            _ = try connection.send(message)
-            var received = Data()
+            // (SwiftyMobileDevice's USBMux.connect treats the returned fd as an error code,
+            // so use libusbmuxd directly.)
+            let fd = usbmuxd_connect(device.handle.raw, UInt16(echoPort))
+            try #require(fd > 0)
+            defer { usbmuxd_disconnect(fd) }
+
+            let message = Array("hello over usbmux".utf8)
+            var sent: UInt32 = 0
+            let messageChars = message.map { CChar(bitPattern: $0) }
+            let sendResult = usbmuxd_send(fd, messageChars, UInt32(messageChars.count), &sent)
+            #expect(sendResult == 0 && sent == UInt32(message.count))
+            var received: [UInt8] = []
             while received.count < message.count {
-                received += try connection.receive(maxLength: message.count - received.count, timeout: 5)
+                var chunk = [CChar](repeating: 0, count: 64)
+                var count: UInt32 = 0
+                let res = usbmuxd_recv_timeout(fd, &chunk, UInt32(chunk.count), &count, 5000)
+                try #require(res == 0 && count > 0)
+                received += chunk.prefix(Int(count)).map { UInt8(bitPattern: $0) }
             }
             #expect(received == message)
         }
