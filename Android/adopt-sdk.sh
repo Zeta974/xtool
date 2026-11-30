@@ -25,6 +25,21 @@ ld="$sdk/toolset/bin/ld64.lld"
 if head -1 "$ld" | grep -q '^#!/bin/sh'; then
     sed -i '1s|^#!/bin/sh|#!/system/bin/sh|' "$ld"
 fi
+# Hide lld's "does not support linking for platform iOS" warning (printed on every link).
+if grep -q '^exec "$bin_dir/orig/ld64.lld" "$@"$' "$ld"; then
+    python3 - "$ld" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+s = s.replace('exec "$bin_dir/orig/ld64.lld" "$@"\n', """# lld warns "does not support linking for platform iOS" on every link; filter that line.
+exec 4>&1
+status=$( { { "$bin_dir/orig/ld64.lld" "$@" 2>&1 1>&4 4>&-; echo $? >&3; } \\
+    | grep -v 'does not support linking for platform' >&2; } 3>&1 )
+exit "$status"
+""")
+open(p, "w").write(s)
+PY
+fi
 case "$(file -b "$sdk/toolset/bin/orig/ld64.lld" 2>/dev/null)" in
     *aarch64*|"") ;;
     *) echo "warning: toolset is not aarch64; rebuild the SDK with --arch arm64" >&2 ;;
