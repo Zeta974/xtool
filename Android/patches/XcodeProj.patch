@@ -1,5 +1,5 @@
 diff --git a/Sources/XcodeProj/Extensions/Path+Extras.swift b/Sources/XcodeProj/Extensions/Path+Extras.swift
-index e875718..8c7b124 100644
+index e875718..4ebb7c0 100644
 --- a/Sources/XcodeProj/Extensions/Path+Extras.swift
 +++ b/Sources/XcodeProj/Extensions/Path+Extras.swift
 @@ -2,6 +2,9 @@ import Foundation
@@ -12,16 +12,18 @@ index e875718..8c7b124 100644
  
  // MARK: - Path extras.
  
-@@ -10,6 +13,8 @@ func systemGlob(_ pattern: UnsafePointer<CChar>!, _ flags: Int32, _ errfunc: (@c
+@@ -10,6 +13,10 @@ func systemGlob(_ pattern: UnsafePointer<CChar>!, _ flags: Int32, _ errfunc: (@c
          return Darwin.glob(pattern, flags, errfunc, vector_ptr)
      #elseif os(Linux) && canImport(Musl)
          return Musl.glob(pattern, flags, errfunc, vector_ptr)
 +    #elseif os(Android)
-+        return Android.glob(pattern, flags, errfunc, vector_ptr)
++        // errfunc is always nil here, and its signature differs on Bionic.
++        precondition(errfunc == nil)
++        return Android.glob(pattern, flags, nil, vector_ptr)
      #else
          return Glibc.glob(pattern, flags, errfunc, vector_ptr)
      #endif
-@@ -28,7 +33,18 @@ extension Path {
+@@ -28,7 +35,18 @@ extension Path {
      /// - Parameter pattern: glob pattern.
      /// - Returns: found directories and files.
      func glob(_ pattern: String) -> [Path] {
@@ -41,7 +43,7 @@ index e875718..8c7b124 100644
          guard let cPattern = strdup((self + pattern).string) else {
              fatalError("strdup returned null: Likely out of memory")
          }
-@@ -50,7 +66,7 @@ extension Path {
+@@ -50,7 +68,7 @@ extension Path {
                  let matchc = gt.gl_pathc
              #endif
              return (0 ..< Int(matchc)).compactMap { index in
