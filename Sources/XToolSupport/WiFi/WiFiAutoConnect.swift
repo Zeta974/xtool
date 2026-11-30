@@ -13,13 +13,19 @@ enum WiFiAutoConnect {
     static func startIfNeeded() async {
         #if os(Android)
         guard ProcessInfo.processInfo.environment["XTL_WIFI_AUTO"] != "0",
-              let path = WiFiServeCommand.defaultSocketPath,
-              !WiFiPairings.all().isEmpty
+              let path = WiFiServeCommand.defaultSocketPath
         else { return }
         // Something (xtool wifi serve, xtool-usb, or an earlier call) already serves devices.
         if FileManager.default.fileExists(atPath: path),
            let socket = try? SocketAddress(unixDomainSocketPath: path),
            await WiFiServeCommand.isReachable(socket) {
+            return
+        }
+        guard !WiFiPairings.all().isEmpty else {
+            d.out.print("""
+            No device connection: run `xtool-usb` for USB, or pair once with `xtool wifi pair` \
+            (or `xtool wifi import <pairing file>`) for Wi-Fi.
+            """, stream: .stderr)
             return
         }
         do {
