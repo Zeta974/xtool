@@ -21,11 +21,20 @@ enum DeviceDiscovery {
 
     static let service = "_apple-mobdev2._tcp.local"
 
-    /// Browses for `timeout` and returns every device that answered.
-    static func browse(timeout: TimeAmount = .seconds(3)) async throws -> [Found] {
+    /// Browses for up to `timeout` and returns every device that answered. Stops early
+    /// once `isDone` is satisfied with what was found.
+    ///
+    /// Besides the multicast query, every host on the local subnet is asked directly
+    /// (unicast to port 5353, RFC 6762 §5.5). Sleeping iPhones and Wi-Fi power saving
+    /// often drop multicast, but they answer a query addressed to them.
+    static func browse(
+        timeout: TimeAmount = .seconds(4),
+        until isDone: @Sendable ([Found]) -> Bool = { _ in false }
+    ) async throws -> [Found] {
         let collected = NIOLockedValueBox(Records())
         let channel = try await DatagramBootstrap(group: MultiThreadedEventLoopGroup.singleton)
             .channelOption(.socketOption(.so_reuseaddr), value: 1)
+            .channelOption(.socketOption(.so_broadcast), value: 1)
             .channelInitializer { channel in
                 channel.pipeline.addHandler(Collector(records: collected))
             }
@@ -34,16 +43,33 @@ enum DeviceDiscovery {
         defer { channel.close(promise: nil) }
 
         let group = try SocketAddress(ipAddress: "224.0.0.251", port: 5353)
-        let deadline = NIODeadline.now() + timeout
-        // Ask again every second: answers get lost, devices doze.
+        let neighbours = LocalNetwork.hosts().compactMap { try? SocketAddress(ipAddress: $0, port: 5353) }
+        let start = NIODeadline.now()
+        let deadline = start + timeout
+        var round = 0
         while NIODeadline.now() < deadline {
             try await send(channel, to: group, questions: [(service, .ptr)])
+            // Unicast sweep on the first round and then every few rounds; it's ~250 packets.
+            if round % 4 == 0 {
+                for host in neighbours {
+                    try? await send(channel, to: host, questions: [(service, .ptr)], flush: false)
+                }
+                channel.flush()
+            }
             // Hosts we know the name of but not the address of.
             let unresolved = collected.withLockedValue { $0.unresolvedHosts }
             if !unresolved.isEmpty {
                 try await send(channel, to: group, questions: unresolved.flatMap { [($0, .a), ($0, .aaaa)] })
             }
-            try await Task.sleep(nanoseconds: 1_000_000_000)
+            // Answers come fast; query often at first, then back off.
+            let pause: UInt64 = round < 4 ? 250_000_000 : 750_000_000
+            try await Task.sleep(nanoseconds: pause)
+            round += 1
+            // Give stragglers a moment even when we're done.
+            if NIODeadline.now() - start > .milliseconds(750),
+               isDone(collected.withLockedValue { $0.found }) {
+                break
+            }
         }
         return collected.withLockedValue { $0.found }
     }
@@ -117,11 +143,17 @@ enum DeviceDiscovery {
     }
 
     private static func send(
-        _ channel: Channel, to address: SocketAddress, questions: [(String, DNSMessage.RecordType)]
+        _ channel: Channel, to address: SocketAddress, questions: [(String, DNSMessage.RecordType)],
+        flush: Bool = true
     ) async throws {
         var buffer = channel.allocator.buffer(capacity: 512)
         buffer.writeBytes(DNSMessage.query(questions))
-        try await channel.writeAndFlush(AddressedEnvelope(remoteAddress: address, data: buffer)).get()
+        let envelope = AddressedEnvelope(remoteAddress: address, data: buffer)
+        if flush {
+            try await channel.writeAndFlush(envelope).get()
+        } else {
+            channel.write(envelope, promise: nil)
+        }
     }
 }
 
@@ -158,7 +190,7 @@ struct DNSMessage {
                 out += bytes
             }
             out.append(0)
-            out += be16(type.rawValue) + be16(1) // class IN
+            out += be16(type.rawValue) + be16(0x8001) // class IN, unicast response wanted (QU)
         }
         return out
     }

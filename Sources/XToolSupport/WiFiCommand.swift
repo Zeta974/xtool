@@ -216,6 +216,7 @@ struct WiFiServeCommand: AsyncParsableCommand {
                 d.out.print("Not found on the network: \(located.entry.udid)")
                 continue
             }
+            d.out.print("Found \(located.entry.udid) at \(host) via \(located.method ?? "?")")
             devices.append(try NetworkMuxDevice(
                 id: index + 1, address: try SocketAddress.makeAddressResolvingHost(host, port: port),
                 pairRecord: Data(contentsOf: located.entry.url), pairRecordURL: located.entry.url
@@ -320,8 +321,9 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
             return
         }
         d.out.print("Looking for paired devices on the network...")
-        for (entry, address) in await WiFiPairings.locate(entries) {
-            d.out.print("\(entry.udid)  \(address ?? "not found")")
+        for located in await WiFiPairings.locate(entries) {
+            let place = located.address.map { "\($0) (\(located.method ?? "?"))" } ?? "not found"
+            d.out.print("\(located.entry.udid)  \(place)")
         }
     }
 }
