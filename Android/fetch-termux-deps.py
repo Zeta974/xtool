@@ -78,7 +78,13 @@ def main() -> int:
             print(f"{name} {fields['Version']}", flush=True)
             with open(deb, "wb") as f:
                 f.write(fetch(url))
-            subprocess.run(["dpkg-deb", "-x", deb, args.root], check=True)
+            # Extract to a scratch dir first: extracting straight into "/" fails
+            # when tar tries to set the mtime of "/" itself.
+            stage = os.path.join(tmp, "stage")
+            subprocess.run(["rm", "-rf", stage], check=True)
+            subprocess.run(["dpkg-deb", "-x", deb, stage], check=True)
+            subprocess.run(["cp", "-a", "--no-preserve=ownership", f"{stage}/.", args.root],
+                           check=True)
     return 0
 
 
