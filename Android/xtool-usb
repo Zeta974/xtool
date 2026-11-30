@@ -13,6 +13,7 @@ set -eu
 if [ "${XTOOL_USB_CALLBACK:-}" = 1 ]; then
     fd="${1:-${TERMUX_USB_FD:-}}"
     [ $# -gt 0 ] && shift
+    echo "Got USB fd ${fd:-<none>}, starting xtool-usbmuxd..."
     mkdir -p "$PREFIX/var/run" "$PREFIX/var/lib/lockdown"
     USBMUXD_USB_FD="$fd" exec xtool-usbmuxd -f --pidfile NONE ${XTOOL_USBMUXD_ARGS:-}
 fi
@@ -22,16 +23,38 @@ if ! command -v termux-usb >/dev/null 2>&1; then
     exit 1
 fi
 
+echo "Looking for USB devices (termux-usb -l)..."
 case "${1:-}" in
     /dev/*) dev="$1"; shift ;;
-    *) dev="$(termux-usb -l | tr -d '[]", ' | grep '^/dev/bus/usb/' | head -n 1 || true)" ;;
+    *)
+        if ! list="$(timeout 15 termux-usb -l 2>&1)"; then
+            cat >&2 <<MSG
+termux-usb didn't answer within 15 s. This almost always means the Termux:API *app* is
+missing or blocked (the termux-api package alone isn't enough):
+  - install Termux:API from the same source as Termux (F-Droid or GitHub, not mixed),
+  - open it once, and allow it to run in the background (battery: unrestricted).
+Then try again. Output so far: ${list:-<none>}
+MSG
+            exit 1
+        fi
+        echo "termux-usb -l: $list"
+        dev="$(printf '%s' "$list" | tr -d '[]", ' | grep '^/dev/bus/usb/' | head -n 1 || true)"
+        ;;
 esac
 if [ -z "$dev" ]; then
-    echo "No USB device found. Plug in the iPhone (USB-C, or Lightning with an OTG adapter) and unlock it." >&2
+    cat >&2 <<MSG
+No USB device is attached to this phone/tablet as a host.
+If Android shows a "USB" notification with File transfer / USB tethering / MIDI / PTP, it is
+acting as the *accessory* and the iPhone is the host. Fix it with one of:
+  - tap that notification and set "USB controlled by" to "This device",
+  - or connect through a USB OTG adapter (it forces this device to be the host).
+Then unlock the iPhone and run xtool-usb again.
+MSG
     exit 1
 fi
 
 echo "Using $dev. Allow access in the Android dialog if asked."
 echo "Keep this running; use xtool in another Termux session. Ctrl-C to stop."
 export XTOOL_USB_CALLBACK=1 XTOOL_USBMUXD_ARGS="${*:-}"
+echo "Requesting access to $dev (answer the Android dialog)..."
 exec termux-usb -r -e "$(command -v xtool-usb)" "$dev"
