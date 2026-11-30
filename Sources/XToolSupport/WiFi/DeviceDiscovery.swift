@@ -246,3 +246,56 @@ struct DNSMessage {
         }
     }
 }
+
+// MARK: - Identifying a device
+
+extension DeviceDiscovery {
+    /// Asks lockdown at `ipAddress` for the device's UDID. Works without a pairing
+    /// (like `ideviceinfo -s`), so it identifies devices whose Bonjour name carries a
+    /// private Wi-Fi address instead of the one recorded at pairing time.
+    static func udid(at ipAddress: String, timeout: TimeAmount = .seconds(2)) async -> String? {
+        let result = try? await withThrowingTaskGroup(of: String?.self) { group in
+            group.addTask { try await queryUDID(at: ipAddress) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout.nanoseconds))
+                return nil
+            }
+            let first = try await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        return result ?? nil
+    }
+
+    private static func queryUDID(at ipAddress: String) async throws -> String? {
+        let address = try SocketAddress(ipAddress: ipAddress, port: Int(SockaddrLayout.lockdownPort))
+        let channel = try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+            .connectTimeout(.seconds(2))
+            .connect(to: address) { channel in
+                channel.eventLoop.makeCompletedFuture {
+                    try NIOAsyncChannel<ByteBuffer, ByteBuffer>(wrappingChannelSynchronously: channel)
+                }
+            }
+        let request: [String: Any] = ["Label": "xtool", "Request": "GetValue", "Key": "UniqueDeviceID"]
+        let body = try PropertyListSerialization.data(fromPropertyList: request, format: .xml, options: 0)
+        return try await channel.executeThenClose { inbound, outbound in
+            var packet = ByteBuffer()
+            packet.writeInteger(UInt32(body.count), endianness: .big)
+            packet.writeBytes(body)
+            try await outbound.write(packet)
+
+            var received = ByteBuffer()
+            for try await chunk in inbound {
+                var chunk = chunk
+                received.writeBuffer(&chunk)
+                guard let length = received.getInteger(at: received.readerIndex, endianness: .big, as: UInt32.self),
+                      received.readableBytes >= 4 + Int(length),
+                      let bytes = received.getBytes(at: received.readerIndex + 4, length: Int(length))
+                else { continue }
+                let reply = try PropertyListSerialization.propertyList(from: Data(bytes), format: nil)
+                return (reply as? [String: Any])?["Value"] as? String
+            }
+            return nil
+        }
+    }
+}

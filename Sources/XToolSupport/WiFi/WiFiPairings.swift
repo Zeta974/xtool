@@ -73,12 +73,18 @@ struct WiFiPairings {
         _ entries: [Entry], timeout: TimeAmount = .seconds(3)
     ) async -> [(entry: Entry, address: String?)] {
         let found = (try? await DeviceDiscovery.browse(timeout: timeout)) ?? []
+        // The MAC in the Bonjour name is the per-network private address when the device
+        // uses one, so it often won't match. Ask the other devices for their UDID instead.
+        var udids: [String: String] = [:] // ip -> udid
+        let unmatched = found.filter { device in !entries.contains { $0.macAddress == device.macAddress } }
+        for device in Set(unmatched.map(\.ipAddress)) {
+            if let udid = await DeviceDiscovery.udid(at: device) { udids[device] = udid }
+        }
         var results: [(entry: Entry, address: String?)] = []
         for entry in entries {
             var address = entry.macAddress.flatMap { mac in found.first { $0.macAddress == mac }?.ipAddress }
-            if address == nil, entries.count == 1, found.count == 1, entry.macAddress == nil {
-                // Old pairing file without a MAC address, and one device around: assume it's this one.
-                address = found[0].ipAddress
+            if address == nil {
+                address = udids.first { $0.value == entry.udid }?.key
             }
             if address == nil, let last = entry.lastAddress,
                let socket = try? SocketAddress.makeAddressResolvingHost(last, port: Int(SockaddrLayout.lockdownPort)),
