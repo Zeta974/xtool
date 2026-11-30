@@ -43,7 +43,7 @@ public struct DarwinSDK {
 
     static func swiftPMDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeDirectory: URL = FileManager.default.xtoolHomeDirectory
     ) throws -> URL {
         if let configurationDirectory = environment["XDG_CONFIG_HOME"] {
             guard (configurationDirectory as NSString).isAbsolutePath else {
@@ -58,7 +58,7 @@ public struct DarwinSDK {
 
     private static func swiftSDKsDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeDirectory: URL = FileManager.default.xtoolHomeDirectory
     ) throws -> URL {
         try swiftPMDirectory(environment: environment, homeDirectory: homeDirectory)
             .appendingPathComponent("swift-sdks", isDirectory: true)
@@ -86,7 +86,7 @@ public struct DarwinSDK {
 
     package static func prepareTemporaryBundle(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeDirectory: URL = FileManager.default.xtoolHomeDirectory
     ) throws -> TemporaryBundle {
         let sdksDirectory = try swiftSDKsDirectory(environment: environment, homeDirectory: homeDirectory)
         try FileManager.default.createDirectory(at: sdksDirectory, withIntermediateDirectories: true)

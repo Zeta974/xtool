@@ -12,7 +12,7 @@ package enum XToolCache {
            (xdgCachePath as NSString).isAbsolutePath {
             xdgCache = URL(filePath: xdgCachePath)
         } else {
-            xdgCache = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache")
+            xdgCache = FileManager.default.xtoolHomeDirectory.appendingPathComponent(".cache")
         }
         return xdgCache.appending(component: "xtool")
         #else

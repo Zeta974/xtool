@@ -5,9 +5,22 @@ private struct PersistentDirectoryProvider: DependencyKey, Sendable {
     var directory: URL
 
     static let liveValue = PersistentDirectoryProvider(
-        directory: URL(fileURLWithPath: NSHomeDirectory())
+        directory: FileManager.default.xtoolHomeDirectory
             .appendingPathComponent(".config/xtool")
     )
+}
+
+extension FileManager {
+    /// The user's home directory, preferring `$HOME`.
+    ///
+    /// On Android, Foundation resolves the home directory from the passwd database, which
+    /// gives `/data` for app users (not writable). Termux sets `$HOME` correctly, so prefer it.
+    package var xtoolHomeDirectory: URL {
+        if let home = ProcessInfo.processInfo.environment["HOME"], home.hasPrefix("/") {
+            return URL(fileURLWithPath: home, isDirectory: true)
+        }
+        return homeDirectoryForCurrentUser
+    }
 }
 
 extension DependencyValues {
