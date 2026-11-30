@@ -25,6 +25,8 @@ fi
 "$here/prepare-deps.sh" "$xtool_dir"
 
 # 3. Build.
+# The Swift SDK for Android ships a BoringSSL-flavoured libcrypto that lacks some OpenSSL
+# APIs (e.g. PKCS7_dataDecode) used by CXKit, so link Termux's OpenSSL explicitly.
 cd "$xtool_dir"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
@@ -33,6 +35,7 @@ swift build -c release --product xtool \
     --static-swift-stdlib \
     -Xlinker -rpath -Xlinker "$prefix/lib" \
     -Xlinker -L"$prefix/lib" \
+    -Xlinker "$prefix/lib/libssl.so" -Xlinker "$prefix/lib/libcrypto.so" \
     -Xcc -idirafter -Xcc "$prefix/include" \
     ${XTOOL_EXTRA_BUILD_FLAGS:-}
 
