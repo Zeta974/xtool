@@ -21,8 +21,8 @@ if [[ ! -f "$prefix/lib/pkgconfig/libimobiledevice-1.0.pc" ]]; then
         libimobiledevice libimobiledevice-glue libplist libusbmuxd openssl libxml2 zlib liblzma libc++
 fi
 
-# 2. Android slice for the Rust signing library.
-"$here/prepare-rcodesign.sh" "$xtool_dir"
+# 2. Dependencies that need Android fixes (unxip, swift-rcodesign).
+"$here/prepare-deps.sh" "$xtool_dir"
 
 # 3. Build.
 cd "$xtool_dir"
@@ -32,6 +32,8 @@ swift build -c release --product xtool \
     --swift-sdk "$triple" \
     --static-swift-stdlib \
     -Xlinker -rpath -Xlinker "$prefix/lib" \
+    -Xlinker -L"$prefix/lib" \
+    -Xcc -idirafter -Xcc "$prefix/include" \
     ${XTOOL_EXTRA_BUILD_FLAGS:-}
 
 bin="$(swift build -c release --swift-sdk "$triple" --show-bin-path)/xtool"

@@ -15,7 +15,7 @@ if [[ ! -d "$src" ]]; then
     git clone --branch "$branch" https://github.com/Zeta974/xtool "$src"
 fi
 
-"$here/prepare-rcodesign.sh" "$src"
+"$here/prepare-deps.sh" "$src"
 
 cd "$src"
 # Fewer parallel jobs = fewer child processes for Android's phantom process killer.
