@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Cross-compile xtool for Android aarch64 (Termux) on an x86_64 Linux host.
+#
+# Prereqs: Swift toolchain + the official Swift SDK for Android (same version),
+# ANDROID_NDK_HOME set and the SDK's setup-android-sdk.sh already run, rustup,
+# python3, dpkg-deb, and write access to /data/data/com.termux (sudo once).
+#
+# usage: cross-build.sh <xtool-checkout> [outdir]
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+xtool_dir="$(cd "${1:?usage: $0 <xtool-checkout> [outdir]}" && pwd)"
+out_dir="$(mkdir -p "${2:-$PWD/dist}" && cd "${2:-$PWD/dist}" && pwd)"
+api="${ANDROID_API:-28}"
+prefix=/data/data/com.termux/files/usr
+triple="aarch64-unknown-linux-android${api}"
+
+# 1. Termux libraries (libimobiledevice & co, OpenSSL, libxml2) at their on-device paths.
+if [[ ! -f "$prefix/lib/pkgconfig/libimobiledevice-1.0.pc" ]]; then
+    python3 "$here/fetch-termux-deps.py" --root / \
+        libimobiledevice libimobiledevice-glue libplist libusbmuxd openssl libxml2 zlib liblzma libc++
+fi
+
+# 2. Android slice for the Rust signing library.
+"$here/prepare-rcodesign.sh" "$xtool_dir"
+
+# 3. Build.
+cd "$xtool_dir"
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+swift build -c release --product xtool \
+    --swift-sdk "$triple" \
+    --static-swift-stdlib \
+    -Xlinker -rpath -Xlinker "$prefix/lib" \
+    ${XTOOL_EXTRA_BUILD_FLAGS:-}
+
+bin="$(swift build -c release --swift-sdk "$triple" --show-bin-path)/xtool"
+mkdir -p "$out_dir/xtool-android-aarch64/bin"
+cp "$bin" "$out_dir/xtool-android-aarch64/bin/xtool"
+cp "$here/install-in-termux.sh" "$out_dir/xtool-android-aarch64/"
+tar -C "$out_dir" -czf "$out_dir/xtool-android-aarch64.tar.gz" xtool-android-aarch64
+echo "built $out_dir/xtool-android-aarch64.tar.gz"
+file "$bin" || true

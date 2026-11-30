@@ -1,0 +1,70 @@
+name: Cross-compile xtool for Android
+
+on:
+  push:
+    branches: ["claude/**", "android/**"]
+  workflow_dispatch:
+
+env:
+  SWIFT_VERSION: "6.4.3"
+  ANDROID_SDK_CHECKSUM: a78839edf4ec161e03b9f1e22a0ef94e565ece3f3ce5c03e3c79246c6b71f0a9
+  ANDROID_API: "28"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Swift ${{ env.SWIFT_VERSION }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils git gnupg2 libc6-dev libcurl4-openssl-dev libedit2 libgcc-13-dev \
+            libncurses-dev libpython3-dev libsqlite3-0 libstdc++-13-dev libxml2-dev \
+            libz3-dev pkg-config tzdata unzip zlib1g-dev file
+          v=$SWIFT_VERSION
+          curl -fsSL "https://download.swift.org/swift-$v-release/ubuntu2404/swift-$v-RELEASE/swift-$v-RELEASE-ubuntu24.04.tar.gz" \
+            | sudo tar xz -C /opt
+          echo "/opt/swift-$v-RELEASE-ubuntu24.04/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Install Swift SDK for Android
+        run: |
+          v=$SWIFT_VERSION
+          swift --version
+          swift sdk install \
+            "https://download.swift.org/swift-$v-release/android-sdk/swift-$v-RELEASE/swift-$v-RELEASE_android.artifactbundle.tar.gz" \
+            --checksum "$ANDROID_SDK_CHECKSUM"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          setup="$(find "$HOME/.swiftpm" "$HOME/.config/swiftpm" -name setup-android-sdk.sh 2>/dev/null | head -1)"
+          echo "setup script: $setup"
+          bash "$setup"
+          swift sdk list
+
+      - name: Termux libraries
+        run: |
+          sudo mkdir -p /data/data/com.termux/files
+          sudo chown -R "$USER" /data
+          python3 Android/fetch-termux-deps.py --root / \
+            libimobiledevice libimobiledevice-glue libplist libusbmuxd openssl libxml2 zlib liblzma libc++
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: .build/checkouts
+          key: spm-android-${{ hashFiles('Package.resolved') }}
+
+      - name: Build
+        run: XTOOL_VERSION="android-${GITHUB_SHA::7}" ./Android/cross-build.sh . dist
+
+      - name: Inspect binary
+        run: |
+          file dist/xtool-android-aarch64/bin/xtool
+          readelf -d dist/xtool-android-aarch64/bin/xtool | grep -E "NEEDED|RUNPATH|RPATH"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtool-android-aarch64
+          path: dist/xtool-android-aarch64.tar.gz
