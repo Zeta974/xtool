@@ -46,3 +46,51 @@ index 6e8d5a1..925de9a 100644
      }
  }
  
+diff --git a/Sources/_SubprocessCShims/process_shims.c b/Sources/_SubprocessCShims/process_shims.c
+index 7759fb1..ecfc0d7 100644
+--- a/Sources/_SubprocessCShims/process_shims.c
++++ b/Sources/_SubprocessCShims/process_shims.c
+@@ -822,7 +822,7 @@ struct _subprocess_clone_args {
+     uint64_t cgroup;
+ };
+ 
+-static int _clone3(int *pidfd) {
++__attribute__((unused)) static int _clone3(int *pidfd) {
+     struct _subprocess_clone_args args = {
+         .flags = CLONE_PIDFD,       // Get a pidfd referring to child
+         .pidfd = (uintptr_t)pidfd,  // Int pointer for the pidfd (int pidfd = -1;)
+@@ -860,7 +860,7 @@ static int _getdents64(int fd, struct linux_dirent64 *dirp, size_t nbytes) {
+ #define CLOSE_RANGE_CLOEXEC (1U << 2)
+ #endif
+ 
+-static int _close_range(unsigned int first, unsigned int last, unsigned int flags) {
++__attribute__((unused)) static int _close_range(unsigned int first, unsigned int last, unsigned int flags) {
+     return syscall(SYS_close_range, first, last, flags);
+ }
+ 
+@@ -880,7 +880,13 @@ int _subprocess_install_sigchld_handler(void (*handler)(int)) {
+ // descriptor. Added to FreeBSD in January 2026: present in stable/15, absent
+ // from releng/15.0.
+ static pid_t _subprocess_pdfork(int *fdp) {
+-#if TARGET_OS_LINUX
++#if TARGET_OS_LINUX && defined(__ANDROID__)
++    // Android's app seccomp filter kills the process (SIGSYS, "Bad system
++    // call") on clone3 instead of returning ENOSYS, so never try it there.
++    (void)fdp;
++    errno = ENOSYS;
++    return -1;
++#elif TARGET_OS_LINUX
+     return _clone3(fdp); // CLONE_PIDFD always sets close-on-exec on the fd
+ #elif TARGET_OS_FREEBSD
+     return pdfork(fdp, PD_CLOEXEC);
+@@ -1217,7 +1223,9 @@ int _subprocess_fork_exec(
+         // Close all other file descriptors
+         rc = -1;
+         errno = ENOSYS;
+-        #if defined(__linux__)
++        #if defined(__linux__) && !defined(__ANDROID__)
++        // (Android: close_range may be blocked by the app seccomp filter, which
++        // kills instead of failing; use the /dev/fd fallback below.)
+         // We must NOT close pipefd[1] for writing errors
+         rc = _close_range(STDERR_FILENO + 1, pipefd[1] - 1, CLOSE_RANGE_CLOEXEC);
+         rc |= _close_range(pipefd[1] + 1, ~0U, CLOSE_RANGE_CLOEXEC);
