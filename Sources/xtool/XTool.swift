@@ -13,7 +13,7 @@ enum XToolMain {
         #if os(Android)
         // Must run before any subprocess is spawned. See sigchld_shim.h.
         let sigchld = xtool_reset_sigchld()
-        if sigchld != 0, ProcessInfo.processInfo.environment["XTL_DEBUG_SIGCHLD"] != nil {
+        if ProcessInfo.processInfo.environment["XTL_DEBUG_SIGCHLD"] != nil {
             FileHandle.standardError.write(Data("xtool: reset SIGCHLD disposition (was \(sigchld))\n".utf8))
         }
         #endif
