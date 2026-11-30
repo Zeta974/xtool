@@ -6,6 +6,9 @@
 //
 
 #if os(Linux) || os(Android)
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 import AsyncHTTPClient
 import NIO

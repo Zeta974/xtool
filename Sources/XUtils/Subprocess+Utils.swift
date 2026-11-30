@@ -1,4 +1,7 @@
 #if canImport(Subprocess)
+#if canImport(Android)
+import Android
+#endif
 import Subprocess
 import Foundation
 
