@@ -105,7 +105,17 @@ public actor Connection {
         progress(3/4)
         heartbeatHandler = try await HeartbeatHandler(device: device, client: client)
         #else
-        heartbeatHandler = nil
+        // Over Wi-Fi the device closes service connections unless a host keeps a heartbeat
+        // going. Apple's usbmuxd and netmuxd do that themselves; a plain usbmuxd stand-in
+        // (e.g. `xtool wifi serve`) doesn't, so do it here for network devices.
+        let isNetworkDevice = (try? USBMux.allDevices())?
+            .contains { $0.udid == udid && $0.connectionType == .network } ?? false
+        if isNetworkDevice {
+            progress(3/4)
+            heartbeatHandler = try? await HeartbeatHandler(device: device, client: client)
+        } else {
+            heartbeatHandler = nil
+        }
         #endif
 
         progress(4/4)
