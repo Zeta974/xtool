@@ -127,6 +127,13 @@ public struct Packer: Sendable {
             }
         }
 
+        // Compile asset catalogs and string catalogs, now that every resource is in place.
+        for product in plan.allProducts {
+            let productDir = product.directory(inApp: outputURL)
+            let additions = try await ResourceCompiler(product: product).compile(productDir: productDir)
+            try Self.mergeInfoPlist(additions, at: productDir.appendingPathComponent("Info.plist"))
+        }
+
         let dest = URL(fileURLWithPath: "xtool").appendingPathComponent(outputURL.lastPathComponent)
         try? FileManager.default.removeItem(at: dest)
         try output.persist(at: dest)
@@ -216,6 +223,24 @@ public struct Packer: Sendable {
             )
             try encodedPlist.write(to: infoPath)
         }
+    }
+
+    /// Adds keys produced by resource compilation to an Info.plist. App icon keys from the
+    /// asset catalog replace existing ones; anything else the user set is left alone.
+    static func mergeInfoPlist(_ additions: [String: any Sendable], at url: URL) throws {
+        guard !additions.isEmpty else { return }
+        let data = try Data(contentsOf: url)
+        guard var info = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            throw StringError("Info.plist has invalid format: expected a dictionary.")
+        }
+        for (key, value) in additions where key.hasPrefix("CFBundleIcon") || info[key] == nil {
+            info[key] = value
+        }
+        if additions["CFBundleIcons"] != nil {
+            // the catalog's app icon supersedes a loose icon file
+            info["CFBundleIconFile"] = nil
+        }
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: url)
     }
 
     static func cfBundleSupportedPlatforms(for triple: String) -> [String] {
