@@ -451,8 +451,8 @@ struct SDKBuilder {
         # lld warns "does not support linking for platform iOS" on every link; it's
         # expected (xtool's toolset is built for this), so filter just that line.
         exec 4>&1
-        status=$( { { "$bin_dir/orig/ld64.lld" "$@" 2>&1 1>&4 4>&-; echo $? >&3; } \\
-            | grep -v 'does not support linking for platform' >&2; } 3>&1 )
+        status=$( { { "$bin_dir/orig/ld64.lld" "$@" 2>&1 1>&4 4>&- && echo 0 >&3 || echo $? >&3; } \\
+            | { grep -v 'does not support linking for platform' >&2 || true; }; } 3>&1 )
         exit "$status"
         """.write(
             to: ld64,
