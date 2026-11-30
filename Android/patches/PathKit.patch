@@ -1,5 +1,5 @@
 diff --git a/Sources/PathKit.swift b/Sources/PathKit.swift
-index 3cf558f..4a34eb1 100644
+index 3cf558f..a3077ba 100644
 --- a/Sources/PathKit.swift
 +++ b/Sources/PathKit.swift
 @@ -4,6 +4,10 @@
@@ -41,7 +41,7 @@ index 3cf558f..4a34eb1 100644
      guard let cPattern = strdup(pattern) else {
        fatalError("strdup returned null: Likely out of memory")
      }
-@@ -598,7 +613,7 @@ extension Path {
+@@ -598,13 +613,13 @@ extension Path {
  
      let flags = GLOB_TILDE | GLOB_BRACE | GLOB_MARK
      if system_glob(cPattern, flags, nil, &gt) == 0 {
@@ -50,3 +50,10 @@ index 3cf558f..4a34eb1 100644
        let matchc = gt.gl_pathc
  #else
        let matchc = gt.gl_matchc
+ #endif
+       return (0..<Int(matchc)).compactMap { index in
+-        if let path = String(validatingUTF8: gt.gl_pathv[index]!) {
++        if let cPath = gt.gl_pathv?[index], let path = String(validatingUTF8: cPath) {
+           return Path(path)
+         }
+ 
