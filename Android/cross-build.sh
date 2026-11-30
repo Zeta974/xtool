@@ -50,7 +50,8 @@ if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
     "$here/build-usbmuxd.sh" "$out_dir/xtool-android-aarch64/bin" \
         || echo "warning: building xtool-usbmuxd failed; USB support left out" >&2
 fi
-cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-usb" "$out_dir/xtool-android-aarch64/"
+cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-update" "$here/xtool-usb" "$out_dir/xtool-android-aarch64/"
+printf "xtool %s (commit %s, built %s)\n" "${XTOOL_VERSION:-dev}" "$(git -C "$xtool_dir" rev-parse --short HEAD 2>/dev/null)" "$(date -u +%FT%TZ)" > "$out_dir/xtool-android-aarch64/BUILD_INFO"
 tar -C "$out_dir" -czf "$out_dir/xtool-android-aarch64.tar.gz" xtool-android-aarch64
 echo "built $out_dir/xtool-android-aarch64.tar.gz"
 file "$bin" || true

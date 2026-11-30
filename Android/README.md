@@ -5,7 +5,8 @@ Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (d
 
 - `cross-build.sh <xtool-dir> [outdir]`: cross-compile on Linux with the Swift SDK for Android (used by CI).
 - `termux-build.sh`: build on the phone.
-- `install-in-termux.sh`: install the CI tarball in Termux.
+- `install-in-termux.sh`: install the CI tarball in Termux (also installs `xtool-update`).
+- `xtool-update`: one-command update from the rolling `android-latest` release.
 - `adopt-sdk.sh`: make a Darwin SDK built on a PC usable from Termux.
 - `prepare-rcodesign.sh`: add an Android slice to the swift-rcodesign artifact bundle.
 - `build-usbmuxd.sh`: build `xtool-usbmuxd`, usbmuxd with an fd mode (`usbmuxd/fd-mode.patch`): it adopts a USB

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/data/data/com.termux/files/usr/bin/bash
 # Make a Darwin SDK that was built on another machine usable from Termux.
 #
 #   On a PC:  xtool sdk build Xcode_XX.xip ./out --arch arm64
