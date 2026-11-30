@@ -7,7 +7,8 @@ import XUtils
 ///
 /// On Android there's no usbmuxd, so when nothing serves Termux's usbmuxd socket (no
 /// `xtool wifi serve`, no `xtool-usb`), commands that need a device start the Wi-Fi
-/// server in-process for their own lifetime. Set `XTL_WIFI_AUTO=0` to turn this off.
+/// server in-process for their own lifetime. Set `XTL_WIFI_AUTO=0` to turn this off, or
+/// `XTL_WIFI_ADDRESS=<ip>` to give the device's address instead of looking it up.
 enum WiFiAutoConnect {
     static func startIfNeeded() async {
         #if os(Android)
@@ -22,7 +23,9 @@ enum WiFiAutoConnect {
             return
         }
         do {
-            let devices = try await WiFiServeCommand.resolveDevices(pairingFile: nil, address: nil, udid: nil)
+            // XTL_WIFI_ADDRESS skips Bonjour (with one paired device), like `wifi serve --address`.
+            let address = ProcessInfo.processInfo.environment["XTL_WIFI_ADDRESS"].flatMap { $0.isEmpty ? nil : $0 }
+            let devices = try await WiFiServeCommand.resolveDevices(pairingFile: nil, address: address, udid: nil)
             try await WiFiServeCommand.removeStaleSocket(at: path)
             let mux = NetworkMux(devices: devices)
             let server = try await mux.bind(to: SocketAddress(unixDomainSocketPath: path))
