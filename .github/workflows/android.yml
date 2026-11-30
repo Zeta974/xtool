@@ -17,6 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -54,3 +56,15 @@ jobs:
         with:
           name: xtool-android-aarch64
           path: dist/xtool-android-aarch64.tar.gz
+
+      - name: Publish rolling "android-latest" prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-22r9zr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Tags created with GITHUB_TOKEN don't trigger other workflows (e.g. release.yml).
+          gh release delete android-latest -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create android-latest -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "xtool for Android (latest CI build)" \
+            --notes "Rolling build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update\`, or download, untar and run install-in-termux.sh."
