@@ -126,6 +126,26 @@ public struct DarwinSDK {
         return DarwinSDK(bundle: bundle)
     }
 
+    /// The version of the SDK for `platform` (e.g. `iPhoneOS`), such as "27.2".
+    public func platformSDKVersion(platform: String) -> String? {
+        let sdks = bundle.appendingPathComponent("Developer/Platforms/\(platform).platform/Developer/SDKs")
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: sdks.path) else { return nil }
+        // the versioned directory, e.g. iPhoneOS27.2.sdk (iPhoneOS.sdk may be a symlink to it)
+        for name in names.sorted(by: >) where name.hasPrefix(platform) && name.hasSuffix(".sdk") {
+            let settings = sdks.appendingPathComponent("\(name)/SDKSettings.json")
+            if let data = try? Data(contentsOf: settings),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let version = json["Version"] as? String {
+                return version
+            }
+            let version = name.dropFirst(platform.count).dropLast(".sdk".count)
+            if !version.isEmpty, version.allSatisfy({ $0.isNumber || $0 == "." }) {
+                return String(version)
+            }
+        }
+        return nil
+    }
+
     public func remove() throws {
         try FileManager.default.removeItem(at: bundle)
     }

@@ -369,6 +369,11 @@ struct DevRunCommand: AsyncParsableCommand {
 
     @OptionGroup var teamOptions: SigningTeamOptions
 
+    @Flag(
+        name: .shortAndLong,
+        help: "Launch the app once it is installed (on iOS 17+, through the CoreDevice tunnel)"
+    ) var launch = false
+
     func run() async throws {
         let built = try await PackOperation(triple: triple, buildOptions: packOptions).run()
         let output = built.url
@@ -398,8 +403,14 @@ struct DevRunCommand: AsyncParsableCommand {
 
         defer { d.out.print() }
 
+        // Shared with the installer (connections are pooled): keeps the device connection and
+        // its Wi-Fi heartbeat up from install through launch instead of tearing it down between.
+        let heartbeat: Connection? = if launch { try await CoreDeviceSupport.heartbeat(for: client) } else { nil }
+        defer { withExtendedLifetime(heartbeat) {} }
+
+        let bundleID: String
         do {
-            try await installer.install(
+            bundleID = try await installer.install(
                 app: output,
                 udid: client.udid,
                 lookupMode: .only(client.connectionType),
@@ -410,6 +421,11 @@ struct DevRunCommand: AsyncParsableCommand {
         } catch {
             d.out.print("\nError: \(error)")
             throw ExitCode.failure
+        }
+
+        if launch {
+            d.out.print()
+            try await LaunchCommand.launch(bundleID: bundleID, on: client)
         }
     }
 }
