@@ -99,6 +99,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(warnings.messages.contains { $0.contains("Lint") })
 
     let manifest = try String(contentsOf: output.appendingPathComponent("Package.swift"), encoding: .utf8)
+    #expect(manifest.contains("name: \"Demo-xtool-build\""))
     #expect(manifest.contains(#"platforms: [.iOS("18.0")]"#))
     #expect(manifest.contains(#".package(url: "https://github.com/apple/swift-algorithms.git", from: "1.2.0")"#))
     #expect(manifest.contains(#".product(name: "Algorithms", package: "swift-algorithms")"#))
