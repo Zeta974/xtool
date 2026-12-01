@@ -32,6 +32,7 @@ public final class CoreDeviceSession: @unchecked Sendable {
     private let lib: IDeviceLibrary
     public let udid: String
     private let usbmuxdSocket: String
+    private let direct: (address: String, pairingFile: URL)?
 
     private var rsdPort: UInt16 = 0
     private var adapter: OpaquePointer?
@@ -40,10 +41,18 @@ public final class CoreDeviceSession: @unchecked Sendable {
     /// - Parameters:
     ///   - udid: The device to connect to.
     ///   - usbmuxdSocket: Path of the usbmuxd socket to go through.
-    public init(udid: String, usbmuxdSocket: String) throws {
+    ///   - direct: For a Wi-Fi device, its IPv4 address and pairing file: talk to lockdown
+    ///     over TCP directly (as SideStore and StikDebug do) instead of through usbmuxd.
+    public init(udid: String, usbmuxdSocket: String, direct: (address: String, pairingFile: URL)? = nil) throws {
         self.lib = try IDeviceLibrary.shared()
         self.udid = udid
         self.usbmuxdSocket = usbmuxdSocket
+        self.direct = direct
+    }
+
+    /// How lockdown is reached, for messages.
+    public var route: String {
+        direct.map { "TCP to \($0.address)" } ?? "usbmuxd at \(usbmuxdSocket)"
     }
 
     deinit {
@@ -70,6 +79,7 @@ public final class CoreDeviceSession: @unchecked Sendable {
 
     /// Creates a fresh idevice provider (a factory for lockdown connections) for the device.
     private func makeProvider() throws -> OpaquePointer {
+        if let direct { return try makeTCPProvider(address: direct.address, pairingFile: direct.pairingFile) }
         var conn: OpaquePointer?
         try lib.check("usbmuxd connect", usbmuxdSocket.withCString { lib.unixSocketConnectionNew($0, 0, &conn) })
         defer { lib.usbmuxdConnectionFree(conn) }
@@ -107,14 +117,72 @@ public final class CoreDeviceSession: @unchecked Sendable {
         return provider
     }
 
-    private func withImageMounter<T>(_ body: (OpaquePointer, OpaquePointer) throws -> T) throws -> T {
+    private func makeTCPProvider(address: String, pairingFile: URL) throws -> OpaquePointer {
+        var pairing: OpaquePointer?
+        try lib.check("read pairing file", pairingFile.path.withCString { lib.pairingFileRead($0, &pairing) })
+
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = UInt16(62078).bigEndian
+        #if canImport(Darwin)
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        #endif
+        guard address.withCString({ inet_pton(AF_INET, $0, &addr.sin_addr) }) == 1 else {
+            lib.pairingFileFree(pairing)
+            throw Error(message: "Not an IPv4 address: \(address)")
+        }
+        var provider: OpaquePointer?
+        // consumes the pairing file on success
+        let error = withUnsafePointer(to: &addr) { addr in
+            "xtool".withCString { lib.tcpProviderNew(UnsafeRawPointer(addr), pairing, $0, &provider) }
+        }
+        if error != nil { lib.pairingFileFree(pairing) }
+        try lib.check("TCP provider", error)
+        guard let provider else { throw Error(message: "idevice returned no provider") }
+        return provider
+    }
+
+    /// How the image mounter was reached.
+    private enum MounterRoute {
+        /// Through the CoreDevice tunnel (RemoteServiceDiscovery), like Xcode on iOS 17+.
+        case tunnel
+        /// Through lockdown; `provider` is needed again to mount.
+        case lockdown(provider: OpaquePointer)
+    }
+
+    /// Connects to the image mounter: through the tunnel first, then lockdown. Over Wi-Fi,
+    /// recent iOS versions close lockdown's image mounter right after the TLS handshake.
+    private func withImageMounter<T>(_ body: (OpaquePointer, MounterRoute) throws -> T) throws -> T {
+        let tunnelError: Swift.Error
+        do {
+            try openTunnel()
+            var mounter: OpaquePointer?
+            try lib.check("image mounter (tunnel)", lib.imageMounterConnectRSD(adapter, handshake, &mounter))
+            guard let mounter else { throw Error(message: "idevice returned no image mounter") }
+            defer { lib.imageMounterFree(mounter) }
+            return try body(mounter, .tunnel)
+        } catch let error as IDeviceLibrary.CallError where error.function != "image mounter (tunnel)" && adapter != nil {
+            // the tunnel works; the failure is the service call itself
+            throw error
+        } catch {
+            tunnelError = error
+        }
+
         let provider = try makeProvider()
         defer { lib.providerFree(provider) }
-        var mounter: OpaquePointer?
-        try lib.check("image mounter connect", lib.imageMounterConnect(provider, &mounter))
-        guard let mounter else { throw Error(message: "idevice returned no image mounter") }
-        defer { lib.imageMounterFree(mounter) }
-        return try body(mounter, provider)
+        do {
+            var mounter: OpaquePointer?
+            try lib.check("image mounter (lockdown)", lib.imageMounterConnect(provider, &mounter))
+            guard let mounter else { throw Error(message: "idevice returned no image mounter") }
+            defer { lib.imageMounterFree(mounter) }
+            return try body(mounter, .lockdown(provider: provider))
+        } catch {
+            throw Error(message: """
+            Could not reach the developer disk image service.
+              through the CoreDevice tunnel: \(tunnelError.localizedDescription)
+              through lockdown: \(error.localizedDescription)
+            """)
+        }
     }
 
     /// Whether Developer Mode is on (Settings > Privacy & Security > Developer Mode).
@@ -162,23 +230,32 @@ public final class CoreDeviceSession: @unchecked Sendable {
         let box = Unmanaged.passRetained(ProgressBox(progress))
         defer { box.release() }
 
-        try withImageMounter { mounter, provider in
-            let error = image.withUnsafeBytes { image in
+        try withImageMounter { mounter, route in
+            let error: IDeviceLibrary.Err = image.withUnsafeBytes { image in
                 trustCache.withUnsafeBytes { trustCache in
                     manifest.withUnsafeBytes { manifest in
-                        lib.imageMounterMountPersonalizedWithCallback(
-                            mounter, provider,
-                            image.bindMemory(to: UInt8.self).baseAddress, image.count,
-                            trustCache.bindMemory(to: UInt8.self).baseAddress, trustCache.count,
-                            manifest.bindMemory(to: UInt8.self).baseAddress, manifest.count,
-                            nil, uniqueChipID,
-                            { done, total, context in
-                                guard let context, total > 0 else { return }
-                                Unmanaged<ProgressBox>.fromOpaque(context).takeUnretainedValue()
-                                    .progress(Double(done) / Double(total))
-                            },
-                            box.toOpaque()
-                        )
+                        let imagePtr = image.bindMemory(to: UInt8.self).baseAddress
+                        let trustPtr = trustCache.bindMemory(to: UInt8.self).baseAddress
+                        let manifestPtr = manifest.bindMemory(to: UInt8.self).baseAddress
+                        let callback: IDeviceLibrary.ProgressCallback = { done, total, context in
+                            guard let context, total > 0 else { return }
+                            Unmanaged<ProgressBox>.fromOpaque(context).takeUnretainedValue()
+                                .progress(Double(done) / Double(total))
+                        }
+                        switch route {
+                        case .tunnel:
+                            return lib.imageMounterMountPersonalizedWithCallbackRSD(
+                                mounter, adapter, handshake,
+                                imagePtr, image.count, trustPtr, trustCache.count, manifestPtr, manifest.count,
+                                nil, uniqueChipID, callback, box.toOpaque()
+                            )
+                        case .lockdown(let provider):
+                            return lib.imageMounterMountPersonalizedWithCallback(
+                                mounter, provider,
+                                imagePtr, image.count, trustPtr, trustCache.count, manifestPtr, manifest.count,
+                                nil, uniqueChipID, callback, box.toOpaque()
+                            )
+                        }
                     }
                 }
             }

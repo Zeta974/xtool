@@ -112,6 +112,11 @@ public final class IDeviceLibrary: @unchecked Sendable {
         Handle, UInt32, UnsafePointer<CChar>?, UInt32, UnsafePointer<CChar>?, Out
     ) -> Err = { _, _, _, _, _, _ in nil }
     private(set) var providerFree: @convention(c) (Handle) -> Void = { _ in }
+    private(set) var pairingFileRead: @convention(c) (UnsafePointer<CChar>?, Out) -> Err = { _, _ in nil }
+    private(set) var pairingFileFree: @convention(c) (Handle) -> Void = { _ in }
+    private(set) var tcpProviderNew: @convention(c) (
+        UnsafeRawPointer?, Handle, UnsafePointer<CChar>?, Out
+    ) -> Err = { _, _, _, _ in nil }
     private(set) var coreDeviceProxyConnect: @convention(c) (Handle, Out) -> Err = { _, _ in nil }
     private(set) var coreDeviceProxyGetServerRSDPort: @convention(c) (Handle, UnsafeMutablePointer<UInt16>?) -> Err = { _, _ in nil }
     private(set) var coreDeviceProxyCreateTCPAdapter: @convention(c) (Handle, Out) -> Err = { _, _ in nil }
@@ -131,6 +136,15 @@ public final class IDeviceLibrary: @unchecked Sendable {
         Bool, Bool, UnsafeMutablePointer<UInt64>?
     ) -> Err = { _, _, _, _, _, _, _, _, _ in nil }
     private(set) var imageMounterConnect: @convention(c) (Handle, Out) -> Err = { _, _ in nil }
+    private(set) var imageMounterConnectRSD: @convention(c) (Handle, Handle, Out) -> Err = { _, _, _ in nil }
+    private(set) var imageMounterMountPersonalizedWithCallbackRSD: @convention(c) (
+        Handle, Handle, Handle,
+        UnsafePointer<UInt8>?, Int,
+        UnsafePointer<UInt8>?, Int,
+        UnsafePointer<UInt8>?, Int,
+        UnsafeRawPointer?, UInt64,
+        ProgressCallback, UnsafeMutableRawPointer?
+    ) -> Err = { _, _, _, _, _, _, _, _, _, _, _, _, _ in nil }
     private(set) var imageMounterFree: @convention(c) (Handle) -> Void = { _ in }
     private(set) var imageMounterLookupImage: @convention(c) (
         Handle, UnsafePointer<CChar>?, UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?, UnsafeMutablePointer<Int>?
@@ -160,6 +174,9 @@ public final class IDeviceLibrary: @unchecked Sendable {
         usbmuxdConnectionFree = try symbol("idevice_usbmuxd_connection_free")
         usbmuxdProviderNew = try symbol("usbmuxd_provider_new")
         providerFree = try symbol("idevice_provider_free")
+        pairingFileRead = try symbol("idevice_pairing_file_read")
+        pairingFileFree = try symbol("idevice_pairing_file_free")
+        tcpProviderNew = try symbol("idevice_tcp_provider_new")
         coreDeviceProxyConnect = try symbol("core_device_proxy_connect")
         coreDeviceProxyGetServerRSDPort = try symbol("core_device_proxy_get_server_rsd_port")
         coreDeviceProxyCreateTCPAdapter = try symbol("core_device_proxy_create_tcp_adapter")
@@ -174,6 +191,8 @@ public final class IDeviceLibrary: @unchecked Sendable {
         processControlFree = try symbol("process_control_free")
         processControlLaunchApp = try symbol("process_control_launch_app")
         imageMounterConnect = try symbol("image_mounter_connect")
+        imageMounterConnectRSD = try symbol("image_mounter_connect_rsd")
+        imageMounterMountPersonalizedWithCallbackRSD = try symbol("image_mounter_mount_personalized_with_callback_rsd")
         imageMounterFree = try symbol("image_mounter_free")
         imageMounterLookupImage = try symbol("image_mounter_lookup_image")
         imageMounterQueryDeveloperModeStatus = try symbol("image_mounter_query_developer_mode_status")

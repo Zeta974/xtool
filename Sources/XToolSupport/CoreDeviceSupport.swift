@@ -96,6 +96,23 @@ enum CoreDeviceSupport {
         return dir
     }
 
+    /// A session for the device. Wi-Fi devices with a remembered pairing and address talk to
+    /// lockdown over TCP directly; `XTL_COREDEVICE_VIA_USBMUXD=1` forces usbmuxd.
+    static func session(for client: ClientDevice) throws -> CoreDeviceSession {
+        var direct: (address: String, pairingFile: URL)?
+        if client.connectionType == .network,
+           ProcessInfo.processInfo.environment["XTL_COREDEVICE_VIA_USBMUXD"] != "1",
+           let entry = WiFiPairings.all().first(where: { $0.udid.caseInsensitiveCompare(client.udid) == .orderedSame }),
+           let address = entry.lastAddress?.trimmingCharacters(in: .whitespacesAndNewlines), !address.isEmpty {
+            direct = (address, entry.url)
+        }
+        let session = try CoreDeviceSession(
+            udid: client.udid, usbmuxdSocket: CoreDeviceSession.defaultUsbmuxdSocket, direct: direct
+        )
+        d.out.print("CoreDevice: reaching lockdown via \(session.route)")
+        return session
+    }
+
     /// Opens a CoreDevice session to an iOS 17+ device and makes sure the developer disk
     /// image is mounted (mounting it if needed).
     static func readySession(
@@ -103,7 +120,7 @@ enum CoreDeviceSupport {
         info: DeviceInfo,
         imageDirectory explicit: String? = nil
     ) async throws -> CoreDeviceSession {
-        let session = try CoreDeviceSession(udid: client.udid, usbmuxdSocket: CoreDeviceSession.defaultUsbmuxdSocket)
+        let session = try Self.session(for: client)
 
         if try session.developerModeStatus() == .disabled {
             throw Console.Error("""

@@ -42,13 +42,24 @@ struct CoreDeviceStatusCommand: AsyncParsableCommand {
             d.out.print("iOS \(info.productVersion) predates CoreDevice; xtool uses lockdown services for it.")
             return
         }
-        let session = try CoreDeviceSession(udid: client.udid, usbmuxdSocket: CoreDeviceSession.defaultUsbmuxdSocket)
-        let devMode = try session.developerModeStatus()
-        d.out.print("Developer Mode: \(devMode == .enabled ? "on" : "off")")
-        let mounted = try session.isPersonalizedImageMounted()
-        d.out.print("Developer disk image: \(mounted ? "mounted" : "not mounted")")
-        try session.openTunnel()
-        d.out.print("CoreDevice tunnel: up (RemoteServiceDiscovery handshake done)")
+        let session = try CoreDeviceSupport.session(for: client)
+        // Report every step, so one run shows everything that works and what doesn't.
+        var failed = false
+        func step(_ name: String, _ body: () throws -> String) {
+            do {
+                d.out.print("\(name): \(try body())")
+            } catch {
+                failed = true
+                d.out.print("\(name): FAILED: \(error.localizedDescription)")
+            }
+        }
+        step("CoreDevice tunnel") {
+            try session.openTunnel()
+            return "up (RemoteServiceDiscovery handshake done)"
+        }
+        step("Developer Mode") { try session.developerModeStatus() == .enabled ? "on" : "off" }
+        step("Developer disk image") { try session.isPersonalizedImageMounted() ? "mounted" : "not mounted" }
+        if failed { throw ExitCode.failure }
     }
 }
 
