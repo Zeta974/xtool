@@ -16,34 +16,27 @@ private func words(_ data: Data) -> [UInt32] {
     }
 }
 
-@Test func patchesAndroidSpareBitsMask() {
+@Test func findsAndroidSpareBitsMaskSites() {
     let nop: UInt32 = 0xD503_201F
-    var data = code([
+    let data = code([
         0xD280_00E2, // mov x2, #7
         nop,
         0xF2E0_1E02, // movk x2, #0xf0, lsl #48
         0xB240_0BE8, // orr x8, xzr, #7
         0xF2E0_1E08, // movk x8, #0xf0, lsl #48
     ])
-    #expect(DarwinFrontend.patchSpareBitsMask(in: &data) == 2)
-    #expect(words(data) == [
-        0xD280_00E2,
-        nop,
-        0xF2FE_0002, // movk x2, #0xf000, lsl #48
-        0xB240_0BE8,
-        0xF2FE_0008, // movk x8, #0xf000, lsl #48
-    ])
+    #expect(DarwinFrontend.spareBitsMaskSites(in: data) == [8, 16])
+    #expect(words(DarwinFrontend.correctedWord(at: 8, in: data)) == [0xF2FE_0002]) // movk x2, #0xf000, lsl #48
+    #expect(words(DarwinFrontend.correctedWord(at: 16, in: data)) == [0xF2FE_0008])
 }
 
-@Test func leavesUnrelatedMovkAlone() {
-    var data = code([
+@Test func ignoresUnrelatedMovk() {
+    let data = code([
         0xD280_00E3, // mov x3, #7
         0xF2E0_1E02, // movk x2, #0xf0, lsl #48 (different register)
         0xF2E0_1E04, // movk x4, #0xf0, lsl #48 (no mov #7 before it)
     ])
-    let original = data
-    #expect(DarwinFrontend.patchSpareBitsMask(in: &data) == 0)
-    #expect(data == original)
+    #expect(DarwinFrontend.spareBitsMaskSites(in: data).isEmpty)
 }
 
 @Test func readsProbeSizeFromIR() {

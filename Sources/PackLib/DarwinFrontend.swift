@@ -53,7 +53,8 @@ package enum DarwinFrontend {
         let attributes = try FileManager.default.attributesOfItem(atPath: original.path)
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         let mtime = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        let key = "\(size) \(Int64(mtime))"
+        // v2: the first version patched every site, which broke the compiler's own Swift code.
+        let key = "v2 \(size) \(Int64(mtime))"
         if let saved = try? String(contentsOf: stamp, encoding: .utf8) {
             if saved == "\(key) ok\n" { return nil }
             if saved == "\(key) patched\n",
@@ -74,9 +75,13 @@ package enum DarwinFrontend {
             return nil
         }
 
-        var bytes = try Data(contentsOf: original)
-        let count = patchSpareBitsMask(in: &bytes)
-        guard count > 0 else {
+        FileHandle.standardError.write(Data("""
+        Preparing a Swift compiler that lays out types for iOS correctly (once per Swift version)...
+
+        """.utf8))
+        let bytes = try Data(contentsOf: original)
+        let sites = spareBitsMaskSites(in: bytes)
+        guard !sites.isEmpty else {
             throw Error(description: """
             This Swift compiler lays out types for iOS the Android way (wrong pointer spare bits), \
             which makes apps crash on launch, and xtool could not correct a copy of it \
@@ -117,12 +122,27 @@ package enum DarwinFrontend {
             )
         }
 
-        guard try await probe(frontend: compiler) else {
+        // The same constant also shows up in the compiler's own Swift code (which runs on Android
+        // and must keep Android's mask), so only the one site that fixes the probe is changed.
+        let handle = try FileHandle(forUpdating: compiler)
+        var fixed = false
+        for site in sites {
+            try handle.seek(toOffset: UInt64(site))
+            try handle.write(contentsOf: correctedWord(at: site, in: bytes))
+            if (try? await probe(frontend: compiler)) == true {
+                fixed = true
+                break
+            }
+            try handle.seek(toOffset: UInt64(site))
+            try handle.write(contentsOf: bytes[site..<site + 4])
+        }
+        try handle.close()
+        guard fixed else {
             try? FileManager.default.removeItem(at: directory)
             throw Error(description: """
             This Swift compiler lays out types for iOS the Android way (wrong pointer spare bits), \
-            which makes apps crash on launch, and xtool's corrected copy of it still does \
-            (\(original.path), \(count) place(s) patched). \
+            which makes apps crash on launch, and xtool could not find where to correct it \
+            (\(original.path), \(sites.count) candidate(s) tried). \
             Please report this at https://github.com/xtool-org/xtool/issues
             """)
         }
@@ -188,12 +208,12 @@ package enum DarwinFrontend {
     static let movz7: UInt32 = 0xD280_00E0
     static let orr7: UInt32 = 0xB240_0BE0
 
-    /// Rewrites every `mov xN, #7 … movk xN, #0xf0, lsl #48` pair in AArch64 code to build
-    /// `0xF000000000000007` instead of `0x00F0000000000007`. Returns how many were rewritten.
-    static func patchSpareBitsMask(in data: inout Data) -> Int {
+    /// Byte offsets of every `movk xN, #0xf0, lsl #48` that follows a `mov xN, #7` (building
+    /// `0x00F0000000000007`) in AArch64 code.
+    static func spareBitsMaskSites(in data: Data) -> [Int] {
         let window = 16
-        var patched = 0
-        data.withUnsafeMutableBytes { raw in
+        var sites: [Int] = []
+        data.withUnsafeBytes { raw in
             let words = raw.bindMemory(to: UInt32.self)
             for index in words.indices {
                 let word = UInt32(littleEndian: words[index])
@@ -204,11 +224,17 @@ package enum DarwinFrontend {
                     let instruction = UInt32(littleEndian: previous)
                     return instruction == movz7 | register || instruction == orr7 | register
                 }
-                guard materializesSeven else { continue }
-                words[index] = (appleMovk | register).littleEndian
-                patched += 1
+                if materializesSeven { sites.append(index * 4) }
             }
         }
-        return patched
+        return sites
+    }
+
+    /// The instruction at `site` rewritten to build Apple's `0xF000000000000007` instead.
+    static func correctedWord(at site: Int, in data: Data) -> Data {
+        let word = data[site..<site + 4].enumerated().reduce(UInt32(0)) {
+            $0 | UInt32($1.element) << (8 * $1.offset)
+        }
+        return withUnsafeBytes(of: (appleMovk | (word & 0x1F)).littleEndian) { Data($0) }
     }
 }
