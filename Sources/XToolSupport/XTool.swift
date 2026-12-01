@@ -45,6 +45,7 @@ private struct XToolCommand: AsyncParsableCommand {
                     UninstallCommand.self,
                     LaunchCommand.self,
                     WiFiCommand.self,
+                    CoreDeviceCommand.self,
                 ]
             )
         ]

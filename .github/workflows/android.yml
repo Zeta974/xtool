@@ -47,7 +47,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cache/rcodesign-target
-          key: rcodesign-android-${{ env.ANDROID_API }}-${{ hashFiles('Package.resolved') }}
+            ~/.cache/xtool-idevice-src
+          key: rcodesign-android-${{ env.ANDROID_API }}-${{ hashFiles('Package.resolved', 'Android/build-idevice.sh', 'Android/idevice-xtool.patch') }}
           restore-keys: rcodesign-android-${{ env.ANDROID_API }}-
 
       - name: Build
@@ -70,7 +71,7 @@ jobs:
       - name: Inspect binary
         run: |
           bin=dist/xtool-android-aarch64/bin/xtool
-          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true)"
+          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true; ls -la dist/xtool-android-aarch64/lib || true)"
           echo "$info"
           echo "::notice title=binary::$(echo "$info" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
 
@@ -101,3 +102,14 @@ jobs:
             --prerelease --target "$GITHUB_SHA" \
             --title "xtool for Android: Wi-Fi/USB install preview" \
             --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME} (PR #2). In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-install-preview/xtool-android-aarch64.tar.gz xtool-update\`"
+
+      - name: Publish "android-coredevice-preview" prerelease (iOS 17+ CoreDevice tunnel work)
+        if: github.ref == 'refs/heads/claude/project-thread-ppjt4c'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-coredevice-preview -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create android-coredevice-preview -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "xtool for Android: CoreDevice (iOS 17+) preview" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-coredevice-preview/xtool-android-aarch64.tar.gz xtool-update\`"
