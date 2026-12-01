@@ -1,0 +1,119 @@
+import Foundation
+import XUtils
+
+/// Turns Xcode source resources that were copied into a product as-is into their compiled,
+/// runtime form, like Xcode's resource build phase:
+///
+/// - Asset catalogs (`.xcassets`) become `Assets.car` (plus app icon files and Info.plist keys).
+/// - String catalogs (`.xcstrings`) become `<lang>.lproj/<Table>.strings(dict)`.
+///
+/// Catalogs are picked up from the product's root (the `resources` in xtool.yml) and from
+/// SwiftPM resource bundles (`<Package>_<Target>.bundle`). Catalogs of the product's own
+/// targets are also compiled into the product's main bundle, as Xcode does for an app target,
+/// so code written for Xcode (`Image("name")`, `Text("key")`) works unchanged.
+struct ResourceCompiler: Sendable {
+    var product: Plan.Product
+    var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
+
+    /// Compiles the catalogs inside `productDir` and returns keys to add to its Info.plist.
+    func compile(productDir: URL) async throws -> [String: any Sendable] {
+        let fileManager = FileManager.default
+        let topLevel = (try? fileManager.contentsOfDirectory(at: productDir, includingPropertiesForKeys: nil)) ?? []
+
+        var mainCatalogs = topLevel.filter { $0.pathExtension == "xcassets" }
+        var mainStrings = topLevel.filter { $0.pathExtension == "xcstrings" }
+
+        // SwiftPM resource bundles: compile their catalogs in place (for `bundle: .module`).
+        let bundles = topLevel.filter { $0.pathExtension == "bundle" }.sorted { $0.path < $1.path }
+        var consumed: [URL] = []
+        for bundle in bundles {
+            let (catalogs, strings) = Self.findCatalogs(in: bundle)
+            guard !catalogs.isEmpty || !strings.isEmpty else { continue }
+            if !catalogs.isEmpty {
+                await compileAssets(catalogs, into: bundle, includeAppIcon: false)
+            }
+            for catalog in strings {
+                compileStrings(catalog, into: bundle)
+            }
+            if product.mainResourceBundles.contains(bundle.lastPathComponent) {
+                mainCatalogs += catalogs
+                mainStrings += strings
+            }
+            consumed += catalogs + strings
+        }
+
+        var infoPlistAdditions: [String: any Sendable] = [:]
+        if !mainCatalogs.isEmpty {
+            infoPlistAdditions = await compileAssets(
+                mainCatalogs,
+                into: productDir,
+                includeAppIcon: product.type == .application && product.iconPath == nil
+            )
+        }
+        var languages: Set<String> = []
+        for catalog in mainStrings {
+            languages.formUnion(compileStrings(catalog, into: productDir))
+        }
+        if !languages.isEmpty {
+            infoPlistAdditions["CFBundleLocalizations"] = languages.sorted()
+        }
+
+        // The source catalogs aren't needed at runtime.
+        for url in Set(consumed + mainCatalogs + mainStrings) {
+            try? fileManager.removeItem(at: url)
+        }
+        return infoPlistAdditions
+    }
+
+    @discardableResult
+    private func compileAssets(_ catalogs: [URL], into directory: URL, includeAppIcon: Bool) async -> [String: any Sendable] {
+        let builder = AssetCatalogBuilder(
+            deploymentTarget: product.deploymentTarget,
+            includeAppIcon: includeAppIcon,
+            warn: warn
+        )
+        do {
+            return try await builder.compile(catalogs: catalogs, into: directory).infoPlistAdditions
+        } catch {
+            warn("""
+            could not compile asset catalog(s) \(catalogs.map(\.lastPathComponent).joined(separator: ", ")) \
+            for \(product.product): \(error)
+            """)
+            return [:]
+        }
+    }
+
+    @discardableResult
+    private func compileStrings(_ catalog: URL, into directory: URL) -> [String] {
+        do {
+            return try StringCatalogCompiler().compile(catalog: catalog, into: directory).languages
+        } catch {
+            warn("could not compile string catalog \(catalog.lastPathComponent) for \(product.product): \(error)")
+            return []
+        }
+    }
+
+    /// Finds `.xcassets` and `.xcstrings` anywhere in `directory`, without descending into catalogs.
+    static func findCatalogs(in directory: URL) -> (assets: [URL], strings: [URL]) {
+        var assets: [URL] = []
+        var strings: [URL] = []
+        var pending = [directory]
+        while let current = pending.popLast() {
+            let children = (try? FileManager.default.contentsOfDirectory(
+                at: current,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            )) ?? []
+            for child in children.sorted(by: { $0.path < $1.path }) {
+                switch child.pathExtension {
+                case "xcassets": assets.append(child)
+                case "xcstrings": strings.append(child)
+                default:
+                    if (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                        pending.append(child)
+                    }
+                }
+            }
+        }
+        return (assets, strings)
+    }
+}
