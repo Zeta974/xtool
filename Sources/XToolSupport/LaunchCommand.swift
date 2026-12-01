@@ -45,6 +45,10 @@ struct LaunchCommand: AsyncParsableCommand {
         on client: ClientDevice,
         imageDirectory: String? = nil
     ) async throws {
+        let heartbeat = try await CoreDeviceSupport.heartbeat(for: client)
+        defer { withExtendedLifetime(heartbeat) {} }
+
+        d.out.print("Looking up \(requested) on the device...")
         let bundleID = try await CoreDeviceSupport.resolveBundleID(requested, on: client)
 
         let info = try CoreDeviceSupport.deviceInfo(client)

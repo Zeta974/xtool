@@ -39,6 +39,8 @@ enum CoreDeviceSupport {
     /// as `XTL-<id>.<bundle ID from xtool.yml>`, so the bare ID is accepted too.
     static func resolveBundleID(_ requested: String, on client: ClientDevice) async throws -> String {
         let proxy = try InstallationProxyClient(device: client.device, label: "xtool-inst")
+        // An exact ID (what `xtool dev run` passes) needs only a synchronous lookup.
+        if (try? proxy.executable(forBundleID: requested)) != nil { return requested }
         let found = LockIsolated<[String]>([])
         try await proxy.browse(
             resultType: InstalledApp.self,
@@ -96,9 +98,23 @@ enum CoreDeviceSupport {
         return dir
     }
 
+    /// Over Wi-Fi the device closes every service connection (CoreDeviceProxy, the image
+    /// mounter, installation_proxy...) right after it opens unless the host keeps a lockdown
+    /// heartbeat going. `Connection` runs one for network devices. Connections are pooled, so
+    /// holding this also keeps the installer's connection (and its heartbeat) from being torn
+    /// down between installing and launching. Nil for USB devices.
+    static func heartbeat(for client: ClientDevice) async throws -> Connection? {
+        guard client.connectionType == .network else { return nil }
+        return try await Connection.connection(
+            forUDID: client.udid,
+            preferences: .init(lookupMode: .only(client.connectionType)),
+            progress: { _ in }
+        )
+    }
+
     /// A session for the device. Wi-Fi devices with a remembered pairing and address talk to
     /// lockdown over TCP directly; `XTL_COREDEVICE_VIA_USBMUXD=1` forces usbmuxd.
-    static func session(for client: ClientDevice) throws -> CoreDeviceSession {
+    static func session(for client: ClientDevice) async throws -> CoreDeviceSession {
         var direct: (address: String, pairingFile: URL)?
         if client.connectionType == .network,
            ProcessInfo.processInfo.environment["XTL_COREDEVICE_VIA_USBMUXD"] != "1",
@@ -110,6 +126,10 @@ enum CoreDeviceSupport {
             udid: client.udid, usbmuxdSocket: CoreDeviceSession.defaultUsbmuxdSocket, direct: direct
         )
         d.out.print("CoreDevice: reaching lockdown via \(session.route)")
+        if let heartbeat = try await heartbeat(for: client) {
+            session.keepAlive = heartbeat
+            d.out.print("CoreDevice: lockdown heartbeat running")
+        }
         return session
     }
 
@@ -120,7 +140,7 @@ enum CoreDeviceSupport {
         info: DeviceInfo,
         imageDirectory explicit: String? = nil
     ) async throws -> CoreDeviceSession {
-        let session = try Self.session(for: client)
+        let session = try await Self.session(for: client)
 
         if try session.developerModeStatus() == .disabled {
             throw Console.Error("""

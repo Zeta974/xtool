@@ -16,7 +16,14 @@ export XTL_IDEVICE_LOG="${XTL_IDEVICE_LOG:-debug}"
     xtool --version
     ls -la "$PREFIX/lib/libidevice_ffi.so" || echo "libidevice_ffi.so missing: reinstall with xtool-update"
     echo "== coredevice status"
-    xtool coredevice status
+    if ! xtool coredevice status; then
+        # Narrow down a failure: retry with TLS 1.2 only, then with idevice's original
+        # lockdown handling (see Android/idevice-xtool.patch).
+        echo "== coredevice status (TLS 1.2 only)"
+        XTL_IDEVICE_TLS=1.2 xtool coredevice status
+        echo "== coredevice status (lockdown kept open, SNI on)"
+        XTL_IDEVICE_KEEP_LOCKDOWN=1 XTL_IDEVICE_SNI=1 xtool coredevice status
+    fi
     echo "== build, install and launch $dir"
     (cd "$dir" && xtool dev run --launch)
     echo "== exit code $?"

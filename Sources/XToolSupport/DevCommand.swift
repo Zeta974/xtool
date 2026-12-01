@@ -266,6 +266,11 @@ struct DevRunCommand: AsyncParsableCommand {
 
         defer { d.out.print() }
 
+        // Shared with the installer (connections are pooled): keeps the device connection and
+        // its Wi-Fi heartbeat up from install through launch instead of tearing it down between.
+        let heartbeat: Connection? = if launch { try await CoreDeviceSupport.heartbeat(for: client) } else { nil }
+        defer { withExtendedLifetime(heartbeat) {} }
+
         let bundleID: String
         do {
             bundleID = try await installer.install(

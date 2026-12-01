@@ -48,7 +48,7 @@ jobs:
             ~/.cargo/git
             ~/.cache/rcodesign-target
             ~/.cache/xtool-idevice-src
-          key: rcodesign-android-${{ env.ANDROID_API }}-${{ hashFiles('Package.resolved', 'Android/build-idevice.sh') }}
+          key: rcodesign-android-${{ env.ANDROID_API }}-${{ hashFiles('Package.resolved', 'Android/build-idevice.sh', 'Android/idevice-xtool.patch') }}
           restore-keys: rcodesign-android-${{ env.ANDROID_API }}-
 
       - name: Build

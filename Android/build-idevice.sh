@@ -23,8 +23,13 @@ if [[ ! -d "$src/.git" ]]; then
 fi
 if [[ "$(git -C "$src" rev-parse HEAD)" != "$commit" ]]; then
     git -C "$src" fetch --quiet origin "$commit" || git -C "$src" fetch --quiet origin
-    git -C "$src" checkout --quiet --force "$commit"
 fi
+git -C "$src" checkout --quiet --force "$commit"
+
+# xtool's changes on top of the pinned commit (lockdown session handling and TLS options
+# for services reached over Wi-Fi). See the comments inside the patch.
+patch="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/idevice-xtool.patch"
+git -C "$src" apply "$patch"
 
 # -Bsymbolic: the library bundles a libplist-compatible plist_* API, and xtool also loads
 # the real libplist. Bind the library's own calls to its own definitions.

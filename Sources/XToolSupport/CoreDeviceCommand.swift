@@ -42,7 +42,7 @@ struct CoreDeviceStatusCommand: AsyncParsableCommand {
             d.out.print("iOS \(info.productVersion) predates CoreDevice; xtool uses lockdown services for it.")
             return
         }
-        let session = try CoreDeviceSupport.session(for: client)
+        let session = try await CoreDeviceSupport.session(for: client)
         // Report every step, so one run shows everything that works and what doesn't.
         var failed = false
         func step(_ name: String, _ body: () throws -> String) {

@@ -34,6 +34,10 @@ public final class CoreDeviceSession: @unchecked Sendable {
     private let usbmuxdSocket: String
     private let direct: (address: String, pairingFile: URL)?
 
+    /// Kept alive as long as the session, e.g. the lockdown heartbeat a Wi-Fi device needs
+    /// before it keeps service connections open.
+    public var keepAlive: (any Sendable)?
+
     private var rsdPort: UInt16 = 0
     private var adapter: OpaquePointer?
     private var handshake: OpaquePointer?
@@ -202,9 +206,10 @@ public final class CoreDeviceSession: @unchecked Sendable {
             let error = "Personalized".withCString {
                 lib.imageMounterLookupImage(mounter, $0, &signature, &length)
             }
-            // lookup fails when nothing of that type is mounted
-            if error != nil {
-                try? lib.check("lookup image", error)
+            // lookup fails with NotFound (code 20) when nothing of that type is mounted
+            do {
+                try lib.check("lookup image", error)
+            } catch let lookupError as IDeviceLibrary.CallError where lookupError.code == 20 {
                 return false
             }
             defer { lib.dataFree(signature, length) }
