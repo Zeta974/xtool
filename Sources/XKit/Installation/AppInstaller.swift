@@ -76,14 +76,19 @@ public actor AppInstaller {
     }
 
     public let ipa: URL
+    /// The unpacked .app inside `ipa`. When given, the app is streamed to the device like
+    /// Xcode does (with progress on the home screen), falling back to uploading `ipa`.
+    public let appDirectory: URL?
     public let udid: String
     public let connectionPreferences: Connection.Preferences
     public init(
         ipa: URL,
+        appDirectory: URL? = nil,
         udid: String,
         connectionPreferences: Connection.Preferences
     ) {
         self.ipa = ipa
+        self.appDirectory = appDirectory
         self.udid = udid
         self.connectionPreferences = connectionPreferences
     }
@@ -93,6 +98,10 @@ public actor AppInstaller {
 
     // synchronous
     public func install(progress: @escaping @Sendable (Stage) -> Void) async throws {
+        if let appDirectory, try await installStreaming(appDirectory, progress: progress) {
+            return
+        }
+
         let (connection, uploader, installer) = try await connect(progress: progress)
 
         let uploaded = try await uploader.upload(app: ipa) { currentProgress in
@@ -107,6 +116,35 @@ public actor AppInstaller {
         }
 
         _ = connection
+    }
+
+    /// Returns false if streaming isn't available, so the caller falls back to uploading the .ipa.
+    private func installStreaming(
+        _ app: URL,
+        progress: @escaping @Sendable (Stage) -> Void
+    ) async throws -> Bool {
+        guard ProcessInfo.processInfo.environment["XTL_STREAMING_INSTALL"] != "0" else { return false }
+        let connection = try await Connection.connection(
+            forUDID: udid,
+            preferences: connectionPreferences
+        ) {
+            progress(.connecting($0))
+        }
+        do {
+            let installer = try StreamingInstaller(device: connection.device, lockdown: connection.client)
+            try await installer.install(
+                app: app,
+                uploadProgress: { progress(.uploading($0)) },
+                installProgress: { progress(.installing($0, $1)) }
+            )
+            return true
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            let message = "Streaming install failed (\(error)); uploading the app instead.\n"
+            FileHandle.standardError.write(Data(message.utf8))
+            return false
+        }
     }
 
     private func connect(
