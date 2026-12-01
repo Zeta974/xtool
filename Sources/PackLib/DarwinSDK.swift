@@ -166,7 +166,27 @@ public struct DarwinSDK {
             keys["DTSDKBuild"] = build
             keys["DTPlatformBuild"] = build
         }
+        keys.merge(xcodeInfoPlistKeys()) { current, _ in current }
         return keys
+    }
+
+    /// Name of the file, at the root of an SDK bundle, holding the `DTXcode` and
+    /// `DTXcodeBuild` keys of the Xcode it was made from.
+    package static let xcodeInfoFileName = "xcode-info.plist"
+
+    /// `DTXcode` (e.g. "2660") and `DTXcodeBuild` of the Xcode the SDK was made from.
+    func xcodeInfoPlistKeys() -> [String: String] {
+        for file in [Self.xcodeInfoFileName, "Xcode.app/Contents/Info.plist"] {
+            let url = bundle.appendingPathComponent(file)
+            guard let data = try? Data(contentsOf: url),
+                  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            else { continue }
+            let keys = ["DTXcode", "DTXcodeBuild"].reduce(into: [String: String]()) { keys, key in
+                keys[key] = plist[key] as? String
+            }
+            if !keys.isEmpty { return keys }
+        }
+        return [:]
     }
 
     public func remove() throws {

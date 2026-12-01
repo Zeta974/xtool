@@ -7,6 +7,7 @@ import Dependencies
 import libunxip
 import Subprocess
 import XKit // HTTPClient, stdoutSafe
+import PackLib
 import XUtils // System.File{Path,Descriptor}
 
 // swiftlint:disable:next type_body_length
@@ -610,6 +611,17 @@ struct SDKBuilder {
                     // Slim SDKs omit Xcode.app and contain independent copies.
                     try FileManager.default.copyItem(at: child, to: dest)
                 }
+            }
+        }
+
+        // Products record the Xcode version (DTXcode); slim SDKs don't keep Xcode.app.
+        let xcodeInfo = appDir.appendingPathComponent("Contents/Info.plist")
+        if let data = try? Data(contentsOf: xcodeInfo),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            let keys = plist.filter { $0.key == "DTXcode" || $0.key == "DTXcodeBuild" }
+            if !keys.isEmpty {
+                try PropertyListSerialization.data(fromPropertyList: keys, format: .xml, options: 0)
+                    .write(to: output.appendingPathComponent(DarwinSDK.xcodeInfoFileName))
             }
         }
 

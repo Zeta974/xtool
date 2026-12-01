@@ -73,4 +73,12 @@ import Testing
         "DTSDKBuild": "24C5089c",
         "DTPlatformBuild": "24C5089c",
     ])
+
+    // The Xcode version, kept by `xtool sdk install` next to the SDK.
+    try PropertyListSerialization.data(
+        fromPropertyList: ["DTXcode": "2720", "DTXcodeBuild": "17G5040b"], format: .xml, options: 0
+    ).write(to: bundle.appendingPathComponent(DarwinSDK.xcodeInfoFileName))
+    let withXcode = try #require(DarwinSDK(bundle: bundle)).infoPlistKeys(platform: "iPhoneOS")
+    #expect(withXcode["DTXcode"] == "2720")
+    #expect(withXcode["DTXcodeBuild"] == "17G5040b")
 }

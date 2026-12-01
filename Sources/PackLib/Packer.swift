@@ -206,21 +206,12 @@ public struct Packer: Sendable {
             try await packFile(srcName: product.targetName, dstName: product.product)
         }
         group.addTask {
-            var info = product.infoPlist
-            // Like Xcode, record the SDK the product was built with.
-            for (key, value) in Packer.sdkInfoPlistKeys(triple: buildSettings.triple) where info[key] == nil {
-                info[key] = value
-            }
-
+            let info = Packer.bundleInfoPlist(for: product, triple: buildSettings.triple)
             if product.type == .application {
-                info["UIRequiredDeviceCapabilities"] = ["arm64"]
-                info["LSRequiresIPhoneOS"] = true
-                info["CFBundleSupportedPlatforms"] = Packer.cfBundleSupportedPlatforms(for: buildSettings.triple)
-            }
-
-            if let iconPath = product.iconPath {
-                let iconName = URL(fileURLWithPath: iconPath).deletingPathExtension().lastPathComponent
-                info["CFBundleIconFile"] = iconName
+                // Like Xcode: the bundle's type and creator code.
+                let type = (info["CFBundlePackageType"] as? String) ?? "APPL"
+                let creator = (info["CFBundleSignature"] as? String) ?? "????"
+                try Data((type + creator).utf8).write(to: outputURL.appendingPathComponent("PkgInfo"))
             }
 
             let infoPath = outputURL.appendingPathComponent("Info.plist")
@@ -231,6 +222,29 @@ public struct Packer: Sendable {
             )
             try encodedPlist.write(to: infoPath)
         }
+    }
+
+    /// The product's Info.plist with the keys Xcode adds when it builds a bundle.
+    static func bundleInfoPlist(for product: Plan.Product, triple: String) -> [String: any Sendable] {
+        var info = product.infoPlist
+        // Like Xcode, record the SDK the product was built with.
+        for (key, value) in sdkInfoPlistKeys(triple: triple) where info[key] == nil {
+            info[key] = value
+        }
+
+        // Xcode adds these to apps and their extensions alike.
+        if product.type == .application {
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
+            info["LSRequiresIPhoneOS"] = true
+        } else if info["UIRequiredDeviceCapabilities"] == nil {
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
+        }
+        info["CFBundleSupportedPlatforms"] = cfBundleSupportedPlatforms(for: triple)
+
+        if let iconPath = product.iconPath {
+            info["CFBundleIconFile"] = URL(fileURLWithPath: iconPath).deletingPathExtension().lastPathComponent
+        }
+        return info
     }
 
     /// Adds keys produced by resource compilation to an Info.plist. App icon keys from the

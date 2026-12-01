@@ -584,7 +584,8 @@ extension XcodeProjectPlanner {
                     guard value == "YES" else { continue }
                     switch name.dropLast("_Generation".count) {
                     case "UILaunchScreen":
-                        plist["UILaunchScreen"] = [String: any Sendable]()
+                        // Xcode writes the generated launch screen nested in itself.
+                        plist["UILaunchScreen"] = ["UILaunchScreen": [String: any Sendable]()]
                     case "UIApplicationSceneManifest":
                         plist["UIApplicationSceneManifest"] = ["UIApplicationSupportsMultipleScenes": true]
                     case "UIApplicationSupportsIndirectInputEvents":
@@ -639,7 +640,8 @@ extension XcodeProjectPlanner {
         if plist["CFBundleDevelopmentRegion"] == nil, let language = settings["DEVELOPMENT_LANGUAGE"] {
             plist["CFBundleDevelopmentRegion"] = language
         }
-        if module.target.kind == .application && plist["UIDeviceFamily"] == nil {
+        let isBundle = module.target.kind == .application || module.target.kind == .appExtension
+        if isBundle && plist["UIDeviceFamily"] == nil {
             let families = (settings["TARGETED_DEVICE_FAMILY"] ?? "1,2")
                 .split(separator: ",")
                 .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
