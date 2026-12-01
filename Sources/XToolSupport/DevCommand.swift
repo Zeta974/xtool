@@ -2,6 +2,7 @@ import XCLIUtils
 import Foundation
 import ArgumentParser
 import PackLib
+import XcodeProjects
 import XKit
 import Dependencies
 import XUtils
@@ -12,6 +13,23 @@ struct PackOperation {
             name: .shortAndLong,
             help: "Build with configuration"
         ) var configuration: BuildConfiguration = .debug
+
+        @Option(
+            help: ArgumentHelp(
+                "Xcode project to build: an .xcodeproj, an .xcworkspace or an XcodeGen project.yml",
+                discussion: """
+                By default, xtool builds the Swift package in the current directory if it has an \
+                xtool.yml, and otherwise the Xcode project it finds there.
+                """,
+                valueName: "path"
+            )
+        ) var project: String?
+
+        @Option(help: "Build the app that this Xcode scheme runs")
+        var scheme: String?
+
+        @Option(help: "Build this app target of the Xcode project")
+        var target: String?
 
         init() {}
 
@@ -26,19 +44,62 @@ struct PackOperation {
     var buildOptions = BuildOptions(configuration: .debug)
     var xcode = false
 
-    @discardableResult
-    func run() async throws -> URL {
-        // TODO: support running inside a child directory
+    /// What to build in the current directory.
+    enum Source {
+        case package
+        case xcodeProject(URL)
+    }
 
-        let contents = try FileManager.default.contentsOfDirectory(atPath: ".")
-        guard contents.contains("Package.swift")
-            || contents.contains(where: { $0.hasPrefix("Package@") && $0.hasSuffix(".swift") })
-            else {
-            throw Console.Error("Could not find Package.swift in this directory.")
+    func source() throws -> Source {
+        if let project = buildOptions.project {
+            return .xcodeProject(URL(fileURLWithPath: project))
         }
 
-        try await EnsureSDKOperation(quiet: true).run()
+        // TODO: support running inside a child directory
+        let contents = try FileManager.default.contentsOfDirectory(atPath: ".").sorted()
+        let hasPackage = contents.contains("Package.swift")
+            || contents.contains(where: { $0.hasPrefix("Package@") && $0.hasSuffix(".swift") })
+        if hasPackage && (contents.contains("xtool.yml") || xcode) {
+            return .package
+        }
 
+        // An XcodeGen spec is the source of truth for the .xcodeproj it generates.
+        if let spec = ["project.yml", "project.yaml"].first(where: contents.contains) {
+            return .xcodeProject(URL(fileURLWithPath: spec))
+        }
+        for ext in ["xcworkspace", "xcodeproj"] {
+            let matches = contents.filter { $0.hasSuffix(".\(ext)") }
+            if matches.count > 1 {
+                throw Console.Error("""
+                Found several .\(ext) files (\(matches.joined(separator: ", "))). \
+                Pick one with --project.
+                """)
+            }
+            if let match = matches.first {
+                return .xcodeProject(URL(fileURLWithPath: match))
+            }
+        }
+        if hasPackage {
+            return .package
+        }
+        throw Console.Error("Could not find Package.swift or an Xcode project in this directory.")
+    }
+
+    @discardableResult
+    func run() async throws -> URL {
+        switch try source() {
+        case .package:
+            try await EnsureSDKOperation(quiet: true).run()
+            return try await runPackage()
+        case .xcodeProject(let url):
+            if xcode {
+                throw Console.Error("\(url.lastPathComponent) is already an Xcode project.")
+            }
+            return try await runXcodeProject(url)
+        }
+    }
+
+    private func runPackage() async throws -> URL {
         d.out.print("Planning...")
 
         let schema: PackSchema
@@ -55,6 +116,54 @@ struct PackOperation {
 
         await LSPConfig.tryEnsure(using: schema)
 
+        return try await pack(schema: schema)
+    }
+
+    /// Builds an app target of an Xcode project by turning it into a Swift package
+    /// (in `xtool/.xtool-xcode`) and building that like any xtool project.
+    private func runXcodeProject(_ url: URL) async throws -> URL {
+        let configuration = buildOptions.configuration == .debug ? "Debug" : "Release"
+        d.out.print("Reading \(url.lastPathComponent)...")
+        let graph = try XcodeBuildGraph(contentsOf: url, configuration: configuration)
+        let app = try XcodeProjectPlanner.selectAppTarget(
+            in: graph,
+            scheme: buildOptions.scheme,
+            target: buildOptions.target
+        )
+
+        let projectRoot = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        let xtoolDir = projectRoot.appendingPathComponent("xtool", isDirectory: true)
+        try FileManager.default.createDirectory(at: xtoolDir, withIntermediateDirectories: true)
+        // Keep build products out of the project's git repository.
+        let gitignore = xtoolDir.appendingPathComponent(".gitignore")
+        if !FileManager.default.fileExists(atPath: gitignore.path) {
+            try? Data("*\n".utf8).write(to: gitignore)
+        }
+
+        d.out.print("Planning \(app.name) (\(graph.configuration)) from \(url.lastPathComponent)...")
+        let generated = try XcodeProjectPlanner(
+            graph: graph,
+            outputDirectory: xtoolDir.appendingPathComponent(".xtool-xcode", isDirectory: true),
+            warn: { d.out.print("warning: \($0)") }
+        ).generate(appTarget: app)
+
+        try await EnsureSDKOperation(quiet: true).run()
+
+        // Planner and Packer work on the package in the current directory.
+        let fileManager = FileManager.default
+        guard fileManager.changeCurrentDirectoryPath(generated.packageDirectory.path) else {
+            throw Console.Error("Could not enter \(generated.packageDirectory.path)")
+        }
+        defer { fileManager.changeCurrentDirectoryPath(projectRoot.path) }
+
+        let bundle = try await pack(schema: generated.schema)
+        let destination = xtoolDir.appendingPathComponent(bundle.lastPathComponent)
+        try? fileManager.removeItem(at: destination)
+        try fileManager.moveItem(at: bundle.absoluteURL, to: destination)
+        return destination
+    }
+
+    private func pack(schema: PackSchema) async throws -> URL {
         let buildSettings = try await BuildSettings(
             configuration: buildOptions.configuration,
             triple: triple ?? Self.defaultTriple,
@@ -121,7 +230,9 @@ struct DevBuildCommand: AsyncParsableCommand {
         commandName: "build",
         abstract: "Build app with SwiftPM",
         discussion: """
-        This command builds the SwiftPM-based iOS app in the current directory
+        This command builds the iOS app in the current directory: a SwiftPM-based app \
+        (with an xtool.yml), or an app target of an Xcode project (.xcodeproj, .xcworkspace \
+        or XcodeGen project.yml).
         """
     )
 
@@ -208,7 +319,9 @@ struct DevRunCommand: AsyncParsableCommand {
         commandName: "run",
         abstract: "Build and run app with SwiftPM",
         discussion: """
-        This command deploys the SwiftPM-based iOS app in the current directory
+        This command deploys the iOS app in the current directory: a SwiftPM-based app \
+        (with an xtool.yml), or an app target of an Xcode project (.xcodeproj, .xcworkspace \
+        or XcodeGen project.yml).
         """
     )
 

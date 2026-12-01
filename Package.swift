@@ -172,6 +172,7 @@ let package = Package(
                 "XToolSupport",
                 "XCLIUtils",
                 "PackLib",
+                "XcodeProjects",
                 .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "X509", package: "swift-certificates"),
                 .product(name: "CustomDump", package: "swift-custom-dump"),
@@ -180,6 +181,8 @@ let package = Package(
                 .product(name: "usbmuxd", package: "xtool-core"),
                 "SwiftyMobileDevice",
             ],
+            // sample projects read by the tests
+            exclude: ["Fixtures"],
             swiftSettings: swiftSettings,
         ),
         .target(
@@ -198,6 +201,7 @@ let package = Package(
                 "XKit",
                 "XCLIUtils",
                 "PackLib",
+                "XcodeProjects",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SystemPackage", package: "swift-system"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
@@ -214,6 +218,7 @@ let package = Package(
             dependencies: [
                 .product(name: "XcodeProj", package: "XcodeProj"),
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
+                .product(name: "Yams", package: "Yams"),
             ],
         ),
         .target(
