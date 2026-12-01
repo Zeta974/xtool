@@ -53,8 +53,8 @@ package enum DarwinFrontend {
         let attributes = try FileManager.default.attributesOfItem(atPath: original.path)
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         let mtime = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        // v2: the first version patched every site, which broke the compiler's own Swift code.
-        let key = "v2 \(size) \(Int64(mtime))"
+        // v3: earlier versions patched too many sites (breaking the compiler) or too few.
+        let key = "v3 \(size) \(Int64(mtime))"
         if let saved = try? String(contentsOf: stamp, encoding: .utf8) {
             if saved == "\(key) ok\n" { return nil }
             if saved == "\(key) patched\n",
@@ -93,27 +93,13 @@ package enum DarwinFrontend {
 
         try linkCompanions(of: directory, root: root, binDirectory: binDirectory)
 
-        // The same constant also shows up in the compiler's own Swift code (which runs on Android
-        // and must keep Android's mask), so only the one site that fixes the probe is changed.
-        let handle = try FileHandle(forUpdating: compiler)
-        var fixed = false
-        for site in sites {
-            try handle.seek(toOffset: UInt64(site))
-            try handle.write(contentsOf: correctedWord(at: site, in: bytes))
-            if (try? await probe(frontend: compiler)) == true {
-                fixed = true
-                break
-            }
-            try handle.seek(toOffset: UInt64(site))
-            try handle.write(contentsOf: bytes[site..<site + 4])
-        }
-        try handle.close()
+        let fixed = try await correctMask(in: compiler, original: bytes, sites: sites)
         guard fixed else {
             try? FileManager.default.removeItem(at: directory)
             throw Error(description: """
             This Swift compiler lays out types for iOS the Android way (wrong pointer spare bits), \
             which makes apps crash on launch, and xtool could not find where to correct it \
-            (\(original.path), \(sites.count) candidate(s) tried). \
+            (\(original.path), \(sites.count) candidate site(s)). \
             Please report this at https://github.com/xtool-org/xtool/issues
             """)
         }
@@ -211,6 +197,62 @@ package enum DarwinFrontend {
     // mov xN, #7 as either movz or orr (bitmask immediate)
     static let movz7: UInt32 = 0xD280_00E0
     static let orr7: UInt32 = 0xB240_0BE0
+
+    /// Applies the Apple mask at the fewest `sites` that make `compiler` pass the probe.
+    ///
+    /// The same constant also shows up in the compiler's own Swift code (which runs on Android and
+    /// must keep Android's mask), so changing every site breaks the compiler.
+    private static func correctMask(in compiler: URL, original bytes: Data, sites: [Int]) async throws -> Bool {
+        let handle = try FileHandle(forUpdating: compiler)
+        defer { try? handle.close() }
+        var applied: Set<Int> = []
+        func apply(_ wanted: Set<Int>) throws {
+            for site in applied.symmetricDifference(wanted) {
+                let word = wanted.contains(site) ? correctedWord(at: site, in: bytes) : bytes[site..<site + 4]
+                try handle.seek(toOffset: UInt64(site))
+                try handle.write(contentsOf: word)
+            }
+            try handle.synchronize()
+            applied = wanted
+        }
+        let found = try await minimalSubset(of: sites) { subset in
+            try apply(Set(subset))
+            return (try? await probe(frontend: compiler)) == true
+        }
+        guard let found else { return false }
+        try apply(Set(found))
+        return true
+    }
+
+    /// A 1-minimal subset of `all` for which `passes` holds (removing any one element breaks it),
+    /// found by delta debugging; `nil` if `passes` doesn't hold for `all` itself.
+    static func minimalSubset<T: Hashable>(
+        of all: [T],
+        passes: ([T]) async throws -> Bool
+    ) async throws -> [T]? {
+        guard try await passes(all) else { return nil }
+        var kept = all
+        var granularity = 2
+        while kept.count > 1 {
+            let size = (kept.count + granularity - 1) / granularity
+            var reduced = false
+            for start in stride(from: 0, to: kept.count, by: size) {
+                let chunk = Set(kept[start..<min(start + size, kept.count)])
+                let candidate = kept.filter { !chunk.contains($0) }
+                if !candidate.isEmpty, try await passes(candidate) {
+                    kept = candidate
+                    granularity = max(granularity - 1, 2)
+                    reduced = true
+                    break
+                }
+            }
+            if !reduced {
+                if granularity >= kept.count { break }
+                granularity = min(kept.count, granularity * 2)
+            }
+        }
+        return kept
+    }
 
     /// Byte offsets of every `movk xN, #0xf0, lsl #48` that follows a `mov xN, #7` (building
     /// `0x00F0000000000007`) in AArch64 code.
