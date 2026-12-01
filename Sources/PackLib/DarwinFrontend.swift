@@ -53,8 +53,8 @@ package enum DarwinFrontend {
         let attributes = try FileManager.default.attributesOfItem(atPath: original.path)
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         let mtime = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        // v3: earlier versions patched too many sites (breaking the compiler) or too few.
-        let key = "v3 \(size) \(Int64(mtime))"
+        // v4: earlier versions patched too many sites (breaking the compiler) or too few.
+        let key = "v4 \(size) \(Int64(mtime))"
         if let saved = try? String(contentsOf: stamp, encoding: .utf8) {
             if saved == "\(key) ok\n" { return nil }
             if saved == "\(key) patched\n",
@@ -203,10 +203,11 @@ package enum DarwinFrontend {
     /// The same constant also shows up in the compiler's own Swift code (which runs on Android and
     /// must keep Android's mask), so changing every site breaks the compiler.
     private static func correctMask(in compiler: URL, original bytes: Data, sites: [Int]) async throws -> Bool {
-        let handle = try FileHandle(forUpdating: compiler)
-        defer { try? handle.close() }
         var applied: Set<Int> = []
         func apply(_ wanted: Set<Int>) throws {
+            // Closed before every probe: exec fails with ETXTBSY while the file is open for writing.
+            let handle = try FileHandle(forUpdating: compiler)
+            defer { try? handle.close() }
             for site in applied.symmetricDifference(wanted) {
                 let word = wanted.contains(site) ? correctedWord(at: site, in: bytes) : bytes[site..<site + 4]
                 try handle.seek(toOffset: UInt64(site))
