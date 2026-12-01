@@ -91,36 +91,7 @@ package enum DarwinFrontend {
         try bytes.write(to: compiler)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: compiler.path)
 
-        // Same resources and companion tools as the original.
-        let libDirectory = directory.appendingPathComponent("lib")
-        try FileManager.default.createDirectory(at: libDirectory, withIntermediateDirectories: true)
-        // All of lib/, in case the copied tools find their libraries through $ORIGIN/../lib.
-        for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("lib").path) {
-            try? FileManager.default.createSymbolicLink(
-                at: libDirectory.appendingPathComponent(name),
-                withDestinationURL: root.appendingPathComponent("lib/\(name)")
-            )
-        }
-        try FileManager.default.createSymbolicLink(
-            atPath: directory.appendingPathComponent("bin/swift-frontend").path, withDestinationPath: "swiftc"
-        )
-        // swift-driver looks for swift-frontend next to its own (resolved) path, so it must be a
-        // real copy rather than a symlink to the original.
-        let driver = binDirectory.appendingPathComponent("swift-driver")
-        if FileManager.default.fileExists(atPath: driver.path) {
-            try FileManager.default.copyItem(
-                at: driver.resolvingSymlinksInPath(),
-                to: directory.appendingPathComponent("bin/swift-driver")
-            )
-        }
-        for name in try FileManager.default.contentsOfDirectory(atPath: binDirectory.path)
-        where ["swift", "clang", "ld", "lld", "llvm-"].contains(where: name.hasPrefix)
-            && !["swiftc", "swift-frontend", "swift-driver"].contains(name) {
-            try? FileManager.default.createSymbolicLink(
-                at: directory.appendingPathComponent("bin/\(name)"),
-                withDestinationURL: binDirectory.appendingPathComponent(name)
-            )
-        }
+        try linkCompanions(of: directory, root: root, binDirectory: binDirectory)
 
         // The same constant also shows up in the compiler's own Swift code (which runs on Android
         // and must keep Android's mask), so only the one site that fixes the probe is changed.
@@ -156,6 +127,39 @@ package enum DarwinFrontend {
         """.utf8).write(to: toolset)
         try Data("\(key) patched\n".utf8).write(to: stamp)
         return toolset
+    }
+
+    /// Same resources and companion tools as the original toolchain at `root`.
+    private static func linkCompanions(of directory: URL, root: URL, binDirectory: URL) throws {
+        let libDirectory = directory.appendingPathComponent("lib")
+        try FileManager.default.createDirectory(at: libDirectory, withIntermediateDirectories: true)
+        // All of lib/, in case the copied tools find their libraries through $ORIGIN/../lib.
+        for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("lib").path) {
+            try? FileManager.default.createSymbolicLink(
+                at: libDirectory.appendingPathComponent(name),
+                withDestinationURL: root.appendingPathComponent("lib/\(name)")
+            )
+        }
+        try FileManager.default.createSymbolicLink(
+            atPath: directory.appendingPathComponent("bin/swift-frontend").path, withDestinationPath: "swiftc"
+        )
+        // swift-driver looks for swift-frontend next to its own (resolved) path, so it must be a
+        // real copy rather than a symlink to the original.
+        let driver = binDirectory.appendingPathComponent("swift-driver")
+        if FileManager.default.fileExists(atPath: driver.path) {
+            try FileManager.default.copyItem(
+                at: driver.resolvingSymlinksInPath(),
+                to: directory.appendingPathComponent("bin/swift-driver")
+            )
+        }
+        for name in try FileManager.default.contentsOfDirectory(atPath: binDirectory.path)
+        where ["swift", "clang", "ld", "lld", "llvm-"].contains(where: name.hasPrefix)
+            && !["swiftc", "swift-frontend", "swift-driver"].contains(name) {
+            try? FileManager.default.createSymbolicLink(
+                at: directory.appendingPathComponent("bin/\(name)"),
+                withDestinationURL: binDirectory.appendingPathComponent(name)
+            )
+        }
     }
 
     /// Whether `frontend` uses Apple's arm64 spare bits for an iOS target.
