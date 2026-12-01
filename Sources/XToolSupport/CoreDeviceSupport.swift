@@ -1,0 +1,100 @@
+import Foundation
+import ConcurrencyExtras
+import Dependencies
+import SwiftyMobileDevice
+import XCLIUtils
+import XKit
+import XUtils
+
+/// Helpers for iOS 17+ developer services over the CoreDevice tunnel.
+enum CoreDeviceSupport {
+    /// Where the personalized developer disk image is fetched from when the user
+    /// doesn't supply one. It is the same `iOS_DDI` image Xcode ships; the device only
+    /// mounts it after Apple's TSS server signs a ticket for its exact contents.
+    static let defaultImageBaseURL = URL(
+        string: "https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/main/PersonalizedImages/Xcode_iOS_DDI_Personalized"
+    )!
+    static let imageFiles = ["BuildManifest.plist", "Image.dmg.trustcache", "Image.dmg"]
+
+    struct DeviceInfo {
+        var productVersion: String
+        var majorVersion: Int
+        var uniqueChipID: UInt64?
+    }
+
+    static func deviceInfo(_ client: ClientDevice) throws -> DeviceInfo {
+        let lockdown = try LockdownClient(device: client.device, label: "xtool", performHandshake: true)
+        let version = try lockdown.value(ofType: String.self, forDomain: nil, key: "ProductVersion")
+        let major = Int(version.split(separator: ".").first ?? "") ?? 0
+        let ecid = try? lockdown.value(ofType: UInt64.self, forDomain: nil, key: "UniqueChipID")
+        return DeviceInfo(productVersion: version, majorVersion: major, uniqueChipID: ecid)
+    }
+
+    /// A directory holding the personalized DDI: `explicit` (or `$XTL_DDI_DIR`) if given,
+    /// else a cached download.
+    static func imageDirectory(explicit: String?) async throws -> URL {
+        if let path = explicit ?? ProcessInfo.processInfo.environment["XTL_DDI_DIR"], !path.isEmpty {
+            let dir = URL(fileURLWithPath: path, isDirectory: true)
+            for file in imageFiles where !FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
+                throw Console.Error("""
+                \(dir.path) is missing \(file). It should hold Image.dmg, Image.dmg.trustcache and \
+                BuildManifest.plist (from Xcode's iOS_DDI.dmg, Restore folder).
+                """)
+            }
+            return dir
+        }
+
+        let dir = XToolCache.directory.appendingPathComponent("ddi/ios17-personalized", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        @Dependency(\.httpClient) var httpClient
+        for file in imageFiles {
+            let dest = dir.appendingPathComponent(file)
+            if FileManager.default.fileExists(atPath: dest.path) { continue }
+            d.out.print("Downloading developer disk image: \(file)...")
+            let url = defaultImageBaseURL.appendingPathComponent(file)
+            let (_, body) = try await httpClient.makeRequest(HTTPRequest(url: url))
+            let partial = dest.appendingPathExtension("part")
+            try body.write(to: partial)
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: partial, to: dest)
+        }
+        return dir
+    }
+
+    /// Opens a CoreDevice session to an iOS 17+ device and makes sure the developer disk
+    /// image is mounted (mounting it if needed).
+    static func readySession(
+        for client: ClientDevice,
+        info: DeviceInfo,
+        imageDirectory explicit: String? = nil
+    ) async throws -> CoreDeviceSession {
+        let session = try CoreDeviceSession(udid: client.udid, usbmuxdSocket: CoreDeviceSession.defaultUsbmuxdSocket)
+
+        if try session.developerModeStatus() == .disabled {
+            throw Console.Error("""
+            Developer Mode is off on \(client.deviceName). Turn it on in Settings > Privacy & Security \
+            > Developer Mode (it appears once a development-signed app is installed), restart the \
+            device when asked, then try again.
+            """)
+        }
+
+        if try !session.isPersonalizedImageMounted() {
+            guard let ecid = info.uniqueChipID else {
+                throw Console.Error("Could not read the device's UniqueChipID, needed to mount the developer disk image.")
+            }
+            let dir = try await imageDirectory(explicit: explicit)
+            d.out.print("Mounting developer disk image (Apple signs it for this device)...")
+            let lastShown = LockIsolated(-1)
+            try session.mountPersonalizedImage(from: dir, uniqueChipID: ecid) { fraction in
+                let percent = Int(fraction * 100) / 10 * 10
+                let isNew = lastShown.withValue { last in
+                    defer { last = max(last, percent) }
+                    return percent > last
+                }
+                if isNew { d.out.print("  \(percent)%") }
+            }
+            d.out.print("Developer disk image mounted.")
+        }
+        return session
+    }
+}

@@ -11,6 +11,8 @@ for tool in xtool-update adopt-sdk.sh xtool-usb; do
 done
 # USB without root: usbmuxd that adopts the fd from termux-usb (run via xtool-usb)
 [[ -f "$here/bin/xtool-usbmuxd" ]] && install -m 755 "$here/bin/xtool-usbmuxd" "$PREFIX/bin/xtool-usbmuxd"
+# CoreDevice library for iOS 17+ launch and developer disk image mounting (loaded at runtime)
+[[ -f "$here/lib/libidevice_ffi.so" ]] && install -m 644 "$here/lib/libidevice_ffi.so" "$PREFIX/lib/libidevice_ffi.so"
 [[ -f "$here/BUILD_INFO" ]] && cat "$here/BUILD_INFO"
 echo "Installed: $(command -v xtool)"
 xtool --version || true
