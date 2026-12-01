@@ -77,6 +77,8 @@ public struct XcodeBuildGraph: Sendable {
         public var entitlements: [String: any Sendable]?
         /// Names of Run Script build phases.
         public var scriptPhases: [String]
+        /// The file that defines the target: an `.xcodeproj`, or an XcodeGen spec.
+        public var projectURL: URL?
 
         public init(
             name: String,

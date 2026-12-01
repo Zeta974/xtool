@@ -172,13 +172,20 @@ public struct XcodeProjectPlanner: Sendable {
             entitlementsPath: try writeEntitlements(for: appModule),
             resources: try resources(of: appModule),
             extensions: extensionSchemas.isEmpty ? nil : extensionSchemas,
-            skipLSP: true
+            skipLSP: true,
+            teamID: appModule.settings["DEVELOPMENT_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
         )
         return Result(
             packageDirectory: outputDirectory,
             schema: try PackSchema(validating: base),
             appTarget: app.name
         )
+    }
+
+    /// The entitlements file a target is signed with (`CODE_SIGN_ENTITLEMENTS`, with build
+    /// settings expanded), if it has one.
+    public func entitlementsFile(of target: XcodeBuildGraph.Target) throws -> URL? {
+        try module(for: target).path("CODE_SIGN_ENTITLEMENTS")
     }
 
     // MARK: - Modules

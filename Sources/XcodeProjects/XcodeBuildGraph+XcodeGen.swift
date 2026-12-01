@@ -62,7 +62,7 @@ extension XcodeBuildGraph {
             if targetSpec["platform"] is [Any] {
                 warnings.append("Target '\(targetName)' is multi-platform; only its iOS variant is built.")
             }
-            let target = try reader.target(
+            var target = try reader.target(
                 named: targetName,
                 spec: targetSpec,
                 options: options,
@@ -71,6 +71,7 @@ extension XcodeBuildGraph {
                 warnings: &warnings
             )
             if target.kind == .other("unknown") { continue }
+            target.projectURL = url
             targets.append(target)
         }
 

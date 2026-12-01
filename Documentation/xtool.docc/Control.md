@@ -155,6 +155,24 @@ Then, tell xtool about it via `xtool.yml`:
 entitlementsPath: App.entitlements
 ```
 
+Or let xtool do both, like the Signing & Capabilities tab in Xcode:
+
+```sh
+xtool dev capabilities add homekit
+```
+
+`xtool dev capabilities` lists the app's capabilities and the ones you can add, and marks the ones a free team can't sign with.
+
+## Choose the signing team
+
+xtool signs with the team you picked at login. To sign this app with another team every time, set its team ID in `xtool.yml`:
+
+```yaml
+teamID: ABCDE12345
+```
+
+`--team <ID or name>` overrides it for one command, and `xtool auth team` changes your default team.
+
 > Troubleshooting:
 >
 > There are a number of situations in which xtool may not be able to successfully apply an entitlement to your app.

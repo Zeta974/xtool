@@ -92,6 +92,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
 
     #expect(result.schema.bundleID == "com.example.demo")
     #expect(result.schema.product == "Demo")
+    #expect(result.schema.teamID == "ABCDE12345")
     let ext = try #require(result.schema.extensions?.first)
     #expect(ext.product == "Widget")
     #expect(ext.bundleID == "com.example.demo.widget")

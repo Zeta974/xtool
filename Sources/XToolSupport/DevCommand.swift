@@ -85,8 +85,15 @@ struct PackOperation {
         throw Console.Error("Could not find Package.swift or an Xcode project in this directory.")
     }
 
+    struct Output {
+        /// The built .app (or the generated .xcodeproj).
+        var url: URL
+        /// The team the project asks to sign with (DEVELOPMENT_TEAM or xtool.yml teamID).
+        var teamID: String?
+    }
+
     @discardableResult
-    func run() async throws -> URL {
+    func run() async throws -> Output {
         switch try source() {
         case .package:
             try await EnsureSDKOperation(quiet: true).run()
@@ -99,7 +106,7 @@ struct PackOperation {
         }
     }
 
-    private func runPackage() async throws -> URL {
+    private func runPackage() async throws -> Output {
         d.out.print("Planning...")
 
         let schema: PackSchema
@@ -116,12 +123,12 @@ struct PackOperation {
 
         await LSPConfig.tryEnsure(using: schema)
 
-        return try await pack(schema: schema)
+        return Output(url: try await pack(schema: schema), teamID: schema.teamID)
     }
 
     /// Builds an app target of an Xcode project by turning it into a Swift package
     /// (in `xtool/.xtool-xcode`) and building that like any xtool project.
-    private func runXcodeProject(_ url: URL) async throws -> URL {
+    private func runXcodeProject(_ url: URL) async throws -> Output {
         let configuration = buildOptions.configuration == .debug ? "Debug" : "Release"
         d.out.print("Reading \(url.lastPathComponent)...")
         let graph = try XcodeBuildGraph(contentsOf: url, configuration: configuration)
@@ -160,7 +167,7 @@ struct PackOperation {
         let destination = xtoolDir.appendingPathComponent(bundle.lastPathComponent)
         try? fileManager.removeItem(at: destination)
         try fileManager.moveItem(at: bundle.absoluteURL, to: destination)
-        return destination
+        return Output(url: destination, teamID: generated.schema.teamID)
     }
 
     private func pack(schema: PackSchema) async throws -> URL {
@@ -221,7 +228,7 @@ struct DevXcodeCommand: AsyncParsableCommand {
 
     func run() async throws {
         let result = try await PackOperation(xcode: true).run()
-        d.out.print("Wrote to \(result.path)")
+        d.out.print("Wrote to \(result.url.path)")
     }
 }
 
@@ -255,6 +262,8 @@ struct DevBuildCommand: AsyncParsableCommand {
         )
     ) var triple: String?
 
+    @OptionGroup var teamOptions: SigningTeamOptions
+
     func run() async throws {
         let signingAuthToken: AuthToken?
         if sign {
@@ -266,15 +275,22 @@ struct DevBuildCommand: AsyncParsableCommand {
             signingAuthToken = nil
         }
 
-        let url = try await PackOperation(
+        let output = try await PackOperation(
             triple: triple,
             buildOptions: packOptions
         ).run()
+        let url = output.url
 
         if let signingAuthToken {
+            let signing = try await SigningTeam.resolve(
+                signingAuthToken,
+                requested: teamOptions.team,
+                project: output.teamID
+            )
+            await signing.warnAboutPaidEntitlements(in: url)
             let installDelegate = XToolInstallerDelegate()
             let installer = IntegratedInstaller(
-                auth: signingAuthToken.authData(),
+                auth: signing.token.authData(),
                 delegate: installDelegate
             )
             do {
@@ -351,8 +367,11 @@ struct DevRunCommand: AsyncParsableCommand {
 
     @OptionGroup var connectionOptions: ConnectionOptions
 
+    @OptionGroup var teamOptions: SigningTeamOptions
+
     func run() async throws {
-        let output = try await PackOperation(triple: triple, buildOptions: packOptions).run()
+        let built = try await PackOperation(triple: triple, buildOptions: packOptions).run()
+        let output = built.url
 
         #if os(macOS)
         if simulator {
@@ -361,14 +380,19 @@ struct DevRunCommand: AsyncParsableCommand {
         }
         #endif
 
-        let token = try AuthToken.saved()
+        let signing = try await SigningTeam.resolve(
+            try AuthToken.saved(),
+            requested: teamOptions.team,
+            project: built.teamID
+        )
+        await signing.warnAboutPaidEntitlements(in: output)
 
         let client = try await connectionOptions.client()
         d.out.print("Installing to device: \(client.deviceName) (udid: \(client.udid))")
 
         let installDelegate = XToolInstallerDelegate()
         let installer = IntegratedInstaller(
-            auth: token.authData(),
+            auth: signing.token.authData(),
             delegate: installDelegate
         )
 
@@ -398,6 +422,7 @@ struct DevCommand: AsyncParsableCommand {
             DevXcodeCommand.self,
             DevBuildCommand.self,
             DevRunCommand.self,
+            CapabilitiesCommand.self,
             DevBSPCommand.self,
         ],
         defaultSubcommand: DevRunCommand.self

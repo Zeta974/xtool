@@ -42,12 +42,14 @@ extension XcodeBuildGraph {
 
         for target in root.targets {
             guard let native = target as? PBXNativeTarget else { continue }
-            targets.append(try readTarget(
+            var result = try readTarget(
                 native,
                 projectLevels: projectLevels,
                 sourceRoot: sourceRoot,
                 localPackages: localPackages
-            ))
+            )
+            result.projectURL = url
+            targets.append(result)
         }
 
         let resolved = url.appendingPathComponent("project.xcworkspace/xcshareddata/swiftpm/Package.resolved")

@@ -33,6 +33,30 @@ From the project, xtool takes:
 - Swift packages (remote and local), with the versions pinned in the project's `Package.resolved`.
 - Swift settings: `SWIFT_VERSION`, `SWIFT_ACTIVE_COMPILATION_CONDITIONS`, default `MainActor` isolation, approachable concurrency, upcoming features, `OTHER_SWIFT_FLAGS` and a bridging header.
 
+## Teams and capabilities
+
+As in Xcode's Signing & Capabilities tab, you pick the team that signs the app and the capabilities it has. This works for Xcode projects and for xtool.yml packages.
+
+The team is chosen in this order:
+
+1. `--team <ID or name>` on `xtool dev build --sign`, `xtool dev run` or `xtool install`.
+2. The project's team: `DEVELOPMENT_TEAM` in an Xcode project, or `teamID` in xtool.yml. If you aren't a member of that team, xtool warns and uses your default team.
+3. Your default team, chosen at login. Change it with `xtool auth team` (it lists your teams and asks), or `xtool auth team "Team name"`. `xtool auth team --list` shows your teams and which ones are free.
+
+Capabilities are entitlements:
+
+```sh
+xtool dev capabilities                       # what the app has, and what you can add
+xtool dev capabilities add push-notifications
+xtool dev capabilities add app-groups group.com.example.shared
+xtool dev capabilities add associated-domains applinks:example.com --target MyApp
+xtool dev capabilities remove app-groups
+```
+
+`add` and `remove` edit the target's entitlements file (`CODE_SIGN_ENTITLEMENTS`, or `entitlementsPath` in xtool.yml). When there isn't one yet, xtool creates `<Target>/<Target>.entitlements` and sets `CODE_SIGN_ENTITLEMENTS` on the target, like Xcode does. An XcodeGen target that lists its entitlements under `entitlements: properties:` is edited in `project.yml` instead.
+
+A free team (a "Personal Team") can't sign with every capability. Push notifications, Sign in with Apple, associated domains, Siri and the other capabilities marked *paid team only* are left out of the app when it's signed with a free team, and xtool says so before installing.
+
 ## Limitations
 
 xtool warns about what it skips:
