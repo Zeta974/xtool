@@ -30,6 +30,41 @@ enum CoreDeviceSupport {
         return DeviceInfo(productVersion: version, majorVersion: major, uniqueChipID: ecid)
     }
 
+    private struct InstalledApp: Decodable {
+        let bundleID: String
+        private enum CodingKeys: String, CodingKey { case bundleID = "CFBundleIdentifier" }
+    }
+
+    /// Finds the installed bundle ID for `requested`. Free-account provisioning installs apps
+    /// as `XTL-<id>.<bundle ID from xtool.yml>`, so the bare ID is accepted too.
+    static func resolveBundleID(_ requested: String, on client: ClientDevice) async throws -> String {
+        let proxy = try InstallationProxyClient(device: client.device, label: "xtool-inst")
+        let found = LockIsolated<[String]>([])
+        try await proxy.browse(
+            resultType: InstalledApp.self,
+            options: .init(applicationType: "User", returnAttributes: ["CFBundleIdentifier"])
+        ) { _, _, apps in
+            if case .success(let apps) = apps {
+                found.withValue { $0 += apps.map(\.bundleID) }
+            }
+        }
+        let installed = found.value
+        if installed.contains(requested) { return requested }
+        let matches = installed.filter {
+            $0.hasPrefix("XTL-") && $0.split(separator: ".", maxSplits: 1).last.map(String.init) == requested
+        }
+        switch matches.count {
+        case 1:
+            return matches[0]
+        case 0:
+            throw Console.Error("No installed app has the bundle ID '\(requested)'.")
+        default:
+            throw Console.Error("""
+            Several installed apps match '\(requested)': \(matches.joined(separator: ", ")). Pass the full ID.
+            """)
+        }
+    }
+
     /// A directory holding the personalized DDI: `explicit` (or `$XTL_DDI_DIR`) if given,
     /// else a cached download.
     static func imageDirectory(explicit: String?) async throws -> URL {

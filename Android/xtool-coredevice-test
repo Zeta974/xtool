@@ -1,0 +1,25 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Smoke test for iOS 17+ CoreDevice support: build, install and launch an xtool project
+# (default: ~/Hello) with idevice's debug log on, saving everything to a log file.
+#
+# usage: xtool-coredevice-test [project-dir]
+set -uo pipefail
+
+dir="${1:-$HOME/Hello}"
+log="$HOME/xtool-coredevice-test.log"
+export XTL_IDEVICE_LOG="${XTL_IDEVICE_LOG:-debug}"
+
+[[ -f "$dir/xtool.yml" ]] || { echo "no xtool.yml in $dir (create one with: xtool new Hello)" >&2; exit 1; }
+
+{
+    echo "== $(date -u +%FT%TZ)"
+    xtool --version
+    ls -la "$PREFIX/lib/libidevice_ffi.so" || echo "libidevice_ffi.so missing: reinstall with xtool-update"
+    echo "== coredevice status"
+    xtool coredevice status
+    echo "== build, install and launch $dir"
+    (cd "$dir" && xtool dev run --launch)
+    echo "== exit code $?"
+} 2>&1 | tee "$log"
+
+echo "Log saved to $log"

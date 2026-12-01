@@ -76,6 +76,7 @@ public final class IDeviceLibrary: @unchecked Sendable {
             if let handle = dlopen(candidate, RTLD_NOW | RTLD_LOCAL) {
                 self.handle = handle
                 try bindAll()
+                enableLogging()
                 return
             }
             lastError = dlerror().map { String(cString: $0) }
@@ -177,6 +178,18 @@ public final class IDeviceLibrary: @unchecked Sendable {
         imageMounterLookupImage = try symbol("image_mounter_lookup_image")
         imageMounterQueryDeveloperModeStatus = try symbol("image_mounter_query_developer_mode_status")
         imageMounterMountPersonalizedWithCallback = try symbol("image_mounter_mount_personalized_with_callback")
+    }
+
+    /// `XTL_IDEVICE_LOG=error|warn|info|debug|trace` prints idevice's own log to stderr.
+    private func enableLogging() {
+        let levels = ["error": 1, "warn": 2, "info": 3, "debug": 4, "trace": 5]
+        guard let name = ProcessInfo.processInfo.environment["XTL_IDEVICE_LOG"]?.lowercased(),
+              let level = levels[name],
+              let initLogger: @convention(c) (Int32, Int32, UnsafeMutablePointer<CChar>?) -> Int32
+                = try? symbol("idevice_init_logger")
+        else { return }
+        // console level, file level (disabled), no log file
+        _ = initLogger(Int32(level), 0, nil)
     }
 
     // MARK: - Errors

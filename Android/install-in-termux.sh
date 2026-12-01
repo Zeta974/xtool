@@ -6,7 +6,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
     libusb libimobiledevice-glue termux-api
 install -m 755 "$here/bin/xtool" "$PREFIX/bin/xtool"
-for tool in xtool-update adopt-sdk.sh xtool-usb; do
+for tool in xtool-update adopt-sdk.sh xtool-usb xtool-coredevice-test; do
     [[ -f "$here/$tool" ]] && install -m 755 "$here/$tool" "$PREFIX/bin/${tool%.sh}"
 done
 # USB without root: usbmuxd that adopts the fd from termux-usb (run via xtool-usb)

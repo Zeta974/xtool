@@ -34,6 +34,18 @@ struct LaunchCommand: AsyncParsableCommand {
 
     func run() async throws {
         let client = try await connectionOptions.client()
+        try await Self.launch(bundleID: bundleID, arguments: args, on: client, imageDirectory: imageDirectory)
+    }
+
+    /// Launches an installed app. `bundleID` may also be the ID from xtool.yml, without the
+    /// `XTL-<id>.` prefix that free-account provisioning adds.
+    static func launch(
+        bundleID requested: String,
+        arguments args: [String] = [],
+        on client: ClientDevice,
+        imageDirectory: String? = nil
+    ) async throws {
+        let bundleID = try await CoreDeviceSupport.resolveBundleID(requested, on: client)
 
         let info = try CoreDeviceSupport.deviceInfo(client)
         if info.majorVersion >= 17 {
