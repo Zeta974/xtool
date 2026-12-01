@@ -104,7 +104,7 @@ jobs:
             --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME} (PR #2). In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-install-preview/xtool-android-aarch64.tar.gz xtool-update\`"
 
       - name: Publish "android-coredevice-preview" prerelease (iOS 17+ CoreDevice tunnel work)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-ppjt4c'
+        if: github.ref == 'refs/heads/claude/project-thread-ppjt4c'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
