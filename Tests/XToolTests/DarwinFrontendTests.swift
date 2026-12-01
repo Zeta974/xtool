@@ -48,3 +48,19 @@ private func words(_ data: Data) -> [UInt32] {
     """
     #expect(DarwinFrontend.probeSize(fromIR: ir) == 9)
 }
+
+@Test func findsMinimalSubset() async throws {
+    let all = Array(0..<322)
+    var calls = 0
+    let found = try await DarwinFrontend.minimalSubset(of: all) { subset in
+        calls += 1
+        return subset.contains(17) && subset.contains(200) && subset.contains(201)
+    }
+    #expect(found.map(Set.init) == [17, 200, 201])
+    #expect(calls < 120)
+}
+
+@Test func minimalSubsetIsNilWhenNothingPasses() async throws {
+    let found = try await DarwinFrontend.minimalSubset(of: [1, 2, 3]) { _ in false }
+    #expect(found == nil)
+}
