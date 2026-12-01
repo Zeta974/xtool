@@ -154,7 +154,7 @@ struct PackOperation {
         guard fileManager.changeCurrentDirectoryPath(generated.packageDirectory.path) else {
             throw Console.Error("Could not enter \(generated.packageDirectory.path)")
         }
-        defer { fileManager.changeCurrentDirectoryPath(projectRoot.path) }
+        defer { _ = fileManager.changeCurrentDirectoryPath(projectRoot.path) }
 
         let bundle = try await pack(schema: generated.schema)
         let destination = xtoolDir.appendingPathComponent(bundle.lastPathComponent)
