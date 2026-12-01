@@ -25,6 +25,10 @@ public struct Packer: Sendable {
         }
 
         let packageSwift = packageDir.appendingPathComponent("Package.swift")
+        let platformFlags = Dictionary(uniqueKeysWithValues: plan.allProducts.map {
+            let flags = Packer.platformVersionFlags(triple: buildSettings.triple, deploymentTarget: $0.deploymentTarget)
+            return ($0.targetName, flags)
+        })
         let contents = """
         // swift-tools-version: 6.0
         import PackageDescription
@@ -45,7 +49,7 @@ public struct Packer: Sendable {
                             dependencies: [
                                 .product(name: "\($0.product)", package: "RootPackage"),
                             ],
-                            linkerSettings: \($0.linkerSettings)
+                            linkerSettings: \($0.linkerSettings(extraFlags: platformFlags[$0.targetName] ?? []))
                         )
                         """
                     }
@@ -264,13 +268,39 @@ public struct Packer: Sendable {
     }
 }
 
+extension Packer {
+    /// `-platform_version` for the linker, naming the SDK the app is built against.
+    ///
+    /// iOS decides how an app looks and behaves (e.g. the iOS 26 design) from the SDK version in
+    /// its `LC_BUILD_VERSION`. Off macOS, nothing reads the SDK's SDKSettings.json at link time, so
+    /// that version ends up equal to the deployment target, and the app gets the old look. Apple's
+    /// ld and lld both let the last `-platform_version` for a platform win.
+    static func platformVersionFlags(triple: String, deploymentTarget: String) -> [String] {
+        #if os(macOS)
+        return []
+        #else
+        guard let platform = cfBundleSupportedPlatforms(for: triple).first,
+              let sdkVersion = (try? DarwinSDK.current())?.platformSDKVersion(platform: platform)
+        else { return [] }
+        let name = switch platform {
+        case "iPhoneSimulator": "ios-simulator"
+        case "MacOSX": "macos"
+        default: "ios"
+        }
+        return ["-platform_version", name, deploymentTarget, sdkVersion].flatMap { ["-Xlinker", $0] }
+        #endif
+    }
+}
+
 extension Plan.Product {
-    fileprivate var linkerSettings: String {
-        switch self.type {
+    fileprivate func linkerSettings(extraFlags: [String]) -> String {
+        let extra = extraFlags.map { "\"\($0)\", " }.joined()
+        return switch self.type {
         case .application: """
         [
             .unsafeFlags([
                 "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
+                \(extra)
             ]),
         ]
         """
@@ -285,6 +315,7 @@ extension Plan.Product {
                 "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../../Frameworks",
                 // ...as well as our own
                 "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
+                \(extra)
             ]),
         ]
         """
