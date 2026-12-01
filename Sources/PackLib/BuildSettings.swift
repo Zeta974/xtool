@@ -73,8 +73,8 @@ public struct BuildSettings: Sendable {
 
         #if os(Android)
         // Swift compilers built for Android use Android's pointer layout for iOS too.
-        if triple.contains("-apple-"), let frontend = try await DarwinFrontend.frontendForAppleTargets() {
-            self.sdkOptions += ["-Xswiftc", "-driver-use-frontend-path", "-Xswiftc", frontend.path]
+        if triple.contains("-apple-"), let toolset = try await DarwinFrontend.toolsetForAppleTargets() {
+            self.sdkOptions += ["--toolset", toolset.path]
         }
         #endif
     }

@@ -19,22 +19,35 @@ import XUtils
 /// No flag changes this, so on such hosts xtool makes a copy of `swift-frontend` with the mask
 /// corrected (the constant is materialized as `mov xN, #7; movk xN, #0xf0, lsl #48`) and builds
 /// Apple targets with it. The copy is checked with a probe before use, and is only used for
-/// Apple targets; the original compiler is left untouched.
+/// Apple targets (manifests and host tools keep the original, which is left untouched).
 package enum DarwinFrontend {
     package struct Error: Swift.Error, CustomStringConvertible {
         package var description: String
     }
 
-    /// Name of the corrected copy, placed next to the original so that it finds the same
-    /// resource directory (`../lib/swift`).
-    static let patchedName = "swift-frontend-xtool-darwin"
+    /// The corrected compiler goes in `<toolchain>/libexec/xtool-darwin-swift/bin/swiftc`.
+    ///
+    /// It has to be named `swiftc` and be the compiler SwiftPM picks: SwiftPM appends its own
+    /// `-driver-use-frontend-path <swiftc>` after any `-Xswiftc` flags, so that flag can't select it.
+    /// Instead it goes first in the toolset's root paths (see ``toolsetForAppleTargets()``), which
+    /// SwiftPM searches for `swiftc` for the target only (not for manifests or host tools).
+    /// `lib/swift` and the other tools are linked so it finds the same resources as the original.
+    static let directoryName = "libexec/xtool-darwin-swift"
 
-    /// The frontend to build Apple targets with, or `nil` if the default one is fine.
-    package static func frontendForAppleTargets() async throws -> URL? {
+    /// A toolset whose `swiftc` builds Apple targets correctly, or `nil` if the default one does.
+    package static func toolsetForAppleTargets() async throws -> URL? {
         let original = try await ToolRegistry.locate("swift-frontend").resolvingSymlinksInPath()
-        let directory = original.deletingLastPathComponent()
-        let patched = directory.appendingPathComponent(patchedName)
-        let stamp = directory.appendingPathComponent("\(patchedName).stamp")
+        let binDirectory = original.deletingLastPathComponent()
+        let root = binDirectory.deletingLastPathComponent()
+        let directory = root.appendingPathComponent(directoryName)
+        let compiler = directory.appendingPathComponent("bin/swiftc")
+        let stamp = directory.appendingPathComponent("stamp")
+        let toolset = directory.appendingPathComponent("toolset.json")
+
+        // A copy from the first version of this fix, which SwiftPM ignored.
+        for name in ["swift-frontend-xtool-darwin", "swift-frontend-xtool-darwin.stamp"] {
+            try? FileManager.default.removeItem(at: binDirectory.appendingPathComponent(name))
+        }
 
         // Rebuild the copy whenever the original changes (e.g. `pkg upgrade swift`).
         let attributes = try FileManager.default.attributesOfItem(atPath: original.path)
@@ -43,13 +56,21 @@ package enum DarwinFrontend {
         let key = "\(size) \(Int64(mtime))"
         if let saved = try? String(contentsOf: stamp, encoding: .utf8) {
             if saved == "\(key) ok\n" { return nil }
-            if saved == "\(key) patched\n", FileManager.default.fileExists(atPath: patched.path) {
-                return patched
+            if saved == "\(key) patched\n",
+               FileManager.default.fileExists(atPath: compiler.path),
+               FileManager.default.fileExists(atPath: toolset.path) {
+                return toolset
             }
         }
 
+        try? FileManager.default.removeItem(at: directory)
+        try FileManager.default.createDirectory(
+            at: directory.appendingPathComponent("bin"),
+            withIntermediateDirectories: true
+        )
+
         if try await probe(frontend: original) {
-            try? Data("\(key) ok\n".utf8).write(to: stamp)
+            try Data("\(key) ok\n".utf8).write(to: stamp)
             return nil
         }
 
@@ -62,13 +83,42 @@ package enum DarwinFrontend {
             (\(original.path)). Please report this at https://github.com/xtool-org/xtool/issues
             """)
         }
+        try bytes.write(to: compiler)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: compiler.path)
 
-        let temporary = directory.appendingPathComponent("\(patchedName).tmp")
-        try? FileManager.default.removeItem(at: temporary)
-        try bytes.write(to: temporary)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: temporary.path)
-        guard try await probe(frontend: temporary) else {
-            try? FileManager.default.removeItem(at: temporary)
+        // Same resources and companion tools as the original.
+        let libDirectory = directory.appendingPathComponent("lib")
+        try FileManager.default.createDirectory(at: libDirectory, withIntermediateDirectories: true)
+        // All of lib/, in case the copied tools find their libraries through $ORIGIN/../lib.
+        for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("lib").path) {
+            try? FileManager.default.createSymbolicLink(
+                at: libDirectory.appendingPathComponent(name),
+                withDestinationURL: root.appendingPathComponent("lib/\(name)")
+            )
+        }
+        try FileManager.default.createSymbolicLink(
+            atPath: directory.appendingPathComponent("bin/swift-frontend").path, withDestinationPath: "swiftc"
+        )
+        // swift-driver looks for swift-frontend next to its own (resolved) path, so it must be a
+        // real copy rather than a symlink to the original.
+        let driver = binDirectory.appendingPathComponent("swift-driver")
+        if FileManager.default.fileExists(atPath: driver.path) {
+            try FileManager.default.copyItem(
+                at: driver.resolvingSymlinksInPath(),
+                to: directory.appendingPathComponent("bin/swift-driver")
+            )
+        }
+        for name in try FileManager.default.contentsOfDirectory(atPath: binDirectory.path)
+        where ["swift", "clang", "ld", "lld", "llvm-"].contains(where: name.hasPrefix)
+            && !["swiftc", "swift-frontend", "swift-driver"].contains(name) {
+            try? FileManager.default.createSymbolicLink(
+                at: directory.appendingPathComponent("bin/\(name)"),
+                withDestinationURL: binDirectory.appendingPathComponent(name)
+            )
+        }
+
+        guard try await probe(frontend: compiler) else {
+            try? FileManager.default.removeItem(at: directory)
             throw Error(description: """
             This Swift compiler lays out types for iOS the Android way (wrong pointer spare bits), \
             which makes apps crash on launch, and xtool's corrected copy of it still does \
@@ -76,10 +126,16 @@ package enum DarwinFrontend {
             Please report this at https://github.com/xtool-org/xtool/issues
             """)
         }
-        try? FileManager.default.removeItem(at: patched)
-        try FileManager.default.moveItem(at: temporary, to: patched)
+
+        try Data("""
+        {
+            "schemaVersion": "1.0",
+            "rootPath": "\(directory.appendingPathComponent("bin").path)"
+        }
+
+        """.utf8).write(to: toolset)
         try Data("\(key) patched\n".utf8).write(to: stamp)
-        return patched
+        return toolset
     }
 
     /// Whether `frontend` uses Apple's arm64 spare bits for an iOS target.
