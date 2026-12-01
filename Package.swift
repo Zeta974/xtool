@@ -196,6 +196,7 @@ let package = Package(
             name: "XToolSupport",
             dependencies: [
                 "SwiftyMobileDevice",
+                .product(name: "libimobiledevice", package: "xtool-core"),
                 "XKit",
                 "XCLIUtils",
                 "PackLib",

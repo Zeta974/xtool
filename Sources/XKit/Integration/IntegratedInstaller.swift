@@ -245,7 +245,9 @@ public actor IntegratedInstaller {
 
         try await self.updateProgress(to: 1)
 
-        let appInstaller = AppInstaller(ipa: ipa, udid: udid, connectionPreferences: .init(lookupMode: lookupMode))
+        let appInstaller = AppInstaller(
+            ipa: ipa, appDirectory: appDir, udid: udid, connectionPreferences: .init(lookupMode: lookupMode)
+        )
         self.appInstaller = appInstaller
         try await appInstaller.install(
             progress: { stage in
