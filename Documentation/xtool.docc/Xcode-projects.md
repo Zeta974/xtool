@@ -1,0 +1,68 @@
+# Build Xcode projects
+
+Build, sign and install an existing Xcode project without Xcode.
+
+## Overview
+
+`xtool dev build` and `xtool dev run` also work in a directory with an Xcode project, on Linux and Android too:
+
+```bash
+cd MyApp          # contains MyApp.xcodeproj
+xtool dev run     # build, sign and install on a connected device
+```
+
+xtool looks for, in this order:
+
+1. A Swift package with an `xtool.yml`: built as before.
+2. An XcodeGen spec (`project.yml`). Projects that don't commit their `.xcodeproj` build without running XcodeGen.
+3. An `.xcworkspace`, then an `.xcodeproj`.
+
+Pick one explicitly with `--project path/to/App.xcodeproj` (or `.xcworkspace`, or `project.yml`). If the project has several apps, pick one with `--scheme` or `--target`. `-c release` uses the project's `Release` configuration; the default is `Debug`.
+
+## How it works
+
+xtool reads the app target, the app extensions it embeds and the frameworks it links, and generates a Swift package for them in `xtool/.xtool-xcode` (don't edit it: it's rewritten on every build). That package is then built like any xtool project, so signing, provisioning and installing are the same.
+
+From the project, xtool takes:
+
+- The Swift files of each target, from its Sources build phase or its synchronized folders (Xcode 16 and later), minus excluded files.
+- Resources: asset catalogs, string catalogs, localized `.lproj` files and other files are copied into the app. Catalogs are compiled as described in <doc:Control>.
+- Build settings for the configuration, merged like Xcode does: project, `.xcconfig` files (with `#include` and conditions), target, and `$(inherited)`.
+- `Info.plist`: the file at `INFOPLIST_FILE`, plus the keys Xcode generates from `INFOPLIST_KEY_*` settings, `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, with `$(SETTING)` references expanded.
+- Entitlements from `CODE_SIGN_ENTITLEMENTS`.
+- Swift packages (remote and local), with the versions pinned in the project's `Package.resolved`.
+- Swift settings: `SWIFT_VERSION`, `SWIFT_ACTIVE_COMPILATION_CONDITIONS`, default `MainActor` isolation, approachable concurrency, upcoming features, `OTHER_SWIFT_FLAGS` and a bridging header.
+
+## Teams and capabilities
+
+As in Xcode's Signing & Capabilities tab, you pick the team that signs the app and the capabilities it has. This works for Xcode projects and for xtool.yml packages.
+
+The team is chosen in this order:
+
+1. `--team <ID or name>` on `xtool dev build --sign`, `xtool dev run` or `xtool install`.
+2. The project's team: `DEVELOPMENT_TEAM` in an Xcode project, or `teamID` in xtool.yml. If you aren't a member of that team, xtool warns and uses your default team.
+3. Your default team, chosen at login. Change it with `xtool auth team` (it lists your teams and asks), or `xtool auth team "Team name"`. `xtool auth team --list` shows your teams and which ones are free.
+
+Capabilities are entitlements:
+
+```sh
+xtool dev capabilities                       # what the app has, and what you can add
+xtool dev capabilities add push-notifications
+xtool dev capabilities add app-groups group.com.example.shared
+xtool dev capabilities add associated-domains applinks:example.com --target MyApp
+xtool dev capabilities remove app-groups
+```
+
+`add` and `remove` edit the target's entitlements file (`CODE_SIGN_ENTITLEMENTS`, or `entitlementsPath` in xtool.yml). When there isn't one yet, xtool creates `<Target>/<Target>.entitlements` and sets `CODE_SIGN_ENTITLEMENTS` on the target, like Xcode does. An XcodeGen target that lists its entitlements under `entitlements: properties:` is edited in `project.yml` instead.
+
+A free team (a "Personal Team") can't sign with every capability. Push notifications, Sign in with Apple, associated domains, Siri and the other capabilities marked *paid team only* are left out of the app when it's signed with a free team, and xtool says so before installing.
+
+## Limitations
+
+xtool warns about what it skips:
+
+- Storyboards and XIBs, Core Data models, Metal shaders and other files that need Apple's closed compilers. A launch storyboard is replaced by a plain launch screen.
+- Objective-C and C files in app targets.
+- Run Script build phases.
+- Resources of frameworks (their code is linked into the app).
+- CocoaPods and Carthage dependencies.

@@ -25,6 +25,10 @@ public struct PackSchemaBase: Codable, Sendable {
     /// Skip auto-creating the LSP support file if it's missing.
     public var skipLSP: Bool?
 
+    /// The Apple Developer team to sign with (like Xcode's DEVELOPMENT_TEAM), if the
+    /// logged-in account belongs to it. `--team` overrides it.
+    public var teamID: String?
+
     public struct Extension: Codable, Sendable {
         public var product: String
         public var bundleID: String?
