@@ -146,6 +146,29 @@ public struct DarwinSDK {
         return nil
     }
 
+    /// The `DT*` keys Xcode writes into every product's Info.plist, naming the SDK it was
+    /// built with, e.g. `DTSDKName = iphoneos27.2`.
+    public func infoPlistKeys(platform: String) -> [String: String] {
+        guard let version = platformSDKVersion(platform: platform) else { return [:] }
+        let name = platform.lowercased()
+        var keys = [
+            "DTPlatformName": name,
+            "DTPlatformVersion": version,
+            "DTSDKName": "\(name)\(version)",
+        ]
+        let sdks = bundle.appendingPathComponent("Developer/Platforms/\(platform).platform/Developer/SDKs")
+        let systemVersion = ["\(platform)\(version).sdk", "\(platform).sdk"].lazy
+            .map { sdks.appendingPathComponent("\($0)/System/Library/CoreServices/SystemVersion.plist") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+        if let systemVersion, let data = try? Data(contentsOf: systemVersion),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+           let build = plist["ProductBuildVersion"] as? String {
+            keys["DTSDKBuild"] = build
+            keys["DTPlatformBuild"] = build
+        }
+        return keys
+    }
+
     public func remove() throws {
         try FileManager.default.removeItem(at: bundle)
     }

@@ -61,6 +61,7 @@ struct RenditionKey: Hashable, Sendable {
                 self.part = Part.image.rawValue
                 // Generic image assets don't use Dimension2 at all.
                 self.dimension2 = 0
+                self.scale = Self.bitmapScale(rendition.scale)
             }
         case .color:
             self.element = Element.bitmap.rawValue
@@ -81,8 +82,16 @@ struct RenditionKey: Hashable, Sendable {
                 // decodes the JPG body itself at runtime and returns the
                 // resulting bitmap from UIImage(named:).
                 self.part = Part.image.rawValue
+                self.scale = Self.bitmapScale(rendition.scale)
             }
         }
+    }
+
+    /// An image without a scale ("single scale" in Xcode) is stored as 1x, like actool does.
+    /// CoreUI looks up bitmaps at scales 1 to 3 only, so one stored at scale 0 is never found
+    /// and `Image("name")` fails with "No image named ... found in asset catalog".
+    static func bitmapScale(_ scale: Scale?) -> UInt16 {
+        scale?.rawValueByte ?? 1
     }
 
     init(

@@ -182,6 +182,13 @@ public struct XcodeProjectPlanner: Sendable {
         )
     }
 
+    /// The generated package's name. It must differ from the name of every package the
+    /// project uses: SwiftPM treats a dependency with the root package's name as an override
+    /// of the root (XcodeGen projects often use their own repository as a local package).
+    static func packageName(for graph: XcodeBuildGraph) -> String {
+        "\(graph.name)-xtool-build"
+    }
+
     /// The entitlements file a target is signed with (`CODE_SIGN_ENTITLEMENTS`, with build
     /// settings expanded), if it has one.
     public func entitlementsFile(of target: XcodeBuildGraph.Target) throws -> URL? {
@@ -438,7 +445,7 @@ extension XcodeProjectPlanner {
         import PackageDescription
 
         let package = Package(
-            name: \(Self.literal(graph.name)),
+            name: \(Self.literal(Self.packageName(for: graph))),
             platforms: [.iOS(\(Self.literal(deploymentTarget)))],
             products: \(Self.array(productLines, indent: 4)),
             dependencies: \(Self.array(dependencyLines, indent: 4)),

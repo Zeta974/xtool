@@ -207,6 +207,10 @@ public struct Packer: Sendable {
         }
         group.addTask {
             var info = product.infoPlist
+            // Like Xcode, record the SDK the product was built with.
+            for (key, value) in Packer.sdkInfoPlistKeys(triple: buildSettings.triple) where info[key] == nil {
+                info[key] = value
+            }
 
             if product.type == .application {
                 info["UIRequiredDeviceCapabilities"] = ["arm64"]
@@ -289,6 +293,15 @@ extension Packer {
         }
         return ["-platform_version", name, deploymentTarget, sdkVersion].flatMap { ["-Xlinker", $0] }
         #endif
+    }
+}
+
+extension Packer {
+    /// The `DT*` Info.plist keys Xcode adds for the SDK of `triple`.
+    static func sdkInfoPlistKeys(triple: String) -> [String: String] {
+        guard let platform = cfBundleSupportedPlatforms(for: triple).first,
+              let sdk = try? DarwinSDK.current() else { return [:] }
+        return sdk.infoPlistKeys(platform: platform)
     }
 }
 
