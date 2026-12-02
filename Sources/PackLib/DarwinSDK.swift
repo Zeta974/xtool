@@ -56,7 +56,7 @@ public struct DarwinSDK {
         }
     }
 
-    private static func swiftSDKsDirectory(
+    static func swiftSDKsDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         homeDirectory: URL = FileManager.default.xtoolHomeDirectory
     ) throws -> URL {

@@ -44,3 +44,11 @@ import Testing
     try "26.3\n".write(to: directory.appendingPathComponent(".xcode-version"), atomically: true, encoding: .utf8)
     #expect(ProjectXcodeVersion.fromFile(in: directory) == "26.3")
 }
+
+@Test func storedSDKVersions() {
+    #expect(DarwinSDK.xcodeVersion(fromDTXcode: "2630") == "26.3")
+    #expect(DarwinSDK.xcodeVersion(fromDTXcode: "2641") == "26.4.1")
+    #expect(DarwinSDK.isOlder("26.2", than: "27.2"))
+    #expect(DarwinSDK.isOlder("26.9", than: "26.10"))
+    #expect(!DarwinSDK.isOlder("27.2", than: "26.5"))
+}

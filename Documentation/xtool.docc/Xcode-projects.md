@@ -70,8 +70,15 @@ Xcode ships, even when the installed SDK is newer. It takes the Xcode version fr
 - an `.xcode-version` file in the project folder
 - XcodeGen's `options.xcodeVersion`, or the `.xcodeproj`'s last upgrade check
 
-When none of these is set, xtool builds with the installed SDK and prints a warning. For an exact
-match, install the SDK of the same Xcode: `xtool sdk install Xcode_26.3.xip`.
+xtool can keep several SDKs: `xtool sdk install Xcode_26.3.xip` adds that Xcode's SDK next to the
+ones already installed (`--replace` replaces the active one instead). On each build, xtool uses the
+installed SDK that matches the project's Xcode version. `xtool sdk list` shows the installed SDKs,
+`xtool sdk use 26.3` switches by hand, and `xtool sdk remove 26.3` deletes one. Each SDK takes
+several GB.
+
+When no installed SDK matches, xtool builds with the active SDK, records the version of the
+project's SDK in the app, and prints a warning with the commands to fix it. When the project names
+no Xcode version, xtool builds with the newest installed SDK and prints a warning.
 
 ## Limitations
 
