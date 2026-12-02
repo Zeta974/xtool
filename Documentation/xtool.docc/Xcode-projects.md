@@ -57,6 +57,22 @@ xtool dev capabilities remove app-groups
 
 A free team (a "Personal Team") can't sign with every capability. Push notifications, Sign in with Apple, associated domains, Siri and the other capabilities marked *paid team only* are left out of the app when it's signed with a free team, and xtool says so before installing.
 
+## Matching your Xcode version
+
+iOS decides parts of an app's look from the SDK version recorded in the app. For example, an app
+built with the iOS 27 SDK can draw a search tab inside the tab bar, where an iOS 26 build draws it
+as its own button. To get the same app as your Xcode, xtool records the iOS SDK version that your
+Xcode ships, even when the installed SDK is newer. It takes the Xcode version from, in order:
+
+- `--xcode-version 26.3` (or `--sdk-version 26.2` to name the SDK itself)
+- `xcodeVersion` or `sdkVersion` in `xtool.yml`
+- the `XTOOL_XCODE_VERSION` environment variable
+- an `.xcode-version` file in the project folder
+- XcodeGen's `options.xcodeVersion`, or the `.xcodeproj`'s last upgrade check
+
+When none of these is set, xtool builds with the installed SDK and prints a warning. For an exact
+match, install the SDK of the same Xcode: `xtool sdk install Xcode_26.3.xip`.
+
 ## Limitations
 
 xtool warns about what it skips:

@@ -15,6 +15,8 @@ public struct BuildSettings: Sendable {
     public let customOptions: [String]
 
     public var sdkOptions: [String]
+    /// Build as if with this SDK version rather than the installed SDK's.
+    public var sdkOverride: SDKVersionOverride?
     public var sdkEnvironment: [Environment.Key: String?]
 
     private var configOptions: [String] {

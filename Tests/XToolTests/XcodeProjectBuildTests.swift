@@ -49,6 +49,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
 
     #expect(graph.name == "Demo")
     #expect(graph.configuration == "Debug")
+    #expect(graph.xcodeVersion == "16.0")
     #expect(graph.targets.map(\.name) == ["Demo", "Widget"])
 
     let app = try #require(graph.target(named: "Demo"))
@@ -179,6 +180,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     name: Sample
     options:
       bundleIdPrefix: com.sample
+      xcodeVersion: "26.3"
       deploymentTarget:
         iOS: "17.0"
     configFiles:
@@ -247,6 +249,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     try spec.write(to: specURL, atomically: true, encoding: .utf8)
 
     let graph = try XcodeBuildGraph(contentsOf: specURL, configuration: "Debug")
+    #expect(graph.xcodeVersion == "26.3")
     let app = try #require(graph.target(named: "Sample"))
     #expect(app.kind == .application)
     #expect(app.sources.map(\.lastPathComponent).sorted() == ["MainApp.swift", "Model.swift"])

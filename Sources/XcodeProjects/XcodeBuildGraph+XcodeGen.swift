@@ -45,6 +45,7 @@ extension XcodeBuildGraph {
 
         let projectLevels = try reader.projectSettingLevels()
         let options = spec["options"] as? [String: Any] ?? [:]
+        xcodeVersion = options["xcodeVersion"].flatMap { Self.xcodeVersion(fromUpgradeCheck: "\($0)") }
         let templates = spec["targetTemplates"] as? [String: Any] ?? [:]
 
         for (targetName, value) in (spec["targets"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {

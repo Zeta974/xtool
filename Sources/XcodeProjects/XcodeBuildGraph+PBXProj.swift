@@ -23,6 +23,9 @@ extension XcodeBuildGraph {
             : root.buildConfigurationList?.defaultConfigurationName ?? configurations.first?.name ?? requestedConfiguration
 
         self.init(name: name, url: url, configuration: configuration)
+        if case .string(let check)? = root.attributes["LastUpgradeCheck"] {
+            xcodeVersion = Self.xcodeVersion(fromUpgradeCheck: check)
+        }
 
         let projectLevels = try Self.settingLevels(
             root.buildConfigurationList,
