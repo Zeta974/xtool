@@ -272,7 +272,7 @@ public struct XcodeBuildGraphError: Error, CustomStringConvertible, Sendable {
 
 extension XcodeBuildGraph {
     /// "26.3" for Xcode's `LastUpgradeCheck = 2630`; a dotted version is returned as is.
-    static func xcodeVersion(fromUpgradeCheck value: String) -> String? {
+    public static func xcodeVersion(fromUpgradeCheck value: String) -> String? {
         let value = value.trimmingCharacters(in: .whitespaces)
         if value.contains(".") { return value }
         guard value.count >= 3, value.allSatisfy(\.isNumber) else { return nil }

@@ -248,7 +248,9 @@ extension PackOperation {
     /// The SDK version to record in the app when the project is built with another Xcode
     /// than the one the installed SDK comes from, or nil to use the installed SDK as is.
     func sdkOverride(schema: PackSchema?, graph: XcodeBuildGraph?, directory: URL) -> SDKVersionOverride? {
-        let installed = (try? DarwinSDK.current())?.platformSDKVersion(platform: "iPhoneOS")
+        let sdk = try? DarwinSDK.current()
+        let installed = sdk?.platformSDKVersion(platform: "iPhoneOS")
+        let installedXcode = sdk?.xcodeInfoPlistKeys()["DTXcode"].flatMap(XcodeBuildGraph.xcodeVersion(fromUpgradeCheck:))
         let environment = ProcessInfo.processInfo.environment["XTOOL_XCODE_VERSION"].flatMap { $0.isEmpty ? nil : $0 }
         let override: SDKVersionOverride
         let source: String
@@ -267,23 +269,32 @@ extension PackOperation {
         } else if let version = ProjectXcodeVersion.fromFile(in: directory) {
             (override, source) = (SDKVersionOverride(xcodeVersion: version), ".xcode-version")
         } else if let graph, let version = graph.xcodeVersion {
-            (override, source) = (SDKVersionOverride(xcodeVersion: version), graph.url.lastPathComponent)
+            let place = graph.url.pathExtension == "xcodeproj" || graph.url.pathExtension == "xcworkspace"
+                ? "\(graph.url.lastPathComponent) (open it in that Xcode)" : "options.xcodeVersion in \(graph.url.lastPathComponent)"
+            (override, source) = (SDKVersionOverride(xcodeVersion: version), place)
         } else {
             if graph != nil, let installed {
+                let xcode = installedXcode.map { " (Xcode \($0))" } ?? ""
                 d.out.print("""
-                warning: The project doesn't say which Xcode version builds it, so the app gets the \
-                installed iOS SDK \(installed). If Xcode builds it with an older SDK, iOS may draw parts \
-                of it differently (e.g. the tab bar). Name the Xcode version in an .xcode-version file, \
-                XcodeGen's options.xcodeVersion, or --xcode-version.
+                warning: This project doesn't say which Xcode version builds it, so the app is built with \
+                the installed iOS SDK \(installed)\(xcode). If you build it with another Xcode elsewhere, \
+                iOS may draw parts of it differently (e.g. the tab bar). Fix it with one of these:
+                  - name your Xcode version in the project:  echo <version> > .xcode-version
+                  - or install the SDK of your Xcode:  xtool sdk install /path/to/Xcode_<version>.xip
                 """)
             }
             return nil
         }
         guard override.sdkVersion != installed else { return nil }
-        let xcode = override.xcodeVersion.map { " (Xcode \($0))" } ?? ""
+        let wanted = override.xcodeVersion.map { "Xcode \($0)" } ?? "iOS SDK \(override.sdkVersion)"
+        let xip = override.xcodeVersion.map { "Xcode_\($0).xip" } ?? "Xcode_<version>.xip"
+        let newer = installedXcode ?? installed ?? "<version>"
         d.out.print("""
-        note: Recording iOS SDK \(override.sdkVersion)\(xcode), from \(source), in the app instead of the \
-        installed SDK \(installed ?? "unknown"), so iOS treats it like that Xcode's build.
+        warning: This project uses \(wanted) (from \(source)), but the installed SDK is iOS \
+        \(installed ?? "unknown"). xtool records iOS SDK \(override.sdkVersion) in the app so iOS draws it \
+        like that Xcode's build, but the code is still compiled against the installed SDK. Fix it with one of these:
+          - install that Xcode's SDK for an exact match:  xtool sdk install /path/to/\(xip)
+          - or move the project to the installed SDK: set the Xcode version in \(source) to \(newer)
         """)
         return override
     }

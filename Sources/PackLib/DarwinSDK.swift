@@ -175,7 +175,7 @@ public struct DarwinSDK {
     package static let xcodeInfoFileName = "xcode-info.plist"
 
     /// `DTXcode` (e.g. "2660") and `DTXcodeBuild` of the Xcode the SDK was made from.
-    func xcodeInfoPlistKeys() -> [String: String] {
+    public func xcodeInfoPlistKeys() -> [String: String] {
         for file in [Self.xcodeInfoFileName, "Xcode.app/Contents/Info.plist"] {
             let url = bundle.appendingPathComponent(file)
             guard let data = try? Data(contentsOf: url),
