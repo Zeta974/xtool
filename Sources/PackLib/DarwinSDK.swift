@@ -3,7 +3,7 @@ import XUtils
 import Subprocess
 import Superutils
 
-public struct DarwinSDK {
+public struct DarwinSDK: Sendable {
     package struct TemporaryBundle: ~Copyable {
         package let url: URL
 
@@ -28,7 +28,7 @@ public struct DarwinSDK {
         }
     }
 
-    public enum Flavor {
+    public enum Flavor: Sendable {
         // can't be updated in place
         case slim
         // can be updated in place, includes a whole copy of Xcode.app
@@ -191,5 +191,10 @@ public struct DarwinSDK {
 
     public func remove() throws {
         try FileManager.default.removeItem(at: bundle)
+        // A stored SDK's own folder (see DarwinSDKStore.swift).
+        let folder = bundle.deletingLastPathComponent()
+        if folder.deletingLastPathComponent().lastPathComponent == "xtool-darwin-sdks" {
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 }

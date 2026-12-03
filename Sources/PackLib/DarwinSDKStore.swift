@@ -3,8 +3,10 @@ import Foundation
 /// Several Darwin SDKs, one per Xcode version, so each project can build with the SDK of the
 /// Xcode it's made with.
 ///
-/// SwiftPM only sees the SDK in `swift-sdks/darwin.artifactbundle` (the active one). The others
-/// wait in `xtool-darwin-sdks`, next to `swift-sdks` on the same disk, and switching is a rename.
+/// The default (active) SDK is `swift-sdks/darwin.artifactbundle`. Each other one has a folder
+/// of its own, `xtool-darwin-sdks/<version>/darwin.artifactbundle`, which a build passes to
+/// SwiftPM with `--swift-sdks-path`. Builds never move SDKs, so builds with different SDKs can
+/// run at the same time.
 extension DarwinSDK {
     static func storeDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -49,8 +51,9 @@ extension DarwinSDK {
         let directory = try storeDirectory()
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         return names.sorted().compactMap { name in
-            guard name.hasSuffix(".artifactbundle") else { return nil }
-            return DarwinSDK(bundle: directory.appendingPathComponent(name, isDirectory: true))
+            let bundle = directory.appendingPathComponent("\(name)/darwin.artifactbundle", isDirectory: true)
+            guard bundle.dirExists else { return nil }
+            return DarwinSDK(bundle: bundle)
         }
     }
 
@@ -66,26 +69,28 @@ extension DarwinSDK {
         return all.first { $0.iOSVersion == version } ?? all.first { $0.xcodeVersion == version }
     }
 
-    /// Puts the active SDK aside, keeping it installed.
+    /// Puts the active SDK aside, keeping it installed. Only for `xtool sdk` commands, never
+    /// during a build.
     public static func storeActive() throws {
         guard let active = try current() else { return }
-        let directory = try storeDirectory()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let label = active.iOSVersion.map { "iPhoneOS\($0)" } ?? "darwin-\(UUID().uuidString)"
-        let destination = directory.appendingPathComponent("\(label).artifactbundle", isDirectory: true)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
+        let folder = try storeDirectory().appendingPathComponent(label, isDirectory: true)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            try FileManager.default.removeItem(at: folder)
         }
-        try FileManager.default.moveItem(at: active.bundle, to: destination)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: active.bundle, to: folder.appendingPathComponent("darwin.artifactbundle"))
     }
 
-    /// Makes this stored SDK the one SwiftPM builds with, putting the active one aside.
+    /// Makes this stored SDK the default one, putting the active one aside. Only for
+    /// `xtool sdk` commands: builds pick their SDK without moving any.
     @discardableResult
     public func activate() throws -> DarwinSDK {
         guard !isActive else { return self }
         try Self.storeActive()
         let destination = try Self.swiftSDKsDirectory().appendingPathComponent("darwin.artifactbundle", isDirectory: true)
         try FileManager.default.moveItem(at: bundle, to: destination)
+        try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent())
         guard let sdk = DarwinSDK(bundle: destination) else {
             throw StringError("Invalid Darwin SDK at '\(destination.path)'")
         }

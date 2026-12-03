@@ -73,7 +73,7 @@ Xcode ships, even when the installed SDK is newer. It takes the Xcode version fr
 xtool can keep several SDKs: `xtool sdk install Xcode_26.3.xip` adds that Xcode's SDK next to the
 ones already installed (`--replace` replaces the active one instead). On each build, xtool uses the
 installed SDK that matches the project's Xcode version. `xtool sdk list` shows the installed SDKs,
-`xtool sdk use 26.3` switches by hand, and `xtool sdk remove 26.3` deletes one. Each SDK takes
+`xtool sdk use 26.3` makes one the default, and `xtool sdk remove 26.3` deletes one. Each SDK takes
 several GB.
 
 When no installed SDK matches, xtool builds with the active SDK, records the version of the

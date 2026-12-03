@@ -29,7 +29,8 @@ public struct Packer: Sendable {
             let flags = Packer.platformVersionFlags(
                 triple: buildSettings.triple,
                 deploymentTarget: $0.deploymentTarget,
-                sdkVersion: buildSettings.sdkOverride?.sdkVersion
+                sdkVersion: buildSettings.sdkOverride?.sdkVersion,
+                sdk: buildSettings.darwinSDK
             )
             return ($0.targetName, flags)
         })
@@ -213,7 +214,8 @@ public struct Packer: Sendable {
             let info = Packer.bundleInfoPlist(
                 for: product,
                 triple: buildSettings.triple,
-                sdkOverride: buildSettings.sdkOverride
+                sdkOverride: buildSettings.sdkOverride,
+                sdk: buildSettings.darwinSDK
             )
             if product.type == .application {
                 // Like Xcode: the bundle's type and creator code.
@@ -236,11 +238,12 @@ public struct Packer: Sendable {
     static func bundleInfoPlist(
         for product: Plan.Product,
         triple: String,
-        sdkOverride: SDKVersionOverride? = nil
+        sdkOverride: SDKVersionOverride? = nil,
+        sdk: DarwinSDK? = nil
     ) -> [String: any Sendable] {
         var info = product.infoPlist
         // Like Xcode, record the SDK the product was built with.
-        for (key, value) in sdkInfoPlistKeys(triple: triple, sdkOverride: sdkOverride) where info[key] == nil {
+        for (key, value) in sdkInfoPlistKeys(triple: triple, sdkOverride: sdkOverride, sdk: sdk) where info[key] == nil {
             info[key] = value
         }
 
@@ -306,14 +309,19 @@ extension Packer {
     /// that version ends up equal to the deployment target, and the app gets the old look. Apple's
     /// ld and lld both let the last `-platform_version` for a platform win.
     /// `sdkVersion` replaces the installed SDK's version (see ``SDKVersionOverride``).
-    static func platformVersionFlags(triple: String, deploymentTarget: String, sdkVersion: String? = nil) -> [String] {
+    static func platformVersionFlags(
+        triple: String,
+        deploymentTarget: String,
+        sdkVersion: String? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String] {
         #if os(macOS)
         // Xcode's toolchain reads the SDK's version itself.
         guard let sdkVersion else { return [] }
         let platform = cfBundleSupportedPlatforms(for: triple).first ?? "iPhoneOS"
         #else
         guard let platform = cfBundleSupportedPlatforms(for: triple).first,
-              let sdkVersion = sdkVersion ?? (try? DarwinSDK.current())?.platformSDKVersion(platform: platform)
+              let sdkVersion = sdkVersion ?? (sdk ?? (try? DarwinSDK.current()))?.platformSDKVersion(platform: platform)
         else { return [] }
         #endif
         let name = switch platform {
@@ -327,12 +335,16 @@ extension Packer {
 
 extension Packer {
     /// The `DT*` Info.plist keys Xcode adds for the SDK of `triple`.
-    static func sdkInfoPlistKeys(triple: String, sdkOverride: SDKVersionOverride? = nil) -> [String: String] {
+    static func sdkInfoPlistKeys(
+        triple: String,
+        sdkOverride: SDKVersionOverride? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String: String] {
         guard let platform = cfBundleSupportedPlatforms(for: triple).first else { return [:] }
         if let sdkOverride {
             return sdkOverride.infoPlistKeys(platform: platform)
         }
-        guard let sdk = try? DarwinSDK.current() else { return [:] }
+        guard let sdk = sdk ?? (try? DarwinSDK.current()) else { return [:] }
         return sdk.infoPlistKeys(platform: platform)
     }
 }
