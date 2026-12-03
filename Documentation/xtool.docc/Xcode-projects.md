@@ -57,6 +57,29 @@ xtool dev capabilities remove app-groups
 
 A free team (a "Personal Team") can't sign with every capability. Push notifications, Sign in with Apple, associated domains, Siri and the other capabilities marked *paid team only* are left out of the app when it's signed with a free team, and xtool says so before installing.
 
+## Matching your Xcode version
+
+iOS decides parts of an app's look from the SDK version recorded in the app. For example, an app
+built with the iOS 27 SDK can draw a search tab inside the tab bar, where an iOS 26 build draws it
+as its own button. To get the same app as your Xcode, xtool records the iOS SDK version that your
+Xcode ships, even when the installed SDK is newer. It takes the Xcode version from, in order:
+
+- `--xcode-version 26.3` (or `--sdk-version 26.2` to name the SDK itself)
+- `xcodeVersion` or `sdkVersion` in `xtool.yml`
+- the `XTOOL_XCODE_VERSION` environment variable
+- an `.xcode-version` file in the project folder
+- XcodeGen's `options.xcodeVersion`, or the `.xcodeproj`'s last upgrade check
+
+xtool can keep several SDKs: `xtool sdk install Xcode_26.3.xip` adds that Xcode's SDK next to the
+ones already installed (`--replace` replaces the active one instead). On each build, xtool uses the
+installed SDK that matches the project's Xcode version. `xtool sdk list` shows the installed SDKs,
+`xtool sdk use 26.3` makes one the default, and `xtool sdk remove 26.3` deletes one. Each SDK takes
+several GB.
+
+When no installed SDK matches, xtool builds with the active SDK, records the version of the
+project's SDK in the app, and prints a warning with the commands to fix it. When the project names
+no Xcode version, xtool builds with the newest installed SDK and prints a warning.
+
 ## Limitations
 
 xtool warns about what it skips:

@@ -3,7 +3,7 @@ import XUtils
 import Subprocess
 import Superutils
 
-public struct DarwinSDK {
+public struct DarwinSDK: Sendable {
     package struct TemporaryBundle: ~Copyable {
         package let url: URL
 
@@ -28,7 +28,7 @@ public struct DarwinSDK {
         }
     }
 
-    public enum Flavor {
+    public enum Flavor: Sendable {
         // can't be updated in place
         case slim
         // can be updated in place, includes a whole copy of Xcode.app
@@ -56,7 +56,7 @@ public struct DarwinSDK {
         }
     }
 
-    private static func swiftSDKsDirectory(
+    static func swiftSDKsDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         homeDirectory: URL = FileManager.default.xtoolHomeDirectory
     ) throws -> URL {
@@ -166,10 +166,35 @@ public struct DarwinSDK {
             keys["DTSDKBuild"] = build
             keys["DTPlatformBuild"] = build
         }
+        keys.merge(xcodeInfoPlistKeys()) { current, _ in current }
         return keys
+    }
+
+    /// Name of the file, at the root of an SDK bundle, holding the `DTXcode` and
+    /// `DTXcodeBuild` keys of the Xcode it was made from.
+    package static let xcodeInfoFileName = "xcode-info.plist"
+
+    /// `DTXcode` (e.g. "2660") and `DTXcodeBuild` of the Xcode the SDK was made from.
+    public func xcodeInfoPlistKeys() -> [String: String] {
+        for file in [Self.xcodeInfoFileName, "Xcode.app/Contents/Info.plist"] {
+            let url = bundle.appendingPathComponent(file)
+            guard let data = try? Data(contentsOf: url),
+                  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            else { continue }
+            let keys = ["DTXcode", "DTXcodeBuild"].reduce(into: [String: String]()) { keys, key in
+                keys[key] = plist[key] as? String
+            }
+            if !keys.isEmpty { return keys }
+        }
+        return [:]
     }
 
     public func remove() throws {
         try FileManager.default.removeItem(at: bundle)
+        // A stored SDK's own folder (see DarwinSDKStore.swift).
+        let folder = bundle.deletingLastPathComponent()
+        if folder.deletingLastPathComponent().lastPathComponent == "xtool-darwin-sdks" {
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 }

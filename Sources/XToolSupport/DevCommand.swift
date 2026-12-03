@@ -31,6 +31,27 @@ struct PackOperation {
         @Option(help: "Build this app target of the Xcode project")
         var target: String?
 
+        @Option(
+            help: ArgumentHelp(
+                "Build like this Xcode version does, e.g. 26.3",
+                discussion: """
+                iOS decides parts of an app's look (e.g. how the tab bar draws a search tab) from \
+                the SDK version recorded in the app. xtool records the iOS SDK version that this \
+                Xcode ships instead of the installed SDK's. By default it comes from the project: \
+                an .xcode-version file, XcodeGen's options.xcodeVersion, the .xcodeproj, or \
+                xcodeVersion in xtool.yml. The XTOOL_XCODE_VERSION environment variable sets it too.
+                """,
+                valueName: "version"
+            )
+        ) var xcodeVersion: String?
+
+        @Option(
+            help: ArgumentHelp(
+                "Record this iOS SDK version in the app (e.g. 26.2) instead of the installed SDK's",
+                valueName: "version"
+            )
+        ) var sdkVersion: String?
+
         init() {}
 
         init(configuration: BuildConfiguration) {
@@ -123,7 +144,8 @@ struct PackOperation {
 
         await LSPConfig.tryEnsure(using: schema)
 
-        return Output(url: try await pack(schema: schema), teamID: schema.teamID)
+        let sdk = chooseSDK(schema: schema, graph: nil, directory: URL(fileURLWithPath: "."))
+        return Output(url: try await pack(schema: schema, sdk: sdk), teamID: schema.teamID)
     }
 
     /// Builds an app target of an Xcode project by turning it into a Swift package
@@ -155,6 +177,7 @@ struct PackOperation {
         ).generate(appTarget: app)
 
         try await EnsureSDKOperation(quiet: true).run()
+        let sdk = chooseSDK(schema: nil, graph: graph, directory: projectRoot)
 
         // Planner and Packer work on the package in the current directory.
         let fileManager = FileManager.default
@@ -163,19 +186,21 @@ struct PackOperation {
         }
         defer { _ = fileManager.changeCurrentDirectoryPath(projectRoot.path) }
 
-        let bundle = try await pack(schema: generated.schema)
+        let bundle = try await pack(schema: generated.schema, sdk: sdk)
         let destination = xtoolDir.appendingPathComponent(bundle.lastPathComponent)
         try? fileManager.removeItem(at: destination)
         try fileManager.moveItem(at: bundle.absoluteURL, to: destination)
         return Output(url: destination, teamID: generated.schema.teamID)
     }
 
-    private func pack(schema: PackSchema) async throws -> URL {
-        let buildSettings = try await BuildSettings(
+    private func pack(schema: PackSchema, sdk: SDKChoice) async throws -> URL {
+        var buildSettings = try await BuildSettings(
             configuration: buildOptions.configuration,
             triple: triple ?? Self.defaultTriple,
-            options: []
+            options: [],
+            darwinSDK: sdk.sdk
         )
+        buildSettings.sdkOverride = sdk.override
 
         let planner = Planner(
             buildSettings: buildSettings,
@@ -217,6 +242,86 @@ struct PackOperation {
         }
 
         return bundle
+    }
+}
+
+extension PackOperation {
+    /// The SDK version the project asks for, and where that comes from.
+    func requestedSDK(schema: PackSchema?, graph: XcodeBuildGraph?, directory: URL) -> (SDKVersionOverride, String)? {
+        let environment = ProcessInfo.processInfo.environment["XTOOL_XCODE_VERSION"].flatMap { $0.isEmpty ? nil : $0 }
+        if let version = buildOptions.sdkVersion {
+            return (SDKVersionOverride(sdkVersion: version, xcodeVersion: buildOptions.xcodeVersion), "--sdk-version")
+        } else if let version = buildOptions.xcodeVersion {
+            return (SDKVersionOverride(xcodeVersion: version), "--xcode-version")
+        } else if let version = schema?.sdkVersion {
+            return (SDKVersionOverride(sdkVersion: version, xcodeVersion: schema?.xcodeVersion), "sdkVersion in xtool.yml")
+        } else if let version = schema?.xcodeVersion {
+            return (SDKVersionOverride(xcodeVersion: version), "xcodeVersion in xtool.yml")
+        } else if let version = environment {
+            return (SDKVersionOverride(xcodeVersion: version), "XTOOL_XCODE_VERSION")
+        } else if let version = ProjectXcodeVersion.fromFile(in: directory) {
+            return (SDKVersionOverride(xcodeVersion: version), ".xcode-version")
+        } else if let graph, let version = graph.xcodeVersion {
+            let isXcodeFile = graph.url.pathExtension == "xcodeproj" || graph.url.pathExtension == "xcworkspace"
+            let place = isXcodeFile
+                ? "\(graph.url.lastPathComponent) (open it in that Xcode)"
+                : "options.xcodeVersion in \(graph.url.lastPathComponent)"
+            return (SDKVersionOverride(xcodeVersion: version), place)
+        }
+        return nil
+    }
+
+    /// The SDK a build uses, and the SDK version to record in the app if no installed SDK
+    /// is the project's.
+    struct SDKChoice {
+        /// `nil` for the default SDK.
+        var sdk: DarwinSDK?
+        var override: SDKVersionOverride?
+    }
+
+    /// Picks the installed SDK of the project's Xcode version, without moving any SDK, so
+    /// builds of projects that use different SDKs can run at the same time. When none is
+    /// installed, the default SDK builds the app and the project's SDK version is recorded in it.
+    func chooseSDK(schema: PackSchema?, graph: XcodeBuildGraph?, directory: URL) -> SDKChoice {
+        #if os(macOS)
+        // Xcode's own SDK is used on macOS.
+        return SDKChoice(override: requestedSDK(schema: schema, graph: graph, directory: directory)?.0)
+        #else
+        let installedSDKs = ((try? DarwinSDK.installed()) ?? []).filter { $0.isActive || $0.isUpToDate() }
+        let active = installedSDKs.first { $0.isActive }
+        guard let (override, source) = requestedSDK(schema: schema, graph: graph, directory: directory) else {
+            // Without a version, build with the newest SDK.
+            let newest = installedSDKs.max { DarwinSDK.isOlder($0.iOSVersion ?? "0", than: $1.iOSVersion ?? "0") }
+            if graph != nil, let chosen = newest ?? active {
+                d.out.print("""
+                warning: This project doesn't say which Xcode version builds it, so the app is built with \
+                the SDK \(chosen.displayName). If you build it with another Xcode elsewhere, iOS may \
+                draw parts of it differently (e.g. the tab bar). Fix it with one of these:
+                  - name your Xcode version in the project:  echo <version> > .xcode-version
+                  - or install the SDK of your Xcode:  xtool sdk install /path/to/Xcode_<version>.xip
+                """)
+            }
+            return SDKChoice(sdk: newest)
+        }
+        let wanted = override.xcodeVersion.map { "Xcode \($0)" } ?? "iOS SDK \(override.sdkVersion)"
+        if let match = installedSDKs.first(where: { $0.iOSVersion == override.sdkVersion }) {
+            d.out.print("Building with the SDK \(match.displayName) (\(wanted), from \(source)).")
+            return SDKChoice(sdk: match)
+        }
+        let xip = override.xcodeVersion.map { "Xcode_\($0).xip" } ?? "Xcode_<version>.xip"
+        let newer = active?.xcodeVersion ?? active?.iOSVersion ?? "<version>"
+        let others = installedSDKs.filter { !$0.isActive }.map(\.displayName)
+        let otherList = others.isEmpty ? "" : " (also installed: \(others.joined(separator: ", ")))"
+        d.out.print("""
+        warning: This project uses \(wanted) (from \(source)), but no installed SDK matches: the default \
+        SDK is \(active?.displayName ?? "unknown")\(otherList). xtool records iOS SDK \(override.sdkVersion) in \
+        the app so iOS draws it like that Xcode's build, but the code is still compiled against the default \
+        SDK. Fix it with one of these:
+          - install that Xcode's SDK for an exact match:  xtool sdk install /path/to/\(xip)
+          - or move the project to the default SDK: set the Xcode version in \(source) to \(newer)
+        """)
+        return SDKChoice(override: override)
+        #endif
     }
 }
 

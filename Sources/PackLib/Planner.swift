@@ -213,6 +213,11 @@ public struct Planner: Sendable {
             let info = try PropertyListSerialization.propertyList(from: data, format: nil)
             if let info = info as? [String: Sendable] {
                 infoPlist.merge(info, uniquingKeysWith: { $1 })
+                // Like Xcode, iPad orientations only for an app that runs on iPad.
+                if info["UISupportedInterfaceOrientations~ipad"] == nil,
+                   let families = infoPlist["UIDeviceFamily"] as? [Int], !families.contains(2) {
+                    infoPlist["UISupportedInterfaceOrientations~ipad"] = nil
+                }
             } else {
                 throw StringError("Info.plist has invalid format: expected a dictionary.")
             }

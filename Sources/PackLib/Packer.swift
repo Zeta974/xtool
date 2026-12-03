@@ -26,7 +26,12 @@ public struct Packer: Sendable {
 
         let packageSwift = packageDir.appendingPathComponent("Package.swift")
         let platformFlags = Dictionary(uniqueKeysWithValues: plan.allProducts.map {
-            let flags = Packer.platformVersionFlags(triple: buildSettings.triple, deploymentTarget: $0.deploymentTarget)
+            let flags = Packer.platformVersionFlags(
+                triple: buildSettings.triple,
+                deploymentTarget: $0.deploymentTarget,
+                sdkVersion: buildSettings.sdkOverride?.sdkVersion,
+                sdk: buildSettings.darwinSDK
+            )
             return ($0.targetName, flags)
         })
         let contents = """
@@ -206,21 +211,17 @@ public struct Packer: Sendable {
             try await packFile(srcName: product.targetName, dstName: product.product)
         }
         group.addTask {
-            var info = product.infoPlist
-            // Like Xcode, record the SDK the product was built with.
-            for (key, value) in Packer.sdkInfoPlistKeys(triple: buildSettings.triple) where info[key] == nil {
-                info[key] = value
-            }
-
+            let info = Packer.bundleInfoPlist(
+                for: product,
+                triple: buildSettings.triple,
+                sdkOverride: buildSettings.sdkOverride,
+                sdk: buildSettings.darwinSDK
+            )
             if product.type == .application {
-                info["UIRequiredDeviceCapabilities"] = ["arm64"]
-                info["LSRequiresIPhoneOS"] = true
-                info["CFBundleSupportedPlatforms"] = Packer.cfBundleSupportedPlatforms(for: buildSettings.triple)
-            }
-
-            if let iconPath = product.iconPath {
-                let iconName = URL(fileURLWithPath: iconPath).deletingPathExtension().lastPathComponent
-                info["CFBundleIconFile"] = iconName
+                // Like Xcode: the bundle's type and creator code.
+                let type = (info["CFBundlePackageType"] as? String) ?? "APPL"
+                let creator = (info["CFBundleSignature"] as? String) ?? "????"
+                try Data((type + creator).utf8).write(to: outputURL.appendingPathComponent("PkgInfo"))
             }
 
             let infoPath = outputURL.appendingPathComponent("Info.plist")
@@ -231,6 +232,34 @@ public struct Packer: Sendable {
             )
             try encodedPlist.write(to: infoPath)
         }
+    }
+
+    /// The product's Info.plist with the keys Xcode adds when it builds a bundle.
+    static func bundleInfoPlist(
+        for product: Plan.Product,
+        triple: String,
+        sdkOverride: SDKVersionOverride? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String: any Sendable] {
+        var info = product.infoPlist
+        // Like Xcode, record the SDK the product was built with.
+        for (key, value) in sdkInfoPlistKeys(triple: triple, sdkOverride: sdkOverride, sdk: sdk) where info[key] == nil {
+            info[key] = value
+        }
+
+        // Xcode adds these to apps and their extensions alike.
+        if product.type == .application {
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
+            info["LSRequiresIPhoneOS"] = true
+        } else if info["UIRequiredDeviceCapabilities"] == nil {
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
+        }
+        info["CFBundleSupportedPlatforms"] = cfBundleSupportedPlatforms(for: triple)
+
+        if let iconPath = product.iconPath {
+            info["CFBundleIconFile"] = URL(fileURLWithPath: iconPath).deletingPathExtension().lastPathComponent
+        }
+        return info
     }
 
     /// Adds keys produced by resource compilation to an Info.plist. App icon keys from the
@@ -279,28 +308,43 @@ extension Packer {
     /// its `LC_BUILD_VERSION`. Off macOS, nothing reads the SDK's SDKSettings.json at link time, so
     /// that version ends up equal to the deployment target, and the app gets the old look. Apple's
     /// ld and lld both let the last `-platform_version` for a platform win.
-    static func platformVersionFlags(triple: String, deploymentTarget: String) -> [String] {
+    /// `sdkVersion` replaces the installed SDK's version (see ``SDKVersionOverride``).
+    static func platformVersionFlags(
+        triple: String,
+        deploymentTarget: String,
+        sdkVersion: String? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String] {
         #if os(macOS)
-        return []
+        // Xcode's toolchain reads the SDK's version itself.
+        guard let sdkVersion else { return [] }
+        let platform = cfBundleSupportedPlatforms(for: triple).first ?? "iPhoneOS"
         #else
         guard let platform = cfBundleSupportedPlatforms(for: triple).first,
-              let sdkVersion = (try? DarwinSDK.current())?.platformSDKVersion(platform: platform)
+              let sdkVersion = sdkVersion ?? (sdk ?? (try? DarwinSDK.current()))?.platformSDKVersion(platform: platform)
         else { return [] }
+        #endif
         let name = switch platform {
         case "iPhoneSimulator": "ios-simulator"
         case "MacOSX": "macos"
         default: "ios"
         }
         return ["-platform_version", name, deploymentTarget, sdkVersion].flatMap { ["-Xlinker", $0] }
-        #endif
     }
 }
 
 extension Packer {
     /// The `DT*` Info.plist keys Xcode adds for the SDK of `triple`.
-    static func sdkInfoPlistKeys(triple: String) -> [String: String] {
-        guard let platform = cfBundleSupportedPlatforms(for: triple).first,
-              let sdk = try? DarwinSDK.current() else { return [:] }
+    static func sdkInfoPlistKeys(
+        triple: String,
+        sdkOverride: SDKVersionOverride? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String: String] {
+        guard let platform = cfBundleSupportedPlatforms(for: triple).first else { return [:] }
+        if let sdkOverride {
+            return sdkOverride.infoPlistKeys(platform: platform)
+        }
+        guard let sdk = sdk ?? (try? DarwinSDK.current()) else { return [:] }
         return sdk.infoPlistKeys(platform: platform)
     }
 }

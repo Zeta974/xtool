@@ -21,6 +21,9 @@ public struct XcodeBuildGraph: Sendable {
     public var packageResolved: URL?
     /// Things in the project that xtool doesn't support, worth telling the user about.
     public var warnings: [String]
+    /// The Xcode version the project was last saved with (`LastUpgradeCheck`) or asks for
+    /// (XcodeGen's `options.xcodeVersion`), e.g. "26.3".
+    public var xcodeVersion: String?
 
     public init(
         name: String,
@@ -249,6 +252,7 @@ extension XcodeBuildGraph {
             }
             warnings += project.warnings
             packageResolved = packageResolved ?? project.packageResolved
+            xcodeVersion = xcodeVersion ?? project.xcodeVersion
         }
         let resolved = url.appendingPathComponent("xcshareddata/swiftpm/Package.resolved")
         if FileManager.default.fileExists(atPath: resolved.path) {
@@ -263,5 +267,18 @@ public struct XcodeBuildGraphError: Error, CustomStringConvertible, Sendable {
 
     public init(_ description: String) {
         self.description = description
+    }
+}
+
+extension XcodeBuildGraph {
+    /// "26.3" for Xcode's `LastUpgradeCheck = 2630`; a dotted version is returned as is.
+    public static func xcodeVersion(fromUpgradeCheck value: String) -> String? {
+        let value = value.trimmingCharacters(in: .whitespaces)
+        if value.contains(".") { return value }
+        guard value.count >= 3, value.allSatisfy(\.isNumber) else { return nil }
+        let major = Int(value.dropLast(2)) ?? 0
+        let minor = Int(String(value.dropLast().suffix(1))) ?? 0
+        let patch = Int(String(value.suffix(1))) ?? 0
+        return patch == 0 ? "\(major).\(minor)" : "\(major).\(minor).\(patch)"
     }
 }

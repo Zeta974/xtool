@@ -49,6 +49,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
 
     #expect(graph.name == "Demo")
     #expect(graph.configuration == "Debug")
+    #expect(graph.xcodeVersion == "16.0")
     #expect(graph.targets.map(\.name) == ["Demo", "Widget"])
 
     let app = try #require(graph.target(named: "Demo"))
@@ -96,6 +97,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     let ext = try #require(result.schema.extensions?.first)
     #expect(ext.product == "Widget")
     #expect(ext.bundleID == "com.example.demo.widget")
+    #expect(try readDictionary(ext.infoPath)["UIDeviceFamily"] as? [Int] == [1, 2])
     #expect(warnings.messages.contains { $0.contains("Lint") })
 
     let manifest = try String(contentsOf: output.appendingPathComponent("Package.swift"), encoding: .utf8)
@@ -122,7 +124,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(info["CFBundleShortVersionString"] as? String == "1.2")
     #expect(info["CFBundleVersion"] as? String == "7")
     #expect(info["Greeting"] as? String == "Demo says hi")
-    #expect(info["UILaunchScreen"] is [String: Any])
+    #expect((info["UILaunchScreen"] as? [String: Any])?["UILaunchScreen"] is [String: Any])
     #expect(info["UIRequiresFullScreen"] as? Bool == true)
     #expect(info["UIDeviceFamily"] as? [Int] == [1, 2])
     #expect(info["UISupportedInterfaceOrientations~ipad"] as? [String] == [
@@ -178,6 +180,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     name: Sample
     options:
       bundleIdPrefix: com.sample
+      xcodeVersion: "26.3"
       deploymentTarget:
         iOS: "17.0"
     configFiles:
@@ -246,6 +249,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     try spec.write(to: specURL, atomically: true, encoding: .utf8)
 
     let graph = try XcodeBuildGraph(contentsOf: specURL, configuration: "Debug")
+    #expect(graph.xcodeVersion == "26.3")
     let app = try #require(graph.target(named: "Sample"))
     #expect(app.kind == .application)
     #expect(app.sources.map(\.lastPathComponent).sorted() == ["MainApp.swift", "Model.swift"])
@@ -282,7 +286,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(info["CFBundleName"] as? String == "Sample")
     #expect(info["UIBackgroundModes"] as? [String] == ["location"])
     #expect(info["NSSupportsLiveActivities"] as? Bool == true)
-    #expect(info["UILaunchScreen"] is [String: Any])
+    #expect((info["UILaunchScreen"] as? [String: Any])?["UILaunchScreen"] is [String: Any])
 
     let entitlements = try readDictionary(result.schema.entitlementsPath)
     #expect(entitlements["aps-environment"] as? String == "development")

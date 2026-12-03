@@ -15,6 +15,8 @@ struct SDKCommand: AsyncParsableCommand {
             DevSDKInstallCommand.self,
             DevSDKUpdateCommand.self,
             DevSDKRemoveCommand.self,
+            DevSDKListCommand.self,
+            DevSDKUseCommand.self,
             DevSDKBuildCommand.self,
             DevSDKStatusCommand.self,
         ],
@@ -96,8 +98,19 @@ struct DevSDKInstallCommand: AsyncParsableCommand {
     )
     var slim = false
 
+    @Flag(
+        help: ArgumentHelp(
+            "Replace the active SDK instead of keeping it next to the new one",
+            discussion: """
+            By default, an SDK of another iOS version stays installed, so each project can build \
+            with the SDK of its own Xcode version. Each SDK takes several GB.
+            """
+        )
+    )
+    var replace = false
+
     func run() async throws {
-        try await InstallSDKOperation(path: path, slim: slim).run()
+        try await InstallSDKOperation(path: path, slim: slim, keepOthers: !replace).run()
     }
 }
 
@@ -115,15 +128,77 @@ struct DevSDKUpdateCommand: AsyncParsableCommand {
 struct DevSDKRemoveCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "remove",
-        abstract: "Remove the Darwin Swift SDK"
+        abstract: "Remove a Darwin Swift SDK"
+    )
+
+    @Argument(help: "iOS SDK or Xcode version of the SDK to remove (default: the active SDK)")
+    var version: String?
+
+    func run() async throws {
+        let sdk: DarwinSDK
+        if let version {
+            guard let match = try DarwinSDK.installed(matching: version) else {
+                throw Console.Error("No installed SDK matches \(version). See `xtool sdk list`.")
+            }
+            sdk = match
+        } else {
+            guard let active = try DarwinSDK.current() else {
+                throw Console.Error("Cannot remove SDK: no Darwin SDK installed")
+            }
+            sdk = active
+        }
+        let name = sdk.displayName
+        try sdk.remove()
+        d.out.print("Uninstalled the SDK \(name)")
+        if sdk.isActive, let next = try DarwinSDK.stored().max(by: {
+            DarwinSDK.isOlder($0.iOSVersion ?? "0", than: $1.iOSVersion ?? "0")
+        }) {
+            let active = try next.activate()
+            d.out.print("The SDK \(active.displayName) is now active.")
+        }
+    }
+}
+
+struct DevSDKListCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "list",
+        abstract: "List the installed Darwin Swift SDKs"
     )
 
     func run() async throws {
-        guard let sdk = try DarwinSDK.current() else {
-            throw Console.Error("Cannot remove SDK: no Darwin SDK installed")
+        let sdks = try DarwinSDK.installed()
+        guard !sdks.isEmpty else {
+            d.out.print("No Darwin SDK installed. Install one with `xtool sdk install`.")
+            return
         }
-        try sdk.remove()
-        d.out.print("Uninstalled SDK")
+        for sdk in sdks {
+            let state = sdk.isActive ? " (active)" : ""
+            let outdated = sdk.isUpToDate() ? "" : " (built by an older xtool; install it again to use it)"
+            d.out.print("- \(sdk.displayName)\(state)\(outdated)")
+        }
+        d.out.print("""
+
+        Each build uses the SDK of the project's Xcode version when it's installed (from \
+        --xcode-version, xtool.yml, XTOOL_XCODE_VERSION, .xcode-version or the Xcode project).
+        """)
+    }
+}
+
+struct DevSDKUseCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "use",
+        abstract: "Make an installed Darwin Swift SDK the active one"
+    )
+
+    @Argument(help: "iOS SDK or Xcode version of the SDK, e.g. 26.2 or 26.3")
+    var version: String
+
+    func run() async throws {
+        guard let sdk = try DarwinSDK.installed(matching: version) else {
+            throw Console.Error("No installed SDK matches \(version). See `xtool sdk list`.")
+        }
+        let active = try sdk.activate()
+        d.out.print("The SDK \(active.displayName) is now active.")
     }
 }
 
@@ -210,10 +285,13 @@ struct EnsureSDKOperation {
 struct InstallSDKOperation {
     let path: String
     let slim: Bool
+    /// Keep an installed SDK of another iOS version next to the new one.
+    let keepOthers: Bool
 
-    init(path: String, slim: Bool = false) {
+    init(path: String, slim: Bool = false, keepOthers: Bool = true) {
         self.path = path
         self.slim = slim
+        self.keepOthers = keepOthers
     }
 
     func run() async throws {
@@ -236,9 +314,21 @@ struct InstallSDKOperation {
             try await builder.buildSDK()
         }
 
+        let newVersion = DarwinSDK(bundle: temporaryBundle.url)?.iOSVersion
+        for stored in try DarwinSDK.stored() where stored.iOSVersion == newVersion {
+            try stored.remove()
+        }
         if let sdk = try DarwinSDK.current() {
-            d.out.print("Removing existing SDK...")
-            try sdk.remove()
+            if keepOthers && sdk.iOSVersion != newVersion && sdk.isUpToDate() {
+                try DarwinSDK.storeActive()
+                d.out.print("""
+                Kept the SDK \(sdk.displayName) installed too. Remove it with \
+                `xtool sdk remove \(sdk.iOSVersion ?? "")` if you need the space.
+                """)
+            } else {
+                d.out.print("Removing existing SDK...")
+                try sdk.remove()
+            }
         }
 
         try await temporaryBundle.install()
