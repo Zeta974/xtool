@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import XCLIUtils
 import Foundation
 import XKit
@@ -41,6 +44,10 @@ private struct XToolCommand: AsyncParsableCommand {
                     InstallCommand.self,
                     UninstallCommand.self,
                     LaunchCommand.self,
+                    CrashLogsCommand.self,
+                    LogsCommand.self,
+                    WiFiCommand.self,
+                    CoreDeviceCommand.self,
                 ]
             )
         ]

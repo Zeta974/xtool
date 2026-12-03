@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import Dependencies
 import Foundation
 import XUtils

@@ -1,0 +1,147 @@
+import Foundation
+import NIOCore
+import XUtils
+
+/// Pairing files xtool remembers, so Wi-Fi devices work without passing files and
+/// addresses around (like Xcode's "Connect via network").
+///
+/// Stored as `<persistent dir>/wifi/<udid>.plist`. The last address a device was seen
+/// at is kept next to it in `<udid>.address`, as a fallback when Bonjour gets no answer.
+struct WiFiPairings {
+    struct Entry: Sendable {
+        var udid: String
+        var url: URL
+        var macAddress: String?
+        var lastAddress: String?
+    }
+
+    static var directory: URL {
+        d.persistentDirectory.appendingPathComponent("wifi", isDirectory: true)
+    }
+
+    static func all() -> [Entry] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "plist" }.sorted { $0.path < $1.path }.compactMap(entry(at:))
+    }
+
+    static func entry(at url: URL) -> Entry? {
+        guard let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return nil }
+        let udid = (plist["UDID"] as? String) ?? url.deletingPathExtension().lastPathComponent
+        let lastAddress = try? String(contentsOf: addressURL(for: url), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Entry(
+            udid: udid, url: url,
+            macAddress: (plist["WiFiMACAddress"] as? String)?.lowercased(),
+            lastAddress: lastAddress?.isEmpty == false ? lastAddress : nil
+        )
+    }
+
+    /// Copies a pairing file into the store. Adds `UDID` and `WiFiMACAddress` when given.
+    @discardableResult
+    static func save(_ data: Data, udid: String? = nil, macAddress: String? = nil) throws -> Entry {
+        var format: PropertyListSerialization.PropertyListFormat = .xml
+        guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: &format)
+                as? [String: Any]
+        else { throw NetworkMux.Error.invalidPairingFile }
+        if let udid { plist["UDID"] = udid }
+        if let macAddress { plist["WiFiMACAddress"] = macAddress.lowercased() }
+        guard let udid = plist["UDID"] as? String else { throw NetworkMux.Error.missingUDID }
+
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("\(udid).plist")
+        let out = try PropertyListSerialization.data(fromPropertyList: plist, format: format, options: 0)
+        try out.write(to: url, options: .atomic)
+        #if !os(Windows)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        #endif
+        return entry(at: url)!
+    }
+
+    static func remember(address: String, for entry: Entry) {
+        try? Data(address.utf8).write(to: addressURL(for: entry.url), options: .atomic)
+    }
+
+    private static func addressURL(for url: URL) -> URL {
+        url.deletingPathExtension().appendingPathExtension("address")
+    }
+
+    struct Located: Sendable {
+        var entry: Entry
+        var address: String?
+        /// How the address was found, e.g. "Bonjour".
+        var method: String?
+    }
+
+    /// Where each entry is right now. Tries, in order: Bonjour (matching the MAC in the
+    /// service name, then the UDID lockdown reports), the last known address, and finally
+    /// a scan of the local subnet for lockdown.
+    static func locate(_ entries: [Entry], timeout: TimeAmount = .seconds(4)) async -> [Located] {
+        var results = entries.map { Located(entry: $0, address: nil, method: nil) }
+        var asked: Set<String> = [] // IPs whose UDID we already asked for
+
+        func assign(_ address: String, udid: String, method: String) {
+            for index in results.indices where results[index].address == nil && results[index].entry.udid == udid {
+                results[index].address = address
+                results[index].method = method
+            }
+        }
+        func identify(_ ips: [String], method: String) async {
+            let new = Array(Set(ips).subtracting(asked))
+            asked.formUnion(new)
+            let answers = await withTaskGroup(of: (String, String?).self) { group in
+                for ip in new { group.addTask { (ip, await DeviceDiscovery.udid(at: ip)) } }
+                var answers: [(String, String?)] = []
+                for await answer in group { answers.append(answer) }
+                return answers
+            }
+            for case let (ip, udid?) in answers {
+                assign(ip, udid: udid, method: method)
+            }
+        }
+        var missing: Bool { results.contains { $0.address == nil } }
+
+        // 1. Bonjour
+        let macs = Set(entries.compactMap(\.macAddress))
+        let found = (try? await DeviceDiscovery.browse(timeout: timeout) { found in
+            // Done once every remembered MAC answered.
+            !macs.isEmpty && macs.count == entries.count && macs.isSubset(of: found.map(\.macAddress))
+        }) ?? []
+        for device in found {
+            for entry in entries where entry.macAddress == device.macAddress {
+                assign(device.ipAddress, udid: entry.udid, method: "Bonjour")
+            }
+        }
+        // The MAC in the Bonjour name is the per-network private address when the device
+        // uses one, so it often won't match. Ask the other devices for their UDID instead.
+        if missing {
+            await identify(found.map(\.ipAddress), method: "Bonjour")
+        }
+
+        // 2. Last known address
+        if missing {
+            await identify(results.filter { $0.address == nil }.compactMap(\.entry.lastAddress), method: "last address")
+            // Lockdown didn't say who it is, but something answers where the device was.
+            for index in results.indices where results[index].address == nil {
+                guard let last = results[index].entry.lastAddress,
+                      !results.contains(where: { $0.address == last }),
+                      await LocalNetwork.isOpen(last, port: Int(SockaddrLayout.lockdownPort), timeout: .seconds(2))
+                else { continue }
+                results[index].address = last
+                results[index].method = "last address"
+            }
+        }
+
+        // 3. Anything on the subnet that runs lockdown
+        if missing {
+            let open = await LocalNetwork.scan(port: Int(SockaddrLayout.lockdownPort))
+            await identify(open, method: "network scan")
+        }
+
+        for result in results {
+            if let address = result.address { remember(address: address, for: result.entry) }
+        }
+        return results
+    }
+}

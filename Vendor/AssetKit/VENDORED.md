@@ -1,0 +1,23 @@
+# Vendored AssetKit
+
+This is [xtool-org/AssetKit](https://github.com/xtool-org/AssetKit), an open-source
+`.xcassets` → `Assets.car` compiler, vendored so that xtool can compile asset catalogs
+on Linux and Android without Apple's `actool`.
+
+Base: `main` at e763558 (tag 1.0.0 + CI bump), with these open upstream pull requests merged:
+
+| PR | What it fixes |
+| -- | -- |
+| [#2](https://github.com/xtool-org/AssetKit/pull/2) | Single-size (Xcode 14+) app icons |
+| [#6](https://github.com/xtool-org/AssetKit/pull/6) | Transparent pixels drawn black on device; 32-byte row padding; BOM key layout |
+| [#8](https://github.com/xtool-org/AssetKit/pull/8) | `provides-namespace` folder prefixes (`Image("Folder/name")`), named colors resolvable by CoreUI, appearance/gamut keys |
+
+Local change (xtool): bitmap images without a `scale` ("single scale") are keyed as 1x
+instead of 0, as actool does; CoreUI never finds a bitmap stored at scale 0
+(`RenditionKey.bitmapScale`). Found with Convoy's `Cars/` images on iOS 27.
+
+The only conflict (`MLECBody.swift`: both #6 and #8 fix the alpha flag) was resolved with
+#6's version, which was verified on an iPhone.
+
+Once these land upstream, replace this directory with a regular package dependency:
+`.package(url: "https://github.com/xtool-org/AssetKit", ...)`.

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Cross-compile xtool for Android aarch64 (Termux) on an x86_64 Linux host.
+#
+# Prereqs: Swift toolchain + the official Swift SDK for Android (same version),
+# ANDROID_NDK_HOME set and the SDK's setup-android-sdk.sh already run, rustup,
+# python3, dpkg-deb, and write access to /data/data/com.termux (sudo once).
+#
+# usage: cross-build.sh <xtool-checkout> [outdir]
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+xtool_dir="$(cd "${1:?usage: $0 <xtool-checkout> [outdir]}" && pwd)"
+out_dir="$(mkdir -p "${2:-$PWD/dist}" && cd "${2:-$PWD/dist}" && pwd)"
+api="${ANDROID_API:-28}"
+prefix=/data/data/com.termux/files/usr
+triple="aarch64-unknown-linux-android${api}"
+
+# 1. Termux libraries (libimobiledevice & co, OpenSSL, libxml2) at their on-device paths.
+if [[ ! -f "$prefix/lib/pkgconfig/libimobiledevice-1.0.pc" ]]; then
+    python3 "$here/fetch-termux-deps.py" --root / \
+        libimobiledevice libimobiledevice-glue libplist libusbmuxd libusb openssl libxml2 zlib liblzma libc++
+fi
+
+# 2. Dependencies that need Android fixes (unxip, swift-rcodesign).
+t0=$SECONDS
+"$here/prepare-deps.sh" "$xtool_dir"
+[[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::prepare-deps (incl. Rust signing library) took $((SECONDS - t0))s"
+t0=$SECONDS
+
+# 3. Build.
+# The Swift SDK for Android ships a BoringSSL-flavoured libcrypto that lacks some OpenSSL
+# APIs (e.g. PKCS7_dataDecode) used by CXKit, so link Termux's OpenSSL explicitly.
+cd "$xtool_dir"
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+swift build -c release --product xtool \
+    --swift-sdk "$triple" \
+    --static-swift-stdlib \
+    -Xlinker -rpath -Xlinker "$prefix/lib" \
+    -Xlinker -L"$prefix/lib" \
+    -Xlinker "$prefix/lib/libssl.so" -Xlinker "$prefix/lib/libcrypto.so" \
+    -Xcc -idirafter -Xcc "$prefix/include" \
+    ${XTOOL_EXTRA_BUILD_FLAGS:-}
+
+[[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::swift build took $((SECONDS - t0))s"
+bin="$(swift build -c release --swift-sdk "$triple" --show-bin-path)/xtool"
+mkdir -p "$out_dir/xtool-android-aarch64/bin"
+cp "$bin" "$out_dir/xtool-android-aarch64/bin/xtool"
+# ~245 MB with debug info; strip for the phone (keep the unstripped binary in .build).
+strip_tool="${ANDROID_NDK_HOME:+$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip}"
+"${strip_tool:-llvm-strip}" "$out_dir/xtool-android-aarch64/bin/xtool" || echo "warning: strip failed" >&2
+# usbmuxd for USB without root (see build-usbmuxd.sh); optional
+if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
+    "$here/build-usbmuxd.sh" "$out_dir/xtool-android-aarch64/bin" \
+        || echo "warning: building xtool-usbmuxd failed; USB support left out" >&2
+fi
+# CoreDevice library for iOS 17+ launch/debug (see build-idevice.sh); optional
+if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
+    "$here/build-idevice.sh" "$out_dir/xtool-android-aarch64/lib" \
+        || echo "warning: building libidevice_ffi failed; iOS 17+ launch left out" >&2
+fi
+cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-update" "$here/xtool-usb" "$here/xtool-coredevice-test" "$out_dir/xtool-android-aarch64/"
+printf "xtool %s (commit %s, built %s)\n" "${XTOOL_VERSION:-dev}" "$(git -C "$xtool_dir" rev-parse --short HEAD 2>/dev/null)" "$(date -u +%FT%TZ)" > "$out_dir/xtool-android-aarch64/BUILD_INFO"
+tar -C "$out_dir" -czf "$out_dir/xtool-android-aarch64.tar.gz" xtool-android-aarch64
+echo "built $out_dir/xtool-android-aarch64.tar.gz"
+file "$bin" || true

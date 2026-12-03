@@ -74,7 +74,7 @@ extension SwiftVersion {
             .checkSuccess()
             .standardOutput
         } catch {
-            throw StringError("Failed to obtain Swift version")
+            throw StringError("Failed to obtain Swift version: \(error)")
         }
 
         let output = outputString ?? ""

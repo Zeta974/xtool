@@ -1,0 +1,61 @@
+diff --git a/idevice/src/lib.rs b/idevice/src/lib.rs
+index b9d4fa0..893a14f 100644
+--- a/idevice/src/lib.rs
++++ b/idevice/src/lib.rs
+@@ -110,6 +110,16 @@ pub trait IdeviceService: Sized {
+ 
+         let (port, ssl) = lockdown.start_service(Self::service_name()).await?;
+ 
++        // xtool: end the lockdown session before connecting to the service, the way
++        // libimobiledevice does. Set XTL_IDEVICE_KEEP_LOCKDOWN=1 for upstream's order.
++        let keep_lockdown = std::env::var("XTL_IDEVICE_KEEP_LOCKDOWN").as_deref() == Ok("1");
++        if !keep_lockdown {
++            if let Err(e) = lockdown.stop_session().await {
++                tracing::debug!("StopSession before service connect failed: {e}");
++            }
++            let _ = lockdown.shutdown().await;
++        }
++
+         let mut idevice = provider.connect(port).await?;
+         if ssl {
+             idevice
+@@ -121,7 +131,10 @@ pub trait IdeviceService: Sized {
+             idevice.set_udid(udid);
+         }
+ 
+-        lockdown.shutdown().await?;
++        if keep_lockdown {
++            lockdown.shutdown().await?;
++        }
++        drop(lockdown);
+ 
+         Self::from_stream(idevice).await
+     }
+diff --git a/idevice/src/sni.rs b/idevice/src/sni.rs
+index 1bf9806..6935dcc 100644
+--- a/idevice/src/sni.rs
++++ b/idevice/src/sni.rs
+@@ -69,7 +69,14 @@ pub fn create_client_config(pairing_file: &PairingFile) -> Result<ClientConfig,
+     root_store.add(pairing_file.root_certificate.clone())?;
+     let private_key = PrivateKeyDer::from_pem_slice(&pairing_file.host_private_key)?;
+ 
+-    let mut config = ClientConfig::builder()
++    // xtool: XTL_IDEVICE_TLS=1.2 limits the handshake to TLS 1.2. SNI is off by default,
++    // like libimobiledevice; XTL_IDEVICE_SNI=1 turns it back on.
++    let builder = if std::env::var("XTL_IDEVICE_TLS").as_deref() == Ok("1.2") {
++        ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS12])
++    } else {
++        ClientConfig::builder()
++    };
++    let mut config = builder
+         .with_root_certificates(root_store.clone())
+         .with_client_auth_cert(vec![pairing_file.host_certificate.clone()], private_key)
+         .unwrap();
+@@ -77,6 +84,7 @@ pub fn create_client_config(pairing_file: &PairingFile) -> Result<ClientConfig,
+     let inner = rustls::client::WebPkiServerVerifier::builder(Arc::new(root_store)).build()?;
+     let verifier = Arc::new(NoServerNameVerification::new(inner));
+     config.dangerous().set_certificate_verifier(verifier);
++    config.enable_sni = std::env::var("XTL_IDEVICE_SNI").as_deref() == Ok("1");
+ 
+     Ok(config)
+ }
