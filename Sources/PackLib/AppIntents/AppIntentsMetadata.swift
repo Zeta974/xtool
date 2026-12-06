@@ -63,8 +63,7 @@ struct AppIntentsMetadata: Sendable {
 
     /// Builds the index from the entries of the module's `.swiftconstvalues` files; `nil`
     /// when the module has no App Intents, as Xcode then writes no `Metadata.appintents`.
-    // swiftlint:disable:next cyclomatic_complexity
-    func generate(entries: [JSONValue]) -> Result? {
+    func generate(entries: [JSONValue]) -> Result? { // swiftlint:disable:this cyclomatic_complexity
         let relevant = entries.filter { entry in
             (entry["conformances"]?.array ?? []).contains { $0.string?.hasPrefix("AppIntents.") == true }
         }
@@ -152,8 +151,7 @@ struct AppIntentsMetadata: Sendable {
 
     // MARK: - Intents
 
-    // swiftlint:disable:next cyclomatic_complexity
-    private func action(
+    private func action( // swiftlint:disable:this cyclomatic_complexity
         _ entry: JSONValue,
         conformances: Set<String>
     ) throws -> (identifier: String, action: JSONValue, title: String) {
