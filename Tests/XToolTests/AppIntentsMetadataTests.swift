@@ -21,7 +21,7 @@ private let probe = URL(fileURLWithPath: #filePath)
         toolsVersion: "17F113"
     )
     let result = try #require(AppIntentsMetadata(context: context).generate(entries: entries))
-    #expect(result.unsupported == [])
+    #expect(result.unsupported.isEmpty)
     #expect(result.actions == ["SayHelloIntent"])
 
     let xcode = probe.appendingPathComponent("Xcode/Metadata.appintents")
@@ -54,7 +54,7 @@ private let probe = URL(fileURLWithPath: #filePath)
         bundleIdentifier: "a.b", applicationName: "A", developmentLanguage: "en", toolsVersion: "17F113"
     )
     let result = try #require(AppIntentsMetadata(context: context).generate(entries: [intent]))
-    #expect(result.actions == [])
+    #expect(result.actions.isEmpty)
     #expect(result.unsupported.count == 1)
 }
 
