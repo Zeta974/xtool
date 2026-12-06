@@ -241,7 +241,8 @@ public struct Planner: Sendable {
             resources: resources,
             iconPath: iconPath,
             entitlementsPath: entitlementsPath,
-            mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" }
+            mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" },
+            modules: library.targets
         )
     }
 
@@ -389,6 +390,9 @@ public struct Plan: Sendable {
         /// compiled into the product's main bundle, so `Image("name")` and `Text("key")`
         /// find them without `bundle: .module`.
         public var mainResourceBundles: [String] = []
+        /// Swift modules of the product's own targets (not its dependencies), whose App
+        /// Intents go into its `Metadata.appintents`, like an Xcode target's sources.
+        public var modules: [String] = []
 
         public var targetName: String {
             "\(self.product)-\(self.type.targetSuffix)"
