@@ -198,6 +198,21 @@ public struct MetalToolchain: Sendable {
         }
     }
 
+    /// The tools' root is the folder whose bin/ holds metal.exe (the shallowest one).
+    /// (Synchronous: directory enumerators can't be iterated from async code on macOS.)
+    static func findMetalExecutable(in directory: URL) -> URL? {
+        guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        var candidates: [URL] = []
+        for case let url as URL in enumerator
+        where url.lastPathComponent.lowercased() == "metal.exe"
+            && url.deletingLastPathComponent().lastPathComponent.lowercased() == "bin" {
+            candidates.append(url)
+        }
+        return candidates.min { $0.pathComponents.count < $1.pathComponents.count }
+    }
+
     static func sevenZip() -> String? {
         let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
         for name in ["7z", "7zz", "7za"] {
@@ -220,17 +235,7 @@ public struct MetalToolchain: Sendable {
             output: .discarded
         ).checkSuccess()
 
-        // The tools' root is the folder whose bin/ holds metal.exe (the shallowest one).
-        guard let enumerator = fileManager.enumerator(at: staging, includingPropertiesForKeys: nil) else {
-            throw StringError("Couldn't read the unpacked installer")
-        }
-        var candidates: [URL] = []
-        for case let url as URL in enumerator
-        where url.lastPathComponent.lowercased() == "metal.exe"
-            && url.deletingLastPathComponent().lastPathComponent.lowercased() == "bin" {
-            candidates.append(url)
-        }
-        guard let metal = candidates.min(by: { $0.pathComponents.count < $1.pathComponents.count }) else {
+        guard let metal = Self.findMetalExecutable(in: staging) else {
             throw StringError("The installer didn't contain bin/metal.exe. Is it \"Metal Developer Tools for Windows\"?")
         }
         let root = metal.deletingLastPathComponent().deletingLastPathComponent()
