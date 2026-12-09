@@ -58,7 +58,7 @@ private struct XToolCommand: AsyncParsableCommand {
 /// Device commands that only make sense on Android (Termux).
 private var androidDeviceCommands: [any ParsableCommand.Type] {
     #if os(Android)
-    [USBCommand.self]
+    [USBCommand.self, LinkCommand.self]
     #else
     []
     #endif

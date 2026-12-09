@@ -83,6 +83,7 @@ struct DoctorReport {
         #if os(Android)
         report.sections.append(Section(name: "Device", checks: await deviceChecks()))
         report.sections.append(Section(name: "Metal", checks: [metalCheck()]))
+        report.sections.append(Section(name: "Mac link", checks: [macLinkCheck()]))
         #endif
         return report
     }
@@ -187,6 +188,19 @@ struct DoctorReport {
             ))
         }
         return checks
+    }
+
+    /// `xtool link` adds the Mac's key (comment `xtool-mac@…`) and starts sshd.
+    static func macLinkCheck() -> Check {
+        let keys = FileManager.default.xtoolHomeDirectory.appendingPathComponent(".ssh/authorized_keys")
+        let linked = ((try? String(contentsOf: keys, encoding: .utf8)) ?? "").contains(" xtool-mac@")
+        guard linked else {
+            return Check(
+                status: .info, title: "No Mac linked (optional: sends SDKs and compares with Xcode)",
+                detail: "On the Mac run `xtool-mac link`, then the `xtool link …` command it prints, here."
+            )
+        }
+        return Check(status: .ok, title: "Mac linked (xtool-mac); sshd starts with Termux")
     }
 
     /// The Metal toolchain (`xtool metal-toolchain`) installs into `<config>/metal/installed`.

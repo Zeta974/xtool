@@ -4,8 +4,17 @@ import Foundation
 import ArgumentParser
 import XCLIUtils
 
-/// `xtool usb`: the `xtool-usb` launcher under the xtool command, so the whole setup is
-/// `xtool …` commands. The launcher stays a script: termux-usb calls it back with the fd.
+/// Runs one of the Termux scripts installed next to xtool (`xtool-usb`, `xtool-link`) in
+/// place of this process, so the whole setup is `xtool …` commands.
+private func execLauncher(_ launcher: String, _ arguments: [String]) throws -> Never {
+    var argv: [UnsafeMutablePointer<CChar>?] = ([launcher] + arguments).map { strdup($0) }
+    argv.append(nil)
+    execvp(launcher, &argv)
+    // Only returns on failure.
+    throw Console.Error("Could not run \(launcher) (\(String(cString: strerror(errno)))). Reinstall with `xtool-update`.")
+}
+
+/// `xtool usb`: the `xtool-usb` launcher. It stays a script: termux-usb calls it back with the fd.
 struct USBCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "usb",
@@ -24,12 +33,29 @@ struct USBCommand: AsyncParsableCommand {
     var arguments: [String] = []
 
     func run() async throws {
-        let launcher = "xtool-usb"
-        var argv: [UnsafeMutablePointer<CChar>?] = ([launcher] + arguments).map { strdup($0) }
-        argv.append(nil)
-        execvp(launcher, &argv)
-        // Only returns on failure.
-        throw Console.Error("Could not run \(launcher) (\(String(cString: strerror(errno)))). Reinstall with `xtool-update`.")
+        try execLauncher("xtool-usb", arguments)
+    }
+}
+
+/// `xtool link`: lets a Mac (`xtool-mac`) reach this phone over SSH (see Android/xtool-link).
+struct LinkCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "link",
+        abstract: "Let a Mac send SDKs and files and run xtool here (with xtool-mac)",
+        discussion: """
+        On the Mac, run `xtool-mac link`: it prints the `xtool link <address>` command to run \
+        here. Sets up SSH with the Mac's key (no password) and starts sshd with Termux.
+        """
+    )
+
+    @Argument(
+        parsing: .allUnrecognized,
+        help: "The address xtool-mac link printed, or --status"
+    )
+    var arguments: [String] = []
+
+    func run() async throws {
+        try execLauncher("xtool-link", arguments)
     }
 }
 #endif
