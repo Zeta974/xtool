@@ -100,7 +100,10 @@ struct AppIntentsMetadata: Sendable {
         }
         if let provider = providers.first {
             do {
-                for shortcut in try self.shortcuts(provider) {
+                // One unsupported App Shortcut leaves out only itself, not the others.
+                let (parsed, skipped) = try self.shortcuts(provider)
+                unsupported += skipped
+                for shortcut in parsed {
                     if actions[shortcut.action] == nil {
                         unsupported.append("App Shortcut for \(shortcut.action), whose intent is left out")
                     } else {
@@ -270,7 +273,9 @@ struct AppIntentsMetadata: Sendable {
         }
     }
 
-    private func shortcuts(_ provider: JSONValue) throws -> [Shortcut] {
+    /// The provider's App Shortcuts, and why each one that can't be indexed was left out.
+    /// Throws only when the provider itself can't be read.
+    private func shortcuts(_ provider: JSONValue) throws -> (shortcuts: [Shortcut], unsupported: [String]) {
         let name = provider["typeName"]?.string ?? "?"
         let properties = provider["properties"]?.array ?? []
         guard let builder = properties.first(where: { $0["label"]?.string == "appShortcuts" }),
@@ -280,34 +285,45 @@ struct AppIntentsMetadata: Sendable {
         if let other = properties.compactMap({ $0["label"]?.string }).first(where: { $0 != "appShortcuts" }) {
             throw Unsupported("\(name) sets `\(other)`")
         }
-        return try (builder["value"]?["members"]?.array ?? []).map { member in
-            guard member["kind"]?.string == "buildExpression",
-                  let element = member["element"], element["valueKind"]?.string == "InitCall",
-                  element["value"]?["type"]?.string == "AppIntents.AppShortcut" else {
-                throw Unsupported("\(name).appShortcuts has something other than AppShortcut(...)")
+        var shortcuts: [Shortcut] = []
+        var unsupported: [String] = []
+        for member in builder["value"]?["members"]?.array ?? [] {
+            do {
+                shortcuts.append(try shortcut(member, provider: name))
+            } catch let error as Unsupported {
+                unsupported.append(error.message)
             }
-            var arguments: [String: JSONValue] = [:]
-            for argument in element["value"]?["arguments"]?.array ?? [] {
-                arguments[argument["label"]?.string ?? ""] = argument
-            }
-            guard let intentType = arguments["intent"]?["type"]?.string else {
-                throw Unsupported("\(name): an App Shortcut without an intent")
-            }
-            let action = String(intentType.split(separator: ".").last ?? "")
-            let known: Set = ["intent", "phrases", "shortTitle", "systemImageName"]
-            if let other = arguments.keys.sorted().first(where: { !known.contains($0) }) {
-                throw Unsupported("App Shortcut for \(action) sets `\(other)`")
-            }
-            guard let phrases = arguments["phrases"]?["value"]?.array else {
-                throw Unsupported("App Shortcut for \(action): phrases aren't an array literal")
-            }
-            return Shortcut(
-                action: action,
-                phrases: try phrases.map { try phrase($0, action: action) },
-                shortTitle: try literal(arguments["shortTitle"], "shortTitle of \(action)"),
-                systemImageName: try literal(arguments["systemImageName"], "systemImageName of \(action)")
-            )
         }
+        return (shortcuts, unsupported)
+    }
+
+    private func shortcut(_ member: JSONValue, provider name: String) throws -> Shortcut {
+        guard member["kind"]?.string == "buildExpression",
+              let element = member["element"], element["valueKind"]?.string == "InitCall",
+              element["value"]?["type"]?.string == "AppIntents.AppShortcut" else {
+            throw Unsupported("\(name).appShortcuts has something other than AppShortcut(...)")
+        }
+        var arguments: [String: JSONValue] = [:]
+        for argument in element["value"]?["arguments"]?.array ?? [] {
+            arguments[argument["label"]?.string ?? ""] = argument
+        }
+        guard let intentType = arguments["intent"]?["type"]?.string else {
+            throw Unsupported("\(name): an App Shortcut without an intent")
+        }
+        let action = String(intentType.split(separator: ".").last ?? "")
+        let known: Set = ["intent", "phrases", "shortTitle", "systemImageName"]
+        if let other = arguments.keys.sorted().first(where: { !known.contains($0) }) {
+            throw Unsupported("App Shortcut for \(action) sets `\(other)`")
+        }
+        guard let phrases = arguments["phrases"]?["value"]?.array else {
+            throw Unsupported("App Shortcut for \(action): phrases aren't an array literal")
+        }
+        return Shortcut(
+            action: action,
+            phrases: try phrases.map { try phrase($0, action: action) },
+            shortTitle: try literal(arguments["shortTitle"], "shortTitle of \(action)"),
+            systemImageName: try literal(arguments["systemImageName"], "systemImageName of \(action)")
+        )
     }
 
     private func phrase(_ value: JSONValue, action: String) throws -> String {
