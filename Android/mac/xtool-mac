@@ -148,25 +148,72 @@ trap cleanup EXIT
 # hard links stored as separate files, symlinks kept, no extended headers.
 pack_tar() {
     python3 -c '
-import os, sys, tarfile
+import os, sys, tarfile, time
 root = sys.argv[1]
-with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.GNU_FORMAT) as tar:
-    def add(rel):
-        tar.inodes = {}  # forget seen inodes: never write a hard link
-        tar.add(os.path.join(root, rel), arcname=rel, recursive=False)
-    for line in sys.stdin:
-        path = line.rstrip("\n")
+paths = [line.rstrip("\n") for line in sys.stdin if line.strip()]
+
+def entries():
+    for path in paths:
         full = os.path.join(root, path)
         if not os.path.isdir(full) or os.path.islink(full):
-            add(path)
+            yield path
             continue
         for top, dirs, files in os.walk(full):  # does not follow symlinked folders
             dirs[:] = sorted(d for d in dirs if d != "prebuilt-modules")
             rel = os.path.relpath(top, root)
-            add(rel)
+            yield rel
             for name in sorted(files) + [d for d in dirs if os.path.islink(os.path.join(top, d))]:
-                add(os.path.join(rel, name))
+                yield os.path.join(rel, name)
+
+items = list(entries())
+total = sum(os.lstat(os.path.join(root, i)).st_size for i in items) or 1
+
+class Progress:
+    """Counts what goes to stdout and draws a progress bar on stderr."""
+    def __init__(self, out):
+        self.out, self.sent, self.start, self.last = out, 0, time.time(), 0
+    def write(self, data):
+        self.out.write(data)
+        self.sent += len(data)
+        now = time.time()
+        if now - self.last > 0.5:
+            self.last = now
+            self.draw(now)
+        return len(data)
+    def draw(self, now, end="\r"):
+        done = min(self.sent / total, 1)
+        speed = self.sent / max(now - self.start, 0.001)
+        left = (total - self.sent) / speed if speed > 0 and done < 1 else 0
+        bar = "#" * int(done * 30)
+        sys.stderr.write("  [%-30s] %3d%%  %.2f/%.2f GB  %d MB/s  %d:%02d left %s" % (
+            bar, done * 100, self.sent / 1e9, total / 1e9, speed / 1e6, left // 60, left % 60, end))
+        sys.stderr.flush()
+
+progress = Progress(sys.stdout.buffer)
+with tarfile.open(fileobj=progress, mode="w|", format=tarfile.GNU_FORMAT) as tar:
+    for rel in items:
+        tar.inodes = {}  # forget seen inodes: never write a hard link
+        tar.add(os.path.join(root, rel), arcname=rel, recursive=False)
+progress.draw(time.time(), end="\n")
 ' "$1"
+}
+
+# Runs a command with its output in a log file.
+run_logged() { local log="$1"; shift; "$@" >"$log" 2>&1; }
+
+# Runs a command, showing how long it has been running (for steps with no progress of their own).
+with_timer() {
+    local label="$1" pid start
+    shift
+    start=$SECONDS
+    "$@" &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        printf '\r  %s %d:%02d ' "$label" $(((SECONDS - start) / 60)) $(((SECONDS - start) % 60)) >&2
+        sleep 1
+    done
+    printf '\n' >&2
+    wait "$pid"
 }
 
 cmd_sdk() {
@@ -184,9 +231,9 @@ cmd_sdk() {
     check_reachable
     if [[ -n "$xip" ]]; then
         TMP_XCODE="$(mktemp -d /tmp/xtool-mac-xcode.XXXXXX)"
-        echo "Unpacking $(basename "$xip") (a few minutes)..."
         xip="$(cd "$(dirname "$xip")" && pwd)/$(basename "$xip")"
-        (cd "$TMP_XCODE" && xip --expand "$xip" >/dev/null)
+        echo "Unpacking $(basename "$xip") (a few minutes)..."
+        (cd "$TMP_XCODE" && with_timer "unpacking" xip --expand "$xip" >/dev/null)
         app="$(find "$TMP_XCODE" -maxdepth 1 -name '*.app' | head -1)"
     fi
     [[ -d "$app/Contents/Developer" ]] || die "$app isn't an Xcode"
@@ -255,9 +302,9 @@ xcode_build() {
     scheme="${XTOOL_SCHEME:-$(xcodebuild "${args[@]}" -list -json 2>/dev/null \
         | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d.get("workspace") or d.get("project"); print(d["schemes"][0])')}"
     echo "Building $scheme with Xcode $(xcodebuild -version | head -1 | cut -d' ' -f2)..." >&2
-    xcodebuild "${args[@]}" -scheme "$scheme" -configuration Debug -sdk iphoneos \
-        -destination 'generic/platform=iOS' -derivedDataPath "$out/DerivedData" \
-        CODE_SIGNING_ALLOWED=NO build >"$out/xcodebuild.log" 2>&1 \
+    with_timer "building" run_logged "$out/xcodebuild.log" xcodebuild "${args[@]}" -scheme "$scheme" -configuration Debug \
+        -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$out/DerivedData" \
+        CODE_SIGNING_ALLOWED=NO build \
         || die "Xcode build failed, see $out/xcodebuild.log"
     find "$out/DerivedData/Build/Products/Debug-iphoneos" -maxdepth 1 -name '*.app' | head -1
 }
@@ -273,7 +320,7 @@ cmd_compare() {
     local phone_app
     phone_app="$(on_phone "ls -d $(printf '%q' "$phone_dir")/xtool/*.app | head -1")"
     [[ -n "$phone_app" ]] || die "no .app built in $phone_dir/xtool"
-    rsync -a -e "${SSH[*]:0:$((${#SSH[@]} - 1))}" "$user@$host:$phone_app" "$out/phone/"
+    rsync -a --progress -e "${SSH[*]:0:$((${#SSH[@]} - 1))}" "$user@$host:$phone_app" "$out/phone/"
     local mac_app="$mac"
     [[ "$mac" == *.app || "$mac" == *.app/ ]] || mac_app="$(xcode_build "$mac" "$out")"
     echo
