@@ -71,11 +71,19 @@ public struct Packer: Sendable {
             try Data().write(to: sources.appendingPathComponent("stub.c", isDirectory: false))
         }
 
+        // Have the compiler record App Intents for the metadata step, as Xcode does.
+        var appIntentsArguments: [String] = []
+        if buildSettings.buildSystem == .swiftPM {
+            let protocolsFile = packageDir.appendingPathComponent(AppIntentsPackStep.protocolsFileName)
+            try AppIntentsMetadata.constValueProtocolsFile.write(to: protocolsFile)
+            appIntentsArguments = AppIntentsPackStep.compilerArguments(protocolsFile: protocolsFile.absoluteURL)
+        }
+
         let buildConfig = try await buildSettings
             .withPackagePath(packageDir.path)
             .swiftPMInvocation(
                 forTool: "build",
-                arguments: [
+                arguments: appIntentsArguments + [
                     "--scratch-path", ".build",
                     // resolving can cause SwiftPM to overwrite the root package deps
                     // with just the deps needed for the builder package (which is to
@@ -142,6 +150,8 @@ public struct Packer: Sendable {
             let additions = try await ResourceCompiler(product: product).compile(productDir: productDir)
             try Self.mergeInfoPlist(additions, at: productDir.appendingPathComponent("Info.plist"))
             try await compileMetal(for: product, into: productDir)
+            try AppIntentsPackStep(product: product, buildSettings: buildSettings)
+                .run(productDir: productDir, buildDir: binDir)
         }
 
         let dest = URL(fileURLWithPath: "xtool").appendingPathComponent(outputURL.lastPathComponent)

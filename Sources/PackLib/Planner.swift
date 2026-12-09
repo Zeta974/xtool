@@ -248,7 +248,7 @@ public struct Planner: Sendable {
             iconPath: iconPath,
             entitlementsPath: entitlementsPath,
             mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" },
-            metalSources: metalSources ?? [], metalFlags: metalFlags
+            modules: library.targets, metalSources: metalSources ?? [], metalFlags: metalFlags
         )
     }
 
@@ -396,6 +396,9 @@ public struct Plan: Sendable {
         /// compiled into the product's main bundle, so `Image("name")` and `Text("key")`
         /// find them without `bundle: .module`.
         public var mainResourceBundles: [String] = []
+        /// Swift modules of the product's own targets (not its dependencies), whose App
+        /// Intents go into its `Metadata.appintents`, like an Xcode target's sources.
+        public var modules: [String] = []
         /// Metal shaders to compile into the product's `default.metallib`.
         public var metalSources: [String] = []
         /// Flags for `metalSources`; `nil` means Xcode's defaults for the configuration.
