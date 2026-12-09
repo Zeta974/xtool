@@ -31,14 +31,19 @@ cd "$src"
 export LLBUILD_NO_TERMINFO=1
 t0=$SECONDS
 for product in swbuild SWBBuildServiceBundle; do
+    # Native build system like cross-build.sh. llbuild is C++: its objects need a libc++
+    # newer than the NDK's stub (std::__ndk1::__hash_memory), so link Termux's libc++_shared,
+    # which is on the phone anyway (install-in-termux.sh installs libc++).
     swift build -c release --product "$product" \
+        --build-system native \
         --swift-sdk "$triple" \
         --static-swift-stdlib \
-        -Xlinker -rpath -Xlinker "$prefix/lib"
+        -Xlinker -rpath -Xlinker "$prefix/lib" \
+        -Xlinker "$prefix/lib/libc++_shared.so"
 done
 [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::swift-build compile took $((SECONDS - t0))s"
 
-bin_path="$(swift build -c release --swift-sdk "$triple" --show-bin-path)"
+bin_path="$(swift build -c release --build-system native --swift-sdk "$triple" --show-bin-path)"
 pkg="$out_dir/swiftbuild-android-aarch64"
 rm -rf "$pkg" && mkdir -p "$pkg/bin"
 cp "$bin_path/swbuild" "$bin_path/SWBBuildServiceBundle" "$pkg/bin/"
