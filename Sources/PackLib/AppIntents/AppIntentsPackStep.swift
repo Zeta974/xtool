@@ -26,6 +26,11 @@ struct AppIntentsPackStep: Sendable {
     }
 
     func run(productDir: URL, buildDir: URL) throws {
+        let output = productDir.appendingPathComponent("Metadata.appintents", isDirectory: true)
+        // An index the project bundles itself (e.g. one made by Xcode, with Siri's compiled
+        // phrases that xtool doesn't generate yet) wins over the generated one.
+        if FileManager.default.fileExists(atPath: output.path) { return }
+
         var files: [URL] = []
         for module in product.modules {
             files += constValuesFiles(module: module, buildDir: buildDir)
@@ -48,8 +53,6 @@ struct AppIntentsPackStep: Sendable {
         )
         guard let result = AppIntentsMetadata(context: context).generate(entries: entries) else { return }
 
-        let output = productDir.appendingPathComponent("Metadata.appintents", isDirectory: true)
-        try? FileManager.default.removeItem(at: output)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         for (name, data) in result.files {
             try data.write(to: output.appendingPathComponent(name))

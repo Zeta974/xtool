@@ -67,3 +67,141 @@ private let probe = URL(fileURLWithPath: #filePath)
     """
     #expect(String(data: AppIntentsMetadata.constValueProtocolsFile, encoding: .utf8) == expected)
 }
+
+/// One App Shortcut that can't be indexed (a phrase with a parameter, as in
+/// `"Greet \(\.$name) in \(.applicationName)"`) leaves out only itself.
+@Test func appIntentsMetadataKeepsOtherShortcutsWhenOneIsUnsupported() throws {
+    var entries: [JSONValue] = []
+    for name in ["ProbeApp", "ProbeIntents"] {
+        let data = try Data(contentsOf: probe.appendingPathComponent("\(name).swiftconstvalues"))
+        entries += try JSONValue(parsing: data).array ?? []
+    }
+    let parameterized: JSONValue = [
+        "kind": "buildExpression",
+        "element": [
+            "valueKind": "InitCall",
+            "value": [
+                "type": "AppIntents.AppShortcut",
+                "arguments": [
+                    [
+                        "label": "intent", "type": "AppIntentsProbe.SayHelloIntent", "valueKind": "InitCall",
+                        "value": ["type": "AppIntentsProbe.SayHelloIntent", "arguments": []],
+                    ],
+                    [
+                        "label": "phrases", "valueKind": "Array",
+                        "value": [[
+                            "valueKind": "InterpolatedStringLiteral",
+                            "value": ["segments": [
+                                ["valueKind": "RawLiteral", "value": "Greet "],
+                                ["valueKind": "KeyPath", "value": ["path": "$name"]],
+                                ["valueKind": "RawLiteral", "value": " in "],
+                                ["valueKind": "Enum", "value": ["name": "applicationName"]],
+                                ["valueKind": "RawLiteral", "value": ""],
+                            ]],
+                        ]],
+                    ],
+                    ["label": "shortTitle", "valueKind": "RawLiteral", "value": "Greet"],
+                ],
+            ],
+        ],
+    ]
+    entries = entries.map { entry in
+        guard entry["typeName"]?.string == "AppIntentsProbe.ProbeShortcuts" else { return entry }
+        return appendingShortcut(parameterized, to: entry)
+    }
+    let context = AppIntentsMetadata.Context(
+        bundleIdentifier: "dev.xtool.probe.AppIntentsProbe",
+        applicationName: "AppIntentsProbe",
+        developmentLanguage: "en",
+        toolsVersion: "17F113"
+    )
+    let result = try #require(AppIntentsMetadata(context: context).generate(entries: entries))
+    #expect(result.unsupported.count == 1)
+    #expect(result.unsupported.first?.contains("interpolates a parameter") == true)
+
+    // Say Hello is still indexed exactly as Xcode indexes it alone.
+    let xcode = probe.appendingPathComponent("Xcode/Metadata.appintents")
+    for name in ["extract.actionsdata", "root.ssu.yaml"] {
+        let expected = try String(contentsOf: xcode.appendingPathComponent(name), encoding: .utf8)
+        let actual = result.files[name].flatMap { String(data: $0, encoding: .utf8) }
+        #expect(actual == expected, "\(name) differs from Xcode's")
+    }
+}
+
+private func appendingShortcut(_ member: JSONValue, to provider: JSONValue) -> JSONValue {
+    guard case .object(var object) = provider, case .array(var properties)? = object["properties"] else {
+        return provider
+    }
+    for index in properties.indices {
+        guard case .object(var property) = properties[index], property["label"]?.string == "appShortcuts",
+              case .object(var builder)? = property["value"],
+              case .array(let members)? = builder["members"] else { continue }
+        builder["members"] = .array(members + [member])
+        property["value"] = .object(builder)
+        properties[index] = .object(property)
+    }
+    object["properties"] = .array(properties)
+    return .object(object)
+}
+
+/// A product with the probe's Info.plist, and a native build folder holding the probe's
+/// `.swiftconstvalues` for its module.
+private func makeProbeProduct() async throws -> (step: AppIntentsPackStep, app: URL, buildDir: URL) {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-tests-\(UUID().uuidString)")
+    let app = root.appendingPathComponent("AppIntentsProbe.app")
+    let module = root.appendingPathComponent("build/AppIntentsProbe.build")
+    try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: module, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(
+        at: probe.appendingPathComponent("Xcode/Info.plist"), to: app.appendingPathComponent("Info.plist")
+    )
+    for name in ["ProbeApp", "ProbeIntents"] {
+        try FileManager.default.copyItem(
+            at: probe.appendingPathComponent("\(name).swiftconstvalues"),
+            to: module.appendingPathComponent("\(name).swift.swiftconstvalues")
+        )
+    }
+    let product = Plan.Product(
+        type: .application,
+        product: "AppIntentsProbe",
+        deploymentTarget: "18.0",
+        bundleID: "dev.xtool.probe.AppIntentsProbe",
+        infoPlist: [:],
+        resources: [],
+        modules: ["AppIntentsProbe"]
+    )
+    let settings = try await BuildSettings(configuration: .debug, triple: "arm64-apple-ios", buildSystem: .swiftPM)
+    let step = AppIntentsPackStep(product: product, buildSettings: settings, warn: { _ in })
+    return (step, app, root.appendingPathComponent("build"))
+}
+
+@Test func appIntentsPackStepWritesXcodesIndexWhenNoneIsBundled() async throws {
+    let (step, app, buildDir) = try await makeProbeProduct()
+    try step.run(productDir: app, buildDir: buildDir)
+
+    let xcode = probe.appendingPathComponent("Xcode/Metadata.appintents")
+    for name in ["extract.actionsdata", "version.json", "root.ssu.yaml"] {
+        let expected = try Data(contentsOf: xcode.appendingPathComponent(name))
+        let actual = try Data(contentsOf: app.appendingPathComponent("Metadata.appintents/\(name)"))
+        #expect(actual == expected, "\(name) differs from Xcode's")
+    }
+}
+
+/// An index the project bundles (e.g. made by Xcode, with Siri's compiled phrases) is kept
+/// as it is, even though the compiler's output could be indexed.
+@Test func appIntentsPackStepKeepsABundledIndex() async throws {
+    let (step, app, buildDir) = try await makeProbeProduct()
+    let bundled = app.appendingPathComponent("Metadata.appintents")
+    try FileManager.default.createDirectory(at: bundled.appendingPathComponent("nlu"), withIntermediateDirectories: true)
+    let actions = Data(#"{"actions":{"BundledIntent":{}},"version":1}"#.utf8)
+    let nlu = Data([0x62, 0x76, 0x78, 0x32, 0x00, 0xFF])
+    try actions.write(to: bundled.appendingPathComponent("extract.actionsdata"))
+    try nlu.write(to: bundled.appendingPathComponent("nlu/nlu.lzfse"))
+
+    try step.run(productDir: app, buildDir: buildDir)
+
+    #expect(try Data(contentsOf: bundled.appendingPathComponent("extract.actionsdata")) == actions)
+    #expect(try Data(contentsOf: bundled.appendingPathComponent("nlu/nlu.lzfse")) == nlu)
+    let contents = try FileManager.default.contentsOfDirectory(atPath: bundled.path).sorted()
+    #expect(contents == ["extract.actionsdata", "nlu"])
+}
