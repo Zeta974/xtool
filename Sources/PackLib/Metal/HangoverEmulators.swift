@@ -104,11 +104,13 @@ struct HangoverEmulators: Sendable {
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: staging) }
 
-        // Walk the tar's headers and fetch only the packages we need.
+        // Walk the tar's headers to find the packages we need, then fetch only those.
+        let progress = ProgressLine(label: "Downloading x86 emulators")
+        progress.update("finding packages")
         let wanted = Self.dlls.map { "hangover-\($0.dropLast(".dll".count))_" }
-        var found: [String: URL] = [:]
+        var entries: [(prefix: String, name: String, range: Range<Int>)] = []
         var offset = 0
-        while found.count < wanted.count {
+        while entries.count < wanted.count {
             let header = try await Self.fetch(url, range: offset..<(offset + 512))
             guard header.count == 512, header.contains(where: { $0 != 0 }) else { break }
             let name = String(decoding: header[0..<100].prefix { $0 != 0 }, as: UTF8.self)
@@ -117,12 +119,30 @@ struct HangoverEmulators: Sendable {
                 throw StringError("Unexpected data in Hangover's release archive")
             }
             if let prefix = wanted.first(where: { name.hasPrefix($0) && name.hasSuffix(".deb") }), size > 0 {
-                let deb = staging.appendingPathComponent(name)
-                try await Self.fetch(url, range: (offset + 512)..<(offset + 512 + size)).write(to: deb)
-                found[prefix] = deb
+                entries.append((prefix, name, (offset + 512)..<(offset + 512 + size)))
             }
             offset += 512 + (size + 511) / 512 * 512
         }
+
+        let total = entries.reduce(0) { $0 + $1.range.count }
+        let chunk = 256 * 1024
+        var done = 0
+        var found: [String: URL] = [:]
+        for entry in entries {
+            var data = Data()
+            var start = entry.range.lowerBound
+            while start < entry.range.upperBound {
+                let end = min(start + chunk, entry.range.upperBound)
+                data += try await Self.fetch(url, range: start..<end)
+                done += end - start
+                start = end
+                progress.update(ProgressLine.percent(done, of: total))
+            }
+            let deb = staging.appendingPathComponent(entry.name)
+            try data.write(to: deb)
+            found[entry.prefix] = deb
+        }
+        progress.finish(ProgressLine.percent(done, of: total))
 
         try fileManager.createDirectory(at: cache, withIntermediateDirectories: true)
         for dll in Self.dlls {

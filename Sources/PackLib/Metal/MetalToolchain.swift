@@ -165,16 +165,18 @@ public struct MetalToolchain: Sendable {
         try uninstall()
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        log("Setting up Wine (the first time takes a while)")
-        try await runWine([#"C:\windows\system32\cmd.exe"#, "/c", "exit", "0"])
+        try await ProgressLine(label: "Setting up Wine").timed {
+            try await runWine([#"C:\windows\system32\cmd.exe"#, "/c", "exit", "0"])
+        }
         try await HangoverEmulators(toolchain: self).ensureInstalled(log: log)
 
         if let sevenZip = Self.sevenZip() {
-            log("Unpacking the Metal installer")
             try await unpack(installer: installer, with: sevenZip)
         } else {
             log("7-Zip not found (on Termux: pkg install 7zip); running the Metal installer under Wine instead")
-            try await runWine([windowsPath(installer), "/S"])
+            try await ProgressLine(label: "Running the Metal installer").timed {
+                try await runWine([windowsPath(installer), "/S"])
+            }
         }
         guard fileManager.fileExists(atPath: metalExecutable.path) else {
             throw StringError("The installer didn't contain bin/metal.exe. Is it \"Metal Developer Tools for Windows\"?")
@@ -229,11 +231,17 @@ public struct MetalToolchain: Sendable {
         let staging = directory.appendingPathComponent("unpacked", isDirectory: true)
         try? fileManager.removeItem(at: staging)
         defer { try? fileManager.removeItem(at: staging) }
+        // 7-Zip draws its own percentage on a terminal (-bsp2: progress to stderr).
+        let progress = ProgressLine(label: "Unpacking the Metal installer")
+        if ProgressLine.isInteractive { stderrPrint("[\(progress.label)] ", terminator: "") }
+        let start = ContinuousClock.now
         try await Subprocess.run(
             .path(FilePath(sevenZip)),
-            arguments: ["x", "-y", "-o\(staging.path)", installer.path],
-            output: .discarded
+            arguments: ["x", "-y", "-bso0", ProgressLine.isInteractive ? "-bsp2" : "-bsp0", "-o\(staging.path)", installer.path],
+            output: .discarded,
+            error: .currentStandardError
         ).checkSuccess()
+        progress.finish("done in \(ProgressLine.format(ContinuousClock.now - start))")
 
         guard let metal = Self.findMetalExecutable(in: staging) else {
             throw StringError("The installer didn't contain bin/metal.exe. Is it \"Metal Developer Tools for Windows\"?")

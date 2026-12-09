@@ -46,13 +46,15 @@ struct MetalCompiler: Sendable {
 
         var airFiles: [URL] = []
         var usedNames: Set<String> = []
-        for source in sources {
+        for (index, source) in sources.enumerated() {
             var name = source.deletingPathExtension().lastPathComponent
             while !usedNames.insert(name.lowercased()).inserted { name += "_" }
             let air = workURL.appendingPathComponent("\(name).air")
+            let arguments = ["-c"] + common + windowsFlags + [toolchain.windowsPath(source), "-o", toolchain.windowsPath(air)]
             try await run(
-                ["-c"] + common + windowsFlags + [toolchain.windowsPath(source), "-o", toolchain.windowsPath(air)],
-                what: source.lastPathComponent
+                arguments,
+                what: source.lastPathComponent,
+                label: "Compiling Metal \(index + 1)/\(sources.count): \(source.lastPathComponent)"
             )
             airFiles.append(air)
         }
@@ -60,13 +62,16 @@ struct MetalCompiler: Sendable {
         try? FileManager.default.removeItem(at: library)
         try await run(
             common + ["-o", toolchain.windowsPath(library)] + airFiles.map(toolchain.windowsPath),
-            what: "default.metallib"
+            what: "default.metallib",
+            label: "Linking default.metallib"
         )
     }
 
-    private func run(_ arguments: [String], what: String) async throws {
+    private func run(_ arguments: [String], what: String, label: String) async throws {
         let config = try await toolchain.metalCommand(arguments)
-        let result = try await Subprocess.run(config, output: .data(limit: .max), error: .data(limit: .max))
+        let result = try await ProgressLine(label: label).timed {
+            try await Subprocess.run(config, output: .data(limit: .max), error: .data(limit: .max))
+        }
         let output = String(decoding: result.standardOutput + result.standardError, as: UTF8.self)
             .split(separator: "\n")
             .filter { !$0.hasPrefix("starting FEX") } // Hangover's banner
