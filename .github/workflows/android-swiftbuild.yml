@@ -1,0 +1,71 @@
+name: SwiftBuild for Android (spike)
+
+# Feasibility spike: does SwiftBuild (the build engine behind Xcode and xtool 2.0)
+# cross-compile for Android/Termux? See Android/swiftbuild-spike.sh.
+on:
+  push:
+    branches: ["claude/project-thread-62tksb"]
+    paths:
+      - "Android/swiftbuild-spike.sh"
+      - "Android/patches/swift-build.patch"
+      - "Android/ci.sh"
+      - ".github/workflows/android-swiftbuild.yml"
+  workflow_dispatch:
+
+env:
+  SWIFT_VERSION: "6.4.3"
+  ANDROID_SDK_CHECKSUM: a78839edf4ec161e03b9f1e22a0ef94e565ece3f3ce5c03e3c79246c6b71f0a9
+  ANDROID_API: "28"
+
+concurrency:
+  group: android-swiftbuild-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache Swift toolchain and Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swift-toolchains
+            ~/.swiftpm/swift-sdks
+            ~/.config/swiftpm/swift-sdks
+          key: swift-android-${{ env.SWIFT_VERSION }}-${{ env.ANDROID_SDK_CHECKSUM }}-v1
+
+      - name: Cache swift-build checkout
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/swift-build-src/.build/checkouts
+          key: swb-android-${{ hashFiles('Android/swiftbuild-spike.sh') }}
+
+      - name: Build
+        run: |
+          set -o pipefail
+          XTL_CI_BUILD_SCRIPT="$PWD/Android/swiftbuild-spike.sh" ./Android/ci.sh 2>&1 | tee build.log
+
+      - name: Report failure as annotations
+        if: failure()
+        run: |
+          log=build.log; [ -f "$log" ] || exit 0
+          grep -nE "error:|Error:|undefined|not found|cannot find|fatal" "$log" | head -9 | while IFS= read -r l; do
+            echo "::error title=build::${l:0:1500}"
+          done
+          echo "::warning title=tail::$(tail -40 "$log" | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: Inspect binaries
+        if: success()
+        run: |
+          d=dist/swiftbuild-android-aarch64/bin
+          info="$(ls -la "$d"; file -b "$d/swbuild"; readelf -d "$d/swbuild" | grep -E "NEEDED|RUNPATH")"
+          echo "$info"
+          echo "::notice title=binaries::$(echo "$info" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swiftbuild-android-aarch64
+          path: dist/swiftbuild-android-aarch64.tar.gz
