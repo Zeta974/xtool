@@ -35,9 +35,10 @@ done
 find "$HOME/.config/swiftpm/swift-sdks" "$HOME/.swiftpm/swift-sdks" "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android" "$prefix/lib" \
     -maxdepth 8 \( -name "libc++*" -o -name "libstdc++*" \) 2>/dev/null | while read -r f; do
     n="$("${nm_tool:-llvm-nm}" -D --defined-only "$f" 2>/dev/null | grep -c __hash_memory || true)"
-    [[ "$n" == 0 ]] && n="$("${nm_tool:-llvm-nm}" --defined-only "$f" 2>/dev/null | grep -c __hash_memory || true)"
+    if [[ "$n" == 0 ]]; then n="$("${nm_tool:-llvm-nm}" --defined-only "$f" 2>/dev/null | grep -c __hash_memory || true)"; fi
     echo "$f hash_memory=$n"
-done
+done || true
+ls -la "$prefix/lib" | grep -E "c\+\+|stdc" || true
 echo "::endgroup::"
 # Termux has ncurses, but the Swift SDK for Android doesn't: build llbuild without terminfo.
 # Android has no system sqlite for the SDK either; llbuild then embeds its own (Package.swift).
@@ -52,6 +53,7 @@ for product in swbuild SWBBuildServiceBundle; do
         --swift-sdk "$triple" \
         --static-swift-stdlib \
         -Xlinker -rpath -Xlinker "$prefix/lib" \
+        -Xlinker -L"$prefix/lib" \
         -Xlinker "$prefix/lib/libc++_shared.so"
 done
 [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::swift-build compile took $((SECONDS - t0))s"
