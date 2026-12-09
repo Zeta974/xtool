@@ -322,6 +322,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
 
 // MARK: - C and Objective-C
 
+// swiftlint:disable:next function_body_length
 @Test func splitsMixedTargetsAndMapsClangSettings() throws {
     let root = try makeTemporaryDirectory()
     let files = [

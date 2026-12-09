@@ -84,10 +84,10 @@ extension XcodeProjectPlanner {
 
     // MARK: - Flags
 
+    // swiftlint:disable cyclomatic_complexity
     /// Compiler flags for a group of C-family files, from the target's build settings, as
     /// Xcode passes them to clang. They come after SwiftPM's own flags, so they win where
     /// both set something (optimization, ARC, modules).
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func clangFlags(for module: Module, group: ClangGroup) -> [String] {
         let settings = module.settings
         func enabled(_ key: String, default value: Bool = false) -> Bool {
@@ -154,6 +154,7 @@ extension XcodeProjectPlanner {
         }
         return flags
     }
+    // swiftlint:enable cyclomatic_complexity
 
     /// `-D` flags, which Xcode also gives Swift's Clang importer.
     func preprocessorFlags(for module: Module) -> [String] {

@@ -49,6 +49,13 @@ public struct XcodeBuildGraph: Sendable {
         targets.first { $0.name == name }
     }
 
+    /// Gives every target the headers of all targets (plus `extra`): the project's headers,
+    /// which Xcode's project header map holds.
+    mutating func shareHeaders(_ extra: [URL] = []) {
+        let headers = Set(extra + targets.flatMap(\.headers)).sorted { $0.path < $1.path }
+        for index in targets.indices { targets[index].headers = headers }
+    }
+
     public struct Target: Sendable {
         public enum Kind: Sendable, Hashable {
             case application

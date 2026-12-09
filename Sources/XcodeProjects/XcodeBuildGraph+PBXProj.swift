@@ -56,14 +56,11 @@ extension XcodeBuildGraph {
         }
 
         // Xcode's project header map holds every header the project refers to.
-        var headers = Set(pbxproj.fileReferences.compactMap { reference -> URL? in
+        shareHeaders(pbxproj.fileReferences.compactMap { reference -> URL? in
             guard let path = try? reference.fullPath(sourceRoot: sourceRoot.path) else { return nil }
             let url = URL(fileURLWithPath: path).standardizedFileURL
             return SourceFileKind.of(url) == .header ? url : nil
         })
-        for target in targets { headers.formUnion(target.headers) }
-        let sortedHeaders = headers.sorted { $0.path < $1.path }
-        for index in targets.indices { targets[index].headers = sortedHeaders }
 
         let resolved = url.appendingPathComponent("project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
         if FileManager.default.fileExists(atPath: resolved.path) {
