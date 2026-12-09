@@ -1,6 +1,9 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Update xtool in Termux to the latest Android build (rolling "android-latest" release).
+# Install or update xtool in Termux from the latest Android build (rolling "android-latest" release).
 # Your login, config and Darwin SDK are not touched.
+#
+# First install, in one line:
+#   curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/xtool-update | bash
 set -euo pipefail
 url="${XTOOL_UPDATE_URL:-https://github.com/Zeta974/xtool/releases/download/android-latest/xtool-android-aarch64.tar.gz}"
 tmp="$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/xtool-update.XXXXXX")"

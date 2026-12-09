@@ -1,6 +1,14 @@
 # Android (Termux) support
 
 Scripts to build and run xtool on Android, natively inside Termux.
+Install (or update) in one line, then run `xtool setup`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/xtool-update | bash
+xtool setup     # login, SDK, connecting the iPhone
+xtool doctor    # check everything, any time
+```
+
 Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (docs/feasibility.md).
 
 - `cross-build.sh <xtool-dir> [outdir]`: cross-compile on Linux with the Swift SDK for Android (used by CI).
@@ -12,7 +20,7 @@ Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (d
 - `build-idevice.sh <lib-dir>`: build libidevice_ffi.so (iOS 17+ CoreDevice tunnel, launch, developer disk image), loaded by xtool at runtime.
 - `build-usbmuxd.sh`: build `xtool-usbmuxd`, usbmuxd with an fd mode (`usbmuxd/fd-mode.patch`): it adopts a USB
   device fd (`USBMUXD_USB_FD`) instead of scanning USB, so it runs without root.
-- `xtool-usb`: Termux launcher that gets the iPhone's fd from `termux-usb` (Termux:API) and runs `xtool-usbmuxd` on it.
+- `xtool-usb` (run it as `xtool usb`): Termux launcher that gets the iPhone's fd from `termux-usb` (Termux:API) and runs `xtool-usbmuxd` on it.
 
 ## Installing to an iPhone
 

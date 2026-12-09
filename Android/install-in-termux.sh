@@ -17,3 +17,4 @@ done
 echo "Installed: $(command -v xtool)"
 xtool --version || true
 echo "Update later with: xtool-update"
+echo "Next: run \`xtool setup\` (login, SDK, device), and \`xtool doctor\` any time to check everything."
