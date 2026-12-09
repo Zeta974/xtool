@@ -144,6 +144,31 @@ TMP_XCODE=""
 cleanup() { [[ -z "$TMP_XCODE" ]] || rm -rf "$TMP_XCODE"; }
 trap cleanup EXIT
 
+# Writes a GNU-format tar of the paths (one per line on stdin, relative to $1) to stdout:
+# hard links stored as separate files, symlinks kept, no extended headers.
+pack_tar() {
+    python3 -c '
+import os, sys, tarfile
+root = sys.argv[1]
+with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.GNU_FORMAT) as tar:
+    def add(rel):
+        tar.inodes = {}  # forget seen inodes: never write a hard link
+        tar.add(os.path.join(root, rel), arcname=rel, recursive=False)
+    for line in sys.stdin:
+        path = line.rstrip("\n")
+        full = os.path.join(root, path)
+        if not os.path.isdir(full) or os.path.islink(full):
+            add(path)
+            continue
+        for top, dirs, files in os.walk(full):  # does not follow symlinked folders
+            dirs[:] = sorted(d for d in dirs if d != "prebuilt-modules")
+            rel = os.path.relpath(top, root)
+            add(rel)
+            for name in sorted(files) + [d for d in dirs if os.path.islink(os.path.join(top, d))]:
+                add(os.path.join(rel, name))
+' "$1"
+}
+
 cmd_sdk() {
     local app="" xip="" arg="${1:-}"
     case "$arg" in
@@ -170,9 +195,9 @@ cmd_sdk() {
     echo "Sending the SDK parts of Xcode $version ($app) to the phone..."
     local dest=".cache/xtool-mac-sdk/Xcode.app"
     on_phone "rm -rf ~/.cache/xtool-mac-sdk && mkdir -p ~/$dest"
-    # tar over ssh: works with any rsync macOS ships; prebuilt modules aren't used by the SDK.
-    sdk_paths "$app" | tar -C "$app" -cf - --exclude 'prebuilt-modules' -T - \
-        | "${SSH[@]}" "tar -C ~/$dest -xf -"
+    # A plain tar stream over ssh. Not macOS's tar: it adds Mac-only headers, and hard links,
+    # which Android doesn't let apps create. Prebuilt modules aren't used by the SDK.
+    sdk_paths "$app" | pack_tar "$app" | "${SSH[@]}" "tar -C ~/$dest -xf -"
     echo "Installing it on the phone..."
     on_phone "xtool sdk install --slim ~/$dest; status=\$?; rm -rf ~/.cache/xtool-mac-sdk; exit \$status"
     on_phone "xtool sdk list"
