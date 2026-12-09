@@ -339,6 +339,7 @@ public struct XcodeProjectPlanner: Sendable {
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
             swiftFiles += 1
         }
+        swiftFiles += try writeCoreDataClasses(of: module, into: directory.appendingPathComponent("CoreDataGenerated"))
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
             case "metal": "Metal shaders need Apple's Metal compiler"
@@ -353,6 +354,46 @@ public struct XcodeProjectPlanner: Sendable {
             Objective-C-only targets aren't supported yet.
             """)
         }
+    }
+
+    /// Writes the classes Xcode generates for the entities of the target's Core Data models
+    /// (codegen "Class Definition" and "Category/Extension"). Returns the number of files.
+    private func writeCoreDataClasses(of module: Module, into directory: URL) throws -> Int {
+        var count = 0
+        for resource in module.target.resources {
+            let url = resource.source
+            let model: CoreDataModel
+            let modelName = url.deletingPathExtension().lastPathComponent
+            do {
+                switch url.pathExtension.lowercased() {
+                case "xcdatamodeld":
+                    let bundle = try CoreDataModelBundle(url: url)
+                    model = try bundle.model(bundle.currentVersion)
+                case "xcdatamodel":
+                    model = try CoreDataModel(contentsOf: url)
+                default:
+                    continue
+                }
+            } catch {
+                warn("Can't read the Core Data model \(url.lastPathComponent) of '\(module.target.name)': \(error)")
+                continue
+            }
+            let files = CoreDataCodegen(model: model, modelName: modelName).files()
+            guard !files.isEmpty else { continue }
+            if let language = model.attributes["sourceLanguage"], language != "Swift" {
+                warn("""
+                \(url.lastPathComponent) of '\(module.target.name)' generates \(language) classes, which xtool \
+                can't build; generating Swift classes instead.
+                """)
+            }
+            let modelDirectory = directory.appendingPathComponent(modelName)
+            try FileManager.default.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
+            for file in files {
+                try Data(file.contents.utf8).write(to: modelDirectory.appendingPathComponent(file.name))
+                count += 1
+            }
+        }
+        return count
     }
 
     static func relativePath(of url: URL, in directory: URL) -> String? {
@@ -707,7 +748,7 @@ extension XcodeProjectPlanner {
         for resource in module.target.resources {
             let ext = resource.source.pathExtension.lowercased()
             switch ext {
-            case "storyboard", "xib", "xcdatamodeld", "xcdatamodel", "xcmappingmodel", "mlmodel", "mlpackage",
+            case "storyboard", "xib", "xcmappingmodel", "mlmodel", "mlpackage",
                  "intentdefinition", "rcproject", "metal":
                 skipped[ext, default: []].append(resource.source.lastPathComponent)
                 continue
@@ -735,7 +776,7 @@ extension XcodeProjectPlanner {
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
             case "storyboard", "xib": "storyboards and XIBs need Apple's interface compiler"
-            case "xcdatamodeld", "xcdatamodel", "xcmappingmodel": "Core Data models aren't compiled yet"
+            case "xcmappingmodel": "Core Data mapping models aren't compiled yet"
             case "metal": "Metal shaders need Apple's Metal compiler"
             default: "xtool can't compile .\(ext) files yet"
             }

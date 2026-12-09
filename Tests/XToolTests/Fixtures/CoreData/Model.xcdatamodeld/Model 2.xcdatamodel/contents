@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="23605" systemVersion="24G84" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="v2">
+    <entity name="Base" representedClassName="Base" isAbstract="YES" syncable="YES" codeGenerationType="class">
+        <attribute name="created" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+    </entity>
+    <entity name="Item" representedClassName="Item" parentEntity="Base" syncable="YES" codeGenerationType="class">
+        <attribute name="active" attributeType="Boolean" defaultValueString="YES" usesScalarValueType="YES"/>
+        <attribute name="count" optional="YES" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="data" optional="YES" attributeType="Binary" allowsExternalBinaryDataStorage="YES"/>
+        <attribute name="identifier" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="link" optional="YES" attributeType="URI"/>
+        <attribute name="name" optional="YES" attributeType="String" minValueString="1" maxValueString="64" spotlightIndexingEnabled="YES"/>
+        <attribute name="price" optional="YES" attributeType="Decimal" defaultValueString="0.0"/>
+        <attribute name="rating" optional="YES" attributeType="Double" minValueString="0" maxValueString="5" defaultValueString="0.0" usesScalarValueType="YES"/>
+        <attribute name="ratio" optional="YES" attributeType="Float" defaultValueString="0.5" usesScalarValueType="YES"/>
+        <attribute name="small" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="medium" optional="YES" attributeType="Integer 32" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="nickname" optional="YES" transient="YES" attributeType="String"/>
+        <attribute name="aliases" optional="YES" attributeType="Transformable" valueTransformerName="NSSecureUnarchiveFromData" customClassName="[String]"/>
+        <attribute name="timestamp" optional="YES" attributeType="Date" usesScalarValueType="NO">
+            <userInfo>
+                <entry key="note" value="kept from version 1"/>
+            </userInfo>
+        </attribute>
+        <relationship name="notes" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Note" inverseName="item" inverseEntity="Note"/>
+        <relationship name="tags" optional="YES" toMany="YES" maxCount="10" deletionRule="Nullify" ordered="YES" destinationEntity="Tag" inverseName="items" inverseEntity="Tag"/>
+        <fetchedProperty name="newerItems" optional="YES">
+            <fetchRequest name="fetchedPropertyFetchRequest" entity="Item" predicateString="timestamp &gt; $FETCH_SOURCE.timestamp"/>
+        </fetchedProperty>
+        <fetchIndex name="byNameIndex">
+            <fetchIndexElement property="name" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="identifier"/>
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+        <userInfo>
+            <entry key="purpose" value="probe"/>
+        </userInfo>
+    </entity>
+    <entity name="Note" representedClassName="Note" syncable="YES">
+        <attribute name="text" optional="YES" attributeType="String"/>
+        <relationship name="item" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Item" inverseName="notes" inverseEntity="Item"/>
+    </entity>
+    <entity name="Tag" representedClassName="Tag" syncable="YES" codeGenerationType="category">
+        <attribute name="title" attributeType="String" defaultValueString="Untitled"/>
+        <relationship name="items" optional="YES" toMany="YES" deletionRule="Deny" destinationEntity="Item" inverseName="tags" inverseEntity="Item"/>
+    </entity>
+    <fetchRequest name="ActiveItems" entity="Item" predicateString="active == YES" fetchLimit="20"/>
+    <configuration name="Local">
+        <memberEntity name="Item"/>
+        <memberEntity name="Note"/>
+        <memberEntity name="Tag"/>
+    </configuration>
+</model>
