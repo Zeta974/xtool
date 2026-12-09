@@ -304,6 +304,10 @@ struct InstallSDKOperation {
         if path.hasSuffix(".xtoolsdk") {
             d.out.print("Installing prebuilt SDK...")
             try await FileManager.default.copyItem(at: URL(filePath: path), to: temporaryBundle.url, preserveOwner: false)
+            // It may come from another machine: make it usable here (this was `adopt-sdk` on Android).
+            for warning in try SDKBuilder.adoptForThisHost(temporaryBundle.url) {
+                d.out.print("Warning: \(warning)")
+            }
         } else {
             // validate input before removing existing SDK
             let input = try SDKBuilder.Input(path: path)

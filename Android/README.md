@@ -7,7 +7,7 @@ Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (d
 - `termux-build.sh`: build on the phone.
 - `install-in-termux.sh`: install the CI tarball in Termux (also installs `xtool-update`).
 - `xtool-update`: one-command update from the rolling `android-latest` release.
-- `adopt-sdk.sh`: make a Darwin SDK built on a PC usable from Termux.
+- `adopt-sdk.sh`: deprecated; `xtool sdk install darwin.xtoolsdk` now makes an SDK built on a PC usable from Termux.
 - `prepare-rcodesign.sh`: add an Android slice to the swift-rcodesign artifact bundle.
 - `build-idevice.sh <lib-dir>`: build libidevice_ffi.so (iOS 17+ CoreDevice tunnel, launch, developer disk image), loaded by xtool at runtime.
 - `build-usbmuxd.sh`: build `xtool-usbmuxd`, usbmuxd with an fd mode (`usbmuxd/fd-mode.patch`): it adopts a USB
