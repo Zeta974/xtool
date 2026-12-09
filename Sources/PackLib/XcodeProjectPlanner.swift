@@ -134,6 +134,7 @@ public struct XcodeProjectPlanner: Sendable {
 
         for module in modules {
             try writeSources(of: module)
+            try writeClangSupportFiles(for: module)
         }
 
         let appModule = modules[0]
@@ -203,6 +204,20 @@ public struct XcodeProjectPlanner: Sendable {
         var name: String
         /// Fully expanded build settings.
         var settings: [String: String]
+        /// Whether the target has Swift sources; they're built as the SwiftPM target `name`.
+        var hasSwift: Bool
+        /// The target's C-family sources, as extra SwiftPM targets.
+        var clangGroups: [ClangGroup]
+
+        /// The SwiftPM targets the Xcode target is built as, its main one first.
+        var targetNames: [String] {
+            (hasSwift ? [name] : []) + clangGroups.map(\.name)
+        }
+
+        /// Whether any C-family code is compiled or imported (bridging header) by the target.
+        var hasClangCode: Bool {
+            !clangGroups.isEmpty || path("SWIFT_OBJC_BRIDGING_HEADER") != nil
+        }
 
         var bundleID: String {
             settings["PRODUCT_BUNDLE_IDENTIFIER"] ?? "com.example.\(name)"
@@ -252,7 +267,19 @@ public struct XcodeProjectPlanner: Sendable {
             warn("Target '\(target.name)' has no PRODUCT_BUNDLE_IDENTIFIER; using com.example.\(name).")
             settings["PRODUCT_BUNDLE_IDENTIFIER"] = "com.example.\(name)"
         }
-        return Module(target: target, name: name, settings: settings)
+        let hasSwift = target.sources.contains { Self.language(of: $0) == .swift }
+        return Module(
+            target: target,
+            name: name,
+            settings: settings,
+            hasSwift: hasSwift,
+            clangGroups: Self.clangGroups(
+                moduleName: name,
+                sources: target.sources,
+                compilerFlags: target.compilerFlags,
+                hasSwift: hasSwift
+            )
+        )
     }
 
     /// Expands references between settings, e.g. `$(PRODUCT_NAME:c99extidentifier)` where
@@ -308,28 +335,68 @@ public struct XcodeProjectPlanner: Sendable {
     private var sourcesDirectory: URL { outputDirectory.appendingPathComponent("Sources") }
     private var supportDirectory: URL { outputDirectory.appendingPathComponent("Support") }
 
-    /// Links the target's Swift files into `Sources/<Module>`, keeping their paths relative to
-    /// the project so files with the same name in different folders don't collide.
+    /// Links the target's sources into `Sources/<SwiftPM target>`, keeping their paths
+    /// relative to the project so files with the same name in different folders don't collide.
+    /// C-family targets also get the project's headers at their relative paths, so
+    /// `#include "../Other/Header.h"` resolves as it does next to the real file.
     private func writeSources(of module: Module) throws {
-        let directory = sourcesDirectory.appendingPathComponent(module.name)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
         var skipped: [String: [String]] = [:]
-        var swiftFiles = 0
+        var swiftFiles: [URL] = []
         for source in module.target.sources {
-            guard source.pathExtension == "swift" else {
-                skipped[source.pathExtension, default: []].append(source.lastPathComponent)
-                continue
+            switch Self.language(of: source) {
+            case .swift: swiftFiles.append(source)
+            case .c, .cxx: break
+            case nil: skipped[source.pathExtension, default: []].append(source.lastPathComponent)
             }
+        }
+        for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
+            let reason = switch ext {
+            case "metal": "Metal shaders need Apple's Metal compiler"
+            default: "xtool can't compile .\(ext) files"
+            }
+            warn("Skipping \(files.count) .\(ext) file(s) of '\(module.target.name)' (\(reason)): \(Self.list(files)).")
+        }
+        guard module.hasSwift || !module.clangGroups.isEmpty else {
+            throw StringError("""
+            Target '\(module.target.name)' has no Swift, C or Objective-C sources, so there's nothing to build.
+            """)
+        }
+
+        if module.hasSwift {
+            try link(swiftFiles, of: module, into: module.name)
+        }
+        let headers = module.target.headers.filter {
+            Self.relativePath(of: $0, in: module.target.sourceRoot) != nil
+        }
+        for group in module.clangGroups {
+            try link(group.files, of: module, into: group.name)
+            try link(headers, of: module, into: group.name, onlyMissing: true)
+            // An empty public headers folder: the files are the target's own, not an API.
+            try FileManager.default.createDirectory(
+                at: sourcesDirectory.appendingPathComponent(group.name).appendingPathComponent(Self.publicHeadersPath),
+                withIntermediateDirectories: true
+            )
+        }
+    }
+
+    static let publicHeadersPath = "xtool-public-headers"
+
+    private func link(_ files: [URL], of module: Module, into targetName: String, onlyMissing: Bool = false) throws {
+        let directory = sourcesDirectory.appendingPathComponent(targetName)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (index, source) in files.enumerated() {
             guard FileManager.default.fileExists(atPath: source.path) else {
-                warn("Source file \(source.path) of '\(module.target.name)' doesn't exist; skipping it.")
+                if !onlyMissing {
+                    warn("Source file \(source.path) of '\(module.target.name)' doesn't exist; skipping it.")
+                }
                 continue
             }
             var relative = Self.relativePath(of: source, in: module.target.sourceRoot)
                 ?? "External/\(source.lastPathComponent)"
             if relative.hasPrefix("xtool/") { continue }
             if FileManager.default.fileExists(atPath: directory.appendingPathComponent(relative).path) {
-                relative = "Duplicates/\(swiftFiles)/\(source.lastPathComponent)"
+                if onlyMissing { continue }
+                relative = "Duplicates/\(index)/\(source.lastPathComponent)"
             }
             let link = directory.appendingPathComponent(relative)
             try FileManager.default.createDirectory(
@@ -337,21 +404,6 @@ public struct XcodeProjectPlanner: Sendable {
                 withIntermediateDirectories: true
             )
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
-            swiftFiles += 1
-        }
-        for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
-            let reason = switch ext {
-            case "metal": "Metal shaders need Apple's Metal compiler"
-            case "m", "mm", "c", "cc", "cpp", "cxx": "mixing C or Objective-C with Swift in a target isn't supported yet"
-            default: "xtool can't compile .\(ext) files"
-            }
-            warn("Skipping \(files.count) .\(ext) file(s) of '\(module.target.name)' (\(reason)): \(Self.list(files)).")
-        }
-        guard swiftFiles > 0 else {
-            throw StringError("""
-            Target '\(module.target.name)' has no Swift sources. xtool builds Swift targets of Xcode projects; \
-            Objective-C-only targets aren't supported yet.
-            """)
         }
     }
 
@@ -397,29 +449,38 @@ extension XcodeProjectPlanner {
         for module in modules {
             var dependencies: [String] = module.target.dependencies
                 .filter { libraryNames.contains($0) }
-                .compactMap { name in modules.first { $0.target.name == name }.map { Self.literal($0.name) } }
+                .compactMap { name in modules.first { $0.target.name == name } }
+                .flatMap { $0.targetNames.map(Self.literal) }
             for product in module.target.packageProducts {
                 let package = try package(for: product, of: module)
                 dependencies.append(".product(name: \(Self.literal(product.name)), package: \(Self.literal(package.identity)))")
             }
-            let swiftSettings = swiftSettings(for: module)
             let linkerSettings = module.target.linkedFrameworks.map { ".linkedFramework(\(Self.literal($0)))" }
-            var arguments = [
-                "name: \(Self.literal(module.name))",
-                "dependencies: \(Self.array(dependencies, indent: 12))",
-                "path: \(Self.literal("Sources/\(module.name)"))",
-            ]
-            if !swiftSettings.isEmpty {
-                arguments.append("swiftSettings: \(Self.array(swiftSettings, indent: 12))")
+            if module.hasSwift {
+                targets.append(Self.targetDeclaration(
+                    name: module.name,
+                    dependencies: dependencies,
+                    settings: [("swiftSettings", swiftSettings(for: module)), ("linkerSettings", linkerSettings)]
+                ))
             }
-            if !linkerSettings.isEmpty {
-                arguments.append("linkerSettings: \(Self.array(linkerSettings, indent: 12))")
+            for (index, group) in module.clangGroups.enumerated() {
+                // Objective-C sees Swift through the Swift target's generated header.
+                let groupDependencies = (module.hasSwift ? [Self.literal(module.name)] : []) + dependencies
+                let flags = clangFlags(for: module, group: group)
+                targets.append(Self.targetDeclaration(
+                    name: group.name,
+                    dependencies: groupDependencies,
+                    publicHeadersPath: Self.publicHeadersPath,
+                    settings: [
+                        ("cSettings", flags.isEmpty ? [] : [".unsafeFlags(\(Self.array(flags.map(Self.literal), indent: 16)))"]),
+                        ("linkerSettings", !module.hasSwift && index == 0 ? linkerSettings : []),
+                    ]
+                ))
             }
-            targets.append(".target(\n            \(arguments.joined(separator: ",\n            "))\n        )")
         }
 
         let productLines = products.map {
-            ".library(name: \(Self.literal($0.name)), targets: [\(Self.literal($0.name))])"
+            ".library(name: \(Self.literal($0.name)), targets: [\($0.targetNames.map(Self.literal).joined(separator: ", "))])"
         }
         let dependencyLines = usedPackages.map { package in
             switch package.location {
@@ -453,6 +514,26 @@ extension XcodeProjectPlanner {
         )
 
         """
+    }
+
+    static func targetDeclaration(
+        name: String,
+        dependencies: [String],
+        publicHeadersPath: String? = nil,
+        settings: [(label: String, values: [String])]
+    ) -> String {
+        var arguments = [
+            "name: \(literal(name))",
+            "dependencies: \(array(dependencies, indent: 12))",
+            "path: \(literal("Sources/\(name)"))",
+        ]
+        if let publicHeadersPath {
+            arguments.append("publicHeadersPath: \(literal(publicHeadersPath))")
+        }
+        for (label, values) in settings where !values.isEmpty {
+            arguments.append("\(label): \(array(values, indent: 12))")
+        }
+        return ".target(\n            \(arguments.joined(separator: ",\n            "))\n        )"
     }
 
     func swiftSettings(for module: Module) -> [String] {
@@ -502,20 +583,28 @@ extension XcodeProjectPlanner {
         if let header = module.path("SWIFT_OBJC_BRIDGING_HEADER") {
             flags += ["-import-objc-header", header.path]
         }
+        flags += swiftClangImporterFlags(for: module)
         if !flags.isEmpty {
             result.append(".unsafeFlags(\(Self.array(flags.map(Self.literal), indent: 16)))")
         }
         return result
     }
 
-    /// Splits a build setting into words, honoring quotes.
+    /// Splits a build setting into words, honoring quotes and backslash escapes like Xcode.
     static func words(_ value: String) -> [String] {
         var words: [String] = []
         var current = ""
         var quote: Character?
         var inWord = false
+        var escaped = false
         for char in value {
-            if let open = quote {
+            if escaped {
+                current.append(char)
+                escaped = false
+            } else if char == "\\" && quote != "'" {
+                escaped = true
+                inWord = true
+            } else if let open = quote {
                 if char == open { quote = nil } else { current.append(char) }
             } else if char == "\"" || char == "'" {
                 quote = char
@@ -540,7 +629,7 @@ extension XcodeProjectPlanner {
             .replacingOccurrences(of: "\n", with: "\\n") + "\""
     }
 
-    private static func array(_ items: [String], indent: Int) -> String {
+    static func array(_ items: [String], indent: Int) -> String {
         guard !items.isEmpty else { return "[]" }
         let pad = String(repeating: " ", count: indent + 4)
         let close = String(repeating: " ", count: indent)

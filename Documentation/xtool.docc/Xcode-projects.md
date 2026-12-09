@@ -80,12 +80,30 @@ When no installed SDK matches, xtool builds with the active SDK, records the ver
 project's SDK in the app, and prints a warning with the commands to fix it. When the project names
 no Xcode version, xtool builds with the newest installed SDK and prints a warning.
 
+## C, Objective-C and C++
+
+Targets can mix Swift with C, Objective-C, C++ and Objective-C++ files, or have no Swift at all.
+SwiftPM can't build several languages in one target, so xtool splits each Xcode target into a Swift
+target and C-family targets that are linked into the same app. Code sees the other language the same
+way it does in Xcode: Swift through the bridging header (`SWIFT_OBJC_BRIDGING_HEADER`), Objective-C
+through the generated `<Module>-Swift.h` (or `SWIFT_OBJC_INTERFACE_HEADER_NAME`).
+
+The target's C settings are passed to clang as Xcode passes them: ARC, modules, optimization level,
+preprocessor macros, header search paths (including `/**`), the C and C++ language standards, the
+prefix header, `OTHER_CFLAGS` and per-file compiler flags such as `-fno-objc-arc`. Like Xcode, xtool
+writes a header map, so `#import "Header.h"` finds a header anywhere in the project.
+
+xtool compiles with the clang of your toolchain, not Apple's, so object files aren't byte-identical
+to Xcode's. Warning settings (`CLANG_WARN_*`, `GCC_TREAT_WARNINGS_AS_ERRORS`) are not applied.
+
 ## Limitations
 
 xtool warns about what it skips:
 
 - Storyboards and XIBs, Core Data models, Metal shaders and other files that need Apple's closed compilers. A launch storyboard is replaced by a plain launch screen.
-- Objective-C and C files in app targets.
+- Objective-C headers of framework targets (`#import <Framework/Header.h>`) and the framework's
+  `-Swift.h` for other targets.
+- Swift code also sees `SWIFT_PACKAGE`, which SwiftPM defines and Xcode doesn't.
 - Run Script build phases.
 - Resources of frameworks (their code is linked into the app).
 - CocoaPods and Carthage dependencies.

@@ -66,6 +66,12 @@ public struct XcodeBuildGraph: Sendable {
         public var settings: [String: String]
         /// Files compiled into the target (Swift, C, Objective-C, ...).
         public var sources: [URL]
+        /// Extra compiler flags of single source files (Xcode's per-file "Compiler Flags",
+        /// e.g. `-fno-objc-arc`), keyed by the file's standardized URL.
+        public var compilerFlags: [URL: String]
+        /// The C-family headers of the target's project: what Xcode's project header map
+        /// holds, so `#import "Foo.h"` finds `Foo.h` wherever it is in the project.
+        public var headers: [URL]
         public var resources: [Resource]
         /// Names of targets in the same project this target depends on (including
         /// extensions it embeds).
@@ -89,6 +95,8 @@ public struct XcodeBuildGraph: Sendable {
             sourceRoot: URL,
             settings: [String: String] = [:],
             sources: [URL] = [],
+            compilerFlags: [URL: String] = [:],
+            headers: [URL] = [],
             resources: [Resource] = [],
             dependencies: [String] = [],
             packageProducts: [PackageProduct] = [],
@@ -102,6 +110,8 @@ public struct XcodeBuildGraph: Sendable {
             self.sourceRoot = sourceRoot
             self.settings = settings
             self.sources = sources
+            self.compilerFlags = compilerFlags
+            self.headers = headers
             self.resources = resources
             self.dependencies = dependencies
             self.packageProducts = packageProducts

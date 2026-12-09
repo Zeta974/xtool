@@ -34,6 +34,9 @@
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		AA0000000000000000000010 /* Exceptions for "Demo" folder in "Demo" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			additionalCompilerFlagsByRelativePath = {
+				Legacy.m = "-fno-objc-arc -DLEGACY=1";
+			};
 			membershipExceptions = (
 				Excluded.swift,
 				Info.plist,
