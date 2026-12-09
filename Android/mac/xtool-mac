@@ -324,6 +324,17 @@ cmd_compare() {
     local out="$PWD/xtool-compare"
     load_phone; check_reachable
     rm -rf "$out/phone"; mkdir -p "$out/phone"
+    # Both sides must build the same source, or the diff shows code changes, not xtool's.
+    if [[ "$mac" != *.app && "$mac" != *.app/ ]]; then
+        local mac_rev phone_rev
+        mac_rev="$(git -C "$mac" rev-parse --short HEAD 2>/dev/null || true)$(git -C "$mac" diff --quiet HEAD 2>/dev/null || echo "+changes")"
+        phone_rev="$(on_phone "cd $(printf '%q' "$phone_dir") && { git rev-parse --short HEAD; git diff --quiet HEAD || echo +changes; } 2>/dev/null | tr -d '\n'" || true)"
+        echo "Source: Mac ${mac_rev:-not a git checkout}, phone ${phone_rev:-not a git checkout}"
+        if [[ -n "$mac_rev" && "$mac_rev" != "$phone_rev" ]]; then
+            echo "warning: the Mac and the phone have different versions of the project, so code" >&2
+            echo "  changes will show up as differences too. Check out the same commit on both." >&2
+        fi
+    fi
     echo "Building on the phone..."
     on_phone "cd $(printf '%q' "$phone_dir") && xtool dev build"
     local phone_app
