@@ -341,7 +341,6 @@ struct SDKBuilder {
         .checkSuccess()
     }
 
-    // swiftlint:disable:next function_body_length
     private func installToolset(in output: URL) async throws {
         let toolsetDir = output.appendingPathComponent("toolset")
         let url = URL(string: """
