@@ -1,13 +1,12 @@
 name: SwiftBuild for Android (spike)
 
 # Feasibility spike: does SwiftBuild (the build engine behind Xcode and xtool 2.0)
-# cross-compile for Android/Termux? See Android/swiftbuild-spike.sh.
+# cross-compile for Android/Termux? See Android/swiftbuild/spike.sh.
 on:
   push:
     branches: ["claude/project-thread-62tksb"]
     paths:
-      - "Android/swiftbuild-spike.sh"
-      - "Android/patches/swift-build.patch"
+      - "Android/swiftbuild/**"
       - "Android/ci.sh"
       - ".github/workflows/android-swiftbuild.yml"
   workflow_dispatch:
@@ -41,12 +40,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/swift-build-src/.build/checkouts
-          key: swb-android-${{ hashFiles('Android/swiftbuild-spike.sh') }}
+          key: swb-android-${{ hashFiles('Android/swiftbuild/spike.sh') }}
 
       - name: Build
         run: |
           set -o pipefail
-          XTL_CI_BUILD_SCRIPT="$PWD/Android/swiftbuild-spike.sh" ./Android/ci.sh 2>&1 | tee build.log
+          XTL_CI_BUILD_SCRIPT="$PWD/Android/swiftbuild/spike.sh" ./Android/ci.sh 2>&1 | tee build.log
 
       - name: Report failure as annotations
         if: failure()
