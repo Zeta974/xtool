@@ -19,3 +19,23 @@ Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (d
 - **Wi-Fi**: on a computer with the iPhone plugged in, `xtool wifi pair` writes `<udid>.plist`. Copy it to the
   phone, then `xtool wifi serve --pairing-file <udid>.plist --address <iPhone IP>` and use xtool in another session.
 - **USB (no root)**: `xtool-usb`, accept the Android prompt, and use xtool in another session.
+
+## Metal shaders
+
+xtool compiles `.metal` files into `default.metallib` like Xcode, with Apple's
+"Metal Developer Tools for Windows" run under Wine (Hangover's FEX emulates the x86_64 compiler):
+
+```sh
+pkg install x11-repo && pkg install hangover-wine 7zip
+# Installer: https://developer.apple.com/download/all/?q=metal%20developer%20tools%20for%20windows
+xtool metal-toolchain install /sdcard/Download/<installer>.exe
+xtool metal-toolchain status
+```
+
+- The installer is unpacked with 7-Zip rather than run, because Hangover's 32-bit emulation fails on Android.
+- Termux's `hangover-wine` 11.16 ships without Hangover's emulator DLLs (`libarm64ecfex.dll` etc.), so
+  `install` fetches them from Hangover's GitHub release (about 2.3 MB via range requests, checksum-verified).
+- Shaders of Xcode projects (Sources phase) are compiled with the target's `MTL_*` settings; in `xtool.yml`,
+  list them under `metalSources` (and optionally `metalFlags`).
+- The compiled shader code matches Xcode's, but the compiler version recorded in the file
+  (Windows tools 32023.850 vs Xcode 26's 32023.864) differs; xtool warns about it.

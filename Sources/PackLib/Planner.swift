@@ -88,7 +88,9 @@ public struct Planner: Sendable {
             idSpecifier: schema.idSpecifier,
             iconPath: schema.iconPath,
             rootResources: schema.resources,
-            entitlementsPath: schema.entitlementsPath
+            entitlementsPath: schema.entitlementsPath,
+            metalSources: schema.metalSources,
+            metalFlags: schema.metalFlags
         )
 
         let extensionProducts: [Plan.Product]
@@ -105,7 +107,9 @@ public struct Planner: Sendable {
                             iconPath: nil,
                             rootResources: ext.resources,
                             entitlementsPath: ext.entitlementsPath,
-                            parentInfoPlist: app.infoPlist
+                            parentInfoPlist: app.infoPlist,
+                            metalSources: ext.metalSources,
+                            metalFlags: ext.metalFlags
                         )
                     }
                 }
@@ -128,7 +132,9 @@ public struct Planner: Sendable {
         iconPath: String?,
         rootResources: [String]?,
         entitlementsPath: String?,
-        parentInfoPlist: [String: any Sendable]? = nil
+        parentInfoPlist: [String: any Sendable]? = nil,
+        metalSources: [String]? = nil,
+        metalFlags: [String]? = nil
     ) async throws -> Plan.Product {
         let library = try selectLibrary(
             from: graph.root.products?.filter { $0.type == .autoLibrary } ?? [],
@@ -241,7 +247,8 @@ public struct Planner: Sendable {
             resources: resources,
             iconPath: iconPath,
             entitlementsPath: entitlementsPath,
-            mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" }
+            mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" },
+            metalSources: metalSources ?? [], metalFlags: metalFlags
         )
     }
 
@@ -389,6 +396,10 @@ public struct Plan: Sendable {
         /// compiled into the product's main bundle, so `Image("name")` and `Text("key")`
         /// find them without `bundle: .module`.
         public var mainResourceBundles: [String] = []
+        /// Metal shaders to compile into the product's `default.metallib`.
+        public var metalSources: [String] = []
+        /// Flags for `metalSources`; `nil` means Xcode's defaults for the configuration.
+        public var metalFlags: [String]?
 
         public var targetName: String {
             "\(self.product)-\(self.type.targetSuffix)"

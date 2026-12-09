@@ -22,6 +22,12 @@ public struct PackSchemaBase: Codable, Sendable {
 
     public var extensions: [Extension]?
 
+    /// Metal shader files (`.metal`) to compile into the app's `default.metallib`.
+    public var metalSources: [String]?
+    /// Flags for compiling `metalSources` (Xcode's MTL_* settings). Defaults to Xcode's
+    /// defaults: `-ffast-math`, plus `-gline-tables-only -frecord-sources` in Debug.
+    public var metalFlags: [String]?
+
     /// Skip auto-creating the LSP support file if it's missing.
     public var skipLSP: Bool?
 
@@ -43,6 +49,8 @@ public struct PackSchemaBase: Codable, Sendable {
         public var infoPath: String
         public var resources: [String]?
         public var entitlementsPath: String?
+        public var metalSources: [String]?
+        public var metalFlags: [String]?
     }
 }
 
