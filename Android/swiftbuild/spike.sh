@@ -26,6 +26,19 @@ git -C "$src" clean -qfdx -e .build
 git -C "$src" apply "$here/swift-build.patch"
 
 cd "$src"
+# Diagnostics for the C++ runtime the static Swift runtime expects (std::__ndk1::__hash_memory).
+nm_tool="${ANDROID_NDK_HOME:+$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm}"
+echo "::group::libc++ diagnostics"
+for f in $(find "$HOME/.config/swiftpm/swift-sdks" "$HOME/.swiftpm/swift-sdks" -name "static-stdlib-args.lnk" -path "*android*" 2>/dev/null); do
+    echo "== $f"; cat "$f"; echo
+done
+find "$HOME/.config/swiftpm/swift-sdks" "$HOME/.swiftpm/swift-sdks" "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android" "$prefix/lib" \
+    -maxdepth 8 \( -name "libc++*" -o -name "libstdc++*" \) 2>/dev/null | while read -r f; do
+    n="$("${nm_tool:-llvm-nm}" -D --defined-only "$f" 2>/dev/null | grep -c __hash_memory || true)"
+    [[ "$n" == 0 ]] && n="$("${nm_tool:-llvm-nm}" --defined-only "$f" 2>/dev/null | grep -c __hash_memory || true)"
+    echo "$f hash_memory=$n"
+done
+echo "::endgroup::"
 # Termux has ncurses, but the Swift SDK for Android doesn't: build llbuild without terminfo.
 # Android has no system sqlite for the SDK either; llbuild then embeds its own (Package.swift).
 export LLBUILD_NO_TERMINFO=1
