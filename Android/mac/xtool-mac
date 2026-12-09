@@ -34,6 +34,14 @@ load_phone() {
          -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 -o ServerAliveInterval=15 "$user@$host")
 }
 
+# A path on the phone. The Mac's shell turns `~/x` into /Users/<you>/x before this script
+# sees it; map that back to the phone's home (ssh starts there, so relative paths work).
+phone_path() {
+    local p="${1%/}"
+    if [[ "$p" == "$HOME" ]]; then p="."; elif [[ "$p" == "$HOME"/* ]]; then p="${p#"$HOME"/}"; fi
+    echo "${p:-.}"
+}
+
 # Runs a command on the phone in a login shell (Termux's PATH).
 on_phone() { "${SSH[@]}" "bash -lc $(printf '%q' "$*")"; }
 
@@ -252,7 +260,7 @@ cmd_sdk() {
 
 cmd_push() {
     local files=() to="from-mac"
-    while (($#)); do case "$1" in --to) to="$2"; shift 2 ;; *) files+=("$1"); shift ;; esac; done
+    while (($#)); do case "$1" in --to) to="$(phone_path "$2")"; shift 2 ;; *) files+=("$1"); shift ;; esac; done
     ((${#files[@]})) || die "usage: xtool-mac push <files...> [--to <phone dir>]"
     load_phone; check_reachable
     on_phone "mkdir -p $(printf '%q' "$to")"
@@ -261,7 +269,7 @@ cmd_push() {
 
 cmd_pull() {
     local paths=() to="from-phone"
-    while (($#)); do case "$1" in --to) to="$2"; shift 2 ;; *) paths+=("$1"); shift ;; esac; done
+    while (($#)); do case "$1" in --to) to="$2"; shift 2 ;; *) paths+=("$(phone_path "$1")"); shift ;; esac; done
     ((${#paths[@]})) || die "usage: xtool-mac pull <phone paths...> [--to <dir>]"
     load_phone; check_reachable
     mkdir -p "$to"
@@ -310,7 +318,8 @@ xcode_build() {
 }
 
 cmd_compare() {
-    local phone_dir="${1:?usage: xtool-mac compare <phone project dir> <Mac project dir | .app>}"
+    local phone_dir
+    phone_dir="$(phone_path "${1:?usage: xtool-mac compare <phone project dir> <Mac project dir | .app>}")"
     local mac="${2:?usage: xtool-mac compare <phone project dir> <Mac project dir | .app>}"
     local out="$PWD/xtool-compare"
     load_phone; check_reachable
