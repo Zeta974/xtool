@@ -28,6 +28,7 @@ private struct XToolCommand: AsyncParsableCommand {
                     DoctorCommand.self,
                     AuthCommand.self,
                     SDKCommand.self,
+                    MetalToolchainCommand.self,
                 ]
             ),
             CommandGroup(
