@@ -1,0 +1,36 @@
+diff --git a/Sources/SWBUtil/Cache.swift b/Sources/SWBUtil/Cache.swift
+index eaa9e4e..d5457e3 100644
+--- a/Sources/SWBUtil/Cache.swift
++++ b/Sources/SWBUtil/Cache.swift
+@@ -87,7 +87,7 @@ public final class Cache<Key: Hashable, Value>: NSObject, KeyValueStorage, NSCac
+             return nil
+         }
+         set {
+-            #if os(Linux)
++            #if os(Linux) || os(Android)
+             if let newValue = newValue {
+                 cache.value.setObject(ValueWrapper(newValue), forKey: KeyWrapper(key))
+             } else {
+@@ -120,7 +120,7 @@ public final class Cache<Key: Hashable, Value>: NSObject, KeyValueStorage, NSCac
+         }
+ 
+         let value = try body()
+-        #if os(Linux)
++        #if os(Linux) || os(Android)
+         cache.value.setObject(ValueWrapper(value), forKey: wrappedKey)
+         #else
+         if let cacheableValue = value as? (any CacheableValue) {
+diff --git a/Sources/SWBUtil/ProcessInfo.swift b/Sources/SWBUtil/ProcessInfo.swift
+index b1a392f..0b55514 100644
+--- a/Sources/SWBUtil/ProcessInfo.swift
++++ b/Sources/SWBUtil/ProcessInfo.swift
+@@ -97,7 +97,8 @@ extension ProcessInfo {
+     public func hostOperatingSystem() throws -> OperatingSystem {
+         #if os(Windows)
+         return .windows
+-        #elseif os(Linux)
++        #elseif os(Linux) || os(Android)
++        // Android (Termux): a Linux userland, so build like a Linux host.
+         return .linux
+         #elseif os(FreeBSD)
+         return .freebsd

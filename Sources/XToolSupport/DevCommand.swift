@@ -28,6 +28,19 @@ struct PackOperation {
         @Option(help: "Build the app that this Xcode scheme runs")
         var scheme: String?
 
+        @Flag(help: ArgumentHelp(
+            "Build Xcode projects with SwiftBuild, Xcode's own build engine (experimental)",
+            discussion: """
+            Instead of turning the project into a Swift package. Also on with XTL_XCODE_BUILD=swiftbuild. \
+            Supports .xcodeproj and .xcworkspace, not yet XcodeGen's project.yml.
+            """
+        ))
+        var swiftbuild = false
+
+        var usesSwiftBuild: Bool {
+            swiftbuild || ProcessInfo.processInfo.environment["XTL_XCODE_BUILD"] == "swiftbuild"
+        }
+
         @Option(help: "Build this app target of the Xcode project")
         var target: String?
 
@@ -151,6 +164,9 @@ struct PackOperation {
     /// Builds an app target of an Xcode project by turning it into a Swift package
     /// (in `xtool/.xtool-xcode`) and building that like any xtool project.
     private func runXcodeProject(_ url: URL) async throws -> Output {
+        if buildOptions.usesSwiftBuild {
+            return try await runXcodeProjectWithSwiftBuild(url)
+        }
         let configuration = buildOptions.configuration == .debug ? "Debug" : "Release"
         d.out.print("Reading \(url.lastPathComponent)...")
         let graph = try XcodeBuildGraph(contentsOf: url, configuration: configuration)

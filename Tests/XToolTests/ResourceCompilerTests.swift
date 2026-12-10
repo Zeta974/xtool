@@ -133,7 +133,7 @@ import Testing
     process.arguments = ["assetutil", "--info", car.path]
     let pipe = Pipe()
     process.standardOutput = pipe
-    try process.run()
+    try startSynchronously(process)
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     #expect(process.terminationStatus == 0)
@@ -238,3 +238,11 @@ private func readPlist(_ url: URL) throws -> Any {
     #expect(expanded["Unknown"] as? String == "$(SOMETHING_ELSE) costs $5")
     #expect(expanded["Number"] as? Int == 3)
 }
+
+#if os(macOS)
+/// `Process.run()` from a synchronous context: SwiftBuild (linked into XToolSupport) adds an
+/// async `run()` that async tests would otherwise pick, which waits for exit before we read.
+private func startSynchronously(_ process: Process) throws {
+    try process.run()
+}
+#endif

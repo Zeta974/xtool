@@ -20,6 +20,8 @@ private struct XToolCommand: AsyncParsableCommand {
         commandName: "xtool",
         abstract: "Cross-platform Xcode replacement",
         version: "xtool \(XTool.version)",
+        // _emulate: build tools that SwiftBuild runs through xtool (see SwiftBuild/).
+        subcommands: [EmulateToolCommand.self],
         groupedSubcommands: [
             CommandGroup(
                 name: "Configuration",

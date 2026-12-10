@@ -1,5 +1,5 @@
 {
-  "originHash" : "04b579a4a7006fac1a3c9504f6db7d4d7c5e2dc5046c2db87b64efda4142d3c1",
+  "originHash" : "bab864267e6d47d738182f94e19946ac34d6ccc39f22c08b6c02fe4451bb6d45",
   "pins" : [
     {
       "identity" : "aexml",
@@ -128,6 +128,14 @@
       }
     },
     {
+      "identity" : "swift-build",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/xtool-org/swift-build",
+      "state" : {
+        "revision" : "99791cd680907523337e4b8477e5867764d2cb24"
+      }
+    },
+    {
       "identity" : "swift-certificates",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-certificates",
@@ -227,6 +235,15 @@
       }
     },
     {
+      "identity" : "swift-driver",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/xtool-org/swift-driver.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "8e7a60e14b81b451f2bb8d844e927cdff62d73a5"
+      }
+    },
+    {
       "identity" : "swift-http-structured-headers",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-http-structured-headers.git",
@@ -251,6 +268,15 @@
       "state" : {
         "revision" : "b23bb4493c439d3e05152bc167014235ba3d47fc",
         "version" : "2.1.2"
+      }
+    },
+    {
+      "identity" : "swift-llbuild",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/xtool-org/swift-llbuild.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "cb8b25e399e8f2fa82c5894736def23bea5dceb3"
       }
     },
     {
@@ -413,6 +439,33 @@
       "state" : {
         "revision" : "869129b7bf4ecc57b97d0193ad29690ca2134750",
         "version" : "1.8.1"
+      }
+    },
+    {
+      "identity" : "swift-toolchain-sqlite",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-toolchain-sqlite",
+      "state" : {
+        "revision" : "d9b11cb79071d5ab992ff47dfd2e8d6e19418d97",
+        "version" : "1.0.13"
+      }
+    },
+    {
+      "identity" : "swift-tools-protocols",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-tools-protocols.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "4345e69c5572ec3d1f737fba90bca024b32da5cf"
+      }
+    },
+    {
+      "identity" : "swift-tools-support-core",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-tools-support-core.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "0496a15648b286a259356c534f3f26a57bbf48a5"
       }
     },
     {
