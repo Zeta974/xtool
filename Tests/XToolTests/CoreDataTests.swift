@@ -78,3 +78,12 @@ func coreDataCompiledModelMatchesXcode(version: String) throws {
 @Test func cfHashOrderMatchesCoreFoundation() {
     #expect(CFHashOrder.order(["Base", "Item", "Note", "Tag"]) == ["Tag", "Item", "Base", "Note"])
 }
+
+@Test func coreDataVersionInfoMatchesXcode() throws {
+    let url = xcodeReference.appendingPathComponent("Model.momd/VersionInfo.plist")
+    let xcode = try Data(contentsOf: url)
+    let plist = try #require(try PropertyListSerialization.propertyList(from: xcode, format: nil) as? [String: Any])
+    let hashes = try #require(plist["NSManagedObjectModel_VersionHashes"] as? [String: [String: Data]])
+    let data = CoreDataModelCompiler().versionInfo(currentVersion: "Model 2", hashes: hashes)
+    #expect(data == xcode)
+}

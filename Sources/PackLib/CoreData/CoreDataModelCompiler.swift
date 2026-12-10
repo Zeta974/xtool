@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 
 /// Compiles Core Data models like Xcode's `momc`: a `.xcdatamodel` becomes a `.mom` (an
@@ -591,5 +592,78 @@ extension CoreDataModelCompiler.Builder {
 
     fileprivate func set(_ items: [(String, ArchiveValue)]) -> ArchiveObject {
         CoreDataModelCompiler.set(items)
+    }
+}
+
+// MARK: - Model files
+
+extension CoreDataModelCompiler {
+    /// Compiles a `.xcdatamodeld` into `<Model>.momd` (one `.mom` per version and
+    /// `VersionInfo.plist`) or a `.xcdatamodel` into `<Model>.mom`, inside `directory`.
+    /// Returns the compiled file's URL.
+    @discardableResult
+    func compileModel(at source: URL, into directory: URL) throws -> URL {
+        let fileManager = FileManager.default
+        let name = source.deletingPathExtension().lastPathComponent
+        if source.pathExtension == "xcdatamodel" {
+            let output = directory.appendingPathComponent("\(name).mom")
+            try compile(CoreDataModel(contentsOf: source)).write(to: output)
+            return output
+        }
+        let bundle = try CoreDataModelBundle(url: source)
+        let output = directory.appendingPathComponent("\(name).momd")
+        try? fileManager.removeItem(at: output)
+        try fileManager.createDirectory(at: output, withIntermediateDirectories: true)
+        var hashes: [String: [String: Data]] = [:]
+        for version in bundle.versions {
+            let model = try bundle.model(version)
+            try compile(model).write(to: output.appendingPathComponent("\(version).mom"))
+            hashes[version] = try CoreDataVersionHash.entityHashes(of: model)
+        }
+        try versionInfo(currentVersion: bundle.currentVersion, hashes: hashes)
+            .write(to: output.appendingPathComponent("VersionInfo.plist"))
+        return output
+    }
+
+    /// `VersionInfo.plist`: the current version, and for each version its entities' version
+    /// hashes and a checksum of them (SHA-256 of the hashes, entities sorted by name).
+    func versionInfo(currentVersion: String, hashes: [String: [String: Data]]) -> Data {
+        // momc's string objects: each version name is one object in the checksums, which the
+        // hashes reuse only for the current version; the current version's name is another.
+        var identities: [String: Int] = [:]
+        for (index, version) in hashes.keys.sorted().enumerated() { identities[version] = 100 + index }
+        func dictionary(_ pairs: [(String, PlistNode)], identity: (String) -> Int = { _ in 0 }) -> PlistNode {
+            var values: [String: PlistNode] = [:]
+            for (key, value) in pairs { values[key] = value }
+            return .dictionary(CFHashOrder.order(pairs.map(\.0)).map { (.string($0, identity: identity($0)), values[$0]!) })
+        }
+        // momc adds the current version first.
+        let versions = [currentVersion] + hashes.keys.sorted().filter { $0 != currentVersion }
+        let checksums = versions.map { version in
+            let entities = hashes[version]!
+            let joined = entities.keys.sorted().reduce(into: Data()) { $0.append(entities[$1]!) }
+            return (version, PlistNode.string(Data(SHA256.hash(data: joined)).base64EncodedString()))
+        }
+        let versionHashes = versions.map { version in
+            let entities = hashes[version]!
+            return (version, dictionary(entities.keys.sorted().map { ($0, PlistNode.data(entities[$0]!)) }))
+        }
+        let root = dictionary([
+            ("NSManagedObjectModel_CurrentVersionName", .string(currentVersion, identity: 300)),
+            ("NSManagedObjectModel_VersionChecksums", dictionary(checksums) { identities[$0] ?? 0 }),
+            ("NSManagedObjectModel_VersionHashes", dictionary(versionHashes) { $0 == currentVersion ? identities[$0] ?? 0 : 200 }),
+        ])
+        return BinaryPlistWriter.data(root)
+    }
+}
+
+/// Core Data's version hashes (`NSEntityDescription.versionHash`).
+enum CoreDataVersionHash {
+    struct UnknownError: Error, CustomStringConvertible {
+        var description: String { "Core Data version hashes aren't implemented yet" }
+    }
+
+    static func entityHashes(of model: CoreDataModel) throws -> [String: Data] {
+        throw UnknownError()
     }
 }
