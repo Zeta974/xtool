@@ -30,10 +30,9 @@ lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "$
 grep -c '^HASH' "$out/trace.txt" || true
 # Which Core Data / momc functions read and write the optimized model (.omo)?
 {
-  lldb --batch -o "breakpoint set -n main" -o run \
-    -o "image lookup -r -s '[Oo]ptimi[sz]|momv2|PFModelMap|[Ff]astModel'" -- "$out/probe" 2>&1 | tail -n +1 | head -3000
+  lldb --batch -o "breakpoint set -n main" -o run -o "command script import $here/dis.py" -- "$out/probe" 2>&1
   echo "== momc"
   momc=$(xcrun -f momc)
   echo "$momc"
   otool -L "$momc" 2>&1 | head -40
-} > "$out/omo-symbols.txt" 2>&1 || true
+} > "$out/omo-disassembly.txt" 2>&1 || true
