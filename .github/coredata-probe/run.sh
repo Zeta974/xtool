@@ -17,6 +17,13 @@ for m in "${models[@]}"; do
     --module Probe "$m" "$out/compiled/$name/" 2>&1 | tee -a "$out/momc.log"
   compiled+=("$out/compiled/$name/$(basename "$m" .xcdatamodeld).momd")
 done
+# Is the .omo deterministic? Compile one model again and compare.
+m="$here/models/TwoVersions/Model.xcdatamodeld"
+mkdir -p "$out/again"
+xcrun momc --sdkroot "$(xcrun --sdk iphoneos --show-sdk-path)" --iphoneos-deployment-target 18.0 \
+  --module Other "$m" "$out/again/" > /dev/null 2>&1 || true
+cmp "$out/again/Model.momd/Model 2.omo" "$out/compiled/TwoVersions-Model/Model.momd/Model 2.omo" \
+  > "$out/again/cmp.txt" 2>&1 && echo same >> "$out/again/cmp.txt" || true
 swiftc -O "$here/probe.swift" -o "$out/probe" -sdk "$sdk"
 "$out/probe" "${compiled[@]}" > "$out/hashes.txt"
 lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "${compiled[@]}" > "$out/trace.txt" 2>&1 || true
