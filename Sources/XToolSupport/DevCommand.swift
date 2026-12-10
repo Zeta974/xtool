@@ -186,14 +186,22 @@ struct PackOperation {
         }
         defer { _ = fileManager.changeCurrentDirectoryPath(projectRoot.path) }
 
-        let bundle = try await pack(schema: generated.schema, sdk: sdk)
+        let bundle = try await pack(
+            schema: generated.schema,
+            sdk: sdk,
+            scripts: (generated.scripts, generated.builtProductsDirectory)
+        )
         let destination = xtoolDir.appendingPathComponent(bundle.lastPathComponent)
         try? fileManager.removeItem(at: destination)
         try fileManager.moveItem(at: bundle.absoluteURL, to: destination)
         return Output(url: destination, teamID: generated.schema.teamID)
     }
 
-    private func pack(schema: PackSchema, sdk: SDKChoice) async throws -> URL {
+    private func pack(
+        schema: PackSchema,
+        sdk: SDKChoice,
+        scripts: (XcodeBuildScripts, builtProductsDirectory: URL)? = nil
+    ) async throws -> URL {
         var buildSettings = try await BuildSettings(
             configuration: buildOptions.configuration,
             triple: triple ?? Self.defaultTriple,
@@ -201,6 +209,19 @@ struct PackOperation {
             darwinSDK: sdk.sdk
         )
         buildSettings.sdkOverride = sdk.override
+
+        // An Xcode project's Run Script phases, at their place in the build.
+        let runScripts = xcode ? nil : scripts.flatMap { $0.0.isEmpty ? nil : $0 }
+        var scriptContext: XcodeBuildScripts.Context?
+        if let runScripts {
+            let context = XcodeBuildScripts.Context(
+                sdk: buildSettings.darwinSDK ?? (try? DarwinSDK.current()),
+                builtProductsDirectory: runScripts.builtProductsDirectory,
+                xtoolExecutable: Self.xtoolExecutable()
+            )
+            try await runScripts.0.run(.beforeCompile, context: context)
+            scriptContext = context
+        }
 
         let planner = Planner(
             buildSettings: buildSettings,
@@ -217,6 +238,10 @@ struct PackOperation {
             plan: plan
         )
         let bundle = try await packer.pack()
+        if let runScripts, var context = scriptContext {
+            context.appBundle = bundle.absoluteURL
+            try await runScripts.0.run(.afterCompile, context: context)
+        }
 
         let productsWithEntitlements = plan
             .allProducts
@@ -246,6 +271,22 @@ struct PackOperation {
 }
 
 extension PackOperation {
+    /// The running xtool executable, which build scripts reach through the `xcrun` and
+    /// `PlistBuddy` stand-ins.
+    static func xtoolExecutable() -> URL? {
+        if let url = Bundle.main.executableURL, FileManager.default.isExecutableFile(atPath: url.path) {
+            return url
+        }
+        let argument = ProcessInfo.processInfo.arguments.first ?? "xtool"
+        if argument.contains("/") {
+            return URL(fileURLWithPath: argument).standardizedFileURL
+        }
+        return (ProcessInfo.processInfo.environment["PATH"] ?? "")
+            .split(separator: ":")
+            .map { URL(fileURLWithPath: String($0)).appendingPathComponent(argument) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+
     /// The SDK version the project in the current directory asks for, if there is a project
     /// and it names one. For commands other than builds (`xtool doctor`, `xtool sdk get`).
     static func projectSDKRequest() async -> (SDKVersionOverride, String)? {

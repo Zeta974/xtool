@@ -310,10 +310,18 @@ struct XcodeGenSpec {
             }
         }
 
-        for key in ["preBuildScripts", "postCompileScripts", "postBuildScripts", "buildToolPlugins"] {
+        for (key, stage) in [
+            ("preBuildScripts", XcodeBuildGraph.ScriptPhase.Stage.beforeCompile),
+            ("postCompileScripts", .afterCompile),
+            ("postBuildScripts", .afterCompile),
+        ] {
             for script in target[key] as? [[String: Any]] ?? [] {
-                result.scriptPhases.append(script["name"] as? String ?? script["plugin"] as? String ?? "Run Script")
+                result.scriptPhases.append(try scriptPhase(script, stage: stage))
             }
+        }
+        for pluginSpec in target["buildToolPlugins"] as? [[String: Any]] ?? [] {
+            let plugin = pluginSpec["plugin"] as? String ?? "?"
+            warnings.append("Target '\(name)': the build tool plugin '\(plugin)' isn't supported and is skipped.")
         }
 
         if info != nil {
@@ -339,6 +347,40 @@ struct XcodeGenSpec {
             result.entitlements = Self.sendable(properties)
         }
         return result
+    }
+
+    /// A build script as XcodeGen writes it into the project: `path` is read into the script.
+    private func scriptPhase(
+        _ spec: [String: Any],
+        stage: XcodeBuildGraph.ScriptPhase.Stage
+    ) throws -> XcodeBuildGraph.ScriptPhase {
+        func strings(_ key: String) -> [String] {
+            (spec[key] as? [Any] ?? []).map { "\($0)" }
+        }
+        let script: String
+        if let path = spec["path"] as? String {
+            let url = URL(fileURLWithPath: path, relativeTo: sourceRoot)
+            do {
+                script = try String(contentsOf: url, encoding: .utf8)
+            } catch {
+                throw XcodeBuildGraphError("Could not read the build script \(path): \(error.localizedDescription)")
+            }
+        } else {
+            script = spec["script"] as? String ?? ""
+        }
+        return XcodeBuildGraph.ScriptPhase(
+            name: spec["name"] as? String ?? "Run Script",
+            script: script,
+            shellPath: spec["shell"] as? String ?? "/bin/sh",
+            inputPaths: strings("inputFiles"),
+            outputPaths: strings("outputFiles"),
+            inputFileListPaths: strings("inputFileLists"),
+            outputFileListPaths: strings("outputFileLists"),
+            alwaysOutOfDate: !(spec["basedOnDependencyAnalysis"] as? Bool ?? true),
+            runOnlyForDeploymentPostprocessing: spec["runOnlyWhenInstalling"] as? Bool ?? false,
+            showEnvVarsInLog: spec["showEnvVars"] as? Bool ?? true,
+            stage: stage
+        )
     }
 
     // swiftlint:disable:next cyclomatic_complexity
