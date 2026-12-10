@@ -617,7 +617,7 @@ extension CoreDataModelCompiler {
     /// `VersionInfo.plist`) or a `.xcdatamodel` into `<Model>.mom`, inside `directory`.
     /// Returns the compiled file's URL.
     @discardableResult
-    func compileModel(at source: URL, into directory: URL) throws -> URL {
+    func compileModel(at source: URL, into directory: URL, warn: (String) -> Void = { _ in }) throws -> URL {
         let fileManager = FileManager.default
         let name = source.deletingPathExtension().lastPathComponent
         if source.pathExtension == "xcdatamodel" {
@@ -637,6 +637,11 @@ extension CoreDataModelCompiler {
         }
         try versionInfo(currentVersion: bundle.currentVersion, hashes: hashes)
             .write(to: output.appendingPathComponent("VersionInfo.plist"))
+        if bundle.versions.count > 1 {
+            // momc also writes "<current version>.omo", an optimized copy of the current model,
+            // when there are several versions. Core Data loads the .mom when it's missing.
+            warn("\(name).momd: the optimized model (\(bundle.currentVersion).omo) isn't written yet")
+        }
         return output
     }
 

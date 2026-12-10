@@ -46,7 +46,7 @@ struct ResourceCompiler: Sendable {
         for directory in [productDir] + bundles {
             for model in Self.findModels(in: directory) {
                 do {
-                    try CoreDataModelCompiler().compileModel(at: model, into: model.deletingLastPathComponent())
+                    try CoreDataModelCompiler().compileModel(at: model, into: model.deletingLastPathComponent(), warn: warn)
                 } catch {
                     warn("could not compile Core Data model \(model.lastPathComponent) for \(product.product): \(error)")
                 }
