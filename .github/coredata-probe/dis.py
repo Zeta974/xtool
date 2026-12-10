@@ -3,7 +3,7 @@
 # readers), to document the .omo format.
 import lldb, re
 
-PATTERN = r"_writeIntoData|uniquedStrings|uniquedData|_optimizedEncoding|OptimizedEncoding|_PFModelUtilities|_readFrom|withOptimized|fromOptimized|_newModelFromOptimized|_pfmodel|PFModelDecoder"
+PATTERN = r"IntoData|FromData|_PFModel|uniquedStrings|uniquedData|_optimizedEncoding|OptimizedEncoding|_PFModelUtilities|_readFrom|withOptimized|fromOptimized|_newModelFromOptimized|_pfmodel|PFModelDecoder"
 
 def __lldb_init_module(debugger, internal_dict):
     interp = debugger.GetCommandInterpreter()
