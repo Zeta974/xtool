@@ -1,6 +1,5 @@
 // swift-tools-version:6.2
 
-import CompilerPluginSupport
 import PackageDescription
 
 let (xtoolVersion, hasUncommittedChanges): (String?, Bool) = {
@@ -84,7 +83,6 @@ let package = Package(
 
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.0.0"),
         .package(url: "https://github.com/swiftlang/swift-subprocess", from: "1.0.0"),
-        .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
 
         .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.23.0"),
         .package(url: "https://github.com/swift-server/swift-openapi-async-http-client", from: "1.0.0"),
@@ -121,17 +119,7 @@ let package = Package(
             dependencies: [
                 "XPIF",
                 "XcodeProjects",
-                "XToolMacros",
                 .product(name: "OrderedCollections", package: "swift-collections"),
-            ],
-            swiftSettings: swiftSettings,
-        ),
-        .macro(
-            name: "XToolMacros",
-            dependencies: [
-                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
-                .product(name: "SwiftDiagnostics", package: "swift-syntax"),
-                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
             ],
             swiftSettings: swiftSettings,
         ),
