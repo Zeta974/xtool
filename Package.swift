@@ -1,5 +1,6 @@
 // swift-tools-version:6.2
 
+import CompilerPluginSupport
 import PackageDescription
 
 let (xtoolVersion, hasUncommittedChanges): (String?, Bool) = {
@@ -20,6 +21,16 @@ let (xtoolVersion, hasUncommittedChanges): (String?, Bool) = {
 let cSettings: [CSetting] = [
     .define("_GNU_SOURCE", .when(platforms: [.linux, .android])),
 ]
+
+// split out so the type checker doesn't time out on the target list
+let cxkitCSettings: [CSetting] = {
+    var settings = cSettings
+    settings.append(.define("XTOOL_HAS_UNCOMMITTED_CHANGES", to: hasUncommittedChanges ? "1" : "0"))
+    if let xtoolVersion {
+        settings.append(.define("XTOOL_VERSION", to: "\"\(xtoolVersion)\""))
+    }
+    return settings
+}()
 
 let swiftSettings: [SwiftSetting] = {
     var settings: [SwiftSetting] = []
@@ -53,6 +64,9 @@ let package = Package(
         .package(url: "https://github.com/xtool-org/xtool-core", .upToNextMinor(from: "1.5.1")),
         .package(url: "https://github.com/xtool-org/SwiftyMobileDevice", .upToNextMinor(from: "1.7.0")),
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
+        // SwiftBuild, the build engine behind Xcode (xtool 2.0's fork, release/6.4.x).
+        // Android: Android/patches/swift-build.patch, applied by Android/prepare-deps.sh.
+        .package(url: "https://github.com/xtool-org/swift-build", revision: "99791cd680907523337e4b8477e5867764d2cb24"),
         // Asset catalog (.xcassets -> Assets.car) compiler. See Vendor/AssetKit/VENDORED.md.
         .package(path: "Vendor/AssetKit"),
 
@@ -70,6 +84,7 @@ let package = Package(
 
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.0.0"),
         .package(url: "https://github.com/swiftlang/swift-subprocess", from: "1.0.0"),
+        .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
 
         .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.23.0"),
         .package(url: "https://github.com/swift-server/swift-openapi-async-http-client", from: "1.0.0"),
@@ -90,18 +105,42 @@ let package = Package(
         .package(url: "https://github.com/tuist/XcodeProj.git", from: "9.17.5"),
     ],
     targets: [
+        // SwiftBuild path, ported from xtool 2.0 (Sources/XPIF/README.md). Used only when
+        // XTL_BUILD_SYSTEM=swiftbuild; the Xcode project converter (PackLib) stays the default.
+        .target(
+            name: "XPIF",
+            dependencies: [
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "OrderedCollections", package: "swift-collections"),
+            ],
+            exclude: ["LICENSE.txt", "README.md"],
+            swiftSettings: swiftSettings,
+        ),
+        .target(
+            name: "XcodePIFConversion",
+            dependencies: [
+                "XPIF",
+                "XcodeProjects",
+                "XToolMacros",
+                .product(name: "OrderedCollections", package: "swift-collections"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
+        .macro(
+            name: "XToolMacros",
+            dependencies: [
+                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+                .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
         .target(
             name: "CXKit",
             dependencies: [
                 .product(name: "OpenSSL", package: "xtool-core")
             ],
-            cSettings: cSettings + [
-                .define("XTOOL_HAS_UNCOMMITTED_CHANGES", to: hasUncommittedChanges ? "1" : "0"),
-            ] + (
-                xtoolVersion
-                    .map { [.define("XTOOL_VERSION", to: "\"\($0)\"")] }
-                    ?? []
-            )
+            cSettings: cxkitCSettings
         ),
         .target(
             name: "DeveloperAPI",
@@ -204,6 +243,10 @@ let package = Package(
                 "XCLIUtils",
                 "PackLib",
                 "XcodeProjects",
+                "XPIF",
+                "XcodePIFConversion",
+                .product(name: "SwiftBuild", package: "swift-build"),
+                .product(name: "SWBBuildService", package: "swift-build"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SystemPackage", package: "swift-system"),
                 .product(name: "Dependencies", package: "swift-dependencies"),

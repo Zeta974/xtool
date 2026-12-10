@@ -41,6 +41,14 @@ public struct DarwinSDK: Sendable {
     public let version: String
     public let flavor: Flavor
 
+    /// The SDK's Xcode developer directory (`Platforms`, `Toolchains`, ...): `Developer` in
+    /// SDKs built by this fork, `Xcode.app/Contents/Developer` in xtool 2.0's layout.
+    package var developerDirectory: URL {
+        let developer = bundle.appendingPathComponent("Developer", isDirectory: true)
+        if developer.dirExists { return developer }
+        return bundle.appendingPathComponent("Xcode.app/Contents/Developer", isDirectory: true)
+    }
+
     static func swiftPMDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         homeDirectory: URL = FileManager.default.xtoolHomeDirectory

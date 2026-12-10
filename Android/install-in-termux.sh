@@ -5,7 +5,16 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # runtime libraries the binary links against, plus swift for `xtool dev`
 pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
     libusb libimobiledevice-glue termux-api
-install -m 755 "$here/bin/xtool" "$PREFIX/bin/xtool"
+# The binary lives in libexec/xtool with its resource bundles (SwiftBuild's specs), which
+# Foundation looks up next to the real executable; bin/xtool links to it.
+rm -rf "$PREFIX/libexec/xtool"
+mkdir -p "$PREFIX/libexec/xtool"
+install -m 755 "$here/bin/xtool" "$PREFIX/libexec/xtool/xtool"
+for res in "$here"/bin/*.resources; do
+    [[ -d "$res" ]] && cp -R "$res" "$PREFIX/libexec/xtool/"
+done
+rm -f "$PREFIX/bin/xtool"
+ln -s ../libexec/xtool/xtool "$PREFIX/bin/xtool"
 for tool in xtool-update adopt-sdk.sh xtool-usb xtool-coredevice-test; do
     [[ -f "$here/$tool" ]] && install -m 755 "$here/$tool" "$PREFIX/bin/${tool%.sh}"
 done
