@@ -14,10 +14,10 @@
 #   xtool-mac pull <phone paths...> [--to <dir>]    fetch files (default: ./from-phone)
 #   xtool-mac run <command...>          run a command on the phone, e.g. xtool-mac run xtool doctor
 #   xtool-mac status                    phone address and `xtool doctor` there
-#   xtool-mac update                    update this script
+#   xtool-mac update [--pr <n> | --branch <name>]
+#                                       update this script (default: the main Android branch)
 set -euo pipefail
 
-RAW="https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/mac"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/xtool-mac"
 KEY="$HOME/.ssh/xtool-mac_ed25519"
 PHONE="$CONF/phone"
@@ -355,10 +355,28 @@ cmd_status() {
 }
 
 cmd_update() {
-    local self
+    local repo="Zeta974/xtool" ref="claude/project-thread-22r9zr" sha self
+    case "${1:-}" in
+        "") ;;
+        --branch) ref="${2:?usage: xtool-mac update --branch <name>}" ;;
+        --pr) ref="pull/${2:?usage: xtool-mac update --pr <number>}" ;;
+        *) die "usage: xtool-mac update [--pr <number> | --branch <name>]" ;;
+    esac
+    # Download by commit, not branch name: GitHub caches branch links for minutes.
+    if [[ "$ref" == pull/* ]]; then
+        sha="$(curl -fsSL "https://api.github.com/repos/$repo/pulls/${ref#pull/}" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')" \
+            || die "couldn't find PR ${ref#pull/}"
+    else
+        sha="$(curl -fsSL "https://api.github.com/repos/$repo/commits/$ref" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')" \
+            || die "couldn't find branch $ref"
+    fi
     self="$(command -v "$0" || echo "$0")"
-    curl -fsSL "$RAW/xtool-mac" -o "$self.new" && chmod +x "$self.new" && mv "$self.new" "$self"
-    echo "Updated $self"
+    curl -fsSL "https://raw.githubusercontent.com/$repo/$sha/Android/mac/xtool-mac" -o "$self.new" \
+        || die "no xtool-mac in $ref (${sha:0:7})"
+    chmod +x "$self.new" && mv "$self.new" "$self"
+    echo "Updated $self to ${sha:0:7} ($ref)"
 }
 
 case "${1:-}" in
@@ -369,6 +387,6 @@ case "${1:-}" in
     pull) shift; cmd_pull "$@" ;;
     run) shift; load_phone; check_reachable; on_phone "$*" ;;
     status) shift; cmd_status ;;
-    update) cmd_update ;;
-    *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    update) shift; cmd_update "$@" ;;
+    *) sed -n "2,$(( $(grep -n '^set -euo' "$0" | head -1 | cut -d: -f1) - 1 ))p" "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
