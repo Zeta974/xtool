@@ -9,11 +9,8 @@ import XUtils
 /// Gets Apple's "Metal Developer Tools for Windows" installer when `xtool metal-toolchain install`
 /// is given no path.
 ///
-/// 1. With the Apple ID xtool is logged in with (`xtool auth`): Apple's downloads site normally
-///    wants a web login (the `myacinfo` cookie, then `ADCDownloadAuth`), which is a separate
-///    sign-in with its own 2FA. Xcode's own login token (GrandSlam, what xtool signs with) is
-///    tried in its place: it lists the downloads, asks for the download cookie and fetches the
-///    newest installer. If Apple doesn't accept that token, xtool says so and goes to step 2.
+/// 1. With the Apple ID xtool is logged in with (see ``AppleDeveloperDownload``). If Apple
+///    doesn't accept it, xtool says so and goes to step 2.
 /// 2. In the browser: xtool uses an installer already in the Downloads folder, or opens the
 ///    download page and waits for the installer to appear there,
 ///    then installs it.
@@ -38,57 +35,10 @@ struct MetalInstallerDownload {
 
     // MARK: - Apple ID
 
-    private struct Download: Decodable {
-        var name: String
-        var dateModified: String?
-        var files: [File]?
-        struct File: Decodable {
-            var filename: String?
-            var remotePath: String?
-        }
-    }
-
-    private struct DownloadList: Decodable {
-        var downloads: [Download]?
-        var resultCode: Int?
-        var resultString: String?
-    }
-
     func fetchWithAppleID(into directory: URL) async throws -> URL {
-        guard let token = try AuthToken.savedIfPresent(), case .xcode(let login) = token else {
-            throw Console.Error("not logged in with an Apple ID (xtool auth login)")
-        }
-        @Dependency(\.httpClient) var httpClient
-        @Dependency(\.anisetteDataProvider) var anisetteProvider
-        let anisette = try await anisetteProvider.fetchAnisetteData()
-
-        func request(_ method: HTTPRequest.Method, _ url: String) -> HTTPRequest {
-            var request = HTTPRequest(method: method, url: URL(string: url)!)
-            request.headerFields[.userAgent] = "Xcode"
-            request.headerFields[.accept] = "application/json, text/plain, */*"
-            request.headerFields[.init(DeviceInfo.xcodeVersionKey)!] = DeviceInfo.xcodeVersion
-            request.headerFields[.init("X-Apple-App-Info")!] = AppTokenKey.xcode.rawValue
-            request.headerFields[.init("X-Apple-I-Identity-Id")!] = login.adsid
-            request.headerFields[.init("X-Apple-GS-Token")!] = login.token
-            for (key, value) in anisette.dictionary {
-                request.headerFields[.init(key)!] = value
-            }
-            return request
-        }
-
-        // 1. The list of downloads (what developer.apple.com/download/all shows).
-        log("Looking up Metal Developer Tools for Windows with your Apple ID (\(login.appleID))")
-        let (listResponse, listBody) = try await httpClient.makeRequest(
-            request(.post, "https://developer.apple.com/services-account/QH65B2/downloadws/listDownloads.action"),
-            body: Data(),
-            requireHTTPSuccess: false
-        )
-        guard listResponse.status.kind == .successful,
-              let list = try? JSONDecoder().decode(DownloadList.self, from: listBody),
-              let downloads = list.downloads else {
-            throw Console.Error("Apple's download list refused the login token (HTTP \(listResponse.status.code))")
-        }
-        let candidates = downloads.filter {
+        let session = try AppleDeveloperDownload(log: log)
+        log("Looking up Metal Developer Tools for Windows with your Apple ID (\(session.appleID))")
+        let candidates = try await session.listDownloads().filter {
             $0.name.localizedCaseInsensitiveContains("metal developer tools")
                 && $0.name.localizedCaseInsensitiveContains("windows")
         }
@@ -98,39 +48,12 @@ struct MetalInstallerDownload {
             throw Console.Error("no Metal Developer Tools for Windows installer in Apple's download list")
         }
         log("Found \(newest.name)")
-
-        // 2. The download cookie, as xcodes gets it (with Xcode's token instead of a web login).
-        let encodedPath = remotePath.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? remotePath
-        let (authResponse, _) = try await httpClient.makeRequest(
-            request(.get, "https://developerservices2.apple.com/services/download?path=\(encodedPath)"),
-            requireHTTPSuccess: false
-        )
-        let cookies = authResponse.headerFields[values: .setCookie]
-        guard let cookie = cookies.lazy.compactMap({ $0.split(separator: ";").first })
-            .first(where: { $0.hasPrefix("ADCDownloadAuth=") }) else {
-            throw Console.Error("Apple didn't give a download cookie for the login token (HTTP \(authResponse.status.code))")
-        }
-
-        // 3. The installer itself (large: curl shows a progress bar).
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let name = file.filename ?? URL(fileURLWithPath: remotePath).lastPathComponent
         let destination = directory.appendingPathComponent(name)
-        log("Downloading \(name)")
-        let result = try await Subprocess.run(
-            .name("curl"),
-            arguments: [
-                "-fL", "--retry", "3", "--progress-bar",
-                "--cookie", String(cookie),
-                "-o", destination.path,
-                "https://download.developer.apple.com\(remotePath)",
-            ],
-            output: .currentStandardError,
-            error: .currentStandardError
+        try await session.download(
+            URL(string: "https://download.developer.apple.com" + remotePath)!,
+            to: destination
         )
-        guard result.terminationStatus.isSuccess else {
-            try? FileManager.default.removeItem(at: destination)
-            throw Console.Error("download failed (\(result.terminationStatus))")
-        }
         return destination
     }
 
