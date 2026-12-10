@@ -101,6 +101,7 @@ struct AppleDeveloperDownload {
             components.queryItems = [URLQueryItem(name: "path", value: path)]
             let (response, body) = try await send(try await request(.get, components.url!))
             if let cookie = cookies.value(named: "ADCDownloadAuth") {
+                log("Download access from \(components.host ?? "")\(components.path)")
                 return "ADCDownloadAuth=\(cookie)"
             }
             let snippet = String(decoding: body.prefix(160), as: UTF8.self)
