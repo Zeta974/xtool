@@ -114,13 +114,15 @@ jobs:
             --title "xtool for Android: CoreDevice (iOS 17+) preview" \
             --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-coredevice-preview/xtool-android-aarch64.tar.gz xtool-update\`"
 
-      - name: Publish "android-setup-preview" prerelease (xtool doctor / Mac link work)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-ht5z0r'
+      - name: Publish a build of this branch ("android-branch-<branch>" prerelease)
+        # For testing a branch or PR on the phone: `xtool-update --branch <name>` / `--pr <number>`.
+        if: github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-22r9zr'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete android-setup-preview -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create android-setup-preview -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
-            --prerelease --target "$GITHUB_SHA" \
-            --title "xtool for Android: setup preview (doctor, sdk get, Mac link)" \
-            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME} (PR #12). In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-setup-preview/xtool-android-aarch64.tar.gz xtool-update\`"
+          tag="android-branch-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "xtool for Android: ${GITHUB_REF_NAME} (test build)" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update --branch ${GITHUB_REF_NAME}\`"
