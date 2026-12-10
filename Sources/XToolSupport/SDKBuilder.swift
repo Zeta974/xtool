@@ -341,7 +341,6 @@ struct SDKBuilder {
         .checkSuccess()
     }
 
-    // swiftlint:disable:next function_body_length
     private func installToolset(in output: URL) async throws {
         let toolsetDir = output.appendingPathComponent("toolset")
         let url = URL(string: """
@@ -369,13 +368,22 @@ struct SDKBuilder {
         try FileManager.default.createDirectory(at: origBins, withIntermediateDirectories: false)
         try FileManager.default.moveItem(at: ld64, to: origLD64)
 
-        // this terrible hack works around the fact that lld doesn't support the -r option,
-        // which merges multiple object files into one (used by SPM's SWB backend to combine
-        // per-file MachOs into a single one for the module, on Darwin).
-        //
-        // so instead, we write a trampoline that intercepts `ld64.lld -r` and instead runs
-        // libtool to build a static archive.
-        try """
+        try Self.ld64Trampoline.write(
+            to: ld64,
+            atomically: false,
+            encoding: .utf8
+        )
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ld64.path)
+    }
+
+    /// `toolset/bin/ld64.lld`: runs `orig/ld64.lld`, turning `-r` into a static archive.
+    ///
+    /// This terrible hack works around the fact that lld doesn't support the -r option,
+    /// which merges multiple object files into one (used by SPM's SWB backend to combine
+    /// per-file MachOs into a single one for the module, on Darwin). So instead, the
+    /// trampoline intercepts `ld64.lld -r` and runs libtool to build a static archive.
+    static var ld64Trampoline: String {
+        """
         #!\(Self.trampolineShell)
 
         set -eu
@@ -455,13 +463,7 @@ struct SDKBuilder {
         status=$( { { "$bin_dir/orig/ld64.lld" "$@" 2>&1 1>&4 4>&- && echo 0 >&3 || echo $? >&3; } \\
             | { grep -v 'does not support linking for platform' >&2 || true; }; } 3>&1 )
         exit "$status"
-        """.write(
-            to: ld64,
-            atomically: false,
-            encoding: .utf8
-        )
-        // set -x
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ld64.path)
+        """
     }
 
     private func installMacros(in output: URL) async throws {

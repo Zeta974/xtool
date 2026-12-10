@@ -4,7 +4,11 @@
 #   On a PC:  xtool sdk build Xcode_XX.xip ./out --arch arm64
 #   Copy out/darwin.xtoolsdk to the phone, then: xtool sdk install darwin.xtoolsdk
 #   Then run this script once (only needed for SDKs built by an unpatched xtool).
+#
+# Deprecated: `xtool sdk install darwin.xtoolsdk` now does this itself. Kept for SDKs that
+# were installed by an older xtool; to be removed in a later release.
 set -euo pipefail
+echo "note: adopt-sdk is no longer needed: \`xtool sdk install darwin.xtoolsdk\` now adapts the SDK itself." >&2
 sdk="${1:-${XDG_CONFIG_HOME:-$HOME/.config}/swiftpm/swift-sdks/darwin.artifactbundle}"
 [[ -d "$sdk" ]] || sdk="$HOME/.swiftpm/swift-sdks/darwin.artifactbundle"
 [[ -f "$sdk/info.json" ]] || { echo "no Darwin SDK found at $sdk" >&2; exit 1; }

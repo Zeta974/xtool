@@ -1,0 +1,392 @@
+#!/bin/bash
+# xtool-mac: the Mac side of xtool on Android. Talks to the phone over SSH (Wi-Fi), so SDKs,
+# files and Xcode comparisons need no copying by hand. Only uses what macOS already has
+# (ssh, tar, rsync, python3, Xcode's tools).
+#
+# Install:  curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/mac/xtool-mac -o /usr/local/bin/xtool-mac && chmod +x /usr/local/bin/xtool-mac
+#
+#   xtool-mac link                      pair with the phone (once; again if its address changes)
+#   xtool-mac sdk [--xcode <version> | <Xcode.app> | <Xcode.xip> | <version>]
+#                                       install an iOS SDK on the phone (default: this Mac's Xcode)
+#   xtool-mac compare <phone project dir> <Mac project dir | Xcode-built .app>
+#                                       build on both sides and diff the apps (1:1 check)
+#   xtool-mac push <files...> [--to <phone dir>]    send files (default: ~/from-mac)
+#   xtool-mac pull <phone paths...> [--to <dir>]    fetch files (default: ./from-phone)
+#   xtool-mac run <command...>          run a command on the phone, e.g. xtool-mac run xtool doctor
+#   xtool-mac status                    phone address and `xtool doctor` there
+#   xtool-mac update [--pr <n> | --branch <name>]
+#                                       update this script (default: the main Android branch)
+set -euo pipefail
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/xtool-mac"
+KEY="$HOME/.ssh/xtool-mac_ed25519"
+PHONE="$CONF/phone"
+mkdir -p "$CONF"
+
+die() { echo "error: $*" >&2; exit 1; }
+host="" user="" port="" SSH=()
+
+load_phone() {
+    [[ -f "$PHONE" ]] || die "not linked to a phone yet: run \`xtool-mac link\`"
+    # shellcheck disable=SC1090
+    . "$PHONE"
+    SSH=(ssh -i "$KEY" -p "$port" -o HostKeyAlias=xtool-phone -o UserKnownHostsFile="$CONF/known_hosts"
+         -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 -o ServerAliveInterval=15 "$user@$host")
+}
+
+# A path on the phone. The Mac's shell turns `~/x` into /Users/<you>/x before this script
+# sees it; map that back to the phone's home (ssh starts there, so relative paths work).
+phone_path() {
+    local p="${1%/}"
+    if [[ "$p" == "$HOME" ]]; then p="."; elif [[ "$p" == "$HOME"/* ]]; then p="${p#"$HOME"/}"; fi
+    echo "${p:-.}"
+}
+
+# Runs a command on the phone in a login shell (Termux's PATH).
+on_phone() { "${SSH[@]}" "bash -lc $(printf '%q' "$*")"; }
+
+check_reachable() {
+    "${SSH[@]}" true 2>/dev/null || die "can't reach the phone at $host:$port.
+  - Open Termux on the phone (sshd starts with it), on the same Wi-Fi as this Mac.
+  - If the phone's address changed, run \`xtool-mac link\` again."
+}
+
+cmd_link() {
+    command -v python3 >/dev/null || die "python3 is needed (it comes with Xcode's command line tools)"
+    [[ -f "$KEY" ]] || ssh-keygen -q -t ed25519 -N "" -C "xtool-mac@$(hostname -s)" -f "$KEY"
+    local ip token
+    ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
+    [[ -n "$ip" ]] || die "this Mac has no Wi-Fi/Ethernet address"
+    token="$(openssl rand -hex 16)"
+    touch "$CONF/.link-started"
+    # One-time server: gives the phone this Mac's public key, gets back how to reach the phone.
+    python3 - "$KEY.pub" "$PHONE" "$token" "$ip" <<'PY'
+import http.server, socketserver, sys, threading, urllib.parse
+key_path, phone_path, token, ip = sys.argv[1:5]
+key = open(key_path).read().strip()
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path != f"/{token}/key":
+            self.send_error(404); return
+        self.send_response(200); self.end_headers(); self.wfile.write(key.encode())
+    def do_POST(self):
+        if self.path != f"/{token}/phone":
+            self.send_error(404); return
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        q = urllib.parse.parse_qs(body)
+        user = q.get("user", [""])[0]; port = q.get("port", ["8022"])[0]
+        if not user.replace("_", "").isalnum() or not port.isdigit():
+            self.send_error(400); return
+        with open(phone_path, "w") as f:
+            f.write(f"host={self.client_address[0]}\nuser={user}\nport={port}\n")
+        self.send_response(200); self.end_headers()
+        threading.Thread(target=self.server.shutdown).start()
+srv = socketserver.TCPServer(("0.0.0.0", 0), H)
+print(f"On the phone, in Termux, run:\n\n    xtool link {ip}:{srv.server_address[1]}/{token}\n")
+print("Waiting for the phone (5 minutes)...", flush=True)
+timer = threading.Timer(300, srv.shutdown); timer.daemon = True; timer.start()
+srv.serve_forever()
+PY
+    [[ -f "$PHONE" && "$PHONE" -nt "$CONF/.link-started" ]] || die "the phone didn't answer in time"
+    load_phone
+    check_reachable
+    echo "Linked to the phone at $host. Try: xtool-mac status"
+}
+
+# Xcode.app for a version, among the Xcodes installed on this Mac.
+find_xcode() {
+    local want="$1" app version
+    for app in /Applications/Xcode*.app "$HOME"/Applications/Xcode*.app; do
+        [[ -d "$app" ]] || continue
+        version="$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)"
+        [[ "$version" == "$want" ]] && { echo "$app"; return 0; }
+    done
+    return 1
+}
+
+list_xcodes() {
+    local app
+    for app in /Applications/Xcode*.app "$HOME"/Applications/Xcode*.app; do
+        [[ -d "$app" ]] && echo "  $(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null)  $app"
+    done
+}
+
+# Waits for a finished Xcode_<version>.xip in ~/Downloads.
+wait_for_xip() {
+    local version="$1" dir="$HOME/Downloads" file last="" size
+    local url="https://download.developer.apple.com/Developer_Tools/Xcode_$version/Xcode_$version.xip"
+    echo "No Xcode $version on this Mac. Download it from Apple (sign in with your Apple ID):" >&2
+    echo "  $url" >&2
+    open "$url" >&2 || true
+    echo "Waiting for it in $dir (Ctrl-C to stop)..." >&2
+    file="$dir/Xcode_$version.xip"
+    while :; do
+        local partial=("$dir/Xcode_$version"*.download)
+        if [[ -f "$file" && ! -e "${partial[0]}" ]]; then
+            size="$(stat -f %z "$file")"
+            [[ "$size" == "$last" ]] && { echo "$file"; return; }
+            last="$size"
+        fi
+        sleep 3
+    done
+}
+
+# The parts of Xcode.app that xtool's SDK is built from (see SDKEntry.wanted in SDKBuilder.swift).
+sdk_paths() {
+    local app="$1" p platform
+    {
+        echo "Contents/Info.plist"
+        for p in swift swift_static clang; do
+            echo "Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/$p"
+        done
+        for platform in iPhoneOS MacOSX iPhoneSimulator; do
+            for p in Info.plist Developer/SDKs Developer/Library/Frameworks Developer/Library/PrivateFrameworks Developer/usr/lib; do
+                echo "Contents/Developer/Platforms/$platform.platform/$p"
+            done
+        done
+    } | while read -r p; do if [[ -e "$app/$p" ]]; then echo "$p"; fi; done
+}
+
+TMP_XCODE=""
+cleanup() { [[ -z "$TMP_XCODE" ]] || rm -rf "$TMP_XCODE"; }
+trap cleanup EXIT
+
+# Writes a GNU-format tar of the paths (one per line on stdin, relative to $1) to stdout:
+# hard links stored as separate files, symlinks kept, no extended headers.
+pack_tar() {
+    python3 -c '
+import os, sys, tarfile, time
+root = sys.argv[1]
+paths = [line.rstrip("\n") for line in sys.stdin if line.strip()]
+
+def entries():
+    for path in paths:
+        full = os.path.join(root, path)
+        if not os.path.isdir(full) or os.path.islink(full):
+            yield path
+            continue
+        for top, dirs, files in os.walk(full):  # does not follow symlinked folders
+            dirs[:] = sorted(d for d in dirs if d != "prebuilt-modules")
+            rel = os.path.relpath(top, root)
+            yield rel
+            for name in sorted(files) + [d for d in dirs if os.path.islink(os.path.join(top, d))]:
+                yield os.path.join(rel, name)
+
+items = list(entries())
+total = sum(os.lstat(os.path.join(root, i)).st_size for i in items) or 1
+
+class Progress:
+    """Counts what goes to stdout and draws a progress bar on stderr."""
+    def __init__(self, out):
+        self.out, self.sent, self.start, self.last = out, 0, time.time(), 0
+    def write(self, data):
+        self.out.write(data)
+        self.sent += len(data)
+        now = time.time()
+        if now - self.last > 0.5:
+            self.last = now
+            self.draw(now)
+        return len(data)
+    def draw(self, now, end="\r"):
+        done = min(self.sent / total, 1)
+        speed = self.sent / max(now - self.start, 0.001)
+        left = (total - self.sent) / speed if speed > 0 and done < 1 else 0
+        bar = "#" * int(done * 30)
+        sys.stderr.write("  [%-30s] %3d%%  %.2f/%.2f GB  %d MB/s  %d:%02d left %s" % (
+            bar, done * 100, self.sent / 1e9, total / 1e9, speed / 1e6, left // 60, left % 60, end))
+        sys.stderr.flush()
+
+progress = Progress(sys.stdout.buffer)
+with tarfile.open(fileobj=progress, mode="w|", format=tarfile.GNU_FORMAT) as tar:
+    for rel in items:
+        tar.inodes = {}  # forget seen inodes: never write a hard link
+        tar.add(os.path.join(root, rel), arcname=rel, recursive=False)
+progress.draw(time.time(), end="\n")
+' "$1"
+}
+
+# Runs a command with its output in a log file.
+run_logged() { local log="$1"; shift; "$@" >"$log" 2>&1; }
+
+# Runs a command, showing how long it has been running (for steps with no progress of their own).
+with_timer() {
+    local label="$1" pid start
+    shift
+    start=$SECONDS
+    "$@" &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        printf '\r  %s %d:%02d ' "$label" $(((SECONDS - start) / 60)) $(((SECONDS - start) % 60)) >&2
+        sleep 1
+    done
+    printf '\n' >&2
+    wait "$pid"
+}
+
+cmd_sdk() {
+    local app="" xip="" arg="${1:-}"
+    case "$arg" in
+        "") app="$(xcode-select -p)"; app="${app%/Contents/Developer}" ;;
+        --xcode) app="$(find_xcode "${2:?xtool-mac sdk --xcode <version>}")" \
+                    || { echo "No Xcode ${2} on this Mac. Installed:"; list_xcodes; echo "Run \`xtool-mac sdk ${2}\` to download it."; exit 1; } ;;
+        *.app|*.app/) app="${arg%/}" ;;
+        *.xip) xip="$arg" ;;
+        [0-9]*) app="$(find_xcode "$arg" || true)"; [[ -n "$app" ]] || xip="$(wait_for_xip "$arg")" ;;
+        *) die "usage: xtool-mac sdk [--xcode <version> | <Xcode.app> | <Xcode.xip> | <version>]" ;;
+    esac
+    load_phone
+    check_reachable
+    if [[ -n "$xip" ]]; then
+        TMP_XCODE="$(mktemp -d /tmp/xtool-mac-xcode.XXXXXX)"
+        xip="$(cd "$(dirname "$xip")" && pwd)/$(basename "$xip")"
+        echo "Unpacking $(basename "$xip") (a few minutes)..."
+        (cd "$TMP_XCODE" && with_timer "unpacking" xip --expand "$xip" >/dev/null)
+        app="$(find "$TMP_XCODE" -maxdepth 1 -name '*.app' | head -1)"
+    fi
+    [[ -d "$app/Contents/Developer" ]] || die "$app isn't an Xcode"
+    local version
+    version="$(defaults read "$app/Contents/Info" CFBundleShortVersionString)"
+    echo "Sending the SDK parts of Xcode $version ($app) to the phone..."
+    local dest=".cache/xtool-mac-sdk/Xcode.app"
+    on_phone "rm -rf ~/.cache/xtool-mac-sdk && mkdir -p ~/$dest"
+    # A plain tar stream over ssh. Not macOS's tar: it adds Mac-only headers, and hard links,
+    # which Android doesn't let apps create. Prebuilt modules aren't used by the SDK.
+    sdk_paths "$app" | pack_tar "$app" | "${SSH[@]}" "tar -C ~/$dest -xf -"
+    echo "Installing it on the phone..."
+    on_phone "xtool sdk install --slim ~/$dest; status=\$?; rm -rf ~/.cache/xtool-mac-sdk; exit \$status"
+    on_phone "xtool sdk list"
+}
+
+cmd_push() {
+    local files=() to="from-mac"
+    while (($#)); do case "$1" in --to) to="$(phone_path "$2")"; shift 2 ;; *) files+=("$1"); shift ;; esac; done
+    ((${#files[@]})) || die "usage: xtool-mac push <files...> [--to <phone dir>]"
+    load_phone; check_reachable
+    on_phone "mkdir -p $(printf '%q' "$to")"
+    rsync -a --progress -e "${SSH[*]:0:$((${#SSH[@]} - 1))}" "${files[@]}" "$user@$host:$to/"
+}
+
+cmd_pull() {
+    local paths=() to="from-phone"
+    while (($#)); do case "$1" in --to) to="$2"; shift 2 ;; *) paths+=("$(phone_path "$1")"); shift ;; esac; done
+    ((${#paths[@]})) || die "usage: xtool-mac pull <phone paths...> [--to <dir>]"
+    load_phone; check_reachable
+    mkdir -p "$to"
+    local p
+    for p in "${paths[@]}"; do
+        rsync -a --progress -e "${SSH[*]:0:$((${#SSH[@]} - 1))}" "$user@$host:$p" "$to/"
+    done
+}
+
+compare_app_py() {
+    local here
+    here="$(cd "$(dirname "$0")" && pwd)"
+    for f in "${XTOOL_COMPARE_APP:-}" "$here/compare-app.py" "$CONF/compare-app.py"; do
+        [[ -n "$f" && -f "$f" ]] && { echo "$f"; return; }
+    done
+    # It lives in the private port repo: fetch it with the GitHub CLI if it's signed in.
+    if command -v gh >/dev/null && gh api -H "Accept: application/vnd.github.raw" \
+        repos/Zeta974/xtool-android-port/contents/scripts/compare-app.py >"$CONF/compare-app.py" 2>/dev/null; then
+        echo "$CONF/compare-app.py"; return
+    fi
+    rm -f "$CONF/compare-app.py"
+    die "compare-app.py not found: put it next to xtool-mac, or set XTOOL_COMPARE_APP"
+}
+
+# Builds the Xcode project in $1 for devices (unsigned, like xtool's unsigned build) and
+# prints the .app's path.
+xcode_build() {
+    local dir="$1" out="$2" args=() scheme
+    if [[ -f "$dir/project.yml" && -z "$(find "$dir" -maxdepth 1 -name '*.xcodeproj')" ]]; then
+        command -v xcodegen >/dev/null || die "$dir has a project.yml: install XcodeGen (brew install xcodegen)"
+        (cd "$dir" && xcodegen generate >&2)
+    fi
+    local ws proj
+    ws="$(find "$dir" -maxdepth 1 -name '*.xcworkspace' | head -1)"
+    proj="$(find "$dir" -maxdepth 1 -name '*.xcodeproj' | head -1)"
+    if [[ -n "$ws" ]]; then args=(-workspace "$ws"); elif [[ -n "$proj" ]]; then args=(-project "$proj")
+    else die "no Xcode project in $dir"; fi
+    scheme="${XTOOL_SCHEME:-$(xcodebuild "${args[@]}" -list -json 2>/dev/null \
+        | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d.get("workspace") or d.get("project"); print(d["schemes"][0])')}"
+    echo "Building $scheme with Xcode $(xcodebuild -version | head -1 | cut -d' ' -f2)..." >&2
+    with_timer "building" run_logged "$out/xcodebuild.log" xcodebuild "${args[@]}" -scheme "$scheme" -configuration Debug \
+        -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$out/DerivedData" \
+        CODE_SIGNING_ALLOWED=NO build \
+        || die "Xcode build failed, see $out/xcodebuild.log"
+    find "$out/DerivedData/Build/Products/Debug-iphoneos" -maxdepth 1 -name '*.app' | head -1
+}
+
+cmd_compare() {
+    local phone_dir
+    phone_dir="$(phone_path "${1:?usage: xtool-mac compare <phone project dir> <Mac project dir | .app>}")"
+    local mac="${2:?usage: xtool-mac compare <phone project dir> <Mac project dir | .app>}"
+    local out="$PWD/xtool-compare"
+    load_phone; check_reachable
+    rm -rf "$out/phone"; mkdir -p "$out/phone"
+    # Both sides must build the same source, or the diff shows code changes, not xtool's.
+    if [[ "$mac" != *.app && "$mac" != *.app/ ]]; then
+        local mac_rev phone_rev
+        mac_rev="$(git -C "$mac" rev-parse --short HEAD 2>/dev/null || true)$(git -C "$mac" diff --quiet HEAD 2>/dev/null || echo "+changes")"
+        phone_rev="$(on_phone "cd $(printf '%q' "$phone_dir") && { git rev-parse --short HEAD; git diff --quiet HEAD || echo +changes; } 2>/dev/null | tr -d '\n'" || true)"
+        echo "Source: Mac ${mac_rev:-not a git checkout}, phone ${phone_rev:-not a git checkout}"
+        if [[ -n "$mac_rev" && "$mac_rev" != "$phone_rev" ]]; then
+            echo "warning: the Mac and the phone have different versions of the project, so code" >&2
+            echo "  changes will show up as differences too. Check out the same commit on both." >&2
+        fi
+    fi
+    echo "Building on the phone..."
+    on_phone "cd $(printf '%q' "$phone_dir") && xtool dev build"
+    local phone_app
+    phone_app="$(on_phone "ls -d $(printf '%q' "$phone_dir")/xtool/*.app | head -1")"
+    [[ -n "$phone_app" ]] || die "no .app built in $phone_dir/xtool"
+    rsync -a --progress -e "${SSH[*]:0:$((${#SSH[@]} - 1))}" "$user@$host:$phone_app" "$out/phone/"
+    local mac_app="$mac"
+    [[ "$mac" == *.app || "$mac" == *.app/ ]] || mac_app="$(xcode_build "$mac" "$out")"
+    echo
+    python3 "$(compare_app_py)" "$mac_app" "$out/phone/$(basename "$phone_app")"
+}
+
+cmd_status() {
+    load_phone
+    echo "Phone: $user@$host:$port"
+    check_reachable
+    on_phone "xtool doctor" || true
+}
+
+cmd_update() {
+    local repo="Zeta974/xtool" ref="claude/project-thread-22r9zr" sha self
+    case "${1:-}" in
+        "") ;;
+        --branch) ref="${2:?usage: xtool-mac update --branch <name>}" ;;
+        --pr) ref="pull/${2:?usage: xtool-mac update --pr <number>}" ;;
+        *) die "usage: xtool-mac update [--pr <number> | --branch <name>]" ;;
+    esac
+    # Download by commit, not branch name: GitHub caches branch links for minutes.
+    if [[ "$ref" == pull/* ]]; then
+        sha="$(curl -fsSL "https://api.github.com/repos/$repo/pulls/${ref#pull/}" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')" \
+            || die "couldn't find PR ${ref#pull/}"
+    else
+        sha="$(curl -fsSL "https://api.github.com/repos/$repo/commits/$ref" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')" \
+            || die "couldn't find branch $ref"
+    fi
+    self="$(command -v "$0" || echo "$0")"
+    curl -fsSL "https://raw.githubusercontent.com/$repo/$sha/Android/mac/xtool-mac" -o "$self.new" \
+        || die "no xtool-mac in $ref (${sha:0:7})"
+    chmod +x "$self.new" && mv "$self.new" "$self"
+    echo "Updated $self to ${sha:0:7} ($ref)"
+}
+
+case "${1:-}" in
+    link) shift; cmd_link "$@" ;;
+    sdk) shift; cmd_sdk "$@" ;;
+    compare) shift; cmd_compare "$@" ;;
+    push) shift; cmd_push "$@" ;;
+    pull) shift; cmd_pull "$@" ;;
+    run) shift; load_phone; check_reachable; on_phone "$*" ;;
+    status) shift; cmd_status ;;
+    update) shift; cmd_update "$@" ;;
+    *) sed -n "2,$(( $(grep -n '^set -euo' "$0" | head -1 | cut -d: -f1) - 1 ))p" "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

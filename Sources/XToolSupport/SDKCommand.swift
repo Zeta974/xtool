@@ -13,6 +13,7 @@ struct SDKCommand: AsyncParsableCommand {
         abstract: "Manage the Darwin Swift SDK",
         subcommands: [
             DevSDKInstallCommand.self,
+            DevSDKGetCommand.self,
             DevSDKUpdateCommand.self,
             DevSDKRemoveCommand.self,
             DevSDKListCommand.self,
@@ -270,6 +271,8 @@ struct EnsureSDKOperation {
             let path = try await Console.prompt("""
             Please download Xcode from http://developer.apple.com/download/all/?q=Xcode
             and enter the path to the downloaded Xcode.xip.
+            (Or stop here and run `xtool sdk get <Xcode version>`, which shows the link and
+            installs the SDK once the download is done.)
 
             Path to Xcode.xip: \("" /* pacify swiftlint trailing_whitespace */)
             """)
@@ -304,6 +307,10 @@ struct InstallSDKOperation {
         if path.hasSuffix(".xtoolsdk") {
             d.out.print("Installing prebuilt SDK...")
             try await FileManager.default.copyItem(at: URL(filePath: path), to: temporaryBundle.url, preserveOwner: false)
+            // It may come from another machine: make it usable here (this was `adopt-sdk` on Android).
+            for warning in try SDKBuilder.adoptForThisHost(temporaryBundle.url) {
+                d.out.print("Warning: \(warning)")
+            }
         } else {
             // validate input before removing existing SDK
             let input = try SDKBuilder.Input(path: path)
