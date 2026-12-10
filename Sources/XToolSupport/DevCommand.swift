@@ -262,6 +262,28 @@ struct PackOperation {
 }
 
 extension PackOperation {
+    /// The SDK version the project in the current directory asks for, if there is a project
+    /// and it names one. For commands other than builds (`xtool doctor`, `xtool sdk get`).
+    static func projectSDKRequest() async -> (SDKVersionOverride, String)? {
+        guard let options = try? BuildOptions.parse([]) else { return nil }
+        return await PackOperation(buildOptions: options).projectSDKRequest()
+    }
+
+    private func projectSDKRequest() async -> (SDKVersionOverride, String)? {
+        let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        switch try? source() {
+        case .package:
+            let config = URL(fileURLWithPath: "xtool.yml")
+            let schema = FileManager.default.fileExists(atPath: config.path) ? try? await PackSchema(url: config) : nil
+            return requestedSDK(schema: schema, graph: nil, directory: directory)
+        case .xcodeProject(let url):
+            let graph = try? XcodeBuildGraph(contentsOf: url, configuration: "Debug")
+            return requestedSDK(schema: nil, graph: graph, directory: directory)
+        case nil:
+            return requestedSDK(schema: nil, graph: nil, directory: directory)
+        }
+    }
+
     /// The SDK version the project asks for, and where that comes from.
     func requestedSDK(schema: PackSchema?, graph: XcodeBuildGraph?, directory: URL) -> (SDKVersionOverride, String)? {
         let environment = ProcessInfo.processInfo.environment["XTOOL_XCODE_VERSION"].flatMap { $0.isEmpty ? nil : $0 }

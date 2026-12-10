@@ -64,7 +64,7 @@ if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
     "$here/build-idevice.sh" "$out_dir/xtool-android-aarch64/lib" \
         || echo "warning: building libidevice_ffi failed; iOS 17+ launch left out" >&2
 fi
-cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-update" "$here/xtool-usb" "$here/xtool-coredevice-test" "$out_dir/xtool-android-aarch64/"
+cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-update" "$here/xtool-usb" "$here/xtool-link" "$here/xtool-coredevice-test" "$out_dir/xtool-android-aarch64/"
 printf "xtool %s (commit %s, built %s)\n" "${XTOOL_VERSION:-dev}" "$(git -C "$xtool_dir" rev-parse --short HEAD 2>/dev/null)" "$(date -u +%FT%TZ)" > "$out_dir/xtool-android-aarch64/BUILD_INFO"
 tar -C "$out_dir" -czf "$out_dir/xtool-android-aarch64.tar.gz" xtool-android-aarch64
 echo "built $out_dir/xtool-android-aarch64.tar.gz"

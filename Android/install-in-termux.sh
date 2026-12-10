@@ -15,7 +15,7 @@ for res in "$here"/bin/*.resources; do
 done
 rm -f "$PREFIX/bin/xtool"
 ln -s ../libexec/xtool/xtool "$PREFIX/bin/xtool"
-for tool in xtool-update adopt-sdk.sh xtool-usb xtool-coredevice-test; do
+for tool in xtool-update adopt-sdk.sh xtool-usb xtool-link xtool-coredevice-test; do
     [[ -f "$here/$tool" ]] && install -m 755 "$here/$tool" "$PREFIX/bin/${tool%.sh}"
 done
 # USB without root: usbmuxd that adopts the fd from termux-usb (run via xtool-usb)
@@ -26,3 +26,4 @@ done
 echo "Installed: $(command -v xtool)"
 xtool --version || true
 echo "Update later with: xtool-update"
+echo "Next: run \`xtool setup\` (login, SDK, device), and \`xtool doctor\` any time to check everything."
