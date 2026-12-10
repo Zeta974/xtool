@@ -9,6 +9,8 @@ indirect enum OrderedPlist: Sendable, Hashable {
     case string(String)
     case integer(Int64)
     case real(Double)
+    /// A 4-byte real (an NSNumber made from a `Float`).
+    case float(Float)
     case bool(Bool)
     case data(Data)
     case date(Double)
@@ -22,6 +24,7 @@ indirect enum OrderedPlist: Sendable, Hashable {
         case let (.string(a), .string(b)): a == b
         case let (.integer(a), .integer(b)): a == b
         case let (.real(a), .real(b)): a.bitPattern == b.bitPattern
+        case let (.float(a), .float(b)): a.bitPattern == b.bitPattern
         case let (.bool(a), .bool(b)): a == b
         case let (.data(a), .data(b)): a == b
         case let (.date(a), .date(b)): a.bitPattern == b.bitPattern
@@ -38,6 +41,7 @@ indirect enum OrderedPlist: Sendable, Hashable {
         case .string(let value): hasher.combine(0); hasher.combine(value)
         case .integer(let value): hasher.combine(1); hasher.combine(value)
         case .real(let value): hasher.combine(2); hasher.combine(value.bitPattern)
+        case .float(let value): hasher.combine(9); hasher.combine(value.bitPattern)
         case .bool(let value): hasher.combine(3); hasher.combine(value)
         case .data(let value): hasher.combine(4); hasher.combine(value)
         case .date(let value): hasher.combine(5); hasher.combine(value.bitPattern)
@@ -192,6 +196,9 @@ enum BinaryPlistWriter {
         case .real(let value):
             out.append(0x23)
             appendBigEndian(value.bitPattern, size: 8, to: &out)
+        case .float(let value):
+            out.append(0x22)
+            appendBigEndian(UInt64(value.bitPattern), size: 4, to: &out)
         case .bool(let value):
             out.append(value ? 0x09 : 0x08)
         case .data(let data):

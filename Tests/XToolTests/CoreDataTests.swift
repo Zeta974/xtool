@@ -66,3 +66,15 @@ private let xcodeReference = URL(fileURLWithPath: #filePath)
     #expect((read["b"] as? [Any])?.count == 5)
     #expect(read["c"] as? Data == Data([1, 2, 3]))
 }
+
+@Test(arguments: ["Model", "Model 2"])
+func coreDataCompiledModelMatchesXcode(version: String) throws {
+    let model = try CoreDataModelBundle(url: probeModel).model(version)
+    let data = try CoreDataModelCompiler().compile(model)
+    let xcode = try Data(contentsOf: xcodeReference.appendingPathComponent("Model.momd/\(version).mom"))
+    #expect(data == xcode, "\(version).mom differs from Xcode's (\(data.count) vs \(xcode.count) bytes)")
+}
+
+@Test func cfHashOrderMatchesCoreFoundation() {
+    #expect(CFHashOrder.order(["Base", "Item", "Note", "Tag"]) == ["Tag", "Item", "Base", "Note"])
+}
