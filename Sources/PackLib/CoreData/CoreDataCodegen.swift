@@ -27,7 +27,7 @@ struct CoreDataCodegen: Sendable {
             files.append(File(name: "\(className)+CoreDataProperties.swift", contents: propertiesFile(entity, className)))
         }
         if !files.isEmpty {
-            files.append(File(name: "\(modelName)+CoreDataModel.swift", contents: header("\(modelName)+CoreDataModel.swift") + imports + "\n"))
+            files.append(File(name: "\(modelName)+CoreDataModel.swift", contents: modelFile()))
         }
         return files
     }
@@ -39,14 +39,36 @@ struct CoreDataCodegen: Sendable {
         return name.split(separator: ".").last.map(String.init)
     }
 
+    /// The "Created by" line names the user and the day, like Xcode's file templates.
+    var author: String = ProcessInfo.processInfo.environment["USER"] ?? ""
+    var date: Date = Date()
+
     private func header(_ fileName: String) -> String {
-        """
-        //
-        //  \(fileName)
-        //
-        //
-        //  This file was automatically generated and should not be edited.
-        //
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = String(format: "%02d", (parts.year ?? 2000) % 100)
+        let day = "\(parts.month ?? 1)/\(parts.day ?? 1)/\(year)"
+        return [
+            "//",
+            "//  \(fileName)",
+            "//  ",
+            "//",
+            "//  Created by \(author) on \(day).",
+            "//",
+            "//  This file was automatically generated and should not be edited.",
+            "//",
+            "",
+            "",
+        ].joined(separator: "\n")
+    }
+
+    func modelFile() -> String {
+        header("\(modelName)+CoreDataModel.swift") + imports + """
+
+        public typealias \(modelName)FoundationFrameworkSet = NSSet
+        public typealias \(modelName)CoreDataFrameworkManagedObject = NSManagedObject
+
 
 
         """
@@ -89,7 +111,10 @@ struct CoreDataCodegen: Sendable {
 
 
         """
-        for property in entity.properties {
+        // Attributes, then relationships. Fetched properties get no declaration.
+        let declared = entity.properties.filter { $0.kind == .attribute }
+            + entity.properties.filter { $0.kind == .relationship }
+        for property in declared {
             guard let type = swiftType(of: property) else { continue }
             out += "    @NSManaged public var \(property.name): \(type)\n"
         }
@@ -97,13 +122,16 @@ struct CoreDataCodegen: Sendable {
         for property in entity.properties where property.kind == .relationship && property.isToMany {
             out += accessors(for: property, of: className)
         }
-        out += """
+        // A subentity's class inherits the conformance from its parent's.
+        if entity.parentEntity == nil {
+            out += """
 
-        extension \(className) : Identifiable {
+            extension \(className) : Identifiable {
 
+            }
+
+            """
         }
-
-        """
         return out
     }
 

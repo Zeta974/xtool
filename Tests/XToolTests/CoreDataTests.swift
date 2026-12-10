@@ -31,29 +31,24 @@ private let probeModel = URL(fileURLWithPath: #filePath)
     #expect(model.configurations.map(\.memberEntities) == [["Item", "Note", "Tag"]])
 }
 
-@Test func coreDataCodegenWritesFilesPerCodegenMode() throws {
+private let xcodeReference = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/CoreDataProbe-Xcode")
+
+@Test func coreDataCodegenMatchesXcode() throws {
     let model = try CoreDataModelBundle(url: probeModel).model("Model 2")
-    let files = CoreDataCodegen(model: model, modelName: "Model").files()
-    #expect(files.map(\.name) == [
-        "Base+CoreDataClass.swift", "Base+CoreDataProperties.swift",
-        "Item+CoreDataClass.swift", "Item+CoreDataProperties.swift",
-        "Tag+CoreDataProperties.swift",
-        "Model+CoreDataModel.swift",
-    ])
-    let itemClass = try #require(files.first { $0.name == "Item+CoreDataClass.swift" })
-    #expect(itemClass.contents.contains("public class Item: Base {"))
-    let item = try #require(files.first { $0.name == "Item+CoreDataProperties.swift" })
-    for line in [
-        "@NSManaged public var active: Bool",
-        "@NSManaged public var count: Int64",
-        "@NSManaged public var price: NSDecimalNumber?",
-        "@NSManaged public var aliases: [String]?",
-        "@NSManaged public var tags: NSOrderedSet?",
-        "@NSManaged public var notes: NSSet?",
-        "@objc(insertObject:inTagsAtIndex:)",
-        "@NSManaged public func addToNotes(_ values: NSSet)",
-    ] {
-        #expect(item.contents.contains(line), "missing \(line)")
+    var codegen = CoreDataCodegen(model: model, modelName: "Model")
+    codegen.author = "Anka"
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    codegen.date = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 12)))
+    let files = codegen.files()
+    let directory = xcodeReference.appendingPathComponent("CoreDataGenerated/Model")
+    let expected = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
+    #expect(files.map(\.name).sorted() == expected)
+    for file in files {
+        let xcode = try String(contentsOf: directory.appendingPathComponent(file.name), encoding: .utf8)
+        #expect(file.contents == xcode, "\(file.name) differs from Xcode's")
     }
 }
 
