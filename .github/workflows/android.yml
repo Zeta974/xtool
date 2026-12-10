@@ -1,0 +1,128 @@
+name: Cross-compile xtool for Android
+
+on:
+  push:
+    branches: ["claude/**", "android/**"]
+  workflow_dispatch:
+
+env:
+  SWIFT_VERSION: "6.4.3"
+  ANDROID_SDK_CHECKSUM: a78839edf4ec161e03b9f1e22a0ef94e565ece3f3ce5c03e3c79246c6b71f0a9
+  ANDROID_API: "28"
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: .build/checkouts
+          key: spm-android-${{ hashFiles('Package.resolved') }}
+
+      # Swift toolchain + Swift SDK for Android (~1.5 GB of downloads otherwise).
+      - name: Cache Swift toolchain and Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swift-toolchains
+            ~/.swiftpm/swift-sdks
+            ~/.config/swiftpm/swift-sdks
+          key: swift-android-${{ env.SWIFT_VERSION }}-${{ env.ANDROID_SDK_CHECKSUM }}-v1
+
+      # The Rust signing library (swift-rcodesign) only changes with Package.resolved.
+      - name: Cache Rust signing library build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/rcodesign-target
+            ~/.cache/xtool-idevice-src
+          key: rcodesign-android-${{ env.ANDROID_API }}-${{ hashFiles('Package.resolved', 'Android/build-idevice.sh', 'Android/idevice-xtool.patch') }}
+          restore-keys: rcodesign-android-${{ env.ANDROID_API }}-
+
+      - name: Build
+        run: |
+          set -o pipefail
+          export CARGO_TARGET_DIR="$HOME/.cache/rcodesign-target"
+          XTOOL_VERSION="android-${GITHUB_SHA::7}" ./Android/ci.sh 2>&1 | tee build.log
+
+      - name: Report failure as annotations
+        if: failure()
+        run: |
+          # Surface the interesting lines as annotations so they are readable via the checks API.
+          log=build.log; [ -f "$log" ] || exit 0
+          grep -nE "error:|Error:|undefined|not found|cannot find|fatal" "$log" | head -9 | while IFS= read -r l; do
+            echo "::error title=build::${l:0:1500}"
+          done
+          # one annotation with the log tail (newlines encoded as %0A)
+          echo "::warning title=tail::$(tail -40 "$log" | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: Inspect binary
+        run: |
+          bin=dist/xtool-android-aarch64/bin/xtool
+          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true; ls -la dist/xtool-android-aarch64/lib || true)"
+          echo "$info"
+          echo "::notice title=binary::$(echo "$info" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtool-android-aarch64
+          path: dist/xtool-android-aarch64.tar.gz
+
+      - name: Publish rolling "android-latest" prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-22r9zr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Tags created with GITHUB_TOKEN don't trigger other workflows (e.g. release.yml).
+          gh release delete android-latest -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create android-latest -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "xtool for Android (latest CI build)" \
+            --notes "Rolling build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update\`, or download, untar and run install-in-termux.sh."
+
+      - name: Publish "android-install-preview" prerelease (Wi-Fi/USB install work)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-3ucu9l'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-install-preview -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create android-install-preview -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "xtool for Android: Wi-Fi/USB install preview" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME} (PR #2). In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-install-preview/xtool-android-aarch64.tar.gz xtool-update\`"
+
+      - name: Publish "android-coredevice-preview" prerelease (iOS 17+ CoreDevice tunnel work)
+        if: github.ref == 'refs/heads/claude/project-thread-ppjt4c'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-coredevice-preview -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create android-coredevice-preview -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "xtool for Android: CoreDevice (iOS 17+) preview" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-coredevice-preview/xtool-android-aarch64.tar.gz xtool-update\`"
+
+      - name: Publish a build of this branch ("android-branch-<branch>" prerelease)
+        # For testing a branch or PR on the phone: `xtool-update --branch <name>` / `--pr <number>`.
+        if: github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-22r9zr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-branch-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "xtool for Android: ${GITHUB_REF_NAME} (test build)" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update --branch ${GITHUB_REF_NAME}\`"

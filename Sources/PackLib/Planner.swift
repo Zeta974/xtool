@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 import XUtils
 import Subprocess
@@ -85,7 +88,9 @@ public struct Planner: Sendable {
             idSpecifier: schema.idSpecifier,
             iconPath: schema.iconPath,
             rootResources: schema.resources,
-            entitlementsPath: schema.entitlementsPath
+            entitlementsPath: schema.entitlementsPath,
+            metalSources: schema.metalSources,
+            metalFlags: schema.metalFlags
         )
 
         let extensionProducts: [Plan.Product]
@@ -101,7 +106,10 @@ public struct Planner: Sendable {
                             idSpecifier: ext.bundleID.flatMap(PackSchema.IDSpecifier.bundleID) ?? .orgID(app.bundleID),
                             iconPath: nil,
                             rootResources: ext.resources,
-                            entitlementsPath: ext.entitlementsPath
+                            entitlementsPath: ext.entitlementsPath,
+                            parentInfoPlist: app.infoPlist,
+                            metalSources: ext.metalSources,
+                            metalFlags: ext.metalFlags
                         )
                     }
                 }
@@ -123,7 +131,10 @@ public struct Planner: Sendable {
         idSpecifier: PackSchema.IDSpecifier,
         iconPath: String?,
         rootResources: [String]?,
-        entitlementsPath: String?
+        entitlementsPath: String?,
+        parentInfoPlist: [String: any Sendable]? = nil,
+        metalSources: [String]? = nil,
+        metalFlags: [String]? = nil
     ) async throws -> Plan.Product {
         let library = try selectLibrary(
             from: graph.root.products?.filter { $0.type == .autoLibrary } ?? [],
@@ -194,6 +205,13 @@ public struct Planner: Sendable {
         case .appExtension:
             // Should set default parameters?
             infoPlist["NSExtension"] = [:] as [String: Sendable]
+            // An extension's versions must match its app's (Xcode keeps them in sync
+            // through MARKETING_VERSION / CURRENT_PROJECT_VERSION).
+            for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
+                if let value = parentInfoPlist?[key] {
+                    infoPlist[key] = value
+                }
+            }
         }
 
         if let plist {
@@ -201,10 +219,24 @@ public struct Planner: Sendable {
             let info = try PropertyListSerialization.propertyList(from: data, format: nil)
             if let info = info as? [String: Sendable] {
                 infoPlist.merge(info, uniquingKeysWith: { $1 })
+                // Like Xcode, iPad orientations only for an app that runs on iPad.
+                if info["UISupportedInterfaceOrientations~ipad"] == nil,
+                   let families = infoPlist["UIDeviceFamily"] as? [Int], !families.contains(2) {
+                    infoPlist["UISupportedInterfaceOrientations~ipad"] = nil
+                }
             } else {
                 throw StringError("Info.plist has invalid format: expected a dictionary.")
             }
         }
+
+        infoPlist = try Self.finalize(
+            infoPlist: infoPlist,
+            type: type,
+            library: library,
+            bundleID: bundleID,
+            deploymentTarget: deploymentTarget,
+            parentInfoPlist: parentInfoPlist
+        )
 
         return Plan.Product(
             type: type,
@@ -214,8 +246,48 @@ public struct Planner: Sendable {
             infoPlist: infoPlist,
             resources: resources,
             iconPath: iconPath,
-            entitlementsPath: entitlementsPath
+            entitlementsPath: entitlementsPath,
+            mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" },
+            modules: library.targets, metalSources: metalSources ?? [], metalFlags: metalFlags
         )
+    }
+
+    private static func finalize(
+        infoPlist: [String: any Sendable],
+        type: Plan.ProductType,
+        library: PackageDump.Product,
+        bundleID: String,
+        deploymentTarget: String,
+        parentInfoPlist: [String: any Sendable]?
+    ) throws -> [String: any Sendable] {
+        var infoPlist = infoPlist
+        // Info.plist files from Xcode projects refer to build settings, e.g.
+        // $(PRODUCT_BUNDLE_IDENTIFIER) or $(PRODUCT_MODULE_NAME).ShareViewController.
+        let buildSettings: [String: String] = [
+            "PRODUCT_BUNDLE_IDENTIFIER": bundleID,
+            "PRODUCT_NAME": library.name,
+            "PRODUCT_MODULE_NAME": library.targets.first ?? library.name,
+            "TARGET_NAME": library.name,
+            "EXECUTABLE_NAME": library.name,
+            "PRODUCT_BUNDLE_PACKAGE_TYPE": type.fourCharCode,
+            "DEVELOPMENT_LANGUAGE": "en",
+            "MARKETING_VERSION": parentInfoPlist?["CFBundleShortVersionString"] as? String ?? "1.0.0",
+            "CURRENT_PROJECT_VERSION": parentInfoPlist?["CFBundleVersion"] as? String ?? "1",
+            "IPHONEOS_DEPLOYMENT_TARGET": deploymentTarget,
+        ]
+        infoPlist = InfoPlistVariables.expand(infoPlist, settings: buildSettings)
+        if type == .appExtension {
+            let ext = infoPlist["NSExtension"] as? [String: any Sendable] ?? [:]
+            if ext["NSExtensionPointIdentifier"] == nil && infoPlist["EXAppExtensionAttributes"] == nil {
+                throw StringError("""
+                App extension '\(library.name)' doesn't say what kind of extension it is. Add \
+                NSExtension > NSExtensionPointIdentifier to its Info.plist (the 'infoPath' in xtool.yml), \
+                e.g. com.apple.widgetkit-extension for widgets and Live Activities.
+                """)
+            }
+        }
+
+        return infoPlist
     }
 
     private func dumpDependencies() async throws -> PackageDependency {
@@ -257,7 +329,7 @@ public struct Planner: Sendable {
             output: .data(limit: .max),
             error: .currentStandardError,
         )
-        .checkSuccess()
+        .checkSuccess(dumpConfig)
         .standardOutput
     }
 
@@ -319,6 +391,18 @@ public struct Plan: Sendable {
         public var resources: [Resource]
         public var iconPath: String?
         public var entitlementsPath: String?
+        /// SwiftPM resource bundles of the product's own targets (not its dependencies).
+        /// Like resources of an Xcode app target, their asset and string catalogs are also
+        /// compiled into the product's main bundle, so `Image("name")` and `Text("key")`
+        /// find them without `bundle: .module`.
+        public var mainResourceBundles: [String] = []
+        /// Swift modules of the product's own targets (not its dependencies), whose App
+        /// Intents go into its `Metadata.appintents`, like an Xcode target's sources.
+        public var modules: [String] = []
+        /// Metal shaders to compile into the product's `default.metallib`.
+        public var metalSources: [String] = []
+        /// Flags for `metalSources`; `nil` means Xcode's defaults for the configuration.
+        public var metalFlags: [String]?
 
         public var targetName: String {
             "\(self.product)-\(self.type.targetSuffix)"

@@ -25,6 +25,15 @@ public struct Packer: Sendable {
         }
 
         let packageSwift = packageDir.appendingPathComponent("Package.swift")
+        let platformFlags = Dictionary(uniqueKeysWithValues: plan.allProducts.map {
+            let flags = Packer.platformVersionFlags(
+                triple: buildSettings.triple,
+                deploymentTarget: $0.deploymentTarget,
+                sdkVersion: buildSettings.sdkOverride?.sdkVersion,
+                sdk: buildSettings.darwinSDK
+            )
+            return ($0.targetName, flags)
+        })
         let contents = """
         // swift-tools-version: 6.0
         import PackageDescription
@@ -45,7 +54,7 @@ public struct Packer: Sendable {
                             dependencies: [
                                 .product(name: "\($0.product)", package: "RootPackage"),
                             ],
-                            linkerSettings: \($0.linkerSettings)
+                            linkerSettings: \($0.linkerSettings(extraFlags: platformFlags[$0.targetName] ?? []))
                         )
                         """
                     }
@@ -62,11 +71,19 @@ public struct Packer: Sendable {
             try Data().write(to: sources.appendingPathComponent("stub.c", isDirectory: false))
         }
 
+        // Have the compiler record App Intents for the metadata step, as Xcode does.
+        var appIntentsArguments: [String] = []
+        if buildSettings.buildSystem == .swiftPM {
+            let protocolsFile = packageDir.appendingPathComponent(AppIntentsPackStep.protocolsFileName)
+            try AppIntentsMetadata.constValueProtocolsFile.write(to: protocolsFile)
+            appIntentsArguments = AppIntentsPackStep.compilerArguments(protocolsFile: protocolsFile.absoluteURL)
+        }
+
         let buildConfig = try await buildSettings
             .withPackagePath(packageDir.path)
             .swiftPMInvocation(
                 forTool: "build",
-                arguments: [
+                arguments: appIntentsArguments + [
                     "--scratch-path", ".build",
                     // resolving can cause SwiftPM to overwrite the root package deps
                     // with just the deps needed for the builder package (which is to
@@ -82,7 +99,7 @@ public struct Packer: Sendable {
             output: .currentStandardOutput,
             error: .currentStandardError,
         )
-        .checkSuccess()
+        .checkSuccess(buildConfig)
     }
 
     public func pack() async throws -> URL {
@@ -127,10 +144,53 @@ public struct Packer: Sendable {
             }
         }
 
+        // Compile asset catalogs and string catalogs, now that every resource is in place.
+        for product in plan.allProducts {
+            let productDir = product.directory(inApp: outputURL)
+            let additions = try await ResourceCompiler(product: product).compile(productDir: productDir)
+            try Self.mergeInfoPlist(additions, at: productDir.appendingPathComponent("Info.plist"))
+            try await compileMetal(for: product, into: productDir)
+            try AppIntentsPackStep(product: product, buildSettings: buildSettings)
+                .run(productDir: productDir, buildDir: binDir)
+        }
+
         let dest = URL(fileURLWithPath: "xtool").appendingPathComponent(outputURL.lastPathComponent)
         try? FileManager.default.removeItem(at: dest)
         try output.persist(at: dest)
         return dest
+    }
+
+    /// Compiles the product's Metal shaders into `default.metallib`, like Xcode.
+    private func compileMetal(for product: Plan.Product, into productDir: URL) async throws {
+        guard !product.metalSources.isEmpty else { return }
+        let simulator = buildSettings.triple.contains("simulator")
+        let platform = simulator ? "iPhoneSimulator" : "iPhoneOS"
+        var sdk: URL?
+        #if !os(macOS)
+        if let darwinSDK = try buildSettings.darwinSDK ?? DarwinSDK.current() {
+            let sdks = darwinSDK.bundle.appendingPathComponent("Developer/Platforms/\(platform).platform/Developer/SDKs")
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: sdks.path)) ?? []
+            if let name = names.filter({ $0.hasPrefix(platform) && $0.hasSuffix(".sdk") }).max() {
+                sdk = sdks.appendingPathComponent(name)
+            }
+        }
+        #endif
+        let compiler = MetalCompiler(
+            deploymentTarget: product.deploymentTarget,
+            simulator: simulator,
+            sdk: sdk,
+            sdkVersionOverride: sdk == nil ? nil : buildSettings.sdkOverride?.sdkVersion,
+            cacheDirectory: URL(fileURLWithPath: "xtool/.xtool-metal", isDirectory: true)
+                .appendingPathComponent("\(buildSettings.triple)-\(buildSettings.configuration.rawValue)")
+                .appendingPathComponent(product.targetName)
+                .standardizedFileURL
+        )
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        try await compiler.compile(
+            sources: product.metalSources.map { URL(fileURLWithPath: $0, relativeTo: cwd).standardizedFileURL },
+            flags: product.metalFlags ?? MetalCompiler.defaultFlags(configuration: buildSettings.configuration),
+            into: productDir
+        )
     }
 
     @Sendable private func pack(
@@ -195,17 +255,17 @@ public struct Packer: Sendable {
             try await packFile(srcName: product.targetName, dstName: product.product)
         }
         group.addTask {
-            var info = product.infoPlist
-
+            let info = Packer.bundleInfoPlist(
+                for: product,
+                triple: buildSettings.triple,
+                sdkOverride: buildSettings.sdkOverride,
+                sdk: buildSettings.darwinSDK
+            )
             if product.type == .application {
-                info["UIRequiredDeviceCapabilities"] = ["arm64"]
-                info["LSRequiresIPhoneOS"] = true
-                info["CFBundleSupportedPlatforms"] = Packer.cfBundleSupportedPlatforms(for: buildSettings.triple)
-            }
-
-            if let iconPath = product.iconPath {
-                let iconName = URL(fileURLWithPath: iconPath).deletingPathExtension().lastPathComponent
-                info["CFBundleIconFile"] = iconName
+                // Like Xcode: the bundle's type and creator code.
+                let type = (info["CFBundlePackageType"] as? String) ?? "APPL"
+                let creator = (info["CFBundleSignature"] as? String) ?? "????"
+                try Data((type + creator).utf8).write(to: outputURL.appendingPathComponent("PkgInfo"))
             }
 
             let infoPath = outputURL.appendingPathComponent("Info.plist")
@@ -216,6 +276,52 @@ public struct Packer: Sendable {
             )
             try encodedPlist.write(to: infoPath)
         }
+    }
+
+    /// The product's Info.plist with the keys Xcode adds when it builds a bundle.
+    static func bundleInfoPlist(
+        for product: Plan.Product,
+        triple: String,
+        sdkOverride: SDKVersionOverride? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String: any Sendable] {
+        var info = product.infoPlist
+        // Like Xcode, record the SDK the product was built with.
+        for (key, value) in sdkInfoPlistKeys(triple: triple, sdkOverride: sdkOverride, sdk: sdk) where info[key] == nil {
+            info[key] = value
+        }
+
+        // Xcode adds these to apps and their extensions alike.
+        if product.type == .application {
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
+            info["LSRequiresIPhoneOS"] = true
+        } else if info["UIRequiredDeviceCapabilities"] == nil {
+            info["UIRequiredDeviceCapabilities"] = ["arm64"]
+        }
+        info["CFBundleSupportedPlatforms"] = cfBundleSupportedPlatforms(for: triple)
+
+        if let iconPath = product.iconPath {
+            info["CFBundleIconFile"] = URL(fileURLWithPath: iconPath).deletingPathExtension().lastPathComponent
+        }
+        return info
+    }
+
+    /// Adds keys produced by resource compilation to an Info.plist. App icon keys from the
+    /// asset catalog replace existing ones; anything else the user set is left alone.
+    static func mergeInfoPlist(_ additions: [String: any Sendable], at url: URL) throws {
+        guard !additions.isEmpty else { return }
+        let data = try Data(contentsOf: url)
+        guard var info = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            throw StringError("Info.plist has invalid format: expected a dictionary.")
+        }
+        for (key, value) in additions where key.hasPrefix("CFBundleIcon") || info[key] == nil {
+            info[key] = value
+        }
+        if additions["CFBundleIcons"] != nil {
+            // the catalog's app icon supersedes a loose icon file
+            info["CFBundleIconFile"] = nil
+        }
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: url)
     }
 
     static func cfBundleSupportedPlatforms(for triple: String) -> [String] {
@@ -239,13 +345,63 @@ public struct Packer: Sendable {
     }
 }
 
+extension Packer {
+    /// `-platform_version` for the linker, naming the SDK the app is built against.
+    ///
+    /// iOS decides how an app looks and behaves (e.g. the iOS 26 design) from the SDK version in
+    /// its `LC_BUILD_VERSION`. Off macOS, nothing reads the SDK's SDKSettings.json at link time, so
+    /// that version ends up equal to the deployment target, and the app gets the old look. Apple's
+    /// ld and lld both let the last `-platform_version` for a platform win.
+    /// `sdkVersion` replaces the installed SDK's version (see ``SDKVersionOverride``).
+    static func platformVersionFlags(
+        triple: String,
+        deploymentTarget: String,
+        sdkVersion: String? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String] {
+        #if os(macOS)
+        // Xcode's toolchain reads the SDK's version itself.
+        guard let sdkVersion else { return [] }
+        let platform = cfBundleSupportedPlatforms(for: triple).first ?? "iPhoneOS"
+        #else
+        guard let platform = cfBundleSupportedPlatforms(for: triple).first,
+              let sdkVersion = sdkVersion ?? (sdk ?? (try? DarwinSDK.current()))?.platformSDKVersion(platform: platform)
+        else { return [] }
+        #endif
+        let name = switch platform {
+        case "iPhoneSimulator": "ios-simulator"
+        case "MacOSX": "macos"
+        default: "ios"
+        }
+        return ["-platform_version", name, deploymentTarget, sdkVersion].flatMap { ["-Xlinker", $0] }
+    }
+}
+
+extension Packer {
+    /// The `DT*` Info.plist keys Xcode adds for the SDK of `triple`.
+    static func sdkInfoPlistKeys(
+        triple: String,
+        sdkOverride: SDKVersionOverride? = nil,
+        sdk: DarwinSDK? = nil
+    ) -> [String: String] {
+        guard let platform = cfBundleSupportedPlatforms(for: triple).first else { return [:] }
+        if let sdkOverride {
+            return sdkOverride.infoPlistKeys(platform: platform)
+        }
+        guard let sdk = sdk ?? (try? DarwinSDK.current()) else { return [:] }
+        return sdk.infoPlistKeys(platform: platform)
+    }
+}
+
 extension Plan.Product {
-    fileprivate var linkerSettings: String {
-        switch self.type {
+    fileprivate func linkerSettings(extraFlags: [String]) -> String {
+        let extra = extraFlags.map { "\"\($0)\", " }.joined()
+        return switch self.type {
         case .application: """
         [
             .unsafeFlags([
                 "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
+                \(extra)
             ]),
         ]
         """
@@ -260,6 +416,7 @@ extension Plan.Product {
                 "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../../Frameworks",
                 // ...as well as our own
                 "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
+                \(extra)
             ]),
         ]
         """

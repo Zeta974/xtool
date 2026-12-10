@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import XCLIUtils
 import Foundation
 import XKit
@@ -22,8 +25,10 @@ private struct XToolCommand: AsyncParsableCommand {
                 name: "Configuration",
                 subcommands: [
                     SetupCommand.self,
+                    DoctorCommand.self,
                     AuthCommand.self,
                     SDKCommand.self,
+                    MetalToolchainCommand.self,
                 ]
             ),
             CommandGroup(
@@ -41,10 +46,23 @@ private struct XToolCommand: AsyncParsableCommand {
                     InstallCommand.self,
                     UninstallCommand.self,
                     LaunchCommand.self,
-                ]
+                    CrashLogsCommand.self,
+                    LogsCommand.self,
+                    WiFiCommand.self,
+                    CoreDeviceCommand.self,
+                ] + androidDeviceCommands
             )
         ]
     )
+}
+
+/// Device commands that only make sense on Android (Termux).
+private var androidDeviceCommands: [any ParsableCommand.Type] {
+    #if os(Android)
+    [USBCommand.self, LinkCommand.self]
+    #else
+    []
+    #endif
 }
 
 #if compiler(<6.2)

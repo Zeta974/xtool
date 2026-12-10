@@ -18,7 +18,7 @@ let (xtoolVersion, hasUncommittedChanges): (String?, Bool) = {
 }()
 
 let cSettings: [CSetting] = [
-    .define("_GNU_SOURCE", .when(platforms: [.linux])),
+    .define("_GNU_SOURCE", .when(platforms: [.linux, .android])),
 ]
 
 let swiftSettings: [SwiftSetting] = {
@@ -53,6 +53,8 @@ let package = Package(
         .package(url: "https://github.com/xtool-org/xtool-core", .upToNextMinor(from: "1.5.1")),
         .package(url: "https://github.com/xtool-org/SwiftyMobileDevice", .upToNextMinor(from: "1.7.0")),
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
+        // Asset catalog (.xcassets -> Assets.car) compiler. See Vendor/AssetKit/VENDORED.md.
+        .package(path: "Vendor/AssetKit"),
 
         .package(url: "https://github.com/apple/swift-system", from: "1.4.0"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.3.1"),
@@ -63,6 +65,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-openapi-urlsession", from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-collections", from: "1.7.1"),
+        .package(url: "https://github.com/apple/swift-nio", from: "2.81.0"),
         .package(url: "https://github.com/apple/xcode-project-format.git", .upToNextMinor(from: "0.1.0")),
 
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.0.0"),
@@ -119,7 +122,7 @@ let package = Package(
                 .product(
                     name: "Subprocess",
                     package: "swift-subprocess",
-                    condition: .when(platforms: [.linux, .macOS])
+                    condition: .when(platforms: [.linux, .android, .macOS])
                 ),
             ],
             swiftSettings: swiftSettings,
@@ -133,6 +136,7 @@ let package = Package(
                 .product(name: "ConcurrencyExtras", package: "swift-concurrency-extras"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "SwiftyMobileDevice", package: "SwiftyMobileDevice"),
+                .product(name: "libimobiledevice", package: "xtool-core"),
                 .product(name: "RCodesign", package: "swift-rcodesign"),
                 .product(name: "ProtoCodable", package: "xtool-core"),
                 .product(name: "Superutils", package: "xtool-core"),
@@ -146,17 +150,17 @@ let package = Package(
                 .product(
                     name: "OpenAPIAsyncHTTPClient",
                     package: "swift-openapi-async-http-client",
-                    condition: .when(platforms: [.linux])
+                    condition: .when(platforms: [.linux, .android])
                 ),
                 .product(
                     name: "AsyncHTTPClient",
                     package: "async-http-client",
-                    condition: .when(platforms: [.linux])
+                    condition: .when(platforms: [.linux, .android])
                 ),
                 .product(
                     name: "WebSocketKit",
                     package: "websocket-kit",
-                    condition: .when(platforms: [.linux])
+                    condition: .when(platforms: [.linux, .android])
                 ),
             ],
             cSettings: cSettings,
@@ -169,10 +173,17 @@ let package = Package(
                 "XToolSupport",
                 "XCLIUtils",
                 "PackLib",
+                "XcodeProjects",
                 .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "X509", package: "swift-certificates"),
                 .product(name: "CustomDump", package: "swift-custom-dump"),
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOPosix", package: "swift-nio"),
+                .product(name: "usbmuxd", package: "xtool-core"),
+                "SwiftyMobileDevice",
             ],
+            // sample projects read by the tests
+            exclude: ["Fixtures"],
             swiftSettings: swiftSettings,
         ),
         .target(
@@ -188,13 +199,18 @@ let package = Package(
             name: "XToolSupport",
             dependencies: [
                 "SwiftyMobileDevice",
+                .product(name: "libimobiledevice", package: "xtool-core"),
                 "XKit",
                 "XCLIUtils",
                 "PackLib",
+                "XcodeProjects",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SystemPackage", package: "swift-system"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "libunxip", package: "unxip"),
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOPosix", package: "swift-nio"),
+                .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
             ],
             cSettings: cSettings,
             swiftSettings: swiftSettings,
@@ -204,6 +220,7 @@ let package = Package(
             dependencies: [
                 .product(name: "XcodeProj", package: "XcodeProj"),
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
+                .product(name: "Yams", package: "Yams"),
             ],
         ),
         .target(
@@ -214,12 +231,16 @@ let package = Package(
                 .product(name: "Superutils", package: "xtool-core"),
                 .product(name: "Yams", package: "Yams"),
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
+                .product(name: "AssetKit", package: "AssetKit"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+                .product(name: "Crypto", package: "swift-crypto"),
             ],
             swiftSettings: swiftSettings,
         ),
         .executableTarget(
             name: "xtool",
             dependencies: [
+                "CXKit",
                 "SwiftyMobileDevice",
                 "XKit",
                 "XToolSupport",

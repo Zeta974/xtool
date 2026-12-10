@@ -1,0 +1,155 @@
+diff --git a/src/usb.c b/src/usb.c
+index d0e9afc..8cb83b1 100644
+--- a/src/usb.c
++++ b/src/usb.c
+@@ -26,6 +26,7 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <limits.h>
+ #include <stdint.h>
+ #include <string.h>
+ 
+@@ -81,6 +82,17 @@ static int devlist_failures;
+ static int device_polling;
+ static int device_hotplug = 1;
+ 
++/*
++ * fd mode: adopt a USB device file descriptor that was opened by someone else, instead of
++ * enumerating devices. This lets usbmuxd run without root on Android, where an app with
++ * USB permission (e.g. Termux:API's `termux-usb -e`) hands over an fd for one device.
++ * Set USBMUXD_USB_FD to the fd number to enable it.
++ */
++#define ENV_USB_FD "USBMUXD_USB_FD"
++static int usb_fd = -1;
++static int usb_fd_device_seen = 0;
++
++
+ static void usb_disconnect(struct usb_device *dev)
+ {
+ 	if(!dev->handle) {
+@@ -543,6 +555,9 @@ static int set_valid_configuration(struct libusb_device* dev, struct usb_device
+ 			}
+ 			if((res = libusb_set_configuration(handle, j)) != 0) {
+ 				usbmuxd_log(LL_WARNING, "Could not set configuration %d for device %d-%d: %s", j, bus, address, libusb_error_name(res));
++				if(res == LIBUSB_ERROR_BUSY && usb_fd >= 0) {
++					usbmuxd_log(LL_WARNING, "Another app may be using the device (e.g. a photo import or file manager). Close it, replug the device and try again.");
++				}
+ 				libusb_free_config_descriptor(config);
+ 				continue;
+ 			}
+@@ -709,7 +724,8 @@ static void get_mode_cb(struct libusb_transfer* transfer)
+ 
+ 	// Response is 3:3:3:0 for initial mode, 5:3:3:0 otherwise.
+ 	usbmuxd_log(LL_INFO, "Received response %i:%i:%i:%i for get_mode request for device %i-%i", data[0], data[1], data[2], data[3], context->bus, context->address);
+-	if(desired_mode >= 1 && desired_mode <= 5 &&
++	if(usb_fd < 0 &&
++	   desired_mode >= 1 && desired_mode <= 5 &&
+ 	   guessed_mode > 0 && // do not switch mode if guess failed
+ 	   guessed_mode != desired_mode) {
+ 		usbmuxd_log(LL_WARNING, "Switching device %i-%i mode to %i", context->bus, context->address, desired_mode);
+@@ -734,7 +750,14 @@ static void get_mode_cb(struct libusb_transfer* transfer)
+ 		free(transfer->buffer);
+ }
+ 
++static int usb_device_add_with_handle(libusb_device* dev, libusb_device_handle *handle);
++
+ static int usb_device_add(libusb_device* dev)
++{
++	return usb_device_add_with_handle(dev, NULL);
++}
++
++static int usb_device_add_with_handle(libusb_device* dev, libusb_device_handle *handle)
+ {
+ 	int res;
+ 	// the following are non-blocking operations on the device list
+@@ -759,11 +782,10 @@ static int usb_device_add(libusb_device* dev)
+ 	   ((devdesc.idProduct < PID_RANGE_LOW) ||
+ 		(devdesc.idProduct > PID_RANGE_MAX)))
+ 		return -1;
+-	libusb_device_handle *handle;
+ 	usbmuxd_log(LL_INFO, "Found new device with v/p %04x:%04x at %d-%d", devdesc.idVendor, devdesc.idProduct, bus, address);
+ 	// No blocking operation can follow: it may be run in the libusb hotplug callback and libusb will refuse any
+ 	// blocking call
+-	if((res = libusb_open(dev, &handle)) != 0) {
++	if(!handle && (res = libusb_open(dev, &handle)) != 0) {
+ 		usbmuxd_log(LL_WARNING, "Could not open device %d-%d: %s", bus, address, libusb_error_name(res));
+ 		return -1;
+ 	}
+@@ -816,6 +838,11 @@ int usb_discover(void)
+ 	int valid_count = 0;
+ 	libusb_device **devs;
+ 
++	if(usb_fd >= 0) {
++		// fd mode: there is nothing to discover, and a scan would mark the adopted device dead
++		return collection_count(&device_list);
++	}
++
+ 	cnt = libusb_get_device_list(NULL, &devs);
+ 	if(cnt < 0) {
+ 		usbmuxd_log(LL_WARNING, "Could not get device list: %d", cnt);
+@@ -970,6 +997,11 @@ int usb_process(void)
+ 	// reap devices marked dead due to an RX error
+ 	reap_dead_devices();
+ 
++	if(usb_fd >= 0 && usb_fd_device_seen && collection_count(&device_list) == 0) {
++		usbmuxd_log(LL_NOTICE, "The device passed in %s is gone, exiting", ENV_USB_FD);
++		return -1;
++	}
++
+ 	if(dev_poll_remain_ms() <= 0) {
+ 		res = usb_discover();
+ 		if(res < 0) {
+@@ -1042,6 +1074,22 @@ int usb_init(void)
+ 
+ 	devlist_failures = 0;
+ 	device_polling = 1;
++
++	const char *fd_env = getenv(ENV_USB_FD);
++	if (fd_env && *fd_env) {
++		char *end = NULL;
++		long fd = strtol(fd_env, &end, 10);
++		if (!end || *end != '\0' || fd < 0 || fd > INT_MAX) {
++			usbmuxd_log(LL_FATAL, "Invalid %s: '%s'", ENV_USB_FD, fd_env);
++			return -1;
++		}
++		usb_fd = (int)fd;
++#if defined(LIBUSB_OPTION_WEAK_AUTHORITY)
++		// don't scan /dev/bus/usb or sysfs; only the fd we were given is accessible
++		libusb_set_option(NULL, LIBUSB_OPTION_WEAK_AUTHORITY);
++#endif
++	}
++
+ 	res = libusb_init(NULL);
+ 
+ 	if (res != 0) {
+@@ -1057,6 +1105,29 @@ int usb_init(void)
+ 
+ 	collection_init(&device_list);
+ 
++	if (usb_fd >= 0) {
++#if LIBUSB_API_VERSION >= 0x01000107
++		libusb_device_handle *handle = NULL;
++		device_polling = 0;
++		device_hotplug = 0;
++		usbmuxd_log(LL_NOTICE, "Using USB device fd %d from %s", usb_fd, ENV_USB_FD);
++		res = libusb_wrap_sys_device(NULL, (intptr_t)usb_fd, &handle);
++		if (res != 0) {
++			usbmuxd_log(LL_FATAL, "Could not use USB device fd %d: %s", usb_fd, libusb_error_name(res));
++			return -1;
++		}
++		if (usb_device_add_with_handle(libusb_get_device(handle), handle) < 0) {
++			usbmuxd_log(LL_FATAL, "The device passed in %s is not a supported Apple device", ENV_USB_FD);
++			return -1;
++		}
++		usb_fd_device_seen = 1;
++		return 1;
++#else
++		usbmuxd_log(LL_FATAL, "%s requires libusb 1.0.23 or newer", ENV_USB_FD);
++		return -1;
++#endif
++	}
++
+ #ifdef HAVE_LIBUSB_HOTPLUG_API
+ 	if (libusb_has_capability(LIBUSB_CAP_HAS_HOTPLUG)) {
+ 		usbmuxd_log(LL_INFO, "Registering for libusb hotplug events");
