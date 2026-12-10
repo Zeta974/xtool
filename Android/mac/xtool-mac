@@ -6,8 +6,10 @@
 # Install:  curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/mac/xtool-mac -o /usr/local/bin/xtool-mac && chmod +x /usr/local/bin/xtool-mac
 #
 #   xtool-mac link                      pair with the phone (once; again if its address changes)
-#   xtool-mac sdk [--xcode <version> | <Xcode.app> | <Xcode.xip> | <version>]
-#                                       install an iOS SDK on the phone (default: this Mac's Xcode)
+#   xtool-mac sdk [--xcode <version> | <Xcode.app> | <Xcode.xip> | <version> [--on-mac]]
+#                                       install an iOS SDK on the phone (default: this Mac's Xcode;
+#                                       a version this Mac lacks is downloaded by the phone, or
+#                                       here with --on-mac)
 #   xtool-mac compare <phone project dir> <Mac project dir | Xcode-built .app>
 #                                       build on both sides and diff the apps (1:1 check)
 #   xtool-mac push <files...> [--to <phone dir>]    send files (default: ~/from-mac)
@@ -224,6 +226,15 @@ with_timer() {
     wait "$pid"
 }
 
+# No such Xcode on this Mac: the phone downloads it itself with the Apple ID xtool is
+# logged in with (`xtool sdk get`), so the Mac needn't store a 10 GB .xip.
+phone_get_sdk() {
+    load_phone
+    check_reachable
+    echo "No Xcode $1 on this Mac: the phone downloads it with your Apple ID."
+    "${SSH[@]:0:$((${#SSH[@]} - 1))}" -t "${SSH[@]: -1}" "bash -lc $(printf '%q' "xtool sdk get --no-browser $1")"
+}
+
 cmd_sdk() {
     local app="" xip="" arg="${1:-}"
     case "$arg" in
@@ -232,8 +243,13 @@ cmd_sdk() {
                     || { echo "No Xcode ${2} on this Mac. Installed:"; list_xcodes; echo "Run \`xtool-mac sdk ${2}\` to download it."; exit 1; } ;;
         *.app|*.app/) app="${arg%/}" ;;
         *.xip) xip="$arg" ;;
-        [0-9]*) app="$(find_xcode "$arg" || true)"; [[ -n "$app" ]] || xip="$(wait_for_xip "$arg")" ;;
-        *) die "usage: xtool-mac sdk [--xcode <version> | <Xcode.app> | <Xcode.xip> | <version>]" ;;
+        [0-9]*) app="$(find_xcode "$arg" || true)"
+                if [[ -z "$app" && "${2:-}" != "--on-mac" ]]; then
+                    phone_get_sdk "$arg" && return
+                    echo "Downloading it on this Mac instead."
+                fi
+                [[ -n "$app" ]] || xip="$(wait_for_xip "$arg")" ;;
+        *) die "usage: xtool-mac sdk [--xcode <version> | <Xcode.app> | <Xcode.xip> | <version> [--on-mac]]" ;;
     esac
     load_phone
     check_reachable
