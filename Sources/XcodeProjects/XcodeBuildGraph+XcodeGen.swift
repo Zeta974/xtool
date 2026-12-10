@@ -76,6 +76,10 @@ extension XcodeBuildGraph {
             targets.append(target)
         }
 
+        // XcodeGen adds every header under the targets' source paths to the project, so
+        // Xcode's project header map holds all of them.
+        shareHeaders()
+
         let resolved = sourceRoot.appendingPathComponent(
             "\(name).xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
         )
@@ -227,6 +231,7 @@ struct XcodeGenSpec {
             defaults["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = "DEBUG"
             defaults["SWIFT_OPTIMIZATION_LEVEL"] = "-Onone"
         }
+        defaults.merge(Self.clangPresets(options: options, isDebug: isDebug), uniquingKeysWith: { $1 })
         if let target = (options["deploymentTarget"] as? [String: Any])?["iOS"] {
             defaults["IPHONEOS_DEPLOYMENT_TARGET"] = "\(target)"
         }
@@ -234,6 +239,29 @@ struct XcodeGenSpec {
             defaults["DEVELOPMENT_LANGUAGE"] = language
         }
         return [defaults, try configFile(spec["configFiles"]), settings(spec["settings"])]
+    }
+
+    /// XcodeGen's project setting presets (Xcode's project template) for C and Objective-C.
+    static func clangPresets(options: [String: Any], isDebug: Bool) -> [String: String] {
+        let presets = options["settingPresets"] as? String ?? "all"
+        guard presets == "all" || presets == "project" else { return [:] }
+        var result = [
+            "CLANG_CXX_LANGUAGE_STANDARD": "gnu++14",
+            "CLANG_CXX_LIBRARY": "libc++",
+            "CLANG_ENABLE_MODULES": "YES",
+            "CLANG_ENABLE_OBJC_ARC": "YES",
+            "CLANG_ENABLE_OBJC_WEAK": "YES",
+            "ENABLE_STRICT_OBJC_MSGSEND": "YES",
+            "GCC_C_LANGUAGE_STANDARD": "gnu11",
+            "GCC_NO_COMMON_BLOCKS": "YES",
+        ]
+        if isDebug {
+            result["GCC_OPTIMIZATION_LEVEL"] = "0"
+            result["GCC_PREPROCESSOR_DEFINITIONS"] = "DEBUG=1"
+        } else {
+            result["ENABLE_NS_ASSERTIONS"] = "NO"
+        }
+        return result
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -364,6 +392,11 @@ struct XcodeGenSpec {
             return
         }
 
+        let compilerFlags: String? = switch entry["compilerFlags"] {
+        case let list as [Any]: list.map { "\($0)" }.joined(separator: " ")
+        case let single?: "\(single)"
+        case nil: nil
+        }
         let excludes = (entry["excludes"] as? [String] ?? []).map(Self.globRegex)
         let includes = (entry["includes"] as? [String])?.map(Self.globRegex)
         let files = isDirectory.boolValue && !SourceFileKind.packageExtensions.contains(url.pathExtension.lowercased())
@@ -378,18 +411,24 @@ struct XcodeGenSpec {
             let kind: SourceFileKind = switch buildPhase {
             case "sources": .source
             case "resources": .resource
-            case "none", "headers": .none
+            case "headers": SourceFileKind.of(file) == .header ? .header : .none
+            case "none": .none
             default: SourceFileKind.of(file)
             }
             switch kind {
             case .source:
                 target.sources.append(file)
+                if let compilerFlags, !compilerFlags.isEmpty {
+                    target.compilerFlags[file] = compilerFlags
+                }
             case .resource:
                 target.resources.append(.init(
                     source: file,
                     destination: SourceFileKind.bundleDestination(forRelativePath: relative)
                 ))
-            case .header, .none:
+            case .header:
+                target.headers.append(file)
+            case .none:
                 break
             }
         }

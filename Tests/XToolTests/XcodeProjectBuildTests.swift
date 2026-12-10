@@ -54,7 +54,10 @@ private let fixtures = URL(fileURLWithPath: #filePath)
 
     let app = try #require(graph.target(named: "Demo"))
     #expect(app.kind == .application)
-    #expect(app.sources.map(\.lastPathComponent).sorted() == ["ContentView.swift", "DemoApp.swift"])
+    #expect(app.sources.map(\.lastPathComponent).sorted() == ["ContentView.swift", "DemoApp.swift", "Legacy.m"])
+    let legacy = try #require(app.sources.first { $0.lastPathComponent == "Legacy.m" })
+    #expect(app.compilerFlags == [legacy: "-fno-objc-arc -DLEGACY=1"])
+    #expect(app.headers.map(\.lastPathComponent) == ["Legacy.h"])
     #expect(Set(app.resources.map(\.destination)) == ["Assets.xcassets", "fr.lproj/Localizable.strings"])
     #expect(app.dependencies == ["Widget"])
     #expect(app.packageProducts == [.init(name: "Algorithms", package: "swift-algorithms")])
@@ -112,6 +115,18 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(manifest.contains(#".enableUpcomingFeature("NonisolatedNonsendingByDefault")"#))
     #expect(manifest.contains(#".linkedFramework("WidgetKit")"#))
     #expect(manifest.contains(#""-DDEVICE""#))
+    // Legacy.m has its own flags, so it gets a C target next to the Swift one.
+    #expect(manifest.contains(#".library(name: "Demo", targets: ["Demo", "Demo_C"])"#))
+    #expect(manifest.contains(#"name: "Demo_C""#))
+    #expect(manifest.contains(#"publicHeadersPath: "xtool-public-headers""#))
+    #expect(manifest.contains(#""-fno-objc-arc",\#n                    "-DLEGACY=1""#))
+    let objcSources = output.appendingPathComponent("Sources/Demo_C/Demo")
+    #expect(FileManager.default.fileExists(atPath: objcSources.appendingPathComponent("Legacy.m").path))
+    #expect(FileManager.default.fileExists(atPath: objcSources.appendingPathComponent("Legacy.h").path))
+    #expect(!FileManager.default.fileExists(atPath: objcSources.appendingPathComponent("DemoApp.swift").path))
+    let headerMap = output.appendingPathComponent("Support/Clang/Demo-project-headers.hmap")
+    #expect(manifest.contains(swiftLiteral(headerMap.path)))
+    #expect(try HeaderMapReader(Data(contentsOf: headerMap)).lookup("legacy.h")?.hasSuffix("/Demo/Legacy.h") == true)
 
     let sources = output.appendingPathComponent("Sources/Demo/Demo")
     #expect(FileManager.default.fileExists(atPath: sources.appendingPathComponent("DemoApp.swift").path))
@@ -258,6 +273,9 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(app.settings["SWIFT_VERSION"] == "5.9")
     #expect(app.settings["SWIFT_STRICT_CONCURRENCY"] == "complete")
     #expect(app.settings["IPHONEOS_DEPLOYMENT_TARGET"] == "17.0")
+    // XcodeGen's project presets (Xcode's template) apply to C and Objective-C.
+    #expect(app.settings["CLANG_ENABLE_OBJC_ARC"] == "YES")
+    #expect(app.settings["GCC_PREPROCESSOR_DEFINITIONS"] == "DEBUG=1")
     #expect(app.settings["GENERATE_INFOPLIST_FILE"] == "YES")
     #expect(app.dependencies == ["SampleWidgets"])
     #expect(app.packageProducts == [
@@ -300,6 +318,210 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     let folder = XcodeGenSpec.globRegex("Generated")
     #expect(XcodeGenSpec.matches(folder, "Generated/File.swift"))
     #expect(!XcodeGenSpec.matches(folder, "NotGenerated/File.swift"))
+}
+
+// MARK: - C and Objective-C
+
+// swiftlint:disable:next function_body_length
+@Test func splitsMixedTargetsAndMapsClangSettings() throws {
+    let root = try makeTemporaryDirectory()
+    let files = [
+        "App/AppDelegate.swift": "",
+        "App/Legacy/Bridge.h": "",
+        "App/Legacy/Thing.m": "",
+        "App/Legacy/Thing.h": "",
+        "App/Legacy/Fast.c": "",
+        "App/Engine/Engine.cpp": "",
+        "App/Engine/Engine.hpp": "",
+        "App/Engine/Wrapper.mm": "",
+        "App/Prefix.pch": "",
+        "Vendor/Lib/include/lib.h": "",
+        "Vendor/Lib/include/sub/more.h": "",
+        "Classic/main.m": "",
+        "Classic/AppDelegate.m": "",
+        "Classic/AppDelegate.h": "",
+    ]
+    for (path, contents) in files {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try contents.write(to: url, atomically: true, encoding: .utf8)
+    }
+    let spec = """
+    name: Mixed
+    options:
+      settingPresets: none
+    targets:
+      Mixed:
+        type: application
+        platform: iOS
+        sources:
+          - path: App
+            excludes: ["Legacy/Fast.c"]
+          - path: App/Legacy/Fast.c
+            compilerFlags: ["-O3", "-ffast-math"]
+        settings:
+          PRODUCT_BUNDLE_IDENTIFIER: com.example.mixed
+          SWIFT_OBJC_BRIDGING_HEADER: App/Legacy/Bridge.h
+          SWIFT_OBJC_INTERFACE_HEADER_NAME: MixedApp-Swift.h
+          CLANG_ENABLE_OBJC_ARC: YES
+          CLANG_ENABLE_MODULES: YES
+          CLANG_CXX_LANGUAGE_STANDARD: gnu++0x
+          CLANG_CXX_LIBRARY: libc++
+          GCC_C_LANGUAGE_STANDARD: gnu11
+          GCC_OPTIMIZATION_LEVEL: 0
+          GCC_PREPROCESSOR_DEFINITIONS: ["DEBUG=1", "$(inherited)", 'FEATURE=\\"on\\"']
+          HEADER_SEARCH_PATHS: ["$(SRCROOT)/Vendor/Lib/include/**", "$(BUILT_PRODUCTS_DIR)/include"]
+          GCC_PREFIX_HEADER: App/Prefix.pch
+          ENABLE_STRICT_OBJC_MSGSEND: YES
+      Classic:
+        type: application
+        platform: iOS
+        sources: [Classic]
+        settings:
+          PRODUCT_BUNDLE_IDENTIFIER: com.example.classic
+    """
+    let specURL = root.appendingPathComponent("project.yml")
+    try spec.write(to: specURL, atomically: true, encoding: .utf8)
+    let graph = try XcodeBuildGraph(contentsOf: specURL, configuration: "Debug")
+
+    let mixed = try #require(graph.target(named: "Mixed"))
+    #expect(mixed.compilerFlags.count == 1)
+    #expect(mixed.compilerFlags.values.first == "-O3 -ffast-math")
+    // The project header map holds the headers of every target.
+    // (Vendor isn't one of the project's source folders, so its headers aren't in it.)
+    #expect(Set(mixed.headers.map(\.lastPathComponent)) == ["AppDelegate.h", "Bridge.h", "Engine.hpp", "Thing.h"])
+
+    let output = root.appendingPathComponent("xtool/.xtool-xcode")
+    let planner = XcodeProjectPlanner(graph: graph, outputDirectory: output, warn: { _ in })
+    let module = try planner.module(for: mixed)
+    #expect(module.targetNames == ["Mixed", "Mixed_C", "Mixed_CXX", "Mixed_C2"])
+    #expect(module.clangGroups.map { $0.files.map(\.lastPathComponent).sorted() } == [
+        ["Thing.m"], ["Engine.cpp", "Wrapper.mm"], ["Fast.c"],
+    ])
+
+    let cFlags = planner.clangFlags(for: module, group: module.clangGroups[0])
+    #expect(cFlags.starts(with: ["-fpascal-strings", "-fasm-blocks", "-fstrict-aliasing", "-USWIFT_PACKAGE", "-UDEBUG", "-O0", "-g"]))
+    #expect(!cFlags.contains("-fno-objc-arc"))
+    #expect(!cFlags.contains("-fno-modules"))
+    #expect(cFlags.contains("-std=gnu11"))
+    #expect(cFlags.contains("-DOBJC_OLD_DISPATCH_PROTOTYPES=0"))
+    #expect(cFlags.contains("-DDEBUG=1"))
+    #expect(cFlags.contains(#"-DFEATURE="on""#))
+    #expect(!cFlags.contains { $0.contains("BUILT_PRODUCTS_DIR") })
+    let include = root.appendingPathComponent("Vendor/Lib/include").path
+    #expect(cFlags.contains("-I\(include)"))
+    #expect(cFlags.contains("-I\(include)/sub"))
+    #expect(cFlags.contains("-include"))
+    #expect(cFlags.contains("-I\(output.path)/Support/Clang/Mixed-swift-header"))
+
+    let cxxFlags = planner.clangFlags(for: module, group: module.clangGroups[1])
+    #expect(cxxFlags.contains("-std=gnu++11"))
+    #expect(cxxFlags.contains("-stdlib=libc++"))
+    #expect(cxxFlags.contains("-fcxx-modules"))
+    #expect(!cxxFlags.contains("-std=gnu11"))
+    #expect(Array(planner.clangFlags(for: module, group: module.clangGroups[2]).suffix(2)) == ["-O3", "-ffast-math"])
+
+    let swiftSettings = planner.swiftSettings(for: module).joined()
+    #expect(swiftSettings.contains(#""-import-objc-header""#))
+    #expect(swiftSettings.contains(#""-Xcc",\#n                    "-DDEBUG=1""#))
+
+    let result = try planner.generate(appTarget: mixed)
+    #expect(result.schema.product == "Mixed")
+    let manifest = try String(contentsOf: output.appendingPathComponent("Package.swift"), encoding: .utf8)
+    #expect(manifest.contains(#".library(name: "Mixed", targets: ["Mixed", "Mixed_C", "Mixed_CXX", "Mixed_C2"])"#))
+    let alias = output.appendingPathComponent("Support/Clang/Mixed-swift-header/MixedApp-Swift.h")
+    #expect(try String(contentsOf: alias, encoding: .utf8) == "#import \"Mixed-Swift.h\"\n")
+    // Relative includes keep working: headers sit next to the linked sources.
+    #expect(FileManager.default.fileExists(atPath: output.appendingPathComponent("Sources/Mixed_C/App/Legacy/Thing.h").path))
+
+    // An Objective-C-only app: its C target takes the module's name and links the frameworks.
+    let classic = try planner.module(for: #require(graph.target(named: "Classic")))
+    #expect(classic.targetNames == ["Classic"])
+    let classicFlags = planner.clangFlags(for: classic, group: classic.clangGroups[0])
+    #expect(classicFlags.contains("-fno-objc-arc"))
+    #expect(classicFlags.contains("-fno-modules"))
+    #expect(classicFlags.contains("-Os"))
+    #expect(planner.swiftHeaderAliasDirectory(for: classic) == nil)
+    _ = try XcodeProjectPlanner(graph: graph, outputDirectory: output, warn: { _ in })
+        .generate(appTarget: #require(graph.target(named: "Classic")))
+    let classicManifest = try String(contentsOf: output.appendingPathComponent("Package.swift"), encoding: .utf8)
+    #expect(classicManifest.contains(#".library(name: "Classic", targets: ["Classic"])"#))
+}
+
+@Test func headerMapsFindHeadersByName() throws {
+    let headers = (0..<40).map { URL(fileURLWithPath: "/project/Dir\($0 % 3)/Header\($0).h") }
+        + [URL(fileURLWithPath: "/other/Header1.h")]
+    let map = try HeaderMapReader(HeaderMap(headers: headers).data())
+    #expect(map.lookup("Header7.h") == "/project/Dir1/Header7.h")
+    #expect(map.lookup("HEADER39.H") == "/project/Dir0/Header39.h")
+    // The first header with a name wins, as in Xcode.
+    #expect(map.lookup("Header1.h") == "/project/Dir1/Header1.h")
+    #expect(map.lookup("Missing.h") == nil)
+}
+
+@Test func clangFindsHeadersThroughTheHeaderMap() throws {
+    let clang = ["/usr/bin/clang", "/usr/local/bin/clang"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    guard let clang else { return }
+    let root = try makeTemporaryDirectory()
+    let header = root.appendingPathComponent("Deep/Folder/Thing.h")
+    try FileManager.default.createDirectory(at: header.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try "#define THING 42\n".write(to: header, atomically: true, encoding: .utf8)
+    let source = root.appendingPathComponent("main.c")
+    try "#include \"Thing.h\"\nint value = THING;\n".write(to: source, atomically: true, encoding: .utf8)
+    let map = root.appendingPathComponent("project.hmap")
+    try HeaderMap(headers: [header]).data().write(to: map)
+
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: clang)
+    process.arguments = ["-fsyntax-only", "-iquote", map.path, source.path]
+    try process.run()
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
+}
+
+/// Reads a header map the way clang does (clang/lib/Lex/HeaderMap.cpp).
+private struct HeaderMapReader {
+    var data: Data
+
+    init(_ data: Data) throws {
+        try #require(data.count >= 24)
+        self.data = data
+        try #require(u32(0) == 0x686D_6170)
+        try #require(u16(4) == 1)
+    }
+
+    func u16(_ offset: Int) -> UInt16 {
+        UInt16(data[offset]) | UInt16(data[offset + 1]) << 8
+    }
+
+    func u32(_ offset: Int) -> UInt32 {
+        (0..<4).reduce(UInt32(0)) { $0 | UInt32(data[offset + $1]) << (8 * $1) }
+    }
+
+    func string(_ offset: UInt32) -> String {
+        let start = Int(u32(8)) + Int(offset)
+        let end = data[start...].firstIndex(of: 0) ?? data.endIndex
+        return String(decoding: data[start..<end], as: UTF8.self)
+    }
+
+    func lookup(_ name: String) -> String? {
+        let buckets = Int(u32(16))
+        var index = Int(HeaderMap.hash(name)) & (buckets - 1)
+        for _ in 0..<buckets {
+            let base = 24 + 12 * index
+            let key = u32(base)
+            if key == 0 { return nil }
+            if string(key).lowercased() == name.lowercased() {
+                return string(u32(base + 4)) + string(u32(base + 8))
+            }
+            index = (index + 1) & (buckets - 1)
+        }
+        return nil
+    }
+}
+
+private func swiftLiteral(_ string: String) -> String {
+    XcodeProjectPlanner.literal(string)
 }
 
 // MARK: - Helpers
