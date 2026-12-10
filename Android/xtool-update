@@ -1,11 +1,57 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Update xtool in Termux to the latest Android build (rolling "android-latest" release).
-# Your login, config and Darwin SDK are not touched.
+# Install or update xtool in Termux. Your login, config and Darwin SDK are not touched.
+#
+#   xtool-update                   latest build of the main Android branch ("android-latest")
+#   xtool-update --pr 11           latest build of a pull request, to test it before merging
+#   xtool-update --branch <name>   latest build of a branch
+#
+# First install, in one line:
+#   curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/xtool-update | bash
 set -euo pipefail
-url="${XTOOL_UPDATE_URL:-https://github.com/Zeta974/xtool/releases/download/android-latest/xtool-android-aarch64.tar.gz}"
+repo="${XTOOL_UPDATE_REPO:-Zeta974/xtool}"
+asset="xtool-android-aarch64.tar.gz"
+
+usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+branch=""
+case "${1:-}" in
+    "") ;;
+    --pr)
+        pr="${2:?usage: xtool-update --pr <number>}"
+        # The PR's branch, from GitHub's public API (no login needed for a public repo).
+        json="$(curl -fsSL "https://api.github.com/repos/$repo/pulls/$pr")" \
+            || { echo "Couldn't find PR $pr in $repo." >&2; exit 1; }
+        # The first "ref" is the PR's own branch ("head"); "base" comes after it.
+        branch="$(printf '%s' "$json" | tr ',' '\n' | sed -n 's/^ *"ref": *"\(.*\)"$/\1/p' | head -1)"
+        title="$(printf '%s' "$json" | tr '\n' ' ' | sed -n 's/.*"title": *"\([^"]*\)".*/\1/p' | head -1)"
+        [[ -n "$branch" ]] || { echo "Couldn't read the branch of PR $pr." >&2; exit 1; }
+        echo "PR $pr${title:+ ($title)}: branch $branch"
+        ;;
+    --branch) branch="${2:?usage: xtool-update --branch <name>}" ;;
+    -h|--help) usage ;;
+    *) usage 1 ;;
+esac
+
+if [[ -n "${XTOOL_UPDATE_URL:-}" ]]; then
+    url="$XTOOL_UPDATE_URL"
+elif [[ -n "$branch" && "$branch" != "claude/project-thread-22r9zr" ]]; then
+    url="https://github.com/$repo/releases/download/android-branch-${branch//\//-}/$asset"
+else
+    url="https://github.com/$repo/releases/download/android-latest/$asset"
+fi
+
 tmp="$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/xtool-update.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 echo "Downloading $url"
-curl -fL --progress-bar "$url" -o "$tmp/xtool.tar.gz"
+if ! curl -fL --progress-bar "$url" -o "$tmp/xtool.tar.gz"; then
+    if [[ -n "$branch" ]]; then
+        echo "No build of $branch yet: CI may still be running or have failed (it takes ~10 min after a push)." >&2
+        echo "See https://github.com/$repo/actions/workflows/android.yml?query=branch%3A${branch//\//%2F}" >&2
+    fi
+    exit 1
+fi
 tar -xzf "$tmp/xtool.tar.gz" -C "$tmp"
 bash "$tmp/xtool-android-aarch64/install-in-termux.sh"
+if [[ -n "$branch" ]]; then
+    echo "This is a test build of $branch. Back to the normal build with: xtool-update"
+fi

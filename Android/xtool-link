@@ -1,0 +1,74 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Phone side of the Mac link (run it as `xtool link`). Lets a Mac send SDKs and files to this
+# phone and run xtool here over SSH, with a key: no passwords, nothing copied by hand.
+#
+# On the Mac run `xtool-mac link`; it prints the command to run here, e.g.
+#   xtool link 192.168.1.20:8123/6f1c…
+# The Mac's key is only accepted from that one-time address (it expires after 5 minutes).
+#
+# usage: xtool link <address from xtool-mac link>
+#        xtool link --status
+set -euo pipefail
+
+port=8022   # Termux's sshd port
+marker="# xtool link: start sshd"
+
+start_sshd() {
+    if ! pgrep -x sshd >/dev/null 2>&1; then
+        sshd
+    fi
+}
+
+if [[ "${1:-}" == "--status" ]]; then
+    if pgrep -x sshd >/dev/null 2>&1; then echo "sshd is running on port $port"; else echo "sshd is not running (start it with: sshd)"; fi
+    keys=$(grep -c 'xtool-mac' "$HOME/.ssh/authorized_keys" 2>/dev/null || true)
+    echo "Linked Macs: ${keys:-0}"
+    exit 0
+fi
+
+address="${1:?usage: xtool link <address printed by xtool-mac link on the Mac>}"
+address="${address#http://}"
+
+need=()
+command -v sshd >/dev/null || need+=(openssh)
+command -v rsync >/dev/null || need+=(rsync)
+command -v curl >/dev/null || need+=(curl)
+if ((${#need[@]})); then
+    echo "Installing ${need[*]}..."
+    pkg install -y "${need[@]}"
+fi
+
+echo "Getting the Mac's key from $address..."
+key="$(curl -fsS --max-time 10 "http://$address/key")" || {
+    echo "Couldn't reach the Mac at $address. Are both on the same Wi-Fi, and is \`xtool-mac link\` still waiting?" >&2
+    exit 1
+}
+if [[ "$key" == *$'\n'* || ! "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ xtool-mac ]]; then
+    echo "That doesn't look like a key from xtool-mac; not adding it." >&2
+    exit 1
+fi
+
+mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+touch "$HOME/.ssh/authorized_keys"
+chmod 600 "$HOME/.ssh/authorized_keys"
+if ! grep -qxF "$key" "$HOME/.ssh/authorized_keys"; then
+    printf '%s\n' "$key" >> "$HOME/.ssh/authorized_keys"
+fi
+
+start_sshd
+# Termux stops sshd when it's closed: start it again with every new Termux session.
+if ! grep -qF "$marker" "$HOME/.bashrc" 2>/dev/null; then
+    printf '\n%s\npgrep -x sshd >/dev/null 2>&1 || sshd\n' "$marker" >> "$HOME/.bashrc"
+fi
+
+# The Mac takes this phone's address from the connection itself.
+curl -fsS --max-time 10 -X POST --data "user=$(whoami)&port=$port" "http://$address/phone" >/dev/null || {
+    echo "Added the key, but couldn't tell the Mac. Run \`xtool-mac link\` again." >&2
+    exit 1
+}
+
+echo "Linked. The Mac can now reach this phone while Termux is open."
+if command -v termux-wake-lock >/dev/null; then
+    echo "Tip: run termux-wake-lock so Android doesn't pause Termux during long transfers."
+fi
