@@ -30,6 +30,9 @@ struct AppleDeveloperDownload {
 
     let appleID: String
     private let login: AuthToken.Xcode
+    /// Cookies Apple set on earlier responses (e.g. the session cookies listDownloads returns),
+    /// sent back on later requests the way a browser would.
+    private let cookies = CookieJar()
     var log: (String) -> Void
 
     /// Throws if xtool isn't logged in with an Apple ID (App Store Connect keys can't download).
@@ -55,16 +58,23 @@ struct AppleDeveloperDownload {
         for (key, value) in anisette.dictionary {
             request.headerFields[.init(key)!] = value
         }
+        if let cookie = cookies.header {
+            request.headerFields[.cookie] = cookie
+        }
         return request
+    }
+
+    private func send(_ request: HTTPRequest, body: Data? = nil) async throws -> (HTTPResponse, Data) {
+        @Dependency(\.httpClient) var httpClient
+        let (response, data) = try await httpClient.makeRequest(request, body: body, requireHTTPSuccess: false)
+        cookies.store(response.headerFields[values: .setCookie])
+        return (response, data)
     }
 
     /// Everything developer.apple.com/download/all lists (Xcode, Command Line Tools, Metal, ...).
     func listDownloads() async throws -> [Download] {
-        @Dependency(\.httpClient) var httpClient
         let url = URL(string: "https://developer.apple.com/services-account/QH65B2/downloadws/listDownloads.action")!
-        let (response, body) = try await httpClient.makeRequest(
-            try await request(.post, url), body: Data(), requireHTTPSuccess: false
-        )
+        let (response, body) = try await send(try await request(.post, url), body: Data())
         guard response.status.kind == .successful,
               let downloads = (try? JSONDecoder().decode(DownloadList.self, from: body))?.downloads else {
             throw Console.Error("Apple's download list refused the Apple ID login token (HTTP \(response.status.code))")
@@ -73,20 +83,37 @@ struct AppleDeveloperDownload {
     }
 
     /// The `ADCDownloadAuth` cookie for a file, e.g. `/Developer_Tools/Xcode_26.3/Xcode_26.3.xip`.
+    ///
+    /// Tries the endpoints that hand it out (Xcode's, then the web site's), each with the login
+    /// token and the cookies Apple set so far; the error lists what each one answered.
     func downloadCookie(forPath path: String) async throws -> String {
-        @Dependency(\.httpClient) var httpClient
-        var components = URLComponents(string: "https://developerservices2.apple.com/services/download")!
-        components.queryItems = [URLQueryItem(name: "path", value: path)]
-        let (response, _) = try await httpClient.makeRequest(
-            try await request(.get, components.url!), requireHTTPSuccess: false
-        )
-        let cookie = response.headerFields[values: .setCookie].lazy
-            .compactMap { $0.split(separator: ";").first }
-            .first { $0.hasPrefix("ADCDownloadAuth=") }
-        guard let cookie else {
-            throw Console.Error("Apple didn't give a download cookie for the Apple ID login token (HTTP \(response.status.code))")
+        if let cookie = cookies.value(named: "ADCDownloadAuth") {
+            return "ADCDownloadAuth=\(cookie)"
         }
-        return String(cookie)
+        let endpoints = [
+            "https://developerservices2.apple.com/services/download",
+            "https://developer.apple.com/services-account/download",
+            "https://developer.apple.com/devcenter/download.action",
+        ]
+        var answers: [String] = []
+        for endpoint in endpoints {
+            var components = URLComponents(string: endpoint)!
+            components.queryItems = [URLQueryItem(name: "path", value: path)]
+            let (response, body) = try await send(try await request(.get, components.url!))
+            if let cookie = cookies.value(named: "ADCDownloadAuth") {
+                return "ADCDownloadAuth=\(cookie)"
+            }
+            let snippet = String(decoding: body.prefix(160), as: UTF8.self)
+                .split(whereSeparator: \.isNewline).joined(separator: " ")
+            answers.append("\(components.host ?? "")\(components.path): HTTP \(response.status.code)"
+                + (snippet.isEmpty ? "" : " \(snippet)"))
+        }
+        let names = cookies.names.joined(separator: ", ")
+        throw Console.Error("""
+        Apple didn't give a download cookie for the Apple ID login token
+        \(answers.map { "  " + $0 }.joined(separator: "\n"))
+          cookies so far: \(names.isEmpty ? "none" : names)
+        """)
     }
 
     /// Downloads a `https://download.developer.apple.com/...` file to `destination`, with
@@ -104,7 +131,7 @@ struct AppleDeveloperDownload {
             .name("curl"),
             arguments: [
                 "-fL", "--retry", "3", "--progress-bar", "-C", "-",
-                "--cookie", cookie,
+                "--cookie", cookies.header ?? cookie,
                 "-o", destination.path,
                 url.absoluteString,
             ],
@@ -114,5 +141,35 @@ struct AppleDeveloperDownload {
         guard result.terminationStatus.isSuccess else {
             throw Console.Error("downloading \(url.lastPathComponent) failed (\(result.terminationStatus))")
         }
+    }
+}
+
+/// A minimal cookie store: name=value pairs from Set-Cookie headers, all sent back on every
+/// request (they're only used with Apple's developer hosts).
+private final class CookieJar: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [(name: String, value: String)] = []
+
+    func store(_ setCookies: [String]) {
+        lock.withLock {
+            for header in setCookies {
+                guard let pair = header.split(separator: ";").first,
+                      let equals = pair.firstIndex(of: "=") else { continue }
+                let name = pair[..<equals].trimmingCharacters(in: .whitespaces)
+                let value = String(pair[pair.index(after: equals)...])
+                values.removeAll { $0.name == name }
+                if !value.isEmpty { values.append((name, value)) }
+            }
+        }
+    }
+
+    func value(named name: String) -> String? {
+        lock.withLock { values.first { $0.name == name }?.value }
+    }
+
+    var names: [String] { lock.withLock { values.map(\.name) } }
+
+    var header: String? {
+        lock.withLock { values.isEmpty ? nil : values.map { "\($0.name)=\($0.value)" }.joined(separator: "; ") }
     }
 }
