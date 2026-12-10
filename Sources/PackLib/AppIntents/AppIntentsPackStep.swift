@@ -49,7 +49,8 @@ struct AppIntentsPackStep: Sendable {
             applicationName: info["CFBundleDisplayName"] as? String
                 ?? info["CFBundleName"] as? String ?? product.product,
             developmentLanguage: info["CFBundleDevelopmentRegion"] as? String ?? "en",
-            toolsVersion: info["DTXcodeBuild"] as? String ?? Self.defaultToolsVersion
+            toolsVersion: info["DTXcodeBuild"] as? String ?? Self.defaultToolsVersion,
+            localizations: Self.localizations(in: productDir)
         )
         guard let result = AppIntentsMetadata(context: context).generate(entries: entries) else { return }
 
@@ -69,6 +70,25 @@ struct AppIntentsPackStep: Sendable {
             generated yet; the shortcuts show in Shortcuts and Spotlight
             """)
         }
+    }
+
+    /// The strings App Intents use, from the bundle's compiled `<lang>.lproj` folders.
+    static func localizations(in productDir: URL) -> [String: AppIntentsMetadata.Localization] {
+        func strings(_ url: URL) -> [String: String] {
+            guard let data = try? Data(contentsOf: url) else { return [:] }
+            return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: String] ?? [:]
+        }
+        let folders = (try? FileManager.default.contentsOfDirectory(at: productDir, includingPropertiesForKeys: nil)) ?? []
+        var localizations: [String: AppIntentsMetadata.Localization] = [:]
+        for folder in folders where folder.pathExtension == "lproj" {
+            let infoPlist = strings(folder.appendingPathComponent("InfoPlist.strings"))
+            localizations[folder.deletingPathExtension().lastPathComponent] = AppIntentsMetadata.Localization(
+                shortcutPhrases: strings(folder.appendingPathComponent("AppShortcuts.strings")),
+                strings: strings(folder.appendingPathComponent("Localizable.strings")),
+                applicationName: infoPlist["CFBundleDisplayName"] ?? infoPlist["CFBundleName"]
+            )
+        }
+        return localizations
     }
 
     /// The module's `.swiftconstvalues` from the current build: one per source file in

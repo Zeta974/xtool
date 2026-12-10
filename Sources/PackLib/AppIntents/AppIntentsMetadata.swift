@@ -1,5 +1,4 @@
 import Foundation
-import Yams
 
 /// Writes an app's `Metadata.appintents`, the index iOS reads to list its App Intents and
 /// App Shortcuts, as Xcode's `appintentsmetadataprocessor` and
@@ -9,15 +8,19 @@ import Yams
 /// `.swiftconstvalues` (the compile-time values of types conforming to
 /// ``constValueProtocols``), which any Swift compiler writes. This turns those into:
 ///
-/// - `extract.actionsdata`: intents and App Shortcuts, compact JSON with sorted keys;
+/// - `extract.actionsdata`: intents, their parameters and summaries, entities, queries,
+///   enums and App Shortcuts, compact JSON with sorted keys;
 /// - `version.json`: the format version and the Xcode build that wrote it;
-/// - `root.ssu.yaml`: the App Shortcut phrases for Siri.
+/// - `root.ssu.yaml`: the App Shortcut phrases for Siri, in every language they're
+///   translated to.
 ///
-/// Matched byte for byte against Xcode 26.6 for intents without parameters. Not written yet,
-/// so Siri has no compiled phrases: `nlu/` (`<lang>.lproj/nlu.appintents` when
-/// localized), a compressed FlatBuffer built from `root.ssu.yaml` and lists that ship
-/// with Xcode. Anything else (parameters, entities, queries, enums, system protocols,
-/// localized phrases) is reported in ``Result/unsupported`` and left out of the index.
+/// Checked against Xcode 26.3 and 26.6 with fixtures/AppIntentsProbe and
+/// fixtures/ConvoyIntentsProbe of xtool-android-port. Where Xcode itself differs from one
+/// build to the next (the order of `resolvableInputTypes`, of languages and of parameter
+/// variables in `root.ssu.yaml`), a fixed order is used. Not written yet, so Siri has no
+/// compiled phrases: `nlu/` (`<lang>.lproj/nlu.appintents` when localized), a compressed
+/// FlatBuffer built from `root.ssu.yaml` and lists that ship with Xcode. Whatever isn't
+/// understood is reported in ``Result/unsupported`` and left out of the index.
 struct AppIntentsMetadata: Sendable {
     /// Protocols whose conformances the compiler records, as Xcode passes them
     /// (`SWIFT_EMIT_CONST_VALUE_PROTOCOLS`, App Intents and ExtensionKit).
@@ -41,6 +44,18 @@ struct AppIntentsMetadata: Sendable {
         var developmentLanguage: String
         /// Build of the Xcode being matched (`DTXcodeBuild`, e.g. 17F113).
         var toolsVersion: String
+        /// Translations of the phrases and names, by language.
+        var localizations: [String: Localization] = [:]
+    }
+
+    /// One language's strings, as compiled into the bundle's `<lang>.lproj`.
+    struct Localization: Sendable {
+        /// `AppShortcuts.strings`: phrase templates (`Start ${trip} in ${applicationName}`).
+        var shortcutPhrases: [String: String] = [:]
+        /// `Localizable.strings`: titles and display names.
+        var strings: [String: String] = [:]
+        /// The app's name in that language (`InfoPlist.strings`), if it has its own.
+        var applicationName: String?
     }
 
     struct Result: Sendable {
@@ -53,44 +68,72 @@ struct AppIntentsMetadata: Sendable {
 
     var context: Context
 
-    /// Conformances every intent has, which add nothing to the index.
-    private static let plainIntentConformances: Set<String> = [
-        "AppIntents.AppIntent", "AppIntents.PersistentlyIdentifiable", "AppIntents._SupportsAppDependencies",
-    ]
-
-    /// Values of `outputFlags` for the protocols of `perform()`'s result.
-    private static let outputFlags = ["AppIntents.IntentResult": 0, "AppIntents.ProvidesDialog": 4]
-
     /// Builds the index from the entries of the module's `.swiftconstvalues` files; `nil`
     /// when the module has no App Intents, as Xcode then writes no `Metadata.appintents`.
-    func generate(entries: [JSONValue]) -> Result? { // swiftlint:disable:this cyclomatic_complexity
+    func generate(entries: [JSONValue]) -> Result? { // swiftlint:disable:this cyclomatic_complexity function_body_length
         let relevant = entries.filter { entry in
             (entry["conformances"]?.array ?? []).contains { $0.string?.hasPrefix("AppIntents.") == true }
         }
         guard !relevant.isEmpty else { return nil }
 
         var unsupported: [String] = []
-        var actions: [String: JSONValue] = [:]
-        var titles: [String: String] = [:]
-        var providers: [JSONValue] = []
-        for entry in relevant {
-            let name = entry["typeName"]?.string ?? "?"
-            let conformances = Set((entry["conformances"]?.array ?? []).compactMap(\.string))
+        func attempt(_ name: String, _ body: () throws -> Void) {
             do {
-                if conformances.contains("AppIntents.AppIntent") {
-                    let (identifier, action, title) = try self.action(entry, conformances: conformances)
-                    actions[identifier] = action
-                    titles[identifier] = title
-                } else if conformances.contains("AppIntents.AppShortcutsProvider") {
-                    providers.append(entry)
-                } else {
-                    let kinds = conformances.filter { $0.hasPrefix("AppIntents.") }.sorted()
-                    throw Unsupported("\(name) (\(kinds.joined(separator: ", ")))")
-                }
+                try body()
             } catch let error as Unsupported {
                 unsupported.append(error.message)
             } catch {
                 unsupported.append("\(name): \(error)")
+            }
+        }
+
+        // Entities and enums first: intents' parameters refer to them.
+        var types = Types()
+        var intents: [JSONValue] = []
+        var queries: [JSONValue] = []
+        var providers: [JSONValue] = []
+        for entry in relevant {
+            let name = entry["typeName"]?.string ?? "?"
+            let conformances = Set((entry["conformances"]?.array ?? []).compactMap(\.string))
+            attempt(name) {
+                if conformances.contains("AppIntents.AppIntent") {
+                    intents.append(entry)
+                } else if conformances.contains("AppIntents.AppShortcutsProvider") {
+                    providers.append(entry)
+                } else if conformances.contains("AppIntents.AppEntity") {
+                    try types.addEntity(entry, conformances: conformances)
+                } else if conformances.contains("AppIntents.AppEnum") {
+                    try types.addEnum(entry)
+                } else if conformances.contains("AppIntents.EntityQuery") {
+                    queries.append(entry)
+                } else {
+                    let kinds = conformances.filter { $0.hasPrefix("AppIntents.") }.sorted()
+                    throw Unsupported("\(name) (\(kinds.joined(separator: ", ")))")
+                }
+            }
+        }
+
+        var queryIndex: [String: JSONValue] = [:]
+        var indexedQueries: Set<String> = []
+        for entry in queries {
+            attempt(entry["typeName"]?.string ?? "?") {
+                let (identifier, query) = try self.query(entry, types: types)
+                queryIndex[identifier] = query
+                indexedQueries.insert(entry["typeName"]?.string ?? "?")
+            }
+        }
+        for (name, entity) in types.entities.sorted(by: { $0.key < $1.key })
+        where !indexedQueries.contains(entity.defaultQueryIdentifier) {
+            // Shortcuts can't pick an entity without a query it can run.
+            unsupported.append("\(entity.fullName): its default query isn't indexed")
+            types.entities[name] = nil
+        }
+
+        var actions: [String: Action] = [:]
+        for entry in intents {
+            attempt(entry["typeName"]?.string ?? "?") {
+                let action = try self.action(entry, types: types)
+                actions[action.identifier] = action
             }
         }
 
@@ -99,35 +142,25 @@ struct AppIntentsMetadata: Sendable {
             unsupported.append("more than one AppShortcutsProvider, using the first")
         }
         if let provider = providers.first {
-            do {
+            attempt(provider["typeName"]?.string ?? "?") {
                 // One unsupported App Shortcut leaves out only itself, not the others.
-                let (parsed, skipped) = try self.shortcuts(provider)
+                let (parsed, skipped) = try self.shortcuts(provider, actions: actions)
                 unsupported += skipped
-                for shortcut in parsed {
-                    if actions[shortcut.action] == nil {
-                        unsupported.append("App Shortcut for \(shortcut.action), whose intent is left out")
-                    } else {
-                        shortcuts.append(shortcut)
-                    }
-                }
-            } catch let error as Unsupported {
-                unsupported.append(error.message)
-            } catch {
-                unsupported.append("\(provider["typeName"]?.string ?? "?"): \(error)")
+                shortcuts = parsed
             }
         }
 
         var root: [String: JSONValue] = [
-            "actions": .object(actions),
+            "actions": .object(actions.mapValues(\.json)),
             "assistantEntities": [],
             "assistantIntentNegativePhrases": [],
             "assistantIntents": [],
             "autoShortcuts": .array(shortcuts.map(\.json)),
-            "entities": [:],
-            "enums": [],
+            "entities": .object(types.entities.mapValues(\.json)),
+            "enums": .array(types.enums.keys.sorted().compactMap { types.enums[$0]?.json }),
             "generator": ["name": "xcode-tools", "version": .string(context.toolsVersion)],
             "negativePhrases": [],
-            "queries": [:],
+            "queries": .object(queryIndex),
             "shortcutTileColor": 14,
             "version": 1,
         ]
@@ -144,7 +177,7 @@ struct AppIntentsMetadata: Sendable {
         ]
         if !shortcuts.isEmpty {
             do {
-                files["root.ssu.yaml"] = Data(try ssuYAML(shortcuts: shortcuts, titles: titles).utf8)
+                files["root.ssu.yaml"] = Data(try ssuYAML(shortcuts: shortcuts, actions: actions, types: types).utf8)
             } catch {
                 unsupported.append("root.ssu.yaml: \(error)")
             }
@@ -152,256 +185,55 @@ struct AppIntentsMetadata: Sendable {
         return Result(files: files, actions: actions.keys.sorted(), unsupported: unsupported)
     }
 
-    // MARK: - Intents
+    // MARK: - Helpers
 
-    private func action( // swiftlint:disable:this cyclomatic_complexity
-        _ entry: JSONValue,
-        conformances: Set<String>
-    ) throws -> (identifier: String, action: JSONValue, title: String) {
-        guard let name = entry["typeName"]?.string else { throw Unsupported("an intent without a type name") }
-        let parts = name.split(separator: ".")
-        guard parts.count == 2 else { throw Unsupported("\(name): nested intent types") }
-        let identifier = String(parts[1])
-        guard let mangled = entry["mangledTypeName"] else { throw Unsupported("\(name): no mangled name") }
-
-        for conformance in conformances.sorted() where conformance.hasPrefix("AppIntents.")
-            && !Self.plainIntentConformances.contains(conformance) {
-            throw Unsupported("\(name) conforms to \(conformance)")
+    /// The string of a property or argument set to a literal (`"Say Hello"`, `true`); `nil`
+    /// when unset or set to `nil`.
+    func literal(_ value: JSONValue?, _ what: String) throws -> String? {
+        guard let value else { return nil }
+        guard value["valueKind"]?.string == "RawLiteral", let string = value["value"]?.string else {
+            throw Unsupported("\(what) isn't a literal (\(value["valueKind"]?.string ?? "?"))")
         }
-        var outputFlags = 0
-        let aliases = entry["associatedTypeAliases"]?.array ?? []
-        for alias in aliases where alias["typeAliasName"]?.string == "PerformResult" {
-            for requirement in alias["opaqueTypeProtocolRequirements"]?.array ?? [] {
-                let requirement = requirement.string ?? "?"
-                guard let flag = Self.outputFlags[requirement] else {
-                    throw Unsupported("\(name) returns \(requirement)")
-                }
-                outputFlags |= flag
-            }
-            if alias["opaqueTypeSameTypeRequirements"]?.array?.isEmpty == false {
-                throw Unsupported("\(name) returns a value")
-            }
-        }
-
-        var properties: [String: JSONValue] = [:]
-        for property in entry["properties"]?.array ?? [] {
-            guard let label = property["label"]?.string else { continue }
-            properties[label] = property
-        }
-        let known: Set = ["title", "description", "openAppWhenRun", "isDiscoverable"]
-        if let other = properties.keys.sorted().first(where: { !known.contains($0) }) {
-            throw Unsupported("\(name) has `\(other)` (parameters and other options aren't indexed yet)")
-        }
-
-        guard let title = try literal(properties["title"], "\(name).title") else {
-            throw Unsupported("\(name) has no title")
-        }
-        let description = try literal(properties["description"], "\(name).description")
-        let openAppWhenRun = try literal(properties["openAppWhenRun"], "\(name).openAppWhenRun")
-        let isDiscoverable = try literal(properties["isDiscoverable"], "\(name).isDiscoverable") != "false"
-        if openAppWhenRun == "true" {
-            // Seen only in MicYou's index so far (supportedModes 2); not checked against Xcode.
-            throw Unsupported("\(name) sets openAppWhenRun")
-        }
-
-        var action: [String: JSONValue] = [
-            "assistantDefinedSchemaTraits": [],
-            "assistantDefinedSchemas": [],
-            "authenticationPolicy": 0,
-            "availabilityAnnotations": Self.anyPlatform,
-            "effectiveBundleIdentifiers": [],
-            "fullyQualifiedTypeName": .string(name),
-            "identifier": .string(identifier),
-            "isAuthPolExplicit": false,
-            "isDiscoverable": .bool(isDiscoverable),
-            "mangledTypeName": mangled,
-            "mangledTypeNameByBundleIdentifier": [:],
-            "mangledTypeNameByBundleIdentifierV2": [:],
-            "mangledTypeNameV2": mangled,
-            "openAppWhenRun": false,
-            "outputFlags": .int(outputFlags),
-            "parameters": [],
-            "presentationStyle": 0,
-            "requiredCapabilities": [],
-            "supportedModes": 1,
-            "systemProtocolMetadata": [],
-            "systemProtocolMetadataV2": [],
-            "systemProtocols": [],
-            "title": Self.localized(title),
-            "typeSpecificMetadata": [],
-            "visibilityMetadata": ["assistantOnly": false, "isDiscoverable": .bool(isDiscoverable)],
-        ]
-        if let description {
-            action["descriptionMetadata"] = ["descriptionText": Self.localized(description), "searchKeywords": []]
-        }
-        return (identifier, .object(action), title)
+        // An optional argument left out, or set to nil.
+        if string == "nil", value["type"]?.string?.hasPrefix("Swift.Optional<") == true { return nil }
+        return string
     }
 
-    /// The string of a property set to a literal (`"Say Hello"`, `true`), `nil` when unset.
-    private func literal(_ property: JSONValue?, _ what: String) throws -> String? {
-        guard let property else { return nil }
-        guard property["valueKind"]?.string == "RawLiteral", let value = property["value"]?.string else {
-            throw Unsupported("\(what) isn't a literal (\(property["valueKind"]?.string ?? "?"))")
-        }
-        return value
-    }
+    static let anyPlatform: JSONValue = ["LNPlatformNameWildcard": ["introducedVersion": "*"]]
 
-    private static let anyPlatform: JSONValue = ["LNPlatformNameWildcard": ["introducedVersion": "*"]]
+    static let visible: JSONValue = ["assistantOnly": false, "isDiscoverable": true]
 
-    private static func localized(_ key: String) -> JSONValue {
+    static func localized(_ key: String) -> JSONValue {
         ["alternatives": [], "key": .string(key)]
     }
 
-    // MARK: - App Shortcuts
-
-    private struct Shortcut {
-        var action: String
-        /// Phrases with `${applicationName}` where the code has `\(.applicationName)`.
-        var phrases: [String]
-        var shortTitle: String?
-        var systemImageName: String?
-
-        var json: JSONValue {
-            var json: [String: JSONValue] = [
-                "actionIdentifier": .string(action),
-                "availabilityAnnotations": AppIntentsMetadata.anyPlatform,
-                "phraseTemplates": .array(phrases.map(AppIntentsMetadata.localized)),
-            ]
-            if let shortTitle { json["shortTitle"] = AppIntentsMetadata.localized(shortTitle) }
-            if let systemImageName { json["systemImageName"] = .string(systemImageName) }
-            return .object(json)
-        }
+    /// `Module.Name` → `Name`. Nested types aren't handled.
+    static func identifier(of typeName: String, _ what: String) throws -> String {
+        let parts = typeName.split(separator: ".")
+        guard parts.count == 2 else { throw Unsupported("\(what) \(typeName): nested types aren't indexed") }
+        return String(parts[1])
     }
 
-    /// The provider's App Shortcuts, and why each one that can't be indexed was left out.
-    /// Throws only when the provider itself can't be read.
-    private func shortcuts(_ provider: JSONValue) throws -> (shortcuts: [Shortcut], unsupported: [String]) {
-        let name = provider["typeName"]?.string ?? "?"
-        let properties = provider["properties"]?.array ?? []
-        guard let builder = properties.first(where: { $0["label"]?.string == "appShortcuts" }),
-              builder["valueKind"]?.string == "Builder" else {
-            throw Unsupported("\(name).appShortcuts isn't a result builder")
+    /// The properties of an entry, by label.
+    static func properties(_ entry: JSONValue) -> [String: JSONValue] {
+        var properties: [String: JSONValue] = [:]
+        for property in entry["properties"]?.array ?? [] {
+            if let label = property["label"]?.string { properties[label] = property }
         }
-        if let other = properties.compactMap({ $0["label"]?.string }).first(where: { $0 != "appShortcuts" }) {
-            throw Unsupported("\(name) sets `\(other)`")
-        }
-        var shortcuts: [Shortcut] = []
-        var unsupported: [String] = []
-        for member in builder["value"]?["members"]?.array ?? [] {
-            do {
-                shortcuts.append(try shortcut(member, provider: name))
-            } catch let error as Unsupported {
-                unsupported.append(error.message)
-            }
-        }
-        return (shortcuts, unsupported)
+        return properties
     }
 
-    private func shortcut(_ member: JSONValue, provider name: String) throws -> Shortcut {
-        guard member["kind"]?.string == "buildExpression",
-              let element = member["element"], element["valueKind"]?.string == "InitCall",
-              element["value"]?["type"]?.string == "AppIntents.AppShortcut" else {
-            throw Unsupported("\(name).appShortcuts has something other than AppShortcut(...)")
-        }
+    /// The arguments of an initializer call, by label.
+    static func arguments(_ call: JSONValue?) -> [String: JSONValue] {
         var arguments: [String: JSONValue] = [:]
-        for argument in element["value"]?["arguments"]?.array ?? [] {
+        for argument in call?["value"]?["arguments"]?.array ?? [] {
             arguments[argument["label"]?.string ?? ""] = argument
         }
-        guard let intentType = arguments["intent"]?["type"]?.string else {
-            throw Unsupported("\(name): an App Shortcut without an intent")
-        }
-        let action = String(intentType.split(separator: ".").last ?? "")
-        let known: Set = ["intent", "phrases", "shortTitle", "systemImageName"]
-        if let other = arguments.keys.sorted().first(where: { !known.contains($0) }) {
-            throw Unsupported("App Shortcut for \(action) sets `\(other)`")
-        }
-        guard let phrases = arguments["phrases"]?["value"]?.array else {
-            throw Unsupported("App Shortcut for \(action): phrases aren't an array literal")
-        }
-        return Shortcut(
-            action: action,
-            phrases: try phrases.map { try phrase($0, action: action) },
-            shortTitle: try literal(arguments["shortTitle"], "shortTitle of \(action)"),
-            systemImageName: try literal(arguments["systemImageName"], "systemImageName of \(action)")
-        )
-    }
-
-    private func phrase(_ value: JSONValue, action: String) throws -> String {
-        switch value["valueKind"]?.string {
-        case "RawLiteral":
-            return value["value"]?.string ?? ""
-        case "InterpolatedStringLiteral":
-            return try (value["value"]?["segments"]?.array ?? []).map { segment in
-                switch segment["valueKind"]?.string {
-                case "RawLiteral":
-                    return segment["value"]?.string ?? ""
-                case "Enum" where segment["value"]?["name"]?.string == "applicationName":
-                    return "${applicationName}"
-                default:
-                    throw Unsupported("a phrase of \(action) interpolates a parameter")
-                }
-            }.joined()
-        default:
-            throw Unsupported("a phrase of \(action) isn't a string literal")
-        }
-    }
-
-    // MARK: - Siri phrases (root.ssu.yaml)
-
-    /// The Siri phrases in the layout of Xcode's `appintentsnltrainingprocessor`, which
-    /// writes them with libyaml's emitter (block style, indentless sequences, quoting only
-    /// what needs it), as Yams does here. Keys keep Xcode's order, typo included.
-    private func ssuYAML(shortcuts: [Shortcut], titles: [String: String]) throws -> String {
-        let locale = Node(context.developmentLanguage)
-        func map(_ pairs: [(String, Node)]) -> Node {
-            .mapping(Node.Mapping(pairs.map { (Node($0.0), $0.1) }))
-        }
-        func training(_ utterances: [String]) -> Node {
-            map([("training", [map([("locale", locale), ("utterances", Node(utterances.map { Node($0) }))])])])
-        }
-        func expansion(_ name: String, _ synonyms: Node) -> Node {
-            map([
-                ("name", Node(name)),
-                ("type", "ssu/expansion"),
-                ("definitions", [map([("locale", locale), ("synomyms", synonyms)])]),
-            ])
-        }
-
-        var intents: [Node] = shortcuts.enumerated().map { index, shortcut in
-            map([
-                ("metadata", map([
-                    ("name", Node("\(shortcut.action)_\(index)")),
-                    ("title", Node(titles[shortcut.action] ?? shortcut.action)),
-                ])),
-                ("corpuses", training(shortcut.phrases.map {
-                    "{${+prefix} }" + $0.replacingOccurrences(of: "${applicationName}", with: "${+applicationName}")
-                })),
-            ])
-        }
-        intents.append(map([
-            ("metadata", map([("name", "+negative")])),
-            ("corpuses", training(["{${+prefix} }${+standardAppShortcutNegatives}"])),
-        ]))
-        let reference = { (name: String) in
-            map([("$ref", Node("ssu://Resources/\(name)/\(self.context.developmentLanguage).yaml"))])
-        }
-        let root = map([
-            ("apiVersion", "ssu/v1"),
-            ("nlu", map([("shortcuts", map([
-                ("bundleIdentifier", Node(context.bundleIdentifier)),
-                ("intents", Node(intents)),
-            ]))])),
-            ("variables", [
-                expansion("+applicationName", [Node(context.applicationName)]),
-                expansion("+prefix", reference("prefix")),
-                expansion("+standardAppShortcutNegatives", reference("standardAppShortcutNegatives")),
-            ]),
-        ])
-        return try Yams.serialize(node: root)
+        return arguments
     }
 }
 
-private struct Unsupported: Error {
+struct Unsupported: Error {
     var message: String
     init(_ message: String) { self.message = message }
 }
