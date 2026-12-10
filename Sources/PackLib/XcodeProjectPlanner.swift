@@ -161,7 +161,9 @@ public struct XcodeProjectPlanner: Sendable {
                 bundleID: module.bundleID,
                 infoPath: try writeInfoPlist(for: module),
                 resources: try resources(of: module),
-                entitlementsPath: try writeEntitlements(for: module)
+                entitlementsPath: try writeEntitlements(for: module),
+                metalSources: metalSources(of: module),
+                metalFlags: metalFlags(of: module)
             ))
         }
 
@@ -173,6 +175,8 @@ public struct XcodeProjectPlanner: Sendable {
             entitlementsPath: try writeEntitlements(for: appModule),
             resources: try resources(of: appModule),
             extensions: extensionSchemas.isEmpty ? nil : extensionSchemas,
+            metalSources: metalSources(of: appModule),
+            metalFlags: metalFlags(of: appModule),
             skipLSP: true,
             teamID: appModule.settings["DEVELOPMENT_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
         )
@@ -346,12 +350,16 @@ public struct XcodeProjectPlanner: Sendable {
             switch Self.language(of: source) {
             case .swift: swiftFiles.append(source)
             case .c, .cxx: break
-            case nil: skipped[source.pathExtension, default: []].append(source.lastPathComponent)
+            case nil:
+                // Shaders of the app and its extensions are compiled after the build (see metalSources(of:)).
+                if source.pathExtension == "metal" && module.target.kind != .framework
+                    && module.target.kind != .staticLibrary { continue }
+                skipped[source.pathExtension, default: []].append(source.lastPathComponent)
             }
         }
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
-            case "metal": "Metal shaders need Apple's Metal compiler"
+            case "metal": "shaders of frameworks aren't compiled yet"
             default: "xtool can't compile .\(ext) files"
             }
             warn("Skipping \(files.count) .\(ext) file(s) of '\(module.target.name)' (\(reason)): \(Self.list(files)).")
@@ -783,6 +791,42 @@ extension XcodeProjectPlanner {
         let data = try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
         try data.write(to: url)
         return url.path
+    }
+
+    /// The target's Metal shaders (Sources phase), compiled into `default.metallib` like Xcode.
+    func metalSources(of module: Module) -> [String]? {
+        let sources = module.target.sources
+            .filter { $0.pathExtension == "metal" && FileManager.default.fileExists(atPath: $0.path) }
+            .map(\.standardizedFileURL.path)
+        return sources.isEmpty ? nil : sources
+    }
+
+    /// metal flags from the target's MTL_* build settings, as Xcode passes them.
+    func metalFlags(of module: Module) -> [String]? {
+        guard metalSources(of: module) != nil else { return nil }
+        let settings = module.settings
+        var flags: [String] = []
+        switch settings["MTL_ENABLE_DEBUG_INFO"] {
+        case "INCLUDE_SOURCE": flags += ["-gline-tables-only", "-frecord-sources"]
+        case "YES": flags += ["-gline-tables-only"]
+        default: break
+        }
+        if let revision = settings["MTL_LANGUAGE_REVISION"],
+           let match = revision.wholeMatch(of: /Metal(\d)(\d)/) {
+            flags.append("-std=metal\(match.1).\(match.2)")
+        } else if let revision = settings["MTL_LANGUAGE_REVISION"], revision.hasPrefix("iOSMetal") {
+            flags.append("-std=ios-metal\(revision.dropFirst("iOSMetal".count).map(String.init).joined(separator: "."))")
+        }
+        for definition in Self.words(settings["MTL_PREPROCESSOR_DEFINITIONS"] ?? "") where definition != "$(inherited)" {
+            flags.append("-D\(definition)")
+        }
+        for path in Self.words(settings["MTL_HEADER_SEARCH_PATHS"] ?? "") where path != "$(inherited)" {
+            let url = URL(fileURLWithPath: path, relativeTo: module.target.sourceRoot).standardizedFileURL
+            flags.append("-I\(url.path)")
+        }
+        flags += Self.words(settings["MTL_COMPILER_FLAGS"] ?? "").filter { $0 != "$(inherited)" }
+        flags.append(settings["MTL_FAST_MATH"] == "NO" ? "-fno-fast-math" : "-ffast-math")
+        return flags
     }
 
     /// Paths to copy into the product's bundle root. Files that go into a subfolder of the
