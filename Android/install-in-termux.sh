@@ -10,7 +10,7 @@ pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib l
 rm -rf "$PREFIX/libexec/xtool"
 mkdir -p "$PREFIX/libexec/xtool"
 install -m 755 "$here/bin/xtool" "$PREFIX/libexec/xtool/xtool"
-for res in "$here"/bin/*.resources; do
+for res in "$here"/bin/*.resources "$here"/bin/*.bundle; do
     [[ -d "$res" ]] && cp -R "$res" "$PREFIX/libexec/xtool/"
 done
 rm -f "$PREFIX/bin/xtool"

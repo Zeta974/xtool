@@ -49,8 +49,9 @@ swift build -c release --product xtool \
 bin="$(swift build -c release --swift-sdk "$triple" --show-bin-path)/xtool"
 mkdir -p "$out_dir/xtool-android-aarch64/bin"
 cp "$bin" "$out_dir/xtool-android-aarch64/bin/xtool"
-# SwiftPM resource bundles (SwiftBuild's .xcspec files) must sit next to the binary.
-find "$(dirname "$bin")" -maxdepth 1 -name "*.resources" -exec cp -R {} "$out_dir/xtool-android-aarch64/bin/" \;
+# Resource bundles (SwiftBuild's .xcspec files) must sit next to the binary: .bundle when
+# built with SwiftBuild, .resources with the native build system.
+find "$(dirname "$bin")" -maxdepth 1 \( -name "*.resources" -o -name "*.bundle" \) -exec cp -R {} "$out_dir/xtool-android-aarch64/bin/" \;
 # ~245 MB with debug info; strip for the phone (keep the unstripped binary in .build).
 strip_tool="${ANDROID_NDK_HOME:+$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip}"
 "${strip_tool:-llvm-strip}" "$out_dir/xtool-android-aarch64/bin/xtool" || echo "warning: strip failed" >&2
