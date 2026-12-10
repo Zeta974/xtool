@@ -28,3 +28,12 @@ swiftc -O "$here/probe.swift" -o "$out/probe" -sdk "$sdk"
 "$out/probe" "${compiled[@]}" > "$out/hashes.txt"
 lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "${compiled[@]}" > "$out/trace.txt" 2>&1 || true
 grep -c '^HASH' "$out/trace.txt" || true
+# Which Core Data / momc functions read and write the optimized model (.omo)?
+{
+  lldb --batch -o "image lookup -r -s '(?i)(optimi[sz]ed|momv2|_PFModelMap|PFModelArchiv|fastModel|_PFModelUtilities)'" -- "$out/probe" 2>&1 | grep -E 'Summary|Address' | head -400
+  echo "== momc"
+  momc=$(xcrun -f momc)
+  echo "$momc"
+  otool -L "$momc" 2>&1 | head -40
+  ls "$(dirname "$momc")/../../usr/lib" 2>/dev/null | head -0
+} > "$out/omo-symbols.txt" 2>&1 || true
