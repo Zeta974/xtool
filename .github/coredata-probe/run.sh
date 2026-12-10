@@ -36,3 +36,18 @@ grep -c '^HASH' "$out/trace.txt" || true
   echo "$momc"
   otool -L "$momc" 2>&1 | head -40
 } > "$out/omo-disassembly.txt" 2>&1 || true
+# Core Data's own debug output for the optimized model layout (an override it reads at startup).
+{
+  defaults write -g com.apple.CoreData.OptimizedModelLayoutDebug -int 9
+  for m in TwoVersions OmoDefault; do
+    echo "=== momc $m"
+    mkdir -p "$out/debug/$m"
+    xcrun momc --sdkroot "$(xcrun --sdk iphoneos --show-sdk-path)" --iphoneos-deployment-target 18.0 \
+      --module Probe "$here/models/$m/Model.xcdatamodeld" "$out/debug/$m/" 2>&1
+    echo "=== load $m"
+    "$out/probe" "$out/debug/$m/Model.momd" 2>&1
+  done
+  defaults delete -g com.apple.CoreData.OptimizedModelLayoutDebug
+  echo "=== unified log"
+  log show --last 5m --style compact --predicate 'subsystem BEGINSWITH "com.apple.coredata" OR process == "momc"' 2>&1 | tail -3000
+} > "$out/omo-debug.txt" 2>&1 || true
