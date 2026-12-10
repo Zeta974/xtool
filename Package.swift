@@ -232,6 +232,7 @@ let package = Package(
                 .product(name: "Yams", package: "Yams"),
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
                 .product(name: "AssetKit", package: "AssetKit"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "Crypto", package: "swift-crypto"),
             ],
             swiftSettings: swiftSettings,
