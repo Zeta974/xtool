@@ -31,8 +31,7 @@ grep -c '^HASH' "$out/trace.txt" || true
 # Which Core Data / momc functions read and write the optimized model (.omo)?
 {
   lldb --batch -o "breakpoint set -n main" -o run \
-    -o "image lookup -r -s '(?i)(optimi[sz]|momv2|omo[A-Z_]|PFModelMap|_PFFast)' CoreData" -- "$out/probe" 2>&1 \
-    | grep -E 'Summary:' | sed 's/.*Summary: //' | sort -u | head -600
+    -o "image lookup -r -s '[Oo]ptimi[sz]|momv2|PFModelMap|[Ff]astModel'" -- "$out/probe" 2>&1 | tail -n +1 | head -3000
   echo "== momc"
   momc=$(xcrun -f momc)
   echo "$momc"
