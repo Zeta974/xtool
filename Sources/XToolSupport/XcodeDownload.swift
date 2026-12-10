@@ -89,10 +89,11 @@ struct DevSDKGetCommand: AsyncParsableCommand {
         commandName: "get",
         abstract: "Download Xcode from Apple and install its SDK",
         discussion: """
-        Shows Apple's download link for the Xcode version and opens it in the browser (signing \
-        in with your Apple ID is needed). When the download is complete, installs the SDK as \
-        `xtool sdk install` does. Without a version, uses the Xcode version of the project in \
-        the current directory, so its apps build like that Xcode's.
+        Downloads the Xcode version with the Apple ID xtool is logged in with (`xtool auth \
+        login`) and installs its SDK as `xtool sdk install` does. If that isn't possible, \
+        shows Apple's download link, opens it in the browser and installs the SDK once the \
+        download is complete. Without a version, uses the Xcode version of the project in the \
+        current directory, so its apps build like that Xcode's.
         """
     )
 
@@ -107,6 +108,40 @@ struct DevSDKGetCommand: AsyncParsableCommand {
 
     @Flag(help: "Install a slim SDK (uses less disk space). Slim SDKs cannot be updated in place.")
     var slim = false
+
+    @Flag(help: "Download in the browser instead of with the Apple ID xtool is logged in with")
+    var browser = false
+
+    @Flag(help: "Fail instead of falling back to the browser when the Apple ID download fails")
+    var noBrowser = false
+
+    @Flag(help: "Keep the downloaded Xcode .xip after installing the SDK")
+    var keepDownload = false
+
+    /// Downloads Xcode with the Apple ID of `xtool auth login`, like `xtool metal-toolchain
+    /// install` does. Returns nil (after saying why) when that isn't possible, so the browser
+    /// link is offered instead.
+    private func downloadWithAppleID(xcode: String, sdk: String) async -> URL? {
+        do {
+            let session = try AppleDeveloperDownload()
+            d.out.print("Looking up Xcode \(xcode) with your Apple ID (\(session.appleID))")
+            let downloads = try await session.listDownloads()
+            // e.g. "Xcode 26.3"; its .xip's path, else the usual one.
+            let path = downloads.first { $0.name == "Xcode \(xcode)" }?.files?
+                .compactMap(\.remotePath).first { $0.hasSuffix(".xip") }
+            let url = path.flatMap { URL(string: "https://download.developer.apple.com\($0)") }
+                ?? XcodeDownload.url(forXcode: xcode)
+            d.out.print("Xcode \(xcode) has the iOS \(sdk) SDK (several GB to download).")
+            let destination = XToolCache.directory
+                .appendingPathComponent("downloads", isDirectory: true)
+                .appendingPathComponent(url.lastPathComponent)
+            try await session.download(url, to: destination)
+            return destination
+        } catch {
+            d.out.print("Couldn't download it with your Apple ID: \(error)")
+            return nil
+        }
+    }
 
     func run() async throws {
         let xcode: String
@@ -125,6 +160,22 @@ struct DevSDKGetCommand: AsyncParsableCommand {
         if let installed = try DarwinSDK.installed(matching: sdk), installed.iOSVersion == sdk {
             d.out.print("The SDK \(installed.displayName) is already installed (see `xtool sdk list`).")
             return
+        }
+
+        if browser, noBrowser {
+            throw Console.Error("--browser and --no-browser can't be used together.")
+        }
+        if !browser, !noWait, let file = await downloadWithAppleID(xcode: xcode, sdk: sdk) {
+            try await InstallSDKOperation(path: file.path, slim: slim).run()
+            if keepDownload {
+                d.out.print("Kept \(file.path).")
+            } else {
+                try? FileManager.default.removeItem(at: file)
+            }
+            return
+        }
+        if noBrowser {
+            throw Console.Error("Couldn't download Xcode \(xcode) with your Apple ID.")
         }
 
         let url = XcodeDownload.url(forXcode: xcode)
