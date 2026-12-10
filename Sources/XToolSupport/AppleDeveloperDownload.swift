@@ -49,7 +49,7 @@ struct AppleDeveloperDownload {
         request.headerFields[.userAgent] = "Xcode"
         request.headerFields[.accept] = "application/json, text/plain, */*"
         request.headerFields[.init(DeviceInfo.xcodeVersionKey)!] = DeviceInfo.xcodeVersion
-        request.headerFields[.init("X-Apple-App-Info")!] = AppTokenKey.xcode.rawValue
+        request.headerFields[.init("X-Apple-App-Info")!] = "com.apple.gs.xcode.auth"
         request.headerFields[.init("X-Apple-I-Identity-Id")!] = login.adsid
         request.headerFields[.init("X-Apple-GS-Token")!] = login.token
         for (key, value) in anisette.dictionary {
