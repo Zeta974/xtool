@@ -88,7 +88,9 @@ public struct Planner: Sendable {
             idSpecifier: schema.idSpecifier,
             iconPath: schema.iconPath,
             rootResources: schema.resources,
-            entitlementsPath: schema.entitlementsPath
+            entitlementsPath: schema.entitlementsPath,
+            metalSources: schema.metalSources,
+            metalFlags: schema.metalFlags
         )
 
         let extensionProducts: [Plan.Product]
@@ -105,7 +107,9 @@ public struct Planner: Sendable {
                             iconPath: nil,
                             rootResources: ext.resources,
                             entitlementsPath: ext.entitlementsPath,
-                            parentInfoPlist: app.infoPlist
+                            parentInfoPlist: app.infoPlist,
+                            metalSources: ext.metalSources,
+                            metalFlags: ext.metalFlags
                         )
                     }
                 }
@@ -128,7 +132,9 @@ public struct Planner: Sendable {
         iconPath: String?,
         rootResources: [String]?,
         entitlementsPath: String?,
-        parentInfoPlist: [String: any Sendable]? = nil
+        parentInfoPlist: [String: any Sendable]? = nil,
+        metalSources: [String]? = nil,
+        metalFlags: [String]? = nil
     ) async throws -> Plan.Product {
         let library = try selectLibrary(
             from: graph.root.products?.filter { $0.type == .autoLibrary } ?? [],
@@ -242,7 +248,7 @@ public struct Planner: Sendable {
             iconPath: iconPath,
             entitlementsPath: entitlementsPath,
             mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" },
-            modules: library.targets
+            modules: library.targets, metalSources: metalSources ?? [], metalFlags: metalFlags
         )
     }
 
@@ -393,6 +399,10 @@ public struct Plan: Sendable {
         /// Swift modules of the product's own targets (not its dependencies), whose App
         /// Intents go into its `Metadata.appintents`, like an Xcode target's sources.
         public var modules: [String] = []
+        /// Metal shaders to compile into the product's `default.metallib`.
+        public var metalSources: [String] = []
+        /// Flags for `metalSources`; `nil` means Xcode's defaults for the configuration.
+        public var metalFlags: [String]?
 
         public var targetName: String {
             "\(self.product)-\(self.type.targetSuffix)"
