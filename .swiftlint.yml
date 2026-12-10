@@ -73,3 +73,5 @@ included:
   - macOS/XToolMac
 excluded:
   - Sources/DeveloperAPI/Generated
+  # adapted from swift-build/SwiftPM, like upstream xtool 2.0
+  - Sources/XPIF
