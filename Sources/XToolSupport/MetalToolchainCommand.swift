@@ -28,18 +28,31 @@ struct MetalToolchainInstallCommand: AsyncParsableCommand {
 
     @Argument(
         help: """
-        Path to Apple's Metal Developer Tools for Windows installer (.exe). \
-        Get it from https://developer.apple.com/download/all/?q=metal%20developer%20tools%20for%20windows
+        Path to Apple's Metal Developer Tools for Windows installer (.exe). Without it, xtool \
+        downloads it: with your xtool Apple ID login if Apple accepts it, else through your browser.
         """,
         completion: .file(extensions: ["exe"])
     )
-    var installerPath: String
+    var installerPath: String?
+
+    @Flag(help: "Download the installer through the browser, without trying the Apple ID login.")
+    var browser = false
 
     func run() async throws {
-        try await MetalToolchain().install(
-            installer: URL(fileURLWithPath: installerPath),
-            log: { d.out.print($0) }
-        )
+        #if os(macOS)
+        d.out.print("On macOS xtool uses Xcode's Metal toolchain: xcodebuild -downloadComponent metalToolchain")
+        #else
+        let installer: URL
+        if let installerPath {
+            installer = URL(fileURLWithPath: installerPath)
+        } else {
+            installer = try await MetalInstallerDownload(log: { d.out.print($0) }).fetch(
+                into: d.persistentDirectory.appendingPathComponent("metal-installer", isDirectory: true),
+                useAppleID: !browser
+            )
+        }
+        try await MetalToolchain().install(installer: installer, log: { d.out.print($0) })
+        #endif
     }
 }
 

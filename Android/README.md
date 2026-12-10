@@ -27,11 +27,15 @@ xtool compiles `.metal` files into `default.metallib` like Xcode, with Apple's
 
 ```sh
 pkg install x11-repo && pkg install hangover-wine 7zip
-# Installer: https://developer.apple.com/download/all/?q=metal%20developer%20tools%20for%20windows
-xtool metal-toolchain install /sdcard/Download/<installer>.exe
+xtool metal-toolchain install            # finds or downloads the installer (see below)
+xtool metal-toolchain install <installer>.exe   # or give it yourself
 xtool metal-toolchain status
 ```
 
+- Without a path, `install` first tries your `xtool auth` Apple ID login to download Apple's installer
+  (experimental: Apple may not accept Xcode's login token for downloads). Otherwise it uses a Metal
+  installer already in your Download folder, or opens Apple's download page and waits for it there
+  (run `termux-setup-storage` once so xtool can see that folder).
 - The installer is unpacked with 7-Zip rather than run, because Hangover's 32-bit emulation fails on Android.
 - Termux's `hangover-wine` 11.16 ships without Hangover's emulator DLLs (`libarm64ecfex.dll` etc.), so
   `install` fetches them from Hangover's GitHub release (about 2.3 MB via range requests, checksum-verified).

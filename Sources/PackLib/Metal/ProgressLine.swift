@@ -11,22 +11,26 @@ import Darwin
 /// A one-line progress display on stderr, in the style of xtool's other steps:
 /// `[Compiling Shaders.metal] 12s`, `[Downloading emulators] 45%`. When stderr isn't a
 /// terminal only the final line is written, so logs stay readable.
-struct ProgressLine: Sendable {
-    var label: String
+public struct ProgressLine: Sendable {
+    public var label: String
 
-    static var isInteractive: Bool { isatty(STDERR_FILENO) != 0 }
+    public init(label: String) {
+        self.label = label
+    }
 
-    func update(_ status: String) {
+    public static var isInteractive: Bool { isatty(STDERR_FILENO) != 0 }
+
+    public func update(_ status: String) {
         guard Self.isInteractive else { return }
         stderrPrint("\r\u{1B}[K[\(label)] \(status)", terminator: "")
     }
 
-    func finish(_ status: String) {
+    public func finish(_ status: String) {
         stderrPrint("\(Self.isInteractive ? "\r\u{1B}[K" : "")[\(label)] \(status)")
     }
 
     /// Runs `work` while showing how long it has been running (updated every second).
-    func timed<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
+    public func timed<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
         let start = ContinuousClock.now
         let ticker = Task {
             while !Task.isCancelled {
@@ -48,12 +52,12 @@ struct ProgressLine: Sendable {
         }
     }
 
-    static func format(_ duration: Duration) -> String {
+    public static func format(_ duration: Duration) -> String {
         let seconds = Int(duration.components.seconds)
         return seconds < 60 ? "\(seconds)s" : "\(seconds / 60)m \(seconds % 60)s"
     }
 
-    static func percent(_ done: Int, of total: Int) -> String {
+    public static func percent(_ done: Int, of total: Int) -> String {
         guard total > 0 else { return "0%" }
         let mb = { (bytes: Int) in String(format: "%.1f", Double(bytes) / 1_000_000) }
         return "\(done * 100 / total)% (\(mb(done))/\(mb(total)) MB)"
