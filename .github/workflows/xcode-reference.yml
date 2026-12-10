@@ -1,0 +1,138 @@
+name: Xcode reference build
+
+# Builds the small test apps in Tests/XToolTests/Fixtures (the ones with an XcodeGen
+# project.yml) with real Xcode, so xtool's output for the same app can be compared with
+# Xcode's file by file. Goal: xtool's output matches Xcode 1:1.
+#
+# Each fixture is built once per content: the result is kept as a release of this repo
+# (tag xcode-ref-<fixture>-<tree hash>-xcode<version>), and a fixture that already has one
+# isn't built again, so a push that doesn't change a fixture stops after a few seconds on
+# Linux, before any Mac starts.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - Tests/XToolTests/Fixtures/*/project.yml
+      - Tests/XToolTests/Fixtures/*/*/**
+      - .github/workflows/xcode-reference.yml
+  workflow_dispatch:
+    inputs:
+      xcode:
+        description: Xcode version installed on the runner (macos-26 has 26.0.1 to 26.6)
+        default: "26.6"
+      rebuild:
+        description: Build again even if a fixture already has a reference
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  XCODE: ${{ inputs.xcode || '26.6' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      fixtures: ${{ steps.find.outputs.fixtures }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find fixtures without a reference
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild || false }}
+        run: |
+          list=()
+          for project in Tests/XToolTests/Fixtures/*/project.yml; do
+            dir=$(dirname "$project")
+            name=$(basename "$dir")
+            tree=$(git rev-parse "HEAD:$dir")
+            tag="xcode-ref-$(echo "$name" | tr '[:upper:]' '[:lower:]')-${tree:0:12}-xcode$XCODE"
+            if [ "$REBUILD" != "true" ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              echo "$name: reference $tag already exists." >> "$GITHUB_STEP_SUMMARY"
+            else
+              list+=("{\"name\":\"$name\",\"dir\":\"$dir\",\"tag\":\"$tag\"}")
+            fi
+          done
+          echo "fixtures=[$(IFS=,; echo "${list[*]}")]" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.fixtures != '[]'
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: ${{ fromJSON(needs.check.outputs.fixtures) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode ${{ env.XCODE }}
+        run: |
+          if [ ! -d "/Applications/Xcode_$XCODE.app" ]; then
+            echo "::error::Xcode $XCODE isn't installed on this runner. Installed: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
+            exit 1
+          fi
+          sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+          xcodebuild -version
+
+      - name: Generate the Xcode project (XcodeGen)
+        working-directory: ${{ matrix.fixture.dir }}
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          xcodegen generate
+
+      - name: Build for iPhone with Xcode
+        working-directory: ${{ matrix.fixture.dir }}
+        env:
+          SCHEME: ${{ matrix.fixture.name }}
+        run: |
+          set -o pipefail
+          xcodebuild build -project "$SCHEME.xcodeproj" -scheme "$SCHEME" -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath "$GITHUB_WORKSPACE/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO | tee "$GITHUB_WORKSPACE/xcodebuild.log" | xcbeautify --renderer github-actions
+
+      - name: Package the reference
+        run: |
+          products="DerivedData/Build/Products/Debug-iphoneos"
+          app=$(find "$products" -maxdepth 1 -name '*.app' | head -1)
+          mkdir -p out
+          (cd "$(dirname "$app")" && zip -qry "$GITHUB_WORKSPACE/out/reference-app.zip" "$(basename "$app")")
+          {
+            echo "xcode: $(xcodebuild -version | tr '\n' ' ')"
+            echo "sdk: $(xcrun --sdk iphoneos --show-sdk-version)"
+            echo "commit: $GITHUB_SHA"
+            echo "app: $(basename "$app")"
+          } > out/README.txt
+          for car in $(find "$app" -name Assets.car); do
+            name=$(echo "${car#$app/}" | tr '/' '_')
+            xcrun --sdk iphoneos assetutil --info "$car" > "out/assetutil-$name.json" || true
+          done
+          # Intermediate files xtool's generators are checked against: App Intents inputs,
+          # and the Swift classes momc generates for Core Data entities.
+          (cd DerivedData/Build/Intermediates.noindex && find . \( -name '*.swiftconstvalues' \
+            -o -name '*.appintents' -o -name '*_const_extract_protocols.json' \
+            -o -path '*/CoreDataGenerated/*' \) -print \
+            | zip -qr@ "$GITHUB_WORKSPACE/out/intermediates.zip") || true
+          gzip -c xcodebuild.log > out/xcodebuild.log.gz
+          # Apple's own reading of each compiled Core Data model, to check xtool's against.
+          find "$app" -name '*.mom' | while read -r mom; do
+            name=$(echo "${mom#$app/}" | tr '/ ' '__')
+            plutil -convert xml1 -o "out/$name.xml" "$mom" || true
+          done
+
+      - name: Keep it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.fixture.tag }}
+          NAME: ${{ matrix.fixture.name }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" out/* --prerelease --target "$GITHUB_SHA" \
+            --title "Xcode reference: $NAME (Xcode $XCODE)" \
+            --notes "Built with real Xcode by the Xcode reference build workflow from $GITHUB_SHA."
+          echo "Reference kept as release $TAG." >> "$GITHUB_STEP_SUMMARY"

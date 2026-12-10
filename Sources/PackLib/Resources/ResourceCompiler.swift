@@ -42,6 +42,18 @@ struct ResourceCompiler: Sendable {
             consumed += catalogs + strings
         }
 
+        // Core Data models: `.xcdatamodeld` → `.momd`, `.xcdatamodel` → `.mom`, like momc.
+        for directory in [productDir] + bundles {
+            for model in Self.findModels(in: directory) {
+                do {
+                    try CoreDataModelCompiler().compileModel(at: model, into: model.deletingLastPathComponent(), warn: warn)
+                } catch {
+                    warn("could not compile Core Data model \(model.lastPathComponent) for \(product.product): \(error)")
+                }
+                try? fileManager.removeItem(at: model)
+            }
+        }
+
         var infoPlistAdditions: [String: any Sendable] = [:]
         if !mainCatalogs.isEmpty {
             infoPlistAdditions = await compileAssets(
@@ -91,6 +103,30 @@ struct ResourceCompiler: Sendable {
             warn("could not compile string catalog \(catalog.lastPathComponent) for \(product.product): \(error)")
             return []
         }
+    }
+
+    /// Finds Core Data models (`.xcdatamodeld`, `.xcdatamodel`) anywhere in `directory`.
+    static func findModels(in directory: URL) -> [URL] {
+        var models: [URL] = []
+        var pending = [directory]
+        while let current = pending.popLast() {
+            let children = (try? FileManager.default.contentsOfDirectory(
+                at: current,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            )) ?? []
+            for child in children.sorted(by: { $0.path < $1.path }) {
+                switch child.pathExtension {
+                case "xcdatamodeld", "xcdatamodel": models.append(child)
+                // Bundles are searched on their own; nested products aren't this product's.
+                case "xcassets", "bundle", "momd", "app", "appex", "framework": continue
+                default:
+                    if (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                        pending.append(child)
+                    }
+                }
+            }
+        }
+        return models
     }
 
     /// Finds `.xcassets` and `.xcstrings` anywhere in `directory`, without descending into catalogs.
