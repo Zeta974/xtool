@@ -49,11 +49,53 @@ indirect enum OrderedPlist: Sendable, Hashable {
         }
     }
 
-    /// Scalars are written once and shared, like CoreFoundation does; collections never are.
-    fileprivate var isUniqued: Bool {
-        switch self {
-        case .array, .dictionary: false
-        default: true
+}
+
+/// A value in the tree given to `BinaryPlistWriter`, with the identity of the object it
+/// stands for. CoreFoundation shares objects by pointer, not by value: two equal strings
+/// that were different objects are written twice. Nodes with the same `identity` (and
+/// equal values) stand for the same object.
+struct PlistNode: Sendable {
+    enum Value: Sendable {
+        case scalar(OrderedPlist)
+        case array([PlistNode])
+        case dictionary([(PlistNode, PlistNode)])
+    }
+
+    var value: Value
+    /// 0 for the default object of a value (constants, interned strings, tagged numbers).
+    var identity: Int = 0
+
+    static func string(_ value: String, identity: Int = 0) -> PlistNode {
+        PlistNode(value: .scalar(.string(value)), identity: identity)
+    }
+    static func integer(_ value: Int64, identity: Int = 0) -> PlistNode {
+        PlistNode(value: .scalar(.integer(value)), identity: identity)
+    }
+    static func real(_ value: Double, identity: Int = 0) -> PlistNode {
+        PlistNode(value: .scalar(.real(value)), identity: identity)
+    }
+    static func bool(_ value: Bool) -> PlistNode { PlistNode(value: .scalar(.bool(value))) }
+    static func data(_ value: Data, identity: Int = 0) -> PlistNode {
+        PlistNode(value: .scalar(.data(value)), identity: identity)
+    }
+    static func uid(_ value: UInt64) -> PlistNode { PlistNode(value: .scalar(.uid(value))) }
+    static func array(_ items: [PlistNode]) -> PlistNode { PlistNode(value: .array(items)) }
+    static func dictionary(_ pairs: [(PlistNode, PlistNode)]) -> PlistNode {
+        PlistNode(value: .dictionary(pairs))
+    }
+
+    init(value: Value, identity: Int = 0) {
+        self.value = value
+        self.identity = identity
+    }
+
+    /// A tree whose equal scalars are all one object.
+    init(_ plist: OrderedPlist) {
+        switch plist {
+        case .array(let items): value = .array(items.map(PlistNode.init))
+        case .dictionary(let pairs): value = .dictionary(pairs.map { (PlistNode($0.0), PlistNode($0.1)) })
+        default: value = .scalar(plist)
         }
     }
 }
@@ -61,33 +103,59 @@ indirect enum OrderedPlist: Sendable, Hashable {
 /// Writes `bplist00` files the way CoreFoundation's `__CFBinaryPlistWrite` does: objects
 /// are numbered depth first (a dictionary's keys, then its values), scalars are shared, and
 /// integer and reference sizes are the smallest that fit.
+/// Writes `bplist00` files the way CoreFoundation's `__CFBinaryPlistWrite` does: objects
+/// are numbered depth first (a dictionary's keys, then its values). A string, number or data
+/// object is written once and shared. Booleans and keyed-archiver UIDs are written again on
+/// every visit, but references point to the first copy. Integer and reference sizes are the
+/// smallest that fit.
 enum BinaryPlistWriter {
     static func data(_ root: OrderedPlist) -> Data {
+        data(PlistNode(root))
+    }
+
+    static func data(_ root: PlistNode) -> Data {
+        struct Key: Hashable {
+            var value: OrderedPlist
+            var identity: Int
+        }
         var objects: [OrderedPlist] = []
-        var uniqued: [OrderedPlist: Int] = [:]
         var refs: [[Int]] = []
+        var first: [Key: Int] = [:]
 
         @discardableResult
-        func flatten(_ value: OrderedPlist) -> Int {
-            if value.isUniqued, let existing = uniqued[value] { return existing }
-            let index = objects.count
-            objects.append(value)
-            refs.append([])
-            if value.isUniqued { uniqued[value] = index }
-            switch value {
+        func flatten(_ node: PlistNode) -> Int {
+            switch node.value {
+            case .scalar(let value):
+                let key = Key(value: value, identity: node.identity)
+                let repeated: Bool
+                switch value {
+                case .bool, .uid: repeated = true
+                default: repeated = false
+                }
+                if !repeated, let existing = first[key] { return existing }
+                let index = objects.count
+                objects.append(value)
+                refs.append([])
+                if let existing = first[key] { return existing }
+                first[key] = index
+                return index
             case .array(let items):
+                let index = objects.count
+                objects.append(.array([]))
+                refs.append([])
                 refs[index] = items.map { flatten($0) }
+                return index
             case .dictionary(let pairs):
+                let index = objects.count
+                objects.append(.dictionary([]))
+                refs.append([])
                 let keys = pairs.map { flatten($0.0) }
                 let values = pairs.map { flatten($0.1) }
                 refs[index] = keys + values
-            default:
-                break
+                return index
             }
-            return index
         }
         flatten(root)
-
         let refSize = byteCount(UInt64(objects.count))
         var out = Data("bplist00".utf8)
         var offsets: [Int] = []
@@ -136,11 +204,11 @@ enum BinaryPlistWriter {
             let size = byteCount(value)
             out.append(0x80 | UInt8(size - 1))
             appendBigEndian(value, size: size, to: &out)
-        case .array(let items):
-            writeMarker(0xA0, count: items.count, to: &out)
+        case .array:
+            writeMarker(0xA0, count: refs.count, to: &out)
             for ref in refs { appendBigEndian(UInt64(ref), size: refSize, to: &out) }
-        case .dictionary(let pairs):
-            writeMarker(0xD0, count: pairs.count, to: &out)
+        case .dictionary:
+            writeMarker(0xD0, count: refs.count / 2, to: &out)
             for ref in refs { appendBigEndian(UInt64(ref), size: refSize, to: &out) }
         }
     }

@@ -1,0 +1,56 @@
+name: Core Data probe
+
+# Research for xtool's Core Data model compiler: compiles small models with Apple's momc
+# and records what Core Data does with them (entity/property version hashes and the bytes
+# it hashes, the compiled .mom/.omo files). Runs on a Mac only when the probe changes; the
+# result is kept as a release (coredata-probe-<tree hash>), so the same probe runs once.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/coredata-probe/**
+      - .github/workflows/coredata-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      exists: ${{ steps.tag.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse HEAD:.github/coredata-probe)
+          tag="coredata-probe-${tree:0:12}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  probe:
+    needs: check
+    if: needs.check.outputs.exists != 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version
+      - run: .github/coredata-probe/run.sh
+      - name: Keep it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          (cd out && zip -qr ../coredata-probe.zip .)
+          gh release create "$TAG" coredata-probe.zip --prerelease --target "$GITHUB_SHA" \
+            --title "Core Data probe ($TAG)" --notes "Output of .github/coredata-probe/run.sh at $GITHUB_SHA."
