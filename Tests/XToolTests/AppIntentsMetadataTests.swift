@@ -117,7 +117,7 @@ private let probe = URL(fileURLWithPath: #filePath)
     )
     let result = try #require(AppIntentsMetadata(context: context).generate(entries: entries))
     #expect(result.unsupported.count == 1)
-    #expect(result.unsupported.first?.contains("interpolates a parameter") == true)
+    #expect(result.unsupported.first?.contains("interpolates something other than a parameter") == true)
 
     // Say Hello is still indexed exactly as Xcode indexes it alone.
     let xcode = probe.appendingPathComponent("Xcode/Metadata.appintents")
@@ -204,4 +204,54 @@ private func makeProbeProduct() async throws -> (step: AppIntentsPackStep, app: 
     #expect(try Data(contentsOf: bundled.appendingPathComponent("nlu/nlu.lzfse")) == nlu)
     let contents = try FileManager.default.contentsOfDirectory(atPath: bundled.path).sorted()
     #expect(contents == ["extract.actionsdata", "nlu"])
+}
+
+private let convoy = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/ConvoyIntentsProbe")
+
+/// Xcode lists `resolvableInputTypes` in a different order from one build to the next.
+private func normalized(_ value: JSONValue) -> JSONValue {
+    switch value {
+    case .object(let object):
+        var object = object.mapValues(normalized)
+        if case .array(let types)? = object["resolvableInputTypes"] {
+            object["resolvableInputTypes"] = .array(types.sorted { $0.serialized() < $1.serialized() })
+        }
+        return .object(object)
+    case .array(let values):
+        return .array(values.map(normalized))
+    default:
+        return value
+    }
+}
+
+/// fixtures/ConvoyIntentsProbe of xtool-android-port (Convoy's intents, entity, query, enum
+/// and App Shortcuts with French phrases), built by Xcode 26.3 (17C529, iOS 26.2 SDK).
+@Test func appIntentsMetadataMatchesXcodeForConvoy() throws {
+    var entries: [JSONValue] = []
+    for name in ["ConvoyIntents", "ConvoyShortcuts", "ProbeApp", "TripEntity"] {
+        let data = try Data(contentsOf: convoy.appendingPathComponent("\(name).swiftconstvalues"))
+        entries += try JSONValue(parsing: data).array ?? []
+    }
+    let context = AppIntentsMetadata.Context(
+        bundleIdentifier: "app.convoy.ios",
+        applicationName: "Convoy",
+        developmentLanguage: "en",
+        toolsVersion: "17C529",
+        localizations: AppIntentsPackStep.localizations(in: convoy.appendingPathComponent("Xcode"))
+    )
+    let result = try #require(AppIntentsMetadata(context: context).generate(entries: entries))
+    #expect(result.unsupported.isEmpty)
+    #expect(result.actions.count == 8)
+
+    let xcode = convoy.appendingPathComponent("Xcode/Metadata.appintents")
+    let expected = try JSONValue(parsing: Data(contentsOf: xcode.appendingPathComponent("extract.actionsdata")))
+    let actual = try JSONValue(parsing: try #require(result.files["extract.actionsdata"]))
+    #expect(normalized(actual).serialized() == normalized(expected).serialized())
+    for name in ["version.json", "root.ssu.yaml"] {
+        let expected = try String(contentsOf: xcode.appendingPathComponent(name), encoding: .utf8)
+        let actual = result.files[name].flatMap { String(data: $0, encoding: .utf8) }
+        #expect(actual == expected, "\(name) differs from Xcode's")
+    }
 }
