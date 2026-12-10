@@ -113,3 +113,16 @@ jobs:
             --prerelease --target "$GITHUB_SHA" \
             --title "xtool for Android: CoreDevice (iOS 17+) preview" \
             --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`XTOOL_UPDATE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/android-coredevice-preview/xtool-android-aarch64.tar.gz xtool-update\`"
+
+      - name: Publish a build of this branch ("android-branch-<branch>" prerelease)
+        # For testing a branch or PR on the phone: `xtool-update --branch <name>` / `--pr <number>`.
+        if: github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-22r9zr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-branch-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "xtool for Android: ${GITHUB_REF_NAME} (test build)" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update --branch ${GITHUB_REF_NAME}\`"
