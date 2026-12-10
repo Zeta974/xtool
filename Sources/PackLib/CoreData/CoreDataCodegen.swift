@@ -185,7 +185,9 @@ struct CoreDataCodegen: Sendable {
 
     /// The Swift type Xcode declares for a property. Scalars (`usesScalarValueType`) are
     /// never optional; objects always are.
-    func swiftType(of property: CoreDataModel.Property) -> String? {
+    func swiftType( // swiftlint:disable:this cyclomatic_complexity
+        of property: CoreDataModel.Property
+    ) -> String? {
         switch property.kind {
         case .relationship:
             if property.isToMany { return property.isOrdered ? "NSOrderedSet?" : "NSSet?" }

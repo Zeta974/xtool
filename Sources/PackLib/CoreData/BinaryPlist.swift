@@ -179,7 +179,9 @@ enum BinaryPlistWriter {
         return out
     }
 
-    private static func write(_ object: OrderedPlist, refs: [Int], refSize: Int, to out: inout Data) {
+    private static func write( // swiftlint:disable:this cyclomatic_complexity
+        _ object: OrderedPlist, refs: [Int], refSize: Int, to out: inout Data
+    ) {
         switch object {
         case .string(let string):
             if string.allSatisfy(\.isASCII) {

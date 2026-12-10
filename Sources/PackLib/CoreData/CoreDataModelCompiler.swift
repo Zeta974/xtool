@@ -7,7 +7,7 @@ import Foundation
 /// The archive is written byte for byte like momc 26.6 writes it: the key order of every
 /// dictionary, where each object lands in `$objects`, and which strings and numbers are
 /// shared all follow Apple's NSKeyedArchiver and CoreFoundation (see `KeyedArchiver`).
-struct CoreDataModelCompiler {
+struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
     /// `CDMCompilerToolVersion` and `CDMCompilerXcodeVersion` of the momc being matched.
     var toolVersion: Double = 24902
     var xcodeVersion: Int64 = 260_600
@@ -51,7 +51,9 @@ struct CoreDataModelCompiler {
             }
 
             var fields: [(key: String, value: ArchiveValue)] = [
-                ("NSEntities", .object(dictionary("NSMutableDictionary", model.entities.map { ($0.name, .object(entities[$0.name])) }))),
+                ("NSEntities", .object(dictionary("NSMutableDictionary", model.entities.map {
+                    ($0.name, .object(entities[$0.name]))
+                }))),
                 ("CDMCompilerToolVersion", .inline(.real(compiler.toolVersion))),
                 ("CDMCompilerXcodeVersion", .inline(.integer(compiler.xcodeVersion))),
             ]
@@ -66,7 +68,8 @@ struct CoreDataModelCompiler {
             }
             fields.append(("NSFetchRequestTemplates", .object(templates.isEmpty ? nil : dictionary("NSMutableDictionary", templates))))
             let identifier = model.attributes["userDefinedModelVersionIdentifier"] ?? ""
-            fields.append(("NSVersionIdentifiers", .object(ArchiveObject("NSSet", [("NS.objects", .references([.string(identifier)]))]))))
+            fields.append(("NSVersionIdentifiers", .object(ArchiveObject("NSSet", [("NS.objects",
+                .references([.string(identifier)]))]))))
             managedObjectModel.fields = fields
             return managedObjectModel
         }
@@ -88,7 +91,9 @@ struct CoreDataModelCompiler {
             var fields: [(key: String, value: ArchiveValue)] = [
                 ("NSEntityName", .string(entity.name)),
                 ("NSSuperentity", .conditional(entity.parentEntity.flatMap { entities[$0] })),
-                ("NSSubentities", .object(dictionary("NSMutableDictionary", subentities.map { ($0.name, .object(entities[$0.name])) }))),
+                ("NSSubentities", .object(dictionary("NSMutableDictionary", subentities.map {
+                    ($0.name, .object(entities[$0.name]))
+                }))),
                 ("NSProperties", .object(dictionary("NSMutableDictionary", properties))),
                 ("NSUserInfo", .object(userInfo(entity.userInfo) ?? emptyDictionary)),
             ]
@@ -100,7 +105,8 @@ struct CoreDataModelCompiler {
             }
             if !entity.fetchIndexes.isEmpty {
                 let indexes = entity.fetchIndexes.map { fetchIndex($0, of: object) }
-                fields.append(("NSFetchIndexDescriptions", .object(ArchiveObject("NSMutableArray", [("NS.objects", .references(indexes))]))))
+                fields.append(("NSFetchIndexDescriptions", .object(ArchiveObject("NSMutableArray", [("NS.objects",
+                    .references(indexes))]))))
                 fields.append(("NSCompoundIndexes", .object(ArchiveObject("NSMutableArray", [("NS.objects", .references([]))]))))
             }
             if entity.isAbstract {
@@ -153,7 +159,9 @@ struct CoreDataModelCompiler {
             return value
         }
 
-        private func attribute(_ property: CoreDataModel.Property, of entity: ArchiveObject) throws -> ArchiveObject {
+        private func attribute( // swiftlint:disable:this cyclomatic_complexity
+            _ property: CoreDataModel.Property, of entity: ArchiveObject
+        ) throws -> ArchiveObject {
             let typeName = property.attributeType ?? "Undefined"
             guard let type = Self.attributeTypes[typeName] else {
                 throw ModelError(description: "attribute '\(property.name)' has an unknown type '\(typeName)'")
@@ -167,20 +175,24 @@ struct CoreDataModelCompiler {
             let maximum = property.attributes["maxValueString"]
             if typeName == "String" {
                 if let minimum {
-                    predicates.append(.object(comparison(keyPath("length"), constant(try number(minimum, typeName: "Integer 64")), type: 3)))
+                    let value = try number(minimum, typeName: "Integer 64")
+                    predicates.append(.object(comparison(keyPath("length"), constant(value), type: 3)))
                     warnings.append(.number(.integer(1670)))
                 }
                 if let maximum {
-                    predicates.append(.object(comparison(keyPath("length"), constant(try number(maximum, typeName: "Integer 64")), type: 1)))
+                    let value = try number(maximum, typeName: "Integer 64")
+                    predicates.append(.object(comparison(keyPath("length"), constant(value), type: 1)))
                     warnings.append(.number(.integer(1660)))
                 }
             } else if Self.numericTypes.contains(typeName) {
                 if let minimum {
-                    predicates.append(.object(comparison(.object(selfExpression), constant(try number(minimum, typeName: typeName)), type: 3)))
+                    let value = try number(minimum, typeName: typeName)
+                    predicates.append(.object(comparison(.object(selfExpression), constant(value), type: 3)))
                     warnings.append(.number(.integer(1620)))
                 }
                 if let maximum {
-                    predicates.append(.object(comparison(.object(selfExpression), constant(try number(maximum, typeName: typeName)), type: 1)))
+                    let value = try number(maximum, typeName: typeName)
+                    predicates.append(.object(comparison(.object(selfExpression), constant(value), type: 1)))
                     warnings.append(.number(.integer(1610)))
                 }
             }
@@ -335,7 +347,8 @@ struct CoreDataModelCompiler {
         private func fetchRequest(_ element: CoreDataModel.Element) throws -> ArchiveObject {
             let entityName = element.attributes["entity"] ?? ""
             guard let entity = entities[entityName] else {
-                throw ModelError(description: "fetch request '\(element.attributes["name"] ?? "")' uses an unknown entity '\(entityName)'")
+                throw ModelError(description: "fetch request '\(element.attributes["name"] ?? "")' "
+                    + "uses an unknown entity '\(entityName)'")
             }
             var predicate: ArchiveObject?
             if let text = element.attributes["predicateString"] {
@@ -530,7 +543,8 @@ struct CoreDataModelCompiler {
         "NSAttributeDescription": .init(
             keyInsertionOrder: ["_P", "NSIsOptional", "NSValidationPredicates", "NSIsTransient", "NSRenamingIdentifier", "NSEntity",
                                 "NSAttributeType", "NSUserInfo", "NSAttributeValueClassName", "NSDefaultValue", "NSValidationWarnings",
-                                "NSPropertyName", "NSValueTransformerName", "$class", "NSFlagsKey", "NSIndexedBySpotlight", "NSIsIndexed"],
+                                "NSPropertyName", "NSValueTransformerName", "$class", "NSFlagsKey", "NSIndexedBySpotlight",
+                                    "NSIsIndexed"],
             chain: ["NSAttributeDescription", "NSPropertyDescription", "NSObject"]),
         "NSRelationshipDescription": .init(
             keyInsertionOrder: ["NSMaxCount", "NSIsOptional", "NSPropertyName", "NSDestinationEntity", "_P", "NSEntity", "NSIsOrdered",
@@ -542,7 +556,8 @@ struct CoreDataModelCompiler {
                                 "NSRenamingIdentifier", "NSIsReadOnly", "NSFetchRequest", "NSEntity"],
             chain: ["NSFetchedPropertyDescription", "NSPropertyDescription", "NSObject"]),
         "NSFetchRequest": .init(
-            keyInsertionOrder: ["NSEntity", "NSAllocationType", "NSFetchLimit", "NSValuesToFetch", "NSRelationshipKeyPathsForPrefetching",
+            keyInsertionOrder: ["NSEntity", "NSAllocationType", "NSFetchLimit", "NSValuesToFetch",
+                "NSRelationshipKeyPathsForPrefetching",
                                 "NSPredicate", "NSFetchOffset", "NSHavingPredicate", "NSValuesToGroupBy", "NSSortDescriptors",
                                 "NSBatchSize", "$class", "NSResultType", "NSHasFetchRequestFlags", "NSFetchRequestFlags"],
             chain: ["NSFetchRequest", "NSPersistentStoreRequest", "NSObject"]),
