@@ -42,7 +42,7 @@ struct MetalInstallerDownload {
             $0.name.localizedCaseInsensitiveContains("metal developer tools")
                 && $0.name.localizedCaseInsensitiveContains("windows")
         }
-        guard let newest = candidates.max(by: { Self.version(in: $0.name) < Self.version(in: $1.name) }),
+        guard let newest = candidates.max(by: { Self.version(in: $0.name).lexicographicallyPrecedes(Self.version(in: $1.name)) }),
               let file = newest.files?.first(where: { $0.remotePath?.lowercased().hasSuffix(".exe") == true }),
               let remotePath = file.remotePath else {
             throw Console.Error("no Metal Developer Tools for Windows installer in Apple's download list")
