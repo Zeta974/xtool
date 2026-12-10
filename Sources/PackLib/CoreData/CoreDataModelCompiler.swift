@@ -673,12 +673,112 @@ extension CoreDataModelCompiler {
 }
 
 /// Core Data's version hashes (`NSEntityDescription.versionHash`).
+/// Core Data's version hashes (`NSEntityDescription.versionHash`), as momc writes them to
+/// `VersionInfo.plist`. Worked out from the bytes Core Data feeds to SHA-256 (logged with the
+/// `.github/coredata-probe` lldb probe):
+/// - property: SHA-256(name, [optional | transient << 1 | readOnly << 2, 0], versionHashModifier)
+/// - attribute: SHA-256(property hash, Int32 type, [1 if external binary storage])
+/// - relationship: SHA-256(property hash, destination, inverse, Int32 maxCount, Int32 minCount,
+///   [1, 0 if ordered])
+/// - entity: SHA-256(name, isAbstract, parent's hash, hashes of its non-transient attributes and
+///   relationships (inherited ones too) sorted by name, versionHashModifier, uniqueness constraints)
 enum CoreDataVersionHash {
-    struct UnknownError: Error, CustomStringConvertible {
-        var description: String { "Core Data version hashes aren't implemented yet" }
+    struct UnknownTypeError: Error, CustomStringConvertible {
+        var type: String
+        var description: String { "unknown Core Data attribute type '\(type)'" }
     }
 
     static func entityHashes(of model: CoreDataModel) throws -> [String: Data] {
-        throw UnknownError()
+        var hashes: [String: Data] = [:]
+        for entity in model.entities {
+            hashes[entity.name] = try hash(of: entity, in: model)
+        }
+        return hashes
+    }
+
+    static func hash(of entity: CoreDataModel.Entity, in model: CoreDataModel) throws -> Data {
+        var sha = SHA256()
+        sha.update(data: Data(entity.name.utf8))
+        sha.update(data: Data([entity.isAbstract ? 1 : 0]))
+        var properties = entity.properties
+        if let parentName = entity.parentEntity, let parent = model.entity(named: parentName) {
+            sha.update(data: try hash(of: parent, in: model))
+            properties += inheritedProperties(of: parent, in: model)
+        }
+        // Transient and fetched properties don't change the store, so they aren't hashed.
+        let stored = properties
+            .filter { $0.kind != .fetchedProperty && !$0.isTransient }
+            .sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
+        for property in stored {
+            sha.update(data: try hash(of: property))
+        }
+        if let modifier = entity.attributes["versionHashModifier"], !modifier.isEmpty {
+            sha.update(data: Data(modifier.utf8))
+        }
+        for constraint in entity.uniquenessConstraints {
+            for name in constraint {
+                sha.update(data: Data(name.utf8))
+            }
+        }
+        return Data(sha.finalize())
+    }
+
+    private static func inheritedProperties(
+        of entity: CoreDataModel.Entity, in model: CoreDataModel
+    ) -> [CoreDataModel.Property] {
+        var properties = entity.properties
+        if let parentName = entity.parentEntity, let parent = model.entity(named: parentName) {
+            properties += inheritedProperties(of: parent, in: model)
+        }
+        return properties
+    }
+
+    static func hash(of property: CoreDataModel.Property) throws -> Data {
+        var sha = SHA256()
+        sha.update(data: Data(property.name.utf8))
+        let readOnly = property.kind == .fetchedProperty
+        let transient = property.isTransient || property.kind == .fetchedProperty
+        let flags = (property.isOptional ? 1 : 0) | (transient ? 2 : 0) | (readOnly ? 4 : 0)
+        sha.update(data: Data([UInt8(flags), 0]))
+        if let modifier = property.attributes["versionHashModifier"], !modifier.isEmpty {
+            sha.update(data: Data(modifier.utf8))
+        }
+        let base = Data(sha.finalize())
+
+        switch property.kind {
+        case .fetchedProperty:
+            return base
+        case .attribute:
+            let typeName = property.attributeType ?? "Undefined"
+            guard let type = CoreDataModelCompiler.Builder.attributeTypes[typeName] else {
+                throw UnknownTypeError(type: typeName)
+            }
+            var attribute = SHA256()
+            attribute.update(data: base)
+            attribute.update(data: int32(type.code))
+            if property.attributes["allowsExternalBinaryDataStorage"] == "YES" {
+                attribute.update(data: Data([1]))
+            }
+            return Data(attribute.finalize())
+        case .relationship:
+            let maxCount = Int64(property.attributes["maxCount"] ?? (property.isToMany ? "0" : "1")) ?? 0
+            let minCount = Int64(property.attributes["minCount"] ?? "0") ?? 0
+            var relationship = SHA256()
+            relationship.update(data: base)
+            relationship.update(data: Data((property.destinationEntity ?? "").utf8))
+            if let inverse = property.attributes["inverseName"], !inverse.isEmpty {
+                relationship.update(data: Data(inverse.utf8))
+            }
+            relationship.update(data: int32(maxCount))
+            relationship.update(data: int32(minCount))
+            if property.isOrdered {
+                relationship.update(data: Data([1, 0]))
+            }
+            return Data(relationship.finalize())
+        }
+    }
+
+    private static func int32(_ value: Int64) -> Data {
+        withUnsafeBytes(of: Int32(truncatingIfNeeded: value).littleEndian) { Data($0) }
     }
 }

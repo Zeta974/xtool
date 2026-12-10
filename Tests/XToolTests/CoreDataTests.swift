@@ -87,3 +87,46 @@ func coreDataCompiledModelMatchesXcode(version: String) throws {
     let data = CoreDataModelCompiler().versionInfo(currentVersion: "Model 2", hashes: hashes)
     #expect(data == xcode)
 }
+
+@Test(arguments: ["Model", "Model 2"])
+func coreDataVersionHashesMatchXcode(version: String) throws {
+    let url = xcodeReference.appendingPathComponent("Model.momd/VersionInfo.plist")
+    let plist = try #require(
+        try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any]
+    )
+    let xcode = try #require(plist["NSManagedObjectModel_VersionHashes"] as? [String: [String: Data]])
+    let model = try CoreDataModelBundle(url: probeModel).model(version)
+    #expect(try CoreDataVersionHash.entityHashes(of: model) == xcode[version])
+}
+
+/// The small models of `.github/coredata-probe`, against the hashes Core Data computed for them
+/// (`version-hashes.txt`, from the probe's release).
+@Test func coreDataVersionHashesMatchCoreData() throws {
+    let models = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent(".github/coredata-probe/models")
+    let expected = try String(contentsOf: xcodeReference.appendingPathComponent("version-hashes.txt"), encoding: .utf8)
+    var model: CoreDataModel?
+    var checked = 0
+    for line in expected.split(separator: "\n") {
+        let words = line.split(separator: " ").map(String.init)
+        switch words[0] {
+        case "MODEL":
+            let bundle = try CoreDataModelBundle(url: models.appendingPathComponent("\(words[1])/Model.xcdatamodeld"))
+            model = try bundle.model(bundle.currentVersion)
+        case "ENTITY":
+            let model = try #require(model)
+            let entity = try #require(model.entity(named: words[1]))
+            #expect(try CoreDataVersionHash.hash(of: entity, in: model).base64EncodedString() == words[2], "\(line)")
+            checked += 1
+        default:
+            let names = words[1].split(separator: ".").map(String.init)
+            let entity = try #require(model?.entity(named: names[0]))
+            // Inherited properties are listed under the subentity too; check them on their own entity.
+            guard let property = entity.properties.first(where: { $0.name == names[1] }) else { continue }
+            #expect(try CoreDataVersionHash.hash(of: property).base64EncodedString() == words[2], "\(line)")
+            checked += 1
+        }
+    }
+    #expect(checked > 30)
+}
