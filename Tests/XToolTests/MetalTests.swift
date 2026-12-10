@@ -122,3 +122,85 @@ private func makeMetalTestDirectory() throws -> URL {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
+
+#if !os(macOS)
+/// Like Xcode, a rebuild compiles only shaders whose source or included headers changed, and
+/// relinks only when an .air changed. Uses a stand-in `wine` that records each metal call.
+@Test func unchangedShadersAreNotCompiledAgain() async throws {
+    let root = try makeMetalTestDirectory()
+    let toolchain = MetalToolchain(directory: root.appendingPathComponent("metal"))
+    try FileManager.default.createDirectory(
+        at: toolchain.metalExecutable.deletingLastPathComponent(), withIntermediateDirectories: true
+    )
+    try Data("fake".utf8).write(to: toolchain.metalExecutable)
+    try Data().write(to: toolchain.installMarker)
+
+    let log = root.appendingPathComponent("calls.log")
+    let wine = root.appendingPathComponent("fake-wine")
+    try #"""
+    #!/bin/sh
+    # $1 is metal.exe; the rest are metal's arguments, with Windows (Z:) paths.
+    shift
+    unix() { printf '%s\n' "$1" | sed -e 's|^Z:||' -e 's|\\|/|g'; }
+    if [ "$1" = "--version" ]; then echo "Apple metal version 32023.864 (fake)"; exit 0; fi
+    out=""; dep=""; inputs=""; mode=link
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -c) mode=compile ;;
+        -o) out=$(unix "$2"); shift ;;
+        -MF) dep=$(unix "$2"); shift ;;
+        -MT|-target|-isysroot) shift ;;
+        Z:*) inputs="$inputs $(unix "$1")" ;;
+      esac
+      shift
+    done
+    echo "$mode" >> "$CALL_LOG"
+    cat $inputs > "$out"
+    if [ -n "$dep" ]; then
+      src=$(echo $inputs)
+      # Shaders that #include "Common.h" depend on it.
+      grep -q Common.h "$src" || { echo "dependencies: $src" > "$dep"; exit 0; }
+      cat "$(dirname "$src")/Common.h" >> "$out"
+      printf 'dependencies: %s \\\n  Z:%s\n' "$(echo "$src" | sed 's|/|\\|g')" "$(dirname "$src" | sed 's|/|\\|g')\\Common.h" > "$dep"
+    fi
+    """#.write(to: wine, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wine.path)
+    setenv("XTOOL_WINE", wine.path, 1)
+    setenv("CALL_LOG", log.path, 1)
+    defer { unsetenv("XTOOL_WINE"); unsetenv("CALL_LOG") }
+
+    let shaders = root.appendingPathComponent("Shaders.metal")
+    let header = root.appendingPathComponent("Common.h")
+    try "#include \"Common.h\"\nkernel void k() {}\n".write(to: shaders, atomically: true, encoding: .utf8)
+    try "#define ONE 1\n".write(to: header, atomically: true, encoding: .utf8)
+    let other = root.appendingPathComponent("Other.metal")
+    try "kernel void o() {}\n".write(to: other, atomically: true, encoding: .utf8)
+
+    let compiler = MetalCompiler(
+        toolchain: toolchain, deploymentTarget: "17.0", warn: { _ in },
+        cacheDirectory: root.appendingPathComponent("cache")
+    )
+    func build() async throws -> [String] {
+        try? FileManager.default.removeItem(at: log)
+        let app = root.appendingPathComponent("App.app")
+        try? FileManager.default.removeItem(at: app)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        try await compiler.compile(sources: [shaders, other], flags: ["-ffast-math"], into: app)
+        #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent("default.metallib").path))
+        let calls = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        return calls.split(separator: "\n").map(String.init)
+    }
+
+    let first = try await build()
+    #expect(first == ["compile", "compile", "link"])
+    let unchanged = try await build()
+    #expect(unchanged.isEmpty)
+    // An included header changed: only the shader that includes it is compiled again, and
+    // the library is relinked because that .air changed.
+    try "#define ONE 2\n".write(to: header, atomically: true, encoding: .utf8)
+    let headerChanged = try await build()
+    #expect(headerChanged == ["compile", "link"])
+    let again = try await build()
+    #expect(again.isEmpty)
+}
+#endif

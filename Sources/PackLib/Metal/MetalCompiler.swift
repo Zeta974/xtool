@@ -1,4 +1,5 @@
 import Foundation
+import Crypto
 import Subprocess
 import XUtils
 
@@ -26,6 +27,11 @@ struct MetalCompiler: Sendable {
         }
     }
 
+    /// Where .air files, dependency lists and the linked library are kept between builds, so
+    /// an unchanged shader isn't compiled again (like Xcode's incremental builds). `nil`
+    /// compiles everything in a temporary folder.
+    var cacheDirectory: URL?
+
     func compile(sources: [URL], flags: [String], into productDir: URL) async throws {
         guard !sources.isEmpty else { return }
         guard toolchain.isInstalled else {
@@ -34,37 +40,116 @@ struct MetalCompiler: Sendable {
             \(MetalToolchain.notInstalledMessage)
             """)
         }
-        let version = try await toolchain.version()
-        Self.warnAboutParity(version: version, warn: warn)
+        let temporary = try TemporaryDirectory(name: "metal")
+        let work = cacheDirectory ?? temporary.url
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let toolchainID = try await toolchainIdentity(cache: work)
+        Self.warnAboutParity(version: toolchainID.version, warn: warn)
 
-        let work = try TemporaryDirectory(name: "metal")
-        let workURL = work.url
-        let shimSDK = try sdk.map { try sysroot(for: $0, in: workURL) }
+        let shimSDK = try sdk.map { try sysroot(for: $0, in: work.appendingPathComponent("sdk")) }
         var common = ["-target", "air64-apple-ios\(deploymentTarget)\(simulator ? "-simulator" : "")"]
         if let shimSDK { common += ["-isysroot", toolchain.windowsPath(shimSDK)] }
         let windowsFlags = flags.map(windowsFlag)
 
         var airFiles: [URL] = []
         var usedNames: Set<String> = []
+        var upToDate = 0
         for (index, source) in sources.enumerated() {
             var name = source.deletingPathExtension().lastPathComponent
             while !usedNames.insert(name.lowercased()).inserted { name += "_" }
-            let air = workURL.appendingPathComponent("\(name).air")
-            let arguments = ["-c"] + common + windowsFlags + [toolchain.windowsPath(source), "-o", toolchain.windowsPath(air)]
-            try await run(
-                arguments,
-                what: source.lastPathComponent,
-                label: "Compiling Metal \(index + 1)/\(sources.count): \(source.lastPathComponent)"
-            )
+            let air = work.appendingPathComponent("\(name).air")
+            let depfile = work.appendingPathComponent("\(name).d")
+            let stamp = work.appendingPathComponent("\(name).air.key")
+            let arguments = ["-c"] + common + windowsFlags + [
+                toolchain.windowsPath(source), "-o", toolchain.windowsPath(air),
+                "-MMD", "-MT", "dependencies", "-MF", toolchain.windowsPath(depfile),
+            ]
+            let inputs = [toolchainID.key] + arguments
+            if FileManager.default.fileExists(atPath: air.path),
+               let key = Self.key(inputs, files: [source] + Self.dependencies(in: depfile)),
+               (try? String(contentsOf: stamp, encoding: .utf8)) == key {
+                upToDate += 1
+            } else {
+                try? FileManager.default.removeItem(at: stamp)
+                try await run(
+                    arguments,
+                    what: source.lastPathComponent,
+                    label: "Compiling Metal \(index + 1)/\(sources.count): \(source.lastPathComponent)"
+                )
+                if let key = Self.key(inputs, files: [source] + Self.dependencies(in: depfile)) {
+                    try? key.write(to: stamp, atomically: true, encoding: .utf8)
+                }
+            }
             airFiles.append(air)
         }
+
         let library = productDir.appendingPathComponent("default.metallib")
         try? FileManager.default.removeItem(at: library)
-        try await run(
-            common + ["-o", toolchain.windowsPath(library)] + airFiles.map(toolchain.windowsPath),
-            what: "default.metallib",
-            label: "Linking default.metallib"
-        )
+        let linked = work.appendingPathComponent("default.metallib")
+        let linkStamp = work.appendingPathComponent("default.metallib.key")
+        let linkArguments = common + ["-o", toolchain.windowsPath(linked)] + airFiles.map(toolchain.windowsPath)
+        let linkKey = Self.key([toolchainID.key] + linkArguments, files: airFiles)
+        if FileManager.default.fileExists(atPath: linked.path), let linkKey,
+           (try? String(contentsOf: linkStamp, encoding: .utf8)) == linkKey {
+            stderrPrint("[Metal] \(upToDate) shader file(s) and default.metallib up to date")
+        } else {
+            try? FileManager.default.removeItem(at: linkStamp)
+            try await run(linkArguments, what: "default.metallib", label: "Linking default.metallib")
+            if let linkKey { try? linkKey.write(to: linkStamp, atomically: true, encoding: .utf8) }
+        }
+        try FileManager.default.copyItem(at: linked, to: library)
+    }
+
+    /// The compiler's identity (its version, plus metal.exe's size and date so a reinstall
+    /// counts as a change) without starting Wine when nothing changed.
+    private func toolchainIdentity(cache: URL) async throws -> (key: String, version: String) {
+        #if os(macOS)
+        let version = try await toolchain.version()
+        return (version, version)
+        #else
+        let attributes = try FileManager.default.attributesOfItem(atPath: toolchain.metalExecutable.path)
+        let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        let date = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let fileID = "\(toolchain.metalExecutable.path) \(size) \(date)"
+        let saved = cache.appendingPathComponent("toolchain")
+        if let lines = try? String(contentsOf: saved, encoding: .utf8).split(separator: "\n", maxSplits: 1),
+           lines.count == 2, lines[0] == fileID {
+            return (fileID, String(lines[1]))
+        }
+        let version = try await toolchain.version()
+        try? "\(fileID)\n\(version)".write(to: saved, atomically: true, encoding: .utf8)
+        return (fileID, version)
+        #endif
+    }
+
+    /// A digest of the arguments and the contents of the files; `nil` if a file can't be read.
+    static func key(_ inputs: [String], files: [URL]) -> String? {
+        var hasher = SHA256()
+        for input in inputs { hasher.update(data: Data((input + "\0").utf8)) }
+        for file in files {
+            guard let data = try? Data(contentsOf: file) else { return nil }
+            hasher.update(data: Data((file.path + "\0").utf8))
+            hasher.update(data: data)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The headers a shader included, from metal's dependency file (`-MMD`). Paths are as
+    /// metal.exe wrote them (`Z:\dir\file.h`, or Unix paths on macOS); headers of the Metal
+    /// toolchain itself (on `C:`) are covered by the toolchain's identity instead.
+    static func dependencies(in depfile: URL) -> [URL] {
+        guard let text = try? String(contentsOf: depfile, encoding: .utf8),
+              let colon = text.range(of: ": ") else { return [] }
+        let body = text[colon.upperBound...]
+            .replacingOccurrences(of: "\\\r\n", with: " ")
+            .replacingOccurrences(of: "\\\n", with: " ")
+            .replacingOccurrences(of: "\\ ", with: "\u{0}")
+        return body.split(whereSeparator: \.isWhitespace).compactMap { token in
+            let path = token.replacingOccurrences(of: "\u{0}", with: " ")
+            if path.hasPrefix("/") { return URL(fileURLWithPath: path) }
+            guard path.count > 2, path.uppercased().hasPrefix("Z:") else { return nil }
+            return URL(fileURLWithPath: String(path.dropFirst(2)).replacingOccurrences(of: "\\", with: "/"))
+        }
     }
 
     private func run(_ arguments: [String], what: String, label: String) async throws {
@@ -99,6 +184,7 @@ struct MetalCompiler: Sendable {
         let fileManager = FileManager.default
         let platform = simulator ? "iPhoneSimulator" : "iPhoneOS"
         let shim = work.appendingPathComponent("\(platform)\(sdkVersionOverride).sdk", isDirectory: true)
+        try? fileManager.removeItem(at: shim)
         try fileManager.createDirectory(at: shim, withIntermediateDirectories: true)
         for name in try fileManager.contentsOfDirectory(atPath: sdk.path)
         where name != "SDKSettings.json" && name != "SDKSettings.plist" {

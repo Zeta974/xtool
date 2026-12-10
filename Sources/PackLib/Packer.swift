@@ -179,7 +179,11 @@ public struct Packer: Sendable {
             deploymentTarget: product.deploymentTarget,
             simulator: simulator,
             sdk: sdk,
-            sdkVersionOverride: sdk == nil ? nil : buildSettings.sdkOverride?.sdkVersion
+            sdkVersionOverride: sdk == nil ? nil : buildSettings.sdkOverride?.sdkVersion,
+            cacheDirectory: URL(fileURLWithPath: "xtool/.xtool-metal", isDirectory: true)
+                .appendingPathComponent("\(buildSettings.triple)-\(buildSettings.configuration.rawValue)")
+                .appendingPathComponent(product.targetName)
+                .standardizedFileURL
         )
         let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         try await compiler.compile(
