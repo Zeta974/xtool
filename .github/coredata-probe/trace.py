@@ -10,12 +10,14 @@ def __lldb_init_module(debugger, internal_dict):
 
 def on_hash(frame, bp_loc, internal_dict):
     name = frame.GetFunctionName() or "?"
-    def reg(n):
-        return frame.FindRegister(n).GetValueAsUnsigned()
+    # Argument registers: arm64 x0-x2, x86_64 rdi/rsi/rdx (the probe can run on either Mac).
+    names = ["x0", "x1", "x2"] if frame.FindRegister("x0").IsValid() else ["rdi", "rsi", "rdx"]
+    def arg(i):
+        return frame.FindRegister(names[i]).GetValueAsUnsigned()
     if name.endswith("Update") or name == "CCDigest":
-        pointer, length = reg("x1"), reg("x2")
+        pointer, length = arg(1), arg(2)
     else:
-        pointer, length = reg("x0"), reg("x1")
+        pointer, length = arg(0), arg(1)
     data = b""
     if length:
         error = lldb.SBError()
