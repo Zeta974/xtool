@@ -46,6 +46,12 @@ for g in "$here"/graphs/*.json; do
   "$out/replay" "$g" "$out/replay-out/$n.nib" 2>&1
   "$out/replay" "$g" "$out/replay-out/$n-conditional.nib" conditional 2>&1
 done > "$out/replay.log"
+# How does NSMutableSet order those keys? Print its order after each insertion.
+clang -fobjc-arc -framework Foundation "$here/setorder.m" -o "$out/setorder"
+for v in "$out"/replay-out/*.values.txt; do
+  cut -f3 "$v" > "$v.keys"
+  "$out/setorder" "$v.keys" > "${v%.values.txt}.setorder.txt" 2>&1
+done
 # 5. UINibEncoder itself (shared cache: needs a running process that loaded UIFoundation).
 DIS_MODULE=UIFoundation DIS_PATTERN='UINibEncoder|UINibCoderValue|UIWriteArchive|UINibArchive|UIRetainedIdentity' \
   lldb --batch -o "breakpoint set -n objc_registerClassPair" -o run -o "command script import $here/dis.py" \
