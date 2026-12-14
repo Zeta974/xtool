@@ -104,9 +104,11 @@ extension XcodeBuildGraph {
             return URL(fileURLWithPath: path).standardizedFileURL
         }
 
+        var compiled = false
         for phase in target.buildPhases {
             switch phase {
             case let sources as PBXSourcesBuildPhase:
+                compiled = true
                 for file in sources.files ?? [] {
                     if let url = path(of: file.file) { result.sources.append(url) }
                 }
@@ -140,7 +142,19 @@ extension XcodeBuildGraph {
                     )
                 }
             case let script as PBXShellScriptBuildPhase:
-                result.scriptPhases.append(script.name ?? "Run Script")
+                result.scriptPhases.append(ScriptPhase(
+                    name: script.name ?? "Run Script",
+                    script: script.shellScript ?? "",
+                    shellPath: script.shellPath.flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/sh",
+                    inputPaths: script.inputPaths,
+                    outputPaths: script.outputPaths,
+                    inputFileListPaths: script.inputFileListPaths ?? [],
+                    outputFileListPaths: script.outputFileListPaths ?? [],
+                    alwaysOutOfDate: script.alwaysOutOfDate,
+                    runOnlyForDeploymentPostprocessing: script.runOnlyForDeploymentPostprocessing,
+                    showEnvVarsInLog: script.showEnvVarsInLog,
+                    stage: compiled ? .afterCompile : .beforeCompile
+                ))
             default:
                 break
             }

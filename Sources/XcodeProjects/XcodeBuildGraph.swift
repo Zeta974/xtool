@@ -78,8 +78,8 @@ public struct XcodeBuildGraph: Sendable {
         public var infoPlist: [String: any Sendable]?
         /// Entitlements given inline (XcodeGen's `entitlements.properties`).
         public var entitlements: [String: any Sendable]?
-        /// Names of Run Script build phases.
-        public var scriptPhases: [String]
+        /// Run Script build phases, in build order.
+        public var scriptPhases: [ScriptPhase]
         /// The file that defines the target: an `.xcodeproj`, or an XcodeGen spec.
         public var projectURL: URL?
 
@@ -95,7 +95,7 @@ public struct XcodeBuildGraph: Sendable {
             linkedFrameworks: [String] = [],
             infoPlist: [String: any Sendable]? = nil,
             entitlements: [String: any Sendable]? = nil,
-            scriptPhases: [String] = []
+            scriptPhases: [ScriptPhase] = []
         ) {
             self.name = name
             self.kind = kind
@@ -109,6 +109,60 @@ public struct XcodeBuildGraph: Sendable {
             self.infoPlist = infoPlist
             self.entitlements = entitlements
             self.scriptPhases = scriptPhases
+        }
+    }
+
+    /// A Run Script build phase (or an XcodeGen pre/post build script).
+    public struct ScriptPhase: Sendable, Hashable {
+        /// When the script runs relative to the rest of the target's build.
+        public enum Stage: Sendable, Hashable {
+            /// Placed before Compile Sources: runs before the target's code is compiled.
+            case beforeCompile
+            /// Placed after Compile Sources: runs once the product is built, before signing.
+            case afterCompile
+        }
+
+        public var name: String
+        public var script: String
+        /// The interpreter, `/bin/sh` by default.
+        public var shellPath: String
+        /// Paths may refer to build settings, e.g. `$(SRCROOT)/Config.json`.
+        public var inputPaths: [String]
+        public var outputPaths: [String]
+        /// `.xcfilelist` files listing more inputs and outputs, one per line.
+        public var inputFileListPaths: [String]
+        public var outputFileListPaths: [String]
+        /// Run on every build ("Based on dependency analysis" unchecked).
+        public var alwaysOutOfDate: Bool
+        /// "For install builds only": only runs when `DEPLOYMENT_POSTPROCESSING` is `YES`.
+        public var runOnlyForDeploymentPostprocessing: Bool
+        public var showEnvVarsInLog: Bool
+        public var stage: Stage
+
+        public init(
+            name: String,
+            script: String,
+            shellPath: String = "/bin/sh",
+            inputPaths: [String] = [],
+            outputPaths: [String] = [],
+            inputFileListPaths: [String] = [],
+            outputFileListPaths: [String] = [],
+            alwaysOutOfDate: Bool = false,
+            runOnlyForDeploymentPostprocessing: Bool = false,
+            showEnvVarsInLog: Bool = true,
+            stage: Stage
+        ) {
+            self.name = name
+            self.script = script
+            self.shellPath = shellPath
+            self.inputPaths = inputPaths
+            self.outputPaths = outputPaths
+            self.inputFileListPaths = inputFileListPaths
+            self.outputFileListPaths = outputFileListPaths
+            self.alwaysOutOfDate = alwaysOutOfDate
+            self.runOnlyForDeploymentPostprocessing = runOnlyForDeploymentPostprocessing
+            self.showEnvVarsInLog = showEnvVarsInLog
+            self.stage = stage
         }
     }
 
