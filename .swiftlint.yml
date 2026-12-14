@@ -73,3 +73,5 @@ included:
   - macOS/XToolMac
 excluded:
   - Sources/DeveloperAPI/Generated
+  # Xcode's own output, kept byte for byte
+  - Tests/XToolTests/Fixtures
