@@ -62,7 +62,8 @@ jobs:
   build:
     needs: check
     if: needs.check.outputs.fixtures != '[]'
-    runs-on: macos-26
+    # Intel Macs: the fork rarely gets an arm64 one ("not acquired by Runner of type hosted").
+    runs-on: macos-26-intel
     timeout-minutes: 30
     strategy:
       fail-fast: false
