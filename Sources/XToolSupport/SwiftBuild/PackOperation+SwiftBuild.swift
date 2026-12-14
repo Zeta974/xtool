@@ -7,10 +7,14 @@ extension PackOperation {
     /// Builds an Xcode project with SwiftBuild, like Xcode does (xtool 2.0's path), instead of
     /// converting it into a Swift package.
     func runXcodeProjectWithSwiftBuild(_ url: URL) async throws -> Output {
+        var url = url
+        if ["yml", "yaml"].contains(url.pathExtension) {
+            url = try XcodeGenProject.generate(spec: url)
+        }
         guard ["xcodeproj", "xcworkspace"].contains(url.pathExtension) else {
             throw Console.Error("""
-            --swiftbuild builds .xcodeproj and .xcworkspace projects; \
-            \(url.lastPathComponent) needs the default build (without --swiftbuild) for now.
+            --swiftbuild builds .xcodeproj, .xcworkspace and XcodeGen project.yml projects, \
+            not \(url.lastPathComponent).
             """)
         }
         if buildOptions.target != nil {

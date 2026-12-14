@@ -18,6 +18,8 @@ struct SwiftPMPIFDumper: DependencyKey, Sendable {
         if disableManifestSandbox {
             arguments.append("--disable-sandbox")
         }
+        // Termux's SwiftPM defaults to the native build system, which can't make PIF.
+        arguments += ["--build-system", "swiftbuild"]
         arguments += ["dump-pif", "--experimental-build-dylibs-as-frameworks"]
 
         let pif = try await Subprocess.run(

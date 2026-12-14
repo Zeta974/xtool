@@ -131,7 +131,9 @@ struct XcodePackagePIFBuilder {
             }
             dependencies[identity] = dependency
         }
-        let declarations = dependencies.sorted { $0.key < $1.key }.map { "        \($0.value)," }.joined(separator: "\n")
+        // (spelled out: XcodeGenCore adds another `sorted` overload)
+        let sortedDependencies = dependencies.sorted(by: { (lhs: (key: String, value: String), rhs) in lhs.key < rhs.key })
+        let declarations = sortedDependencies.map { "        \($0.value)," }.joined(separator: "\n")
         return """
         // swift-tools-version: 6.1
         import PackageDescription

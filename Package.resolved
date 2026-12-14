@@ -1,5 +1,5 @@
 {
-  "originHash" : "bab864267e6d47d738182f94e19946ac34d6ccc39f22c08b6c02fe4451bb6d45",
+  "originHash" : "5908a0d0ff5c953f69107a1b64bb3713e4d317282510352d6e6ebe677c832219",
   "pins" : [
     {
       "identity" : "aexml",
@@ -44,6 +44,15 @@
       "state" : {
         "revision" : "aa3626829160917d4378330617971977cbd78f5b",
         "version" : "1.0.1"
+      }
+    },
+    {
+      "identity" : "jsonutilities",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/yonaskolb/JSONUtilities.git",
+      "state" : {
+        "revision" : "9b5a95553a0598a59477b33286e394999c5bd382",
+        "version" : "4.3.0"
       }
     },
     {
@@ -484,6 +493,15 @@
       "state" : {
         "revision" : "6c3990517fcc4c1db6952fccf4c562fb14097601",
         "version" : "3.3.0"
+      }
+    },
+    {
+      "identity" : "version",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mxcl/Version",
+      "state" : {
+        "revision" : "21e1814ddf9ab8aa5cc44ff1eb5cfb55e0e384ab",
+        "version" : "2.2.2"
       }
     },
     {

@@ -68,6 +68,11 @@ let package = Package(
         .package(url: "https://github.com/xtool-org/swift-build", revision: "99791cd680907523337e4b8477e5867764d2cb24"),
         // Asset catalog (.xcassets -> Assets.car) compiler. See Vendor/AssetKit/VENDORED.md.
         .package(path: "Vendor/AssetKit"),
+        // XcodeGen project.yml -> .xcodeproj for the SwiftBuild path. See Vendor/XcodeGen/VENDORED.md.
+        .package(path: "Vendor/XcodeGen"),
+        // (XcodeGen's API types)
+        .package(url: "https://github.com/kylef/PathKit.git", from: "1.0.1"),
+        .package(url: "https://github.com/mxcl/Version", from: "2.0.0"),
 
         .package(url: "https://github.com/apple/swift-system", from: "1.4.0"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.3.1"),
@@ -235,6 +240,10 @@ let package = Package(
                 "XcodePIFConversion",
                 .product(name: "SwiftBuild", package: "swift-build"),
                 .product(name: "SWBBuildService", package: "swift-build"),
+                .product(name: "XcodeGenKit", package: "XcodeGen"),
+                .product(name: "ProjectSpec", package: "XcodeGen"),
+                .product(name: "PathKit", package: "PathKit"),
+                .product(name: "Version", package: "Version"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SystemPackage", package: "swift-system"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
