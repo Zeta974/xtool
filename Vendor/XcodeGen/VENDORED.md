@@ -9,4 +9,4 @@ Vendored rather than depended on because upstream pins Yams 5 (xtool uses Yams 6
 XcodeProj version. Package.swift here lists only the library targets, on xtool's versions.
 
 Local changes: `Sources/XcodeGenKit/SettingPresets` is a copy of the top-level `SettingPresets`
-folder (a symlink upstream). Android fixes, if needed, are marked `xtool:`.
+folder (a symlink upstream). Android fixes are marked `xtool:` (XcodeGenCore/Glob.swift: Bionic glob).

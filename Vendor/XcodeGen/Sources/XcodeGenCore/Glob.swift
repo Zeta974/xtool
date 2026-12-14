@@ -7,6 +7,9 @@
 //  Adapted from https://gist.github.com/efirestone/ce01ae109e08772647eb061b3bb387c3
 
 import Foundation
+#if os(Android)
+import Android // xtool: glob(3) lives in Bionic
+#endif
 
 public let GlobBehaviorBashV3 = Glob.Behavior(
     supportsGlobstar: false,
@@ -212,7 +215,18 @@ public class Glob: Collection {
     }
 
     private func paths(usingPattern pattern: String, includeFiles: Bool) -> [String] {
+        #if os(Android)
+        // xtool: Bionic's glob_t has non-nullable function pointers, so there is no zero initializer.
+        var gt: glob_t = {
+            let storage = UnsafeMutableRawPointer.allocate(
+                byteCount: MemoryLayout<glob_t>.size, alignment: MemoryLayout<glob_t>.alignment)
+            defer { storage.deallocate() }
+            memset(storage, 0, MemoryLayout<glob_t>.size)
+            return storage.load(as: glob_t.self)
+        }()
+        #else
         var gt = glob_t()
+        #endif
         defer { globfree(&gt) }
         if executeGlob(pattern: pattern, gt: &gt) {
              return populateFiles(gt: gt, includeFiles: includeFiles)
@@ -230,7 +244,8 @@ public class Glob: Collection {
         let matches = Int(gt.gl_pathc)
         #endif
         for i in 0..<matches {
-            if let path = String(validatingUTF8: gt.gl_pathv[i]!) {
+            // xtool: gl_pathv is optional on Android
+            if let cPath = gt.gl_pathv?[i], let path = String(validatingUTF8: cPath) {
                 if !includeFiles || !includeDirectories {
                     let isDirectory = self.isDirectory(path: path)
                     if (!includeFiles && !isDirectory) || (!includeDirectories && isDirectory) {
