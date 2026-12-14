@@ -1,0 +1,29 @@
+# Small app with a versioned Core Data model, to compare xtool's compiled model (Model.momd)
+# and generated entity classes with Xcode's momc. Built with real Xcode by
+# xcode-reference.yml, and by xtool from this folder.
+#
+# The model covers each attribute type, relationships (to-one, to-many, ordered, inverse,
+# delete rules), an abstract parent entity, a fetched property, a fetch request template,
+# a configuration, a uniqueness constraint, a fetch index, user info, and the three codegen
+# modes (Class Definition, Category/Extension, Manual/None).
+name: CoreDataProbe
+options:
+  bundleIdPrefix: dev.xtool.probe
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "26.6"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CoreDataProbe:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.xtool.probe.CoreDataProbe
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
