@@ -1,0 +1,54 @@
+name: Build libraries for iOS
+
+# Builds the libraries an iOS version of xtool links in-process (XKit, PackLib,
+# XcodeProjects) for iPhone, so changes that break them on iOS show up early.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'Sources/**'
+      - 'Vendor/**'
+      - 'Package.swift'
+      - 'Package.resolved'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [XKit, PackLib, XcodeProjects]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          swift --version
+
+      - name: Build ${{ matrix.scheme }} for iPhone
+        env:
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          set -o pipefail
+          status=0
+          xcodebuild build \
+            -skipMacroValidation -skipPackagePluginValidation \
+            -scheme "$SCHEME" -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log" | xcbeautify --renderer github-actions || status=$?
+          # Logs aren't always readable from outside GitHub; repeat the first errors as annotations.
+          grep -E "error: " "$RUNNER_TEMP/build.log" | sort -u | head -n 40 | while IFS= read -r line; do
+            echo "::error title=$SCHEME on iOS::${line//%/%25}"
+          done
+          exit $status

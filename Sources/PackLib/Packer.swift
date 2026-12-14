@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 import Foundation
 import XUtils
 import Subprocess
@@ -150,7 +151,11 @@ public struct Packer: Sendable {
             let additions = try await ResourceCompiler(product: product).compile(productDir: productDir)
             try Self.mergeInfoPlist(additions, at: productDir.appendingPathComponent("Info.plist"))
             try await compileMetal(for: product, into: productDir)
-            try AppIntentsPackStep(product: product, buildSettings: buildSettings)
+            try AppIntentsPackStep(
+                product: product,
+                buildSystem: buildSettings.buildSystem,
+                configuration: buildSettings.configuration
+            )
                 .run(productDir: productDir, buildDir: binDir)
         }
 
@@ -423,3 +428,4 @@ extension Plan.Product {
         }
     }
 }
+#endif
