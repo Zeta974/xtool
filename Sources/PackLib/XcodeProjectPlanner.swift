@@ -403,6 +403,16 @@ public struct XcodeProjectPlanner: Sendable {
         return count
     }
 
+    /// Why xtool can't compile a storyboard like Xcode, or nil if it can.
+    func storyboardProblem(_ url: URL) -> String? {
+        do {
+            _ = try StoryboardCompiler(contentsOf: url).compile()
+            return nil
+        } catch {
+            return "\(error)"
+        }
+    }
+
     static func relativePath(of url: URL, in directory: URL) -> String? {
         let base = directory.standardizedFileURL.path
         let path = url.standardizedFileURL.path
@@ -696,13 +706,28 @@ extension XcodeProjectPlanner {
             if !families.isEmpty { plist["UIDeviceFamily"] = families }
         }
 
-        // Storyboards need Apple's interface compiler. A launch screen storyboard that isn't
-        // there would show a black screen, so fall back to a plain launch screen.
+        // xtool compiles a subset of storyboards (launch screens built from views, colors and
+        // constraints). A launch screen storyboard that isn't there would show a black screen,
+        // so for the others fall back to a plain launch screen.
         for key in ["UILaunchStoryboardName", "UIMainStoryboardFile", "UILaunchStoryboardName~ipad",
                     "UIMainStoryboardFile~ipad", "UILaunchStoryboardName~iphone", "UIMainStoryboardFile~iphone"] {
             guard let name = plist[key] as? String else { continue }
             if !name.isEmpty {
-                warn("'\(module.target.name)' uses the storyboard '\(name)' (\(key)), which xtool can't compile; removing it.")
+                let storyboards = module.target.resources.map(\.source).filter { $0.lastPathComponent == "\(name).storyboard" }
+                guard storyboards.isEmpty else {
+                    let problems = storyboards.compactMap(storyboardProblem)
+                    if problems.isEmpty { continue }
+                    warn("""
+                    '\(module.target.name)' uses the storyboard '\(name)' (\(key)), which xtool can't compile yet \
+                    (\(problems[0])); removing it.
+                    """)
+                    plist[key] = nil
+                    if key.hasPrefix("UILaunchStoryboardName") && plist["UILaunchScreen"] == nil {
+                        plist["UILaunchScreen"] = [String: any Sendable]()
+                    }
+                    continue
+                }
+                warn("'\(module.target.name)' uses the storyboard '\(name)' (\(key)), which isn't in its resources; removing it.")
             }
             plist[key] = nil
             if key.hasPrefix("UILaunchStoryboardName") && plist["UILaunchScreen"] == nil {
@@ -782,7 +807,7 @@ extension XcodeProjectPlanner {
 
     /// Paths to copy into the product's bundle root. Files that go into a subfolder of the
     /// bundle (localized `xx.lproj` files) are staged in `Support/<Module>-Resources` first.
-    func resources(of module: Module) throws -> [String]? {
+    func resources(of module: Module) throws -> [String]? { // swiftlint:disable:this cyclomatic_complexity
         var paths: [String] = []
         var staged: Set<String> = []
         var skipped: [String: [String]] = [:]
@@ -791,7 +816,12 @@ extension XcodeProjectPlanner {
         for resource in module.target.resources {
             let ext = resource.source.pathExtension.lowercased()
             switch ext {
-            case "storyboard", "xib", "xcmappingmodel", "mlmodel", "mlpackage",
+            case "storyboard":
+                if let problem = storyboardProblem(resource.source) {
+                    warn("Skipping storyboard \(resource.source.lastPathComponent) of '\(module.target.name)': \(problem).")
+                    continue
+                }
+            case "xib", "xcmappingmodel", "mlmodel", "mlpackage",
                  "intentdefinition", "rcproject", "metal":
                 skipped[ext, default: []].append(resource.source.lastPathComponent)
                 continue
@@ -818,7 +848,7 @@ extension XcodeProjectPlanner {
         }
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
-            case "storyboard", "xib": "storyboards and XIBs need Apple's interface compiler"
+            case "xib": "XIBs aren't compiled yet"
             case "xcmappingmodel": "Core Data mapping models aren't compiled yet"
             case "metal": "Metal shaders need Apple's Metal compiler"
             default: "xtool can't compile .\(ext) files yet"

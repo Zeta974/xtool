@@ -16,7 +16,7 @@ struct ResourceCompiler: Sendable {
     var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
 
     /// Compiles the catalogs inside `productDir` and returns keys to add to its Info.plist.
-    func compile(productDir: URL) async throws -> [String: any Sendable] {
+    func compile(productDir: URL) async throws -> [String: any Sendable] { // swiftlint:disable:this cyclomatic_complexity
         let fileManager = FileManager.default
         let topLevel = (try? fileManager.contentsOfDirectory(at: productDir, includingPropertiesForKeys: nil)) ?? []
 
@@ -52,6 +52,17 @@ struct ResourceCompiler: Sendable {
                 }
                 try? fileManager.removeItem(at: model)
             }
+        }
+
+        // Storyboards: `.storyboard` → `.storyboardc`, like ibtool. The planner only lets
+        // through storyboards that xtool compiles like Xcode.
+        for storyboard in Self.find(in: productDir, extensions: ["storyboard"]) {
+            do {
+                try StoryboardCompiler.compileStoryboard(at: storyboard, into: storyboard.deletingLastPathComponent())
+            } catch {
+                warn("could not compile storyboard \(storyboard.lastPathComponent) for \(product.product): \(error)")
+            }
+            try? fileManager.removeItem(at: storyboard)
         }
 
         var infoPlistAdditions: [String: any Sendable] = [:]
@@ -107,6 +118,12 @@ struct ResourceCompiler: Sendable {
 
     /// Finds Core Data models (`.xcdatamodeld`, `.xcdatamodel`) anywhere in `directory`.
     static func findModels(in directory: URL) -> [URL] {
+        find(in: directory, extensions: ["xcdatamodeld", "xcdatamodel"])
+    }
+
+    /// Finds files or folders with one of `extensions` anywhere in `directory`, outside nested
+    /// bundles and catalogs.
+    static func find(in directory: URL, extensions: Set<String>) -> [URL] {
         var models: [URL] = []
         var pending = [directory]
         while let current = pending.popLast() {
@@ -116,7 +133,7 @@ struct ResourceCompiler: Sendable {
             )) ?? []
             for child in children.sorted(by: { $0.path < $1.path }) {
                 switch child.pathExtension {
-                case "xcdatamodeld", "xcdatamodel": models.append(child)
+                case let ext where extensions.contains(ext): models.append(child)
                 // Bundles are searched on their own; nested products aren't this product's.
                 case "xcassets", "bundle", "momd", "app", "appex", "framework": continue
                 default:
