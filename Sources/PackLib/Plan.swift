@@ -60,14 +60,14 @@ public struct Plan: Sendable {
         case application
         case appExtension
 
-        fileprivate var targetSuffix: String {
+        var targetSuffix: String {
             switch self {
             case .application: "App"
             case .appExtension: "Extension"
             }
         }
 
-        fileprivate var fourCharCode: String {
+        var fourCharCode: String {
             switch self {
             case .application: "APPL"
             case .appExtension: "XPC!"
