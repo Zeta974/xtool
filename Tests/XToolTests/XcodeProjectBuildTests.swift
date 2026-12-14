@@ -58,7 +58,7 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(Set(app.resources.map(\.destination)) == ["Assets.xcassets", "fr.lproj/Localizable.strings"])
     #expect(app.dependencies == ["Widget"])
     #expect(app.packageProducts == [.init(name: "Algorithms", package: "swift-algorithms")])
-    #expect(app.scriptPhases == ["Lint"])
+    #expect(app.scriptPhases == [.init(name: "Lint", script: "echo lint\n", stage: .afterCompile)])
     // project xcconfig < project settings < target settings, with $(inherited)
     #expect(app.settings["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] == "DEBUG SHARED")
     #expect(app.settings["OTHER_SWIFT_FLAGS"] == "-DDEVICE")
@@ -98,7 +98,9 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(ext.product == "Widget")
     #expect(ext.bundleID == "com.example.demo.widget")
     #expect(try readDictionary(ext.infoPath)["UIDeviceFamily"] as? [Int] == [1, 2])
-    #expect(warnings.messages.contains { $0.contains("Lint") })
+    // Run Script phases now run instead of being skipped.
+    #expect(!warnings.messages.contains { $0.contains("Lint") })
+    #expect(result.scripts.targets.map(\.target.name) == ["Widget", "Demo"])
 
     let manifest = try String(contentsOf: output.appendingPathComponent("Package.swift"), encoding: .utf8)
     #expect(manifest.contains("name: \"Demo-xtool-build\""))
@@ -229,9 +231,18 @@ private let fixtures = URL(fileURLWithPath: #filePath)
           path: App/Main/Sample.entitlements
           properties:
             aps-environment: development
+        preBuildScripts:
+          - name: Generate
+            script: ./gen.sh
+            shell: /bin/bash
+            inputFiles: [$(SRCROOT)/in.json]
+            outputFiles: [$(DERIVED_FILE_DIR)/Gen.swift]
+            outputFileLists: [out.xcfilelist]
+            basedOnDependencyAnalysis: false
         postBuildScripts:
           - name: Upload symbols
             script: echo
+            runOnlyWhenInstalling: true
       SampleWidgets:
         type: app-extension
         platform: iOS
@@ -264,7 +275,19 @@ private let fixtures = URL(fileURLWithPath: #filePath)
         .init(name: "LocalKit", package: "local"),
         .init(name: "OrderedCollections", package: "swift-collections"),
     ])
-    #expect(app.scriptPhases == ["Upload symbols"])
+    #expect(app.scriptPhases == [
+        .init(
+            name: "Generate",
+            script: "./gen.sh",
+            shellPath: "/bin/bash",
+            inputPaths: ["$(SRCROOT)/in.json"],
+            outputPaths: ["$(DERIVED_FILE_DIR)/Gen.swift"],
+            outputFileListPaths: ["out.xcfilelist"],
+            alwaysOutOfDate: true,
+            stage: .beforeCompile
+        ),
+        .init(name: "Upload symbols", script: "echo", runOnlyForDeploymentPostprocessing: true, stage: .afterCompile),
+    ])
     #expect(graph.schemes.map(\.name) == ["Sample"])
     #expect(graph.target(named: "SampleTests")?.kind == .other("bundle.unit-test"))
 
