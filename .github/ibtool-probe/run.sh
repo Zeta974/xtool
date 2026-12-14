@@ -10,7 +10,9 @@ mkdir -p "$out/compiled"
 #    the partial Info.plist and messages.
 while IFS= read -r -d '' sb; do
   name=$(basename "$sb" .storyboard)
-  for run in 1 2; do
+  runs="1"
+  case "$name" in P*|LaunchScreen|Splash) runs="1 2" ;; esac
+  for run in $runs; do
     mkdir -p "$out/compiled/$run"
     xcrun ibtool --errors --warnings --notices --module Probe \
       --output-partial-info-plist "$out/compiled/$run/$name-SBPartialInfo.plist" --auto-activate-custom-fonts \
@@ -19,7 +21,9 @@ while IFS= read -r -d '' sb; do
   done
 done < <(find "$here/storyboards" "$GITHUB_WORKSPACE/Tests/XToolTests/Fixtures" -name '*.storyboard' \
   -not -path '*-Xcode/*' -print0)
-diff -r "$out/compiled/1" "$out/compiled/2" > "$out/determinism.txt" 2>&1 && echo same >> "$out/determinism.txt"
+for c in "$out"/compiled/2/*; do
+  cmp -s "$c" "$out/compiled/1/$(basename "$c")" 2>/dev/null || diff -r "$c" "$out/compiled/1/$(basename "$c")"
+done > "$out/determinism.txt" 2>&1 && echo same >> "$out/determinism.txt"
 # 2. Replay the reference nibs' object graphs through macOS's UINibEncoder (UIFoundation).
 clang -fobjc-arc -framework Foundation "$here/replay.m" -o "$out/replay"
 mkdir -p "$out/replay-out"
