@@ -134,3 +134,20 @@ d = os.path.join(assets, 'Template.imageset'); os.makedirs(d, exist_ok=True)
 png(os.path.join(d, 'template.png'), 32, 32, lambda x, y: bytes((0, 0, 0, 255 if (x - 16) ** 2 + (y - 16) ** 2 < 196 else 0)), ctype=6)
 write_json(os.path.join(d, 'Contents.json'), {"images": [{"filename": "template.png", "idiom": "universal"}],
     "info": {"author": "xcode", "version": 1}, "properties": {"template-rendering-intent": "template"}})
+
+# "Render As" on other kinds of image sets, to check how actool marks them.
+d = os.path.join(assets, 'Original.imageset'); os.makedirs(d, exist_ok=True)
+png(os.path.join(d, 'original.png'), 32, 32, lambda x, y: bytes((0, 0, 0, 255 if (x - 16) ** 2 + (y - 16) ** 2 < 196 else 0)), ctype=6)
+write_json(os.path.join(d, 'Contents.json'), {"images": [{"filename": "original.png", "idiom": "universal"}],
+    "info": {"author": "xcode", "version": 1}, "properties": {"template-rendering-intent": "original"}})
+d = os.path.join(assets, 'TemplateSVG.imageset'); os.makedirs(d, exist_ok=True)
+with open(os.path.join(d, 'template.svg'), 'w') as f:
+    f.write('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#000"/></svg>\n')
+write_json(os.path.join(d, 'Contents.json'), {"images": [{"filename": "template.svg", "idiom": "universal"}],
+    "info": {"author": "xcode", "version": 1},
+    "properties": {"preserves-vector-representation": True, "template-rendering-intent": "template"}})
+d = os.path.join(assets, 'TemplateJPG.imageset'); os.makedirs(d, exist_ok=True)
+from PIL import Image as PILImage
+PILImage.new('RGB', (32, 32), (200, 30, 30)).save(os.path.join(d, 'template.jpg'), quality=90)
+write_json(os.path.join(d, 'Contents.json'), {"images": [{"filename": "template.jpg", "idiom": "universal"}],
+    "info": {"author": "xcode", "version": 1}, "properties": {"template-rendering-intent": "template"}})

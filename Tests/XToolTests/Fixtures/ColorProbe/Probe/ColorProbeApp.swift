@@ -18,7 +18,8 @@ private let colorNames = [
 
 private let imageNames = [
     "PlainSRGB", "SRGBChunk", "GammaChunk", "P3Profile", "AdobeProfile", "GrayPNG",
-    "GrayProfile", "Deep16", "Palette", "GamutImages", "Template",
+    "GrayProfile", "Deep16", "Palette", "GamutImages", "Template", "Original", "TemplateSVG",
+    "TemplateJPG",
 ]
 
 struct ProbeView: View {
