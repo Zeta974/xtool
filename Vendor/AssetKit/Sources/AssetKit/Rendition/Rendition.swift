@@ -13,6 +13,8 @@ struct Rendition: Sendable {
     var appearance: UInt16
     var gamut: Gamut?
     var body: Body
+    /// The image set's "Render As" setting. Only images use it.
+    var templateMode: TemplateRenderingMode = .automatic
 }
 
 struct BitmapBody: Sendable {

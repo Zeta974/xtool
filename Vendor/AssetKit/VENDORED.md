@@ -16,6 +16,11 @@ Local change (xtool): bitmap images without a `scale` ("single scale") are keyed
 instead of 0, as actool does; CoreUI never finds a bitmap stored at scale 0
 (`RenditionKey.bitmapScale`). Found with Convoy's `Cars/` images on iOS 27.
 
+Local change (xtool): image sets' "Render As" (`template-rendering-intent`) is written
+in bits 3...5 of the CSI header's renditionFlags as actool does (0x10 default, 0x08
+template), so iOS tints template images. Found with Centrale's logos; checked against
+the ColorProbe Xcode reference.
+
 The only conflict (`MLECBody.swift`: both #6 and #8 fix the alpha flag) was resolved with
 #6's version, which was verified on an iPhone.
 

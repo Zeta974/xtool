@@ -117,8 +117,39 @@ struct ImageSetContents: Codable, Sendable {
             case displayGamut = "display-gamut"
         }
     }
+    struct Properties: Codable, Sendable {
+        /// Xcode's "Render As" setting: "template", "original", or absent for "Default".
+        var templateRenderingIntent: String?
+
+        enum CodingKeys: String, CodingKey {
+            case templateRenderingIntent = "template-rendering-intent"
+        }
+    }
+
     var images: [Image]
     var info: CatalogContents.Info
+    var properties: Properties?
+
+    var templateRenderingMode: TemplateRenderingMode {
+        switch properties?.templateRenderingIntent {
+        case "template": .template
+        case "original": .original
+        default: .automatic
+        }
+    }
+}
+
+/// CoreUI's template rendering mode, stored in bits 3...5 of a CSI header's
+/// renditionFlags. actool writes 2 (`automatic`, flags 0x10) for an image set's
+/// "Render As: Default" and 1 (`template`, flags 0x08) for "Template Image";
+/// iOS then tints a template image with the foreground color, as
+/// `UIImage.RenderingMode.alwaysTemplate` would.
+enum TemplateRenderingMode: UInt32, Sendable {
+    case original = 0
+    case template = 1
+    case automatic = 2
+
+    var renditionFlags: UInt32 { rawValue << 3 }
 }
 
 struct AppIconContents: Codable, Sendable {

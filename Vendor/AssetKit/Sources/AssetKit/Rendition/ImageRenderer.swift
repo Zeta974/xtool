@@ -56,6 +56,10 @@ enum ImageRenderer {
                 out.append(contentsOf: try JPEGSource.renditions(bytes: bytes, context: ctx))
             }
         }
+        let templateMode = set.contents.templateRenderingMode
+        for i in out.indices {
+            out[i].templateMode = templateMode
+        }
         return out
     }
 
