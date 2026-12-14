@@ -34,6 +34,11 @@ public struct XcodeProjectPlanner: Sendable {
         public var schema: PackSchema
         /// The Xcode target being built.
         public var appTarget: String
+        /// The targets' Run Script phases.
+        public var scripts: XcodeBuildScripts
+        /// Where the built app goes (`BUILT_PRODUCTS_DIR`), relative to which `Packer` puts
+        /// it when run in `packageDirectory`.
+        public var builtProductsDirectory: URL
     }
 
     /// Picks the app target to build: the one a scheme runs, a target named explicitly, or
@@ -112,12 +117,8 @@ public struct XcodeProjectPlanner: Sendable {
         collect(app, embedsExtensions: true)
 
         let modules = try ([app] + extensions + libraries).map(module(for:))
-        for module in modules where !module.target.scriptPhases.isEmpty {
-            warn("""
-            Skipping the build scripts of '\(module.target.name)' (\(module.target.scriptPhases.joined(separator: ", "))): \
-            xtool doesn't run Run Script phases yet.
-            """)
-        }
+        let scripts = buildScripts(for: modules)
+        let scriptContext = XcodeBuildScripts.Context(sdk: nil, builtProductsDirectory: builtProductsDirectory)
         var seenNames: [String: String] = [:]
         for module in modules {
             if let other = seenNames.updateValue(module.target.name, forKey: module.name) {
@@ -132,8 +133,15 @@ public struct XcodeProjectPlanner: Sendable {
         }
         try fileManager.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
 
+        // Files that scripts before Compile Sources generate may not exist yet.
+        var generated: [String: Set<String>] = [:]
+        for target in scripts.targets {
+            generated[target.target.name] = Set(
+                scripts.declaredOutputs(of: target, stage: .beforeCompile, context: scriptContext).map(\.path)
+            )
+        }
         for module in modules {
-            try writeSources(of: module)
+            try writeSources(of: module, generated: generated[module.target.name] ?? [])
             try writeClangSupportFiles(for: module)
         }
 
@@ -160,7 +168,7 @@ public struct XcodeProjectPlanner: Sendable {
                 product: module.name,
                 bundleID: module.bundleID,
                 infoPath: try writeInfoPlist(for: module),
-                resources: try resources(of: module),
+                resources: try resources(of: module, generated: generated[module.target.name] ?? []),
                 entitlementsPath: try writeEntitlements(for: module),
                 metalSources: metalSources(of: module),
                 metalFlags: metalFlags(of: module)
@@ -173,7 +181,7 @@ public struct XcodeProjectPlanner: Sendable {
             product: appModule.name,
             infoPath: appInfo,
             entitlementsPath: try writeEntitlements(for: appModule),
-            resources: try resources(of: appModule),
+            resources: try resources(of: appModule, generated: generated[appModule.target.name] ?? []),
             extensions: extensionSchemas.isEmpty ? nil : extensionSchemas,
             metalSources: metalSources(of: appModule),
             metalFlags: metalFlags(of: appModule),
@@ -183,7 +191,39 @@ public struct XcodeProjectPlanner: Sendable {
         return Result(
             packageDirectory: outputDirectory,
             schema: try PackSchema(validating: base),
-            appTarget: app.name
+            appTarget: app.name,
+            scripts: scripts,
+            builtProductsDirectory: builtProductsDirectory
+        )
+    }
+
+    /// Where `Packer`, run in the generated package, leaves the app.
+    var builtProductsDirectory: URL {
+        outputDirectory.appendingPathComponent("xtool", isDirectory: true)
+    }
+
+    /// The modules' scripts, in build order: a target after the targets it depends on.
+    func buildScripts(for modules: [Module]) -> XcodeBuildScripts {
+        let byName = Dictionary(modules.map { ($0.target.name, $0) }, uniquingKeysWith: { first, _ in first })
+        var ordered: [Module] = []
+        var visited: Set<String> = []
+        func visit(_ module: Module) {
+            guard visited.insert(module.target.name).inserted else { return }
+            for dependency in module.target.dependencies {
+                if let other = byName[dependency] { visit(other) }
+            }
+            ordered.append(module)
+        }
+        modules.forEach(visit)
+        return XcodeBuildScripts(
+            targets: ordered.map {
+                XcodeBuildScripts.TargetScripts(target: $0.target, moduleName: $0.name, settings: $0.settings)
+            },
+            projectName: graph.name,
+            configuration: graph.configuration,
+            intermediatesDirectory: outputDirectory.appendingPathComponent("Intermediates", isDirectory: true),
+            log: { stderrPrint($0) },
+            warn: warn
         )
     }
 
@@ -343,7 +383,8 @@ public struct XcodeProjectPlanner: Sendable {
     /// relative to the project so files with the same name in different folders don't collide.
     /// C-family targets also get the project's headers at their relative paths, so
     /// `#include "../Other/Header.h"` resolves as it does next to the real file.
-    private func writeSources(of module: Module) throws {
+    /// Files in `generated` (made by build scripts) are linked even if they don't exist yet.
+    private func writeSources(of module: Module, generated generatedPaths: Set<String> = []) throws {
         var skipped: [String: [String]] = [:]
         var swiftFiles: [URL] = []
         for source in module.target.sources {
@@ -371,7 +412,7 @@ public struct XcodeProjectPlanner: Sendable {
         }
 
         if module.hasSwift {
-            try link(swiftFiles, of: module, into: module.name)
+            try link(swiftFiles, of: module, into: module.name, generated: generatedPaths)
             _ = try writeCoreDataClasses(
                 of: module,
                 into: sourcesDirectory.appendingPathComponent(module.name).appendingPathComponent("CoreDataGenerated")
@@ -381,7 +422,7 @@ public struct XcodeProjectPlanner: Sendable {
             Self.relativePath(of: $0, in: module.target.sourceRoot) != nil
         }
         for group in module.clangGroups {
-            try link(group.files, of: module, into: group.name)
+            try link(group.files, of: module, into: group.name, generated: generatedPaths)
             try link(headers, of: module, into: group.name, onlyMissing: true)
             // An empty public headers folder: the files are the target's own, not an API.
             try FileManager.default.createDirectory(
@@ -393,11 +434,18 @@ public struct XcodeProjectPlanner: Sendable {
 
     static let publicHeadersPath = "xtool-public-headers"
 
-    private func link(_ files: [URL], of module: Module, into targetName: String, onlyMissing: Bool = false) throws {
+    private func link(
+        _ files: [URL],
+        of module: Module,
+        into targetName: String,
+        generated generatedPaths: Set<String> = [],
+        onlyMissing: Bool = false
+    ) throws {
         let directory = sourcesDirectory.appendingPathComponent(targetName)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (index, source) in files.enumerated() {
-            guard FileManager.default.fileExists(atPath: source.path) else {
+            guard FileManager.default.fileExists(atPath: source.path)
+                    || generatedPaths.contains(source.standardizedFileURL.path) else {
                 if !onlyMissing {
                     warn("Source file \(source.path) of '\(module.target.name)' doesn't exist; skipping it.")
                 }
@@ -875,7 +923,7 @@ extension XcodeProjectPlanner {
 
     /// Paths to copy into the product's bundle root. Files that go into a subfolder of the
     /// bundle (localized `xx.lproj` files) are staged in `Support/<Module>-Resources` first.
-    func resources(of module: Module) throws -> [String]? {
+    func resources(of module: Module, generated: Set<String> = []) throws -> [String]? {
         var paths: [String] = []
         var staged: Set<String> = []
         var skipped: [String: [String]] = [:]
@@ -891,13 +939,18 @@ extension XcodeProjectPlanner {
             default:
                 break
             }
-            guard fileManager.fileExists(atPath: resource.source.path) else {
+            let isGenerated = generated.contains(resource.source.standardizedFileURL.path)
+            guard isGenerated || fileManager.fileExists(atPath: resource.source.path) else {
                 warn("Resource \(resource.source.path) of '\(module.target.name)' doesn't exist; skipping it.")
                 continue
             }
             let components = resource.destination.split(separator: "/")
             if components.count <= 1 {
                 paths.append(resource.source.path)
+                continue
+            }
+            guard fileManager.fileExists(atPath: resource.source.path) else {
+                warn("Resource \(resource.destination) of '\(module.target.name)' is made by a build script; skipping it.")
                 continue
             }
             let destination = stagingRoot.appendingPathComponent(resource.destination)
