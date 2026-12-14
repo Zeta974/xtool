@@ -5,6 +5,11 @@
 #import <objc/runtime.h>
 #import <dlfcn.h>
 
+@interface NSCoder (ReplayNibEncoder)
+- (instancetype)initForWritingWithMutableData:(NSMutableData *)data;
+- (void)finishEncoding;
+@end
+
 @interface ReplayObject : NSObject <NSCoding>
 @property(nonatomic, copy) NSString *replayClassName;
 @property(nonatomic, strong) NSArray *replayValues;
