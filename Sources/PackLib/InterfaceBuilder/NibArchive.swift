@@ -138,7 +138,11 @@ struct NibArchive {
     private static func append(_ value: Value, objectIDs: [ObjectIdentifier: Int], to data: inout Data) {
         switch value {
         case .integer(let int):
-            if let small = Int8(exactly: int) {
+            // UINibEncoder only narrows non-negative values: -1 is written as a full Int64.
+            if int < 0 {
+                data.append(3)
+                appendLE(UInt64(bitPattern: int), to: &data)
+            } else if let small = Int8(exactly: int) {
                 data.append(0)
                 data.append(UInt8(bitPattern: small))
             } else if let small = Int16(exactly: int) {
@@ -193,7 +197,7 @@ struct NibArchive {
 
 extension NibArchive {
     /// Reads a nib back into an object graph (to compare compiled nibs and in tests).
-    init(reading data: Data) throws {
+    init(reading data: Data) throws { // swiftlint:disable:this cyclomatic_complexity
         let bytes = [UInt8](data)
         guard bytes.count >= 50, bytes.starts(with: Array("NIBArchive".utf8)) else { throw NibArchiveError.notANib }
         func u32(_ offset: Int) -> Int {
