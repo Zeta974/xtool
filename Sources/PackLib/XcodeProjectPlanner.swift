@@ -849,7 +849,10 @@ extension XcodeProjectPlanner {
 
     /// Paths to copy into the product's bundle root. Files that go into a subfolder of the
     /// bundle (localized `xx.lproj` files) are staged in `Support/<Module>-Resources` first.
-    func resources(of module: Module, generated: Set<String> = []) throws -> [String]? { // swiftlint:disable:this cyclomatic_complexity
+    func resources( // swiftlint:disable:this cyclomatic_complexity
+        of module: Module,
+        generated: Set<String> = []
+    ) throws -> [String]? {
         var paths: [String] = []
         var staged: Set<String> = []
         var skipped: [String: [String]] = [:]
