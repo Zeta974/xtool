@@ -89,7 +89,7 @@ public struct XcodeProjectPlanner: Sendable {
         }
     }
 
-    public func generate(appTarget app: XcodeBuildGraph.Target) throws -> Result {
+    public func generate(appTarget app: XcodeBuildGraph.Target) throws -> Result { // swiftlint:disable:this function_body_length
         for warning in graph.warnings { warn(warning) }
 
         // The app, the extensions it embeds and the frameworks/libraries they all use.
@@ -128,7 +128,7 @@ public struct XcodeProjectPlanner: Sendable {
 
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-        for generated in ["Sources", "Support", "Package.swift"] {
+        for generated in ["Sources", "Support", "Libraries", "Package.swift"] {
             try? fileManager.removeItem(at: outputDirectory.appendingPathComponent(generated))
         }
         try fileManager.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
@@ -140,25 +140,69 @@ public struct XcodeProjectPlanner: Sendable {
                 scripts.declaredOutputs(of: target, stage: .beforeCompile, context: scriptContext).map(\.path)
             )
         }
-        for module in modules {
-            try writeSources(of: module, generated: generated[module.target.name] ?? [])
+        let appModule = modules[0]
+        let extensionModules = Array(modules.dropFirst().filter { $0.target.kind == .appExtension })
+        let libraryModules = modules.filter { $0.target.kind == .framework || $0.target.kind == .staticLibrary }
+        for module in libraryModules where !module.isDynamicFramework && !module.target.resources.isEmpty {
+            warn("Resources of static library '\(module.target.name)' aren't bundled; only its code is linked into the app.")
         }
 
-        let appModule = modules[0]
-        let extensionModules = modules.dropFirst().filter { $0.target.kind == .appExtension }
-        let libraryModules = modules.filter { $0.target.kind == .framework || $0.target.kind == .staticLibrary }
-        let libraryNames = Set(libraryModules.map(\.target.name))
-        for module in libraryModules where !module.target.resources.isEmpty {
-            warn("Resources of framework '\(module.target.name)' aren't bundled yet; only its code is linked into the app.")
+        // Like Xcode, each framework is its own dynamic library, embedded in the app as
+        // `Frameworks/<Name>.framework`. A target can only link a dynamic library product of
+        // another package, so every library target gets a package of its own.
+        let libraryPackages = Dictionary(
+            libraryModules.map { ($0.target.name, libraryPackageDirectory(for: $0)) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for module in [appModule] + extensionModules {
+            try writeSources(
+                of: module,
+                into: sourcesDirectory.appendingPathComponent(module.name),
+                generated: generated[module.target.name] ?? []
+            )
+        }
+        for module in libraryModules {
+            let directory = libraryPackages[module.target.name]!
+            try writeSources(
+                of: module,
+                into: directory.appendingPathComponent("Sources/\(module.name)"),
+                generated: generated[module.target.name] ?? []
+            )
+            try Data(packageManifest(
+                name: directory.lastPathComponent,
+                deploymentTarget: module.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0",
+                modules: [module],
+                products: [module.isDynamicFramework
+                    ? ".library(name: \(Self.literal(module.name)), type: .dynamic, targets: [\(Self.literal(module.name))])"
+                    : ".library(name: \(Self.literal(module.name)), targets: [\(Self.literal(module.name))])"],
+                all: modules,
+                libraryPackages: libraryPackages
+            ).utf8).write(to: directory.appendingPathComponent("Package.swift"))
         }
 
         try Data(packageManifest(
-            app: appModule,
-            products: [appModule] + extensionModules,
+            name: Self.packageName(for: graph),
+            deploymentTarget: appModule.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0",
+            modules: [appModule] + extensionModules,
+            products: ([appModule] + extensionModules).map {
+                ".library(name: \(Self.literal($0.name)), targets: [\(Self.literal($0.name))])"
+            },
             all: modules,
-            libraryNames: libraryNames
+            libraryPackages: libraryPackages
         ).utf8).write(to: outputDirectory.appendingPathComponent("Package.swift"))
         try seedPackageResolved()
+
+        var frameworkSchemas: [PackSchemaBase.Framework] = []
+        for module in libraryModules where module.isDynamicFramework {
+            frameworkSchemas.append(PackSchemaBase.Framework(
+                product: module.name,
+                bundleID: module.bundleID,
+                infoPath: try writeInfoPlist(for: module),
+                resources: try resources(of: module, generated: generated[module.target.name] ?? []),
+                metalSources: metalSources(of: module),
+                metalFlags: metalFlags(of: module)
+            ))
+        }
 
         let appInfo = try writeInfoPlist(for: appModule)
         var extensionSchemas: [PackSchemaBase.Extension] = []
@@ -182,6 +226,7 @@ public struct XcodeProjectPlanner: Sendable {
             entitlementsPath: try writeEntitlements(for: appModule),
             resources: try resources(of: appModule, generated: generated[appModule.target.name] ?? []),
             extensions: extensionSchemas.isEmpty ? nil : extensionSchemas,
+            frameworks: frameworkSchemas.isEmpty ? nil : frameworkSchemas,
             metalSources: metalSources(of: appModule),
             metalFlags: metalFlags(of: appModule),
             skipLSP: true,
@@ -194,6 +239,11 @@ public struct XcodeProjectPlanner: Sendable {
             scripts: scripts,
             builtProductsDirectory: builtProductsDirectory
         )
+    }
+
+    /// The package a library target is built in, `Libraries/<module>-xtool`.
+    func libraryPackageDirectory(for module: Module) -> URL {
+        outputDirectory.appendingPathComponent("Libraries/\(module.name.lowercased())-xtool", isDirectory: true)
     }
 
     /// Where `Packer`, run in the generated package, leaves the app.
@@ -250,6 +300,12 @@ public struct XcodeProjectPlanner: Sendable {
 
         var bundleID: String {
             settings["PRODUCT_BUNDLE_IDENTIFIER"] ?? "com.example.\(name)"
+        }
+
+        /// A framework that's linked dynamically and embedded, unless it's built as a static
+        /// library (`MACH_O_TYPE = staticlib`).
+        var isDynamicFramework: Bool {
+            target.kind == .framework && settings["MACH_O_TYPE"] != "staticlib"
         }
 
         func path(_ setting: String) -> URL? {
@@ -352,20 +408,19 @@ public struct XcodeProjectPlanner: Sendable {
     private var sourcesDirectory: URL { outputDirectory.appendingPathComponent("Sources") }
     private var supportDirectory: URL { outputDirectory.appendingPathComponent("Support") }
 
-    /// Links the target's Swift files into `Sources/<Module>`, keeping their paths relative to
+    /// Links the target's Swift files into `directory`, keeping their paths relative to
     /// the project so files with the same name in different folders don't collide.
     /// Files in `generated` (made by build scripts) are linked even if they don't exist yet.
-    private func writeSources(of module: Module, generated generatedPaths: Set<String> = []) throws {
-        let directory = sourcesDirectory.appendingPathComponent(module.name)
+    private func writeSources(of module: Module, into directory: URL, generated generatedPaths: Set<String> = []) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         var skipped: [String: [String]] = [:]
         var swiftFiles = 0
         for source in module.target.sources {
             guard source.pathExtension == "swift" else {
-                // Shaders of the app and its extensions are compiled after the build (see metalSources(of:)).
-                if source.pathExtension == "metal" && module.target.kind != .framework
-                    && module.target.kind != .staticLibrary { continue }
+                // Shaders of bundles are compiled after the build (see metalSources(of:)).
+                if source.pathExtension == "metal" && (module.target.kind != .staticLibrary && module.target.kind != .framework
+                    || module.isDynamicFramework) { continue }
                 skipped[source.pathExtension, default: []].append(source.lastPathComponent)
                 continue
             }
@@ -391,7 +446,7 @@ public struct XcodeProjectPlanner: Sendable {
         swiftFiles += try writeCoreDataClasses(of: module, into: directory.appendingPathComponent("CoreDataGenerated"))
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
-            case "metal": "shaders of frameworks aren't compiled yet"
+            case "metal": "shaders of static libraries aren't compiled"
             case "m", "mm", "c", "cc", "cpp", "cxx": "mixing C or Objective-C with Swift in a target isn't supported yet"
             default: "xtool can't compile .\(ext) files"
             }
@@ -462,14 +517,17 @@ public struct XcodeProjectPlanner: Sendable {
 
 extension XcodeProjectPlanner {
 
-    private func packageManifest(
-        app: Module,
-        products: [Module],
-        all modules: [Module],
-        libraryNames: Set<String>
+    /// A package holding `modules`. Dependencies on library targets go to their own
+    /// packages (`libraryPackages`, by target name).
+    private func packageManifest( // swiftlint:disable:this cyclomatic_complexity
+        name: String,
+        deploymentTarget: String,
+        modules: [Module],
+        products productLines: [String],
+        all allModules: [Module],
+        libraryPackages: [String: URL]
     ) throws -> String {
-        let deploymentTarget = app.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0"
-
+        var libraryDependencies: [URL] = []
         var usedPackages: [XcodeBuildGraph.SwiftPackage] = []
         func package(for product: XcodeBuildGraph.PackageProduct, of module: Module) throws -> XcodeBuildGraph.SwiftPackage {
             let candidates = graph.packages.filter { $0.identity == product.package }
@@ -485,15 +543,31 @@ extension XcodeProjectPlanner {
 
         var targets: [String] = []
         for module in modules {
-            var dependencies: [String] = module.target.dependencies
-                .filter { libraryNames.contains($0) }
-                .compactMap { name in modules.first { $0.target.name == name }.map { Self.literal($0.name) } }
+            var dependencies: [String] = []
+            for name in module.target.dependencies {
+                guard let directory = libraryPackages[name],
+                      let library = allModules.first(where: { $0.target.name == name })
+                else { continue }
+                if !libraryDependencies.contains(directory) { libraryDependencies.append(directory) }
+                dependencies.append(
+                    ".product(name: \(Self.literal(library.name)), package: \(Self.literal(directory.lastPathComponent)))"
+                )
+            }
             for product in module.target.packageProducts {
                 let package = try package(for: product, of: module)
                 dependencies.append(".product(name: \(Self.literal(product.name)), package: \(Self.literal(package.identity)))")
             }
             let swiftSettings = swiftSettings(for: module)
-            let linkerSettings = module.target.linkedFrameworks.map { ".linkedFramework(\(Self.literal($0)))" }
+            var linkerSettings = module.target.linkedFrameworks.map { ".linkedFramework(\(Self.literal($0)))" }
+            if module.isDynamicFramework {
+                // Xcode's install name and runpath search paths for an iOS framework.
+                let flags = [
+                    "-Xlinker", "-install_name", "-Xlinker", "@rpath/\(module.name).framework/\(module.name)",
+                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
+                    "-Xlinker", "-rpath", "-Xlinker", "@loader_path/Frameworks",
+                ]
+                linkerSettings.append(".unsafeFlags(\(Self.array(flags.map(Self.literal), indent: 16)))")
+            }
             var arguments = [
                 "name: \(Self.literal(module.name))",
                 "dependencies: \(Self.array(dependencies, indent: 12))",
@@ -508,10 +582,8 @@ extension XcodeProjectPlanner {
             targets.append(".target(\n            \(arguments.joined(separator: ",\n            "))\n        )")
         }
 
-        let productLines = products.map {
-            ".library(name: \(Self.literal($0.name)), targets: [\(Self.literal($0.name))])"
-        }
-        let dependencyLines = usedPackages.map { package in
+        var dependencyLines = libraryDependencies.map { ".package(path: \(Self.literal($0.path)))" }
+        dependencyLines += usedPackages.map { package in
             switch package.location {
             case .local(let url):
                 return ".package(path: \(Self.literal(url.path)))"
@@ -535,7 +607,7 @@ extension XcodeProjectPlanner {
         import PackageDescription
 
         let package = Package(
-            name: \(Self.literal(Self.packageName(for: graph))),
+            name: \(Self.literal(name)),
             platforms: [.iOS(\(Self.literal(deploymentTarget)))],
             products: \(Self.array(productLines, indent: 4)),
             dependencies: \(Self.array(dependencyLines, indent: 4)),
@@ -724,13 +796,14 @@ extension XcodeProjectPlanner {
         if plist["CFBundleName"] == nil, let productName = settings["PRODUCT_NAME"] {
             plist["CFBundleName"] = productName
         }
-        if plist["CFBundleDisplayName"] == nil {
+        if plist["CFBundleDisplayName"] == nil && !module.isDynamicFramework {
             plist["CFBundleDisplayName"] = plist["CFBundleName"] ?? module.name
         }
         if plist["CFBundleDevelopmentRegion"] == nil, let language = settings["DEVELOPMENT_LANGUAGE"] {
             plist["CFBundleDevelopmentRegion"] = language
         }
         let isBundle = module.target.kind == .application || module.target.kind == .appExtension
+            || module.isDynamicFramework
         if isBundle && plist["UIDeviceFamily"] == nil {
             let families = (settings["TARGETED_DEVICE_FAMILY"] ?? "1,2")
                 .split(separator: ",")

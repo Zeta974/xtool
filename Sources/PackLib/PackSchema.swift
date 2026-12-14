@@ -22,6 +22,10 @@ public struct PackSchemaBase: Codable, Sendable {
 
     public var extensions: [Extension]?
 
+    /// Frameworks embedded in the app as `Frameworks/<product>.framework`, each built from a
+    /// dynamic library product the app or its extensions use.
+    public var frameworks: [Framework]?
+
     /// Metal shader files (`.metal`) to compile into the app's `default.metallib`.
     public var metalSources: [String]?
     /// Flags for compiling `metalSources` (Xcode's MTL_* settings). Defaults to Xcode's
@@ -49,6 +53,16 @@ public struct PackSchemaBase: Codable, Sendable {
         public var infoPath: String
         public var resources: [String]?
         public var entitlementsPath: String?
+        public var metalSources: [String]?
+        public var metalFlags: [String]?
+    }
+
+    public struct Framework: Codable, Sendable {
+        /// The dynamic library product, which names the framework and its binary.
+        public var product: String
+        public var bundleID: String?
+        public var infoPath: String
+        public var resources: [String]?
         public var metalSources: [String]?
         public var metalFlags: [String]?
     }
