@@ -47,7 +47,7 @@ for g in "$here"/graphs/*.json; do
   "$out/replay" "$g" "$out/replay-out/$n-conditional.nib" conditional 2>&1
 done > "$out/replay.log"
 # 5. UINibEncoder itself (shared cache: needs a running process that loaded UIFoundation).
-DIS_MODULE=UIFoundation DIS_PATTERN='UINibEncoder|UINibStringIDTable|UINibCoder' \
+DIS_MODULE=UIFoundation DIS_PATTERN='UINibEncoder|UINibCoderValue|UIWriteArchive|UINibArchive|UIRetainedIdentity' \
   lldb --batch -o "breakpoint set -n objc_registerClassPair" -o run -o "command script import $here/dis.py" \
   -- "$out/replay" "$here/graphs/UIViewController-01J-lp-oVM.json" /tmp/x.nib > "$out/disassembly-UIFoundation.txt" 2>&1
 ls -la "$out"

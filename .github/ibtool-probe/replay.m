@@ -124,6 +124,21 @@ int main(int argc, char **argv) {
         NSMutableData *data = [NSMutableData data];
         NSCoder *coder = [[sub alloc] initForWritingWithMutableData:data];
         EncodeValues(coder, graph[0][@"values"]);
+        // Record the encoder's own value order (its "values" ivar) before it writes the archive.
+        Ivar valuesIvar = class_getInstanceVariable(enc, "values");
+        NSArray *values = valuesIvar ? object_getIvar(coder, valuesIvar) : nil;
+        Class valueClass = NSClassFromString(@"UINibCoderValue");
+        Ivar keyIvar = class_getInstanceVariable(valueClass, "key");
+        Ivar scopeIvar = class_getInstanceVariable(valueClass, "scope");
+        Ivar typeIvar = class_getInstanceVariable(valueClass, "type");
+        NSMutableString *log = [NSMutableString string];
+        for (id v in values) {
+            id key = keyIvar ? object_getIvar(v, keyIvar) : nil;
+            int scope = scopeIvar ? *(int *)((char *)(__bridge void *)v + ivar_getOffset(scopeIvar)) : -1;
+            unsigned char type = typeIvar ? *((unsigned char *)(__bridge void *)v + ivar_getOffset(typeIvar)) : 255;
+            [log appendFormat:@"%d\t%u\t%@\n", scope, type, key];
+        }
+        [log writeToFile:[@(argv[2]) stringByAppendingString:@".values.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
         [coder finishEncoding];
         [data writeToFile:@(argv[2]) atomically:YES];
         printf("%s: %lu bytes, encodedClassNameForClass: %s\n", argv[2], (unsigned long)data.length, m ? "yes" : "no");
