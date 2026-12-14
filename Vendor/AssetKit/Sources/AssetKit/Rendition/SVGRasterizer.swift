@@ -23,6 +23,32 @@ public protocol SVGRasterizer: Sendable {
     func rasterize(svgData: Data, pixelWidth: UInt32, pixelHeight: UInt32) throws -> Data
 }
 
+/// The rasterizer `XCAssetCompiler` uses when none is given: `rsvg-convert` where
+/// processes can be started, otherwise one that reports SVG as unsupported.
+public func defaultSVGRasterizer() -> any SVGRasterizer {
+    #if os(macOS) || os(Linux) || os(Android)
+    RsvgConvertRasterizer()
+    #else
+    UnsupportedSVGRasterizer()
+    #endif
+}
+
+/// Used where no external rasterizer can run (iOS apps can't start processes).
+public struct UnsupportedSVGRasterizer: SVGRasterizer {
+    public init() {}
+
+    public func rasterize(svgData: Data, pixelWidth: UInt32, pixelHeight: UInt32) throws -> Data {
+        throw Unsupported()
+    }
+
+    private struct Unsupported: Error, CustomStringConvertible {
+        var description: String {
+            "Rasterizing SVG images needs rsvg-convert, which can't run on this platform"
+        }
+    }
+}
+
+#if os(macOS) || os(Linux) || os(Android)
 /// Default `SVGRasterizer` implementation: shells out to `rsvg-convert`.
 ///
 /// `rsvg-convert` ships with librsvg, which is available on essentially
@@ -137,3 +163,4 @@ public struct RsvgConvertRasterizer: SVGRasterizer {
         func get() -> Error? { lock.lock(); defer { lock.unlock() }; return error }
     }
 }
+#endif
