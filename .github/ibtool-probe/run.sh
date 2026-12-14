@@ -38,9 +38,16 @@ plugin="$xcode/Contents/PlugIns/IDEInterfaceBuilderCocoaTouchIntegration.framewo
 otool -arch x86_64 -ov "$plugin" 2>/dev/null | grep -B3 -A12 -E 'name .*(LocalUINibEncoder|LocalNibFactory)$' > "$out/classes-plugin.txt"
 lldb --batch -o "target create --arch x86_64 \"$plugin\"" -o "command script import $here/dis.py" \
   > "$out/disassembly-plugin.txt" 2>&1
-# 4. UINibEncoder itself lives in macOS's UIFoundation (shared cache: needs a running process).
-clang "$here/uif.c" -o "$out/uif"
-DIS_MODULE=UIFoundation DIS_PATTERN='UINibEncoder|UINibStringIDTable|UINibCoder|UINibArchive' \
-  lldb --batch -o "breakpoint set -n main" -o run -o "finish" -o "command script import $here/dis.py" -- "$out/uif" \
-  > "$out/disassembly-UIFoundation.txt" 2>&1
+# 4. Replay the reference nibs' object graphs through macOS's UINibEncoder (UIFoundation).
+clang -fobjc-arc -framework Foundation "$here/replay.m" -o "$out/replay"
+mkdir -p "$out/replay-out"
+for g in "$here"/graphs/*.json; do
+  n=$(basename "$g" .json)
+  "$out/replay" "$g" "$out/replay-out/$n.nib" 2>&1
+  "$out/replay" "$g" "$out/replay-out/$n-conditional.nib" conditional 2>&1
+done > "$out/replay.log"
+# 5. UINibEncoder itself (shared cache: needs a running process that loaded UIFoundation).
+DIS_MODULE=UIFoundation DIS_PATTERN='UINibEncoder|UINibStringIDTable|UINibCoder' \
+  lldb --batch -o "breakpoint set -n objc_registerClassPair" -o run -o "command script import $here/dis.py" \
+  -- "$out/replay" "$here/graphs/UIViewController-01J-lp-oVM.json" /tmp/x.nib > "$out/disassembly-UIFoundation.txt" 2>&1
 ls -la "$out"
