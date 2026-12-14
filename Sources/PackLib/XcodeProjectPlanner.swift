@@ -160,7 +160,9 @@ public struct XcodeProjectPlanner: Sendable {
                 bundleID: module.bundleID,
                 infoPath: try writeInfoPlist(for: module),
                 resources: try resources(of: module),
-                entitlementsPath: try writeEntitlements(for: module)
+                entitlementsPath: try writeEntitlements(for: module),
+                metalSources: metalSources(of: module),
+                metalFlags: metalFlags(of: module)
             ))
         }
 
@@ -172,6 +174,8 @@ public struct XcodeProjectPlanner: Sendable {
             entitlementsPath: try writeEntitlements(for: appModule),
             resources: try resources(of: appModule),
             extensions: extensionSchemas.isEmpty ? nil : extensionSchemas,
+            metalSources: metalSources(of: appModule),
+            metalFlags: metalFlags(of: appModule),
             skipLSP: true,
             teamID: appModule.settings["DEVELOPMENT_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
         )
@@ -318,6 +322,9 @@ public struct XcodeProjectPlanner: Sendable {
         var swiftFiles = 0
         for source in module.target.sources {
             guard source.pathExtension == "swift" else {
+                // Shaders of the app and its extensions are compiled after the build (see metalSources(of:)).
+                if source.pathExtension == "metal" && module.target.kind != .framework
+                    && module.target.kind != .staticLibrary { continue }
                 skipped[source.pathExtension, default: []].append(source.lastPathComponent)
                 continue
             }
@@ -339,9 +346,10 @@ public struct XcodeProjectPlanner: Sendable {
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
             swiftFiles += 1
         }
+        swiftFiles += try writeCoreDataClasses(of: module, into: directory.appendingPathComponent("CoreDataGenerated"))
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
-            case "metal": "Metal shaders need Apple's Metal compiler"
+            case "metal": "shaders of frameworks aren't compiled yet"
             case "m", "mm", "c", "cc", "cpp", "cxx": "mixing C or Objective-C with Swift in a target isn't supported yet"
             default: "xtool can't compile .\(ext) files"
             }
@@ -353,6 +361,46 @@ public struct XcodeProjectPlanner: Sendable {
             Objective-C-only targets aren't supported yet.
             """)
         }
+    }
+
+    /// Writes the classes Xcode generates for the entities of the target's Core Data models
+    /// (codegen "Class Definition" and "Category/Extension"). Returns the number of files.
+    private func writeCoreDataClasses(of module: Module, into directory: URL) throws -> Int {
+        var count = 0
+        for resource in module.target.resources {
+            let url = resource.source
+            let model: CoreDataModel
+            let modelName = url.deletingPathExtension().lastPathComponent
+            do {
+                switch url.pathExtension.lowercased() {
+                case "xcdatamodeld":
+                    let bundle = try CoreDataModelBundle(url: url)
+                    model = try bundle.model(bundle.currentVersion)
+                case "xcdatamodel":
+                    model = try CoreDataModel(contentsOf: url)
+                default:
+                    continue
+                }
+            } catch {
+                warn("Can't read the Core Data model \(url.lastPathComponent) of '\(module.target.name)': \(error)")
+                continue
+            }
+            let files = CoreDataCodegen(model: model, modelName: modelName).files()
+            guard !files.isEmpty else { continue }
+            if let language = model.attributes["sourceLanguage"], language != "Swift" {
+                warn("""
+                \(url.lastPathComponent) of '\(module.target.name)' generates \(language) classes, which xtool \
+                can't build; generating Swift classes instead.
+                """)
+            }
+            let modelDirectory = directory.appendingPathComponent(modelName)
+            try FileManager.default.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
+            for file in files {
+                try Data(file.contents.utf8).write(to: modelDirectory.appendingPathComponent(file.name))
+                count += 1
+            }
+        }
+        return count
     }
 
     static func relativePath(of url: URL, in directory: URL) -> String? {
@@ -696,6 +744,42 @@ extension XcodeProjectPlanner {
         return url.path
     }
 
+    /// The target's Metal shaders (Sources phase), compiled into `default.metallib` like Xcode.
+    func metalSources(of module: Module) -> [String]? {
+        let sources = module.target.sources
+            .filter { $0.pathExtension == "metal" && FileManager.default.fileExists(atPath: $0.path) }
+            .map(\.standardizedFileURL.path)
+        return sources.isEmpty ? nil : sources
+    }
+
+    /// metal flags from the target's MTL_* build settings, as Xcode passes them.
+    func metalFlags(of module: Module) -> [String]? {
+        guard metalSources(of: module) != nil else { return nil }
+        let settings = module.settings
+        var flags: [String] = []
+        switch settings["MTL_ENABLE_DEBUG_INFO"] {
+        case "INCLUDE_SOURCE": flags += ["-gline-tables-only", "-frecord-sources"]
+        case "YES": flags += ["-gline-tables-only"]
+        default: break
+        }
+        if let revision = settings["MTL_LANGUAGE_REVISION"],
+           let match = revision.wholeMatch(of: /Metal(\d)(\d)/) {
+            flags.append("-std=metal\(match.1).\(match.2)")
+        } else if let revision = settings["MTL_LANGUAGE_REVISION"], revision.hasPrefix("iOSMetal") {
+            flags.append("-std=ios-metal\(revision.dropFirst("iOSMetal".count).map(String.init).joined(separator: "."))")
+        }
+        for definition in Self.words(settings["MTL_PREPROCESSOR_DEFINITIONS"] ?? "") where definition != "$(inherited)" {
+            flags.append("-D\(definition)")
+        }
+        for path in Self.words(settings["MTL_HEADER_SEARCH_PATHS"] ?? "") where path != "$(inherited)" {
+            let url = URL(fileURLWithPath: path, relativeTo: module.target.sourceRoot).standardizedFileURL
+            flags.append("-I\(url.path)")
+        }
+        flags += Self.words(settings["MTL_COMPILER_FLAGS"] ?? "").filter { $0 != "$(inherited)" }
+        flags.append(settings["MTL_FAST_MATH"] == "NO" ? "-fno-fast-math" : "-ffast-math")
+        return flags
+    }
+
     /// Paths to copy into the product's bundle root. Files that go into a subfolder of the
     /// bundle (localized `xx.lproj` files) are staged in `Support/<Module>-Resources` first.
     func resources(of module: Module) throws -> [String]? {
@@ -707,7 +791,7 @@ extension XcodeProjectPlanner {
         for resource in module.target.resources {
             let ext = resource.source.pathExtension.lowercased()
             switch ext {
-            case "storyboard", "xib", "xcdatamodeld", "xcdatamodel", "xcmappingmodel", "mlmodel", "mlpackage",
+            case "storyboard", "xib", "xcmappingmodel", "mlmodel", "mlpackage",
                  "intentdefinition", "rcproject", "metal":
                 skipped[ext, default: []].append(resource.source.lastPathComponent)
                 continue
@@ -735,7 +819,7 @@ extension XcodeProjectPlanner {
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
             case "storyboard", "xib": "storyboards and XIBs need Apple's interface compiler"
-            case "xcdatamodeld", "xcdatamodel", "xcmappingmodel": "Core Data models aren't compiled yet"
+            case "xcmappingmodel": "Core Data mapping models aren't compiled yet"
             case "metal": "Metal shaders need Apple's Metal compiler"
             default: "xtool can't compile .\(ext) files yet"
             }

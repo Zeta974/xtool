@@ -149,6 +149,7 @@ public struct Packer: Sendable {
             let productDir = product.directory(inApp: outputURL)
             let additions = try await ResourceCompiler(product: product).compile(productDir: productDir)
             try Self.mergeInfoPlist(additions, at: productDir.appendingPathComponent("Info.plist"))
+            try await compileMetal(for: product, into: productDir)
             try AppIntentsPackStep(product: product, buildSettings: buildSettings)
                 .run(productDir: productDir, buildDir: binDir)
         }
@@ -157,6 +158,39 @@ public struct Packer: Sendable {
         try? FileManager.default.removeItem(at: dest)
         try output.persist(at: dest)
         return dest
+    }
+
+    /// Compiles the product's Metal shaders into `default.metallib`, like Xcode.
+    private func compileMetal(for product: Plan.Product, into productDir: URL) async throws {
+        guard !product.metalSources.isEmpty else { return }
+        let simulator = buildSettings.triple.contains("simulator")
+        let platform = simulator ? "iPhoneSimulator" : "iPhoneOS"
+        var sdk: URL?
+        #if !os(macOS)
+        if let darwinSDK = try buildSettings.darwinSDK ?? DarwinSDK.current() {
+            let sdks = darwinSDK.bundle.appendingPathComponent("Developer/Platforms/\(platform).platform/Developer/SDKs")
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: sdks.path)) ?? []
+            if let name = names.filter({ $0.hasPrefix(platform) && $0.hasSuffix(".sdk") }).max() {
+                sdk = sdks.appendingPathComponent(name)
+            }
+        }
+        #endif
+        let compiler = MetalCompiler(
+            deploymentTarget: product.deploymentTarget,
+            simulator: simulator,
+            sdk: sdk,
+            sdkVersionOverride: sdk == nil ? nil : buildSettings.sdkOverride?.sdkVersion,
+            cacheDirectory: URL(fileURLWithPath: "xtool/.xtool-metal", isDirectory: true)
+                .appendingPathComponent("\(buildSettings.triple)-\(buildSettings.configuration.rawValue)")
+                .appendingPathComponent(product.targetName)
+                .standardizedFileURL
+        )
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        try await compiler.compile(
+            sources: product.metalSources.map { URL(fileURLWithPath: $0, relativeTo: cwd).standardizedFileURL },
+            flags: product.metalFlags ?? MetalCompiler.defaultFlags(configuration: buildSettings.configuration),
+            into: productDir
+        )
     }
 
     @Sendable private func pack(
