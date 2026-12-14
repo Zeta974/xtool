@@ -367,4 +367,98 @@ public struct Planner: Sendable {
         }
     }
 }
+
+private struct PackageDependency: Decodable {
+    let identity: String
+    let name: String
+    let path: String // on disk
+    let dependencies: [PackageDependency]
+}
+
+private struct PackageDump: Decodable {
+    enum ProductType: Decodable {
+        case executable
+        case dynamicLibrary
+        case staticLibrary
+        case autoLibrary
+        case other
+
+        private enum CodingKeys: String, CodingKey {
+            case executable
+            case library
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            if container.contains(.executable) {
+                self = .executable
+            } else if let library = try container.decodeIfPresent([String].self, forKey: .library) {
+                if library.count == 1 {
+                    switch library[0] {
+                    case "dynamic":
+                        self = .dynamicLibrary
+                    case "static":
+                        self = .staticLibrary
+                    case "automatic":
+                        self = .autoLibrary
+                    default:
+                        self = .other
+                    }
+                } else {
+                    self = .other
+                }
+            } else {
+                self = .other
+            }
+        }
+    }
+
+    struct Product: Decodable {
+        let name: String
+        let targets: [String]
+        let type: ProductType
+    }
+
+    struct Target: Decodable {
+        let name: String
+        let moduleType: String
+        let type: String?
+        let productDependencies: [String]?
+        let targetDependencies: [String]?
+        let resources: [Resource]?
+    }
+
+    struct Resource: Decodable {
+        let path: String
+    }
+
+    struct Platform: Decodable {
+        let name: String
+        let version: String
+    }
+
+    let name: String
+    let products: [Product]?
+    let targets: [Target]?
+    let platforms: [Platform]?
+}
+
+private struct PackageGraph {
+    let root: PackageDump
+    let packages: [String: PackageDump]
+    let packagesByProductName: [String: String]
+
+    func product(name productName: String) throws -> (PackageDump, PackageDump.Product) {
+        guard let packageID = packagesByProductName[productName] else {
+            throw StringError("Could not find package containing product '\(productName)'")
+        }
+        guard let package = packages[packageID] else {
+            throw StringError("Could not find package by id '\(packageID)'")
+        }
+        guard let product = package.products?.first(where: { $0.name == productName }) else {
+            throw StringError("Could not find product '\(productName)' in package '\(packageID)'")
+        }
+        return (package, product)
+    }
+}
 #endif
