@@ -1,7 +1,7 @@
 name: ibtool probe
 
 # Research for xtool's storyboard compiler: compiles storyboards with Apple's ibtool and
-# disassembles the code that writes compiled nibs. Runs on a Mac only when the probe changes; the
+# replays nibs through UINibEncoder. Runs on a Mac only when the probe changes; the
 # result is kept as a release (ibtool-probe-<tree hash>), so the same probe runs once.
 
 on:
