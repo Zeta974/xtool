@@ -35,6 +35,8 @@ export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 # SwiftBuild's llbuild: the Swift SDK for Android has no ncurses.
 export LLBUILD_NO_TERMINFO=1
+# Release C/C++ like the toolchain's own llbuild (CMake defines NDEBUG): SwiftPM doesn't,
+# and llbuild's LLVM asserts abort `dev build --swiftbuild` on the phone (raw_ostream.cpp:99).
 swift build -c release --product xtool \
     --swift-sdk "$triple" \
     --static-swift-stdlib \
@@ -43,6 +45,7 @@ swift build -c release --product xtool \
     -Xlinker "$prefix/lib/libssl.so" -Xlinker "$prefix/lib/libcrypto.so" \
     -Xlinker "$prefix/lib/libc++_shared.so" \
     -Xcc -idirafter -Xcc "$prefix/include" \
+    -Xcc -DNDEBUG -Xcxx -DNDEBUG \
     ${XTOOL_EXTRA_BUILD_FLAGS:-}
 
 [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::swift build took $((SECONDS - t0))s"
