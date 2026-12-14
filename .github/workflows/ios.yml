@@ -46,7 +46,7 @@ jobs:
           set -o pipefail
           status=0
           sdk=$(xcrun --sdk iphoneos --show-sdk-path)
-          swift build --product "$PRODUCT" --triple arm64-apple-ios17.0 --sdk "$sdk" \
+          swift build --target "$PRODUCT" --triple arm64-apple-ios17.0 --sdk "$sdk" \
             2>&1 | tee "$RUNNER_TEMP/build.log" || status=$?
           # Logs aren't always readable from outside GitHub; repeat the first errors as annotations.
           grep -E "error: " "$RUNNER_TEMP/build.log" | sort -u | head -n 40 | while IFS= read -r line; do
