@@ -52,6 +52,10 @@ for v in "$out"/replay-out/*.values.txt; do
   cut -f3 "$v" > "$v.keys"
   "$out/setorder" "$v.keys" > "${v%.values.txt}.setorder.txt" 2>&1
 done
+# And with many keys (table growth past what the fixtures reach).
+python3 -c 'import random; r=random.Random(7); print("\n".join("UIKey%s%d" % ("".join(r.choice("ABCDEFGHabcdefgh") for _ in range(r.randrange(0, 30))), i) for i in range(700)))' \
+  > "$out/synthetic-keys.txt"
+"$out/setorder" "$out/synthetic-keys.txt" > "$out/synthetic.setorder.txt" 2>&1
 # 5. UINibEncoder itself (shared cache: needs a running process that loaded UIFoundation).
 DIS_MODULE=UIFoundation DIS_PATTERN='UINibEncoder|UINibCoderValue|UIWriteArchive|UINibArchive|UIRetainedIdentity' \
   lldb --batch -o "breakpoint set -n objc_registerClassPair" -o run -o "command script import $here/dis.py" \
