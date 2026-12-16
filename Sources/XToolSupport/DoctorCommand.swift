@@ -80,12 +80,33 @@ struct DoctorReport {
         ]))
         report.sections.append(Section(name: "Apple account", checks: [accountCheck()]))
         report.sections.append(Section(name: "SDK", checks: await sdkChecks()))
+        report.sections.append(Section(name: "Metal", checks: [await metalCheck()]))
         #if os(Android)
         report.sections.append(Section(name: "Device", checks: await deviceChecks()))
-        report.sections.append(Section(name: "Metal", checks: [metalCheck()]))
         report.sections.append(Section(name: "Mac link", checks: [macLinkCheck()]))
         #endif
         return report
+    }
+
+    /// What `xtool metal-toolchain status` reports: installed, and the compiler runs.
+    static func metalCheck() async -> Check {
+        let toolchain = MetalToolchain()
+        guard toolchain.isInstalled else {
+            return Check(
+                status: .info, title: "Metal toolchain not installed (only needed for .metal shaders)",
+                detail: "Install it with `xtool metal-toolchain install` (downloads it with your Apple ID)."
+            )
+        }
+        do {
+            let version = try await toolchain.version()
+            let number = version.firstMatch(of: /version ([0-9.]+)/).map { String($0.1) } ?? version
+            return Check(status: .ok, title: "Metal toolchain \(number)")
+        } catch {
+            return Check(
+                status: .missing, title: "Metal toolchain installed but doesn't run",
+                detail: "\(error)\nReinstall it: `xtool metal-toolchain uninstall`, then `xtool metal-toolchain install`."
+            )
+        }
     }
 
     static func accountCheck() -> Check {
@@ -203,19 +224,5 @@ struct DoctorReport {
         return Check(status: .ok, title: "Mac linked (xtool-mac); sshd starts with Termux")
     }
 
-    /// The Metal toolchain (`xtool metal-toolchain`) installs into `<config>/metal/installed`.
-    static func metalCheck() -> Check {
-        let directory = d.persistentDirectory.appendingPathComponent("metal/installed", isDirectory: true)
-        if FileManager.default.fileExists(atPath: directory.path) {
-            return Check(
-                status: .ok, title: "Metal toolchain installed",
-                detail: "\(directory.path)\nIts version: `xtool metal-toolchain status`."
-            )
-        }
-        return Check(
-            status: .info, title: "Metal toolchain not set up (only needed for .metal shaders)",
-            detail: "Install it with `xtool metal-toolchain install <Metal Developer Tools installer.exe>`."
-        )
-    }
     #endif
 }
