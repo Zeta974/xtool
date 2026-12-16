@@ -80,6 +80,13 @@ jobs:
           name: xtool-android-aarch64
           path: dist/xtool-android-aarch64.tar.gz
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtool-android-aarch64-unstripped
+          path: dist/xtool-android-aarch64-unstripped.gz
+          compression-level: 0
+          retention-days: 14
+
       - name: Publish rolling "android-latest" prerelease
         if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-22r9zr'
         env:
