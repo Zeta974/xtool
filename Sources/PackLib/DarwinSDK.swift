@@ -1,6 +1,8 @@
 import Foundation
 import XUtils
+#if canImport(Subprocess)
 import Subprocess
+#endif
 import Superutils
 
 public struct DarwinSDK: Sendable {
@@ -16,7 +18,9 @@ public struct DarwinSDK: Sendable {
                 throw StringError("Invalid Darwin SDK at '\(url.path)'")
             }
 
+            #if canImport(Subprocess)
             try await DarwinSDK.addHostClangResourceDir(to: url)
+            #endif
 
             let destination = url.deletingLastPathComponent()
                 .appendingPathComponent("darwin.artifactbundle", isDirectory: true)
@@ -97,6 +101,7 @@ public struct DarwinSDK: Sendable {
         return TemporaryBundle(url: bundle)
     }
 
+    #if canImport(Subprocess)
     private static func addHostClangResourceDir(to sdk: URL) async throws {
         struct SwiftTargetInfo: Decodable {
             struct Paths: Decodable {
@@ -119,6 +124,7 @@ public struct DarwinSDK: Sendable {
         let sdkInclude = sdk.appending(path: "Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang/include")
         try await FileManager.default.copyItem(at: hostInclude, to: sdkInclude, preserveOwner: false)
     }
+    #endif
 
     public static func current() throws -> DarwinSDK? {
         let bundle = try swiftSDKsDirectory().appendingPathComponent("darwin.artifactbundle", isDirectory: true)

@@ -6,6 +6,7 @@ let package = Package(
     name: "AssetKit",
     platforms: [
         .macOS(.v13),
+        .iOS(.v17),
     ],
     products: [
         .library(
