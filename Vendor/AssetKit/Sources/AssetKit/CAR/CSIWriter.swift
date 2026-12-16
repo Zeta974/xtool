@@ -85,10 +85,10 @@ enum CSIWriter {
         case .svg:
             layout = .vector
             pixelFormat = CSIHeader.pixelFormatSVG
-            // Bit 2 set: vector. A default SVG carries no template mode bits in
-            // the reference output; a template SVG is marked like a template
-            // bitmap so that iOS tints it.
-            renditionFlags = 0x04 | (templateMode == .template ? templateMode.renditionFlags : 0)
+            // Bit 2 set: vector. actool writes no template mode bits on the SVG
+            // source, even for a template image set (0x04 in the Xcode 26.6
+            // reference); its rasterised bitmaps carry the mode (0x10c).
+            renditionFlags = 0x04
             // Trimmed TVL for vector renditions: only slice/scale and the
             // bitmap-count flag. Width, height, and bytes-per-row are not
             // meaningful for a scale-free vector source.
