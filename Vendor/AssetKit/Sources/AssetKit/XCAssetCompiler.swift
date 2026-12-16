@@ -63,14 +63,14 @@ public struct LooseFile: Sendable {
 public struct XCAssetCompiler: Sendable {
     public var deploymentTarget: String
     /// Strategy used to rasterise `.svg` sources to PNG bytes. Defaults to
-    /// `RsvgConvertRasterizer`, which shells out to `rsvg-convert`. Replace
+    /// `defaultSVGRasterizer()` (`rsvg-convert` where processes can run). Replace
     /// when you need a different rasteriser (no PATH dep, different
     /// performance profile, sandbox restrictions, etc).
     public var svgRasterizer: any SVGRasterizer
 
     public init(
         deploymentTarget: String,
-        svgRasterizer: any SVGRasterizer = RsvgConvertRasterizer()
+        svgRasterizer: any SVGRasterizer = defaultSVGRasterizer()
     ) {
         self.deploymentTarget = deploymentTarget
         self.svgRasterizer = svgRasterizer

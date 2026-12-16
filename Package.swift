@@ -51,6 +51,10 @@ let package = Package(
             targets: ["XKit"]
         ),
         .library(
+            name: "PackLib",
+            targets: ["PackLib"]
+        ),
+        .library(
             name: "XToolSupport",
             targets: ["XToolSupport"]
         ),

@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 #if canImport(Android)
 import Android
 #endif
@@ -122,7 +123,7 @@ public struct Planner: Sendable {
         return Plan(app: app, extensions: extensionProducts)
     }
 
-    // swiftlint:disable cyclomatic_complexity function_parameter_count
+    // swiftlint:disable cyclomatic_complexity function_parameter_count function_body_length
     private func product(
         from graph: PackageGraph,
         matching name: String?,
@@ -219,6 +220,10 @@ public struct Planner: Sendable {
             let info = try PropertyListSerialization.propertyList(from: data, format: nil)
             if let info = info as? [String: Sendable] {
                 infoPlist.merge(info, uniquingKeysWith: { $1 })
+                // Like Xcode, no generated launch screen for an app with a launch storyboard.
+                if info["UILaunchScreen"] == nil, info.keys.contains(where: { $0.hasPrefix("UILaunchStoryboardName") }) {
+                    infoPlist["UILaunchScreen"] = nil
+                }
                 // Like Xcode, iPad orientations only for an app that runs on iPad.
                 if info["UISupportedInterfaceOrientations~ipad"] == nil,
                    let families = infoPlist["UIDeviceFamily"] as? [Int], !families.contains(2) {
@@ -367,81 +372,6 @@ public struct Planner: Sendable {
     }
 }
 
-public struct Plan: Sendable {
-    public var app: Product
-    public var extensions: [Product]
-
-    public var allProducts: [Product] {
-        [app] + extensions
-    }
-
-    public enum Resource: Codable, Sendable, Hashable {
-        case bundle(package: String, target: String)
-        case binaryTarget(name: String)
-        case library(name: String)
-        case root(source: String)
-    }
-
-    public struct Product: Sendable {
-        public var type: ProductType
-        public var product: String
-        public var deploymentTarget: String
-        public var bundleID: String
-        public var infoPlist: [String: any Sendable]
-        public var resources: [Resource]
-        public var iconPath: String?
-        public var entitlementsPath: String?
-        /// SwiftPM resource bundles of the product's own targets (not its dependencies).
-        /// Like resources of an Xcode app target, their asset and string catalogs are also
-        /// compiled into the product's main bundle, so `Image("name")` and `Text("key")`
-        /// find them without `bundle: .module`.
-        public var mainResourceBundles: [String] = []
-        /// Swift modules of the product's own targets (not its dependencies), whose App
-        /// Intents go into its `Metadata.appintents`, like an Xcode target's sources.
-        public var modules: [String] = []
-        /// Metal shaders to compile into the product's `default.metallib`.
-        public var metalSources: [String] = []
-        /// Flags for `metalSources`; `nil` means Xcode's defaults for the configuration.
-        public var metalFlags: [String]?
-
-        public var targetName: String {
-            "\(self.product)-\(self.type.targetSuffix)"
-        }
-
-        public func directory(inApp baseDir: URL) -> URL {
-            switch type {
-            case .application:
-                baseDir
-                    .appendingPathComponent(".", isDirectory: true)
-            case .appExtension:
-                baseDir
-                    .appendingPathComponent("PlugIns", isDirectory: true)
-                    .appendingPathComponent(product, isDirectory: true)
-                    .appendingPathExtension("appex")
-            }
-        }
-    }
-
-    public enum ProductType: Sendable {
-        case application
-        case appExtension
-
-        fileprivate var targetSuffix: String {
-            switch self {
-            case .application: "App"
-            case .appExtension: "Extension"
-            }
-        }
-
-        fileprivate var fourCharCode: String {
-            switch self {
-            case .application: "APPL"
-            case .appExtension: "XPC!"
-            }
-        }
-    }
-}
-
 private struct PackageDependency: Decodable {
     let identity: String
     let name: String
@@ -535,3 +465,4 @@ private struct PackageGraph {
         return (package, product)
     }
 }
+#endif
