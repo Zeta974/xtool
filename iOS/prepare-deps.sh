@@ -12,6 +12,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 xtool_dir="$(cd "${1:?usage: $0 <xtool-checkout>}" && pwd)"
 
 cd "$xtool_dir"
+# Resolve first: `swift package edit` on a fresh machine can trip over a half-filled cache.
+swift package resolve
 for patch in "$here"/patches/*.patch; do
     [[ -e "$patch" ]] || continue
     name="$(basename "$patch" .patch)"
