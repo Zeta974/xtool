@@ -3,8 +3,14 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # runtime libraries the binary links against, plus swift for `xtool dev`
-pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
-    libusb libimobiledevice-glue termux-api
+# Only install what is missing: `pkg install` would also upgrade installed packages, and an
+# xtool update shouldn't pull a new 130 MB swift (run `pkg upgrade` for that).
+missing=()
+for p in swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
+    libusb libimobiledevice-glue termux-api; do
+    dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
+done
+(( ${#missing[@]} == 0 )) || pkg install -y "${missing[@]}"
 # The binary lives in libexec/xtool with its resource bundles (SwiftBuild's specs), which
 # Foundation looks up next to the real executable; bin/xtool links to it.
 rm -rf "$PREFIX/libexec/xtool"
