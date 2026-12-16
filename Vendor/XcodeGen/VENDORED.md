@@ -10,3 +10,6 @@ XcodeProj version. Package.swift here lists only the library targets, on xtool's
 
 Local changes: `Sources/XcodeGenKit/SettingPresets` is a copy of the top-level `SettingPresets`
 folder (a symlink upstream). Android fixes are marked `xtool:` (XcodeGenCore/Glob.swift: Bionic glob).
+
+Local change: `Package.swift` declares iOS 17 (as xtool does), so the iOS build of xtool can
+link it; its XcodeProj dependency needs iOS 17.
