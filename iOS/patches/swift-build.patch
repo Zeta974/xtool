@@ -26,7 +26,7 @@ index f7b24429..eb46d7db 100644
 +
  #endif // SWB_MACHO_COMPATIBILITY_H
 diff --git a/Sources/SWBUtil/MachO.swift b/Sources/SWBUtil/MachO.swift
-index 974c7137..34481c63 100644
+index 974c7137..a35fdc42 100644
 --- a/Sources/SWBUtil/MachO.swift
 +++ b/Sources/SWBUtil/MachO.swift
 @@ -20,6 +20,9 @@ public import SWBCSupport
@@ -35,7 +35,7 @@ index 974c7137..34481c63 100644
  import Darwin.ar
 +#elseif canImport(Darwin)
 +// iOS SDKs have no Darwin.ar module; SWBCSupport provides the archive header layout.
-+import SWBCSupport
++public import SWBCSupport
  #endif
  
  #if canImport(System)
