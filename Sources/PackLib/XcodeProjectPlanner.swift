@@ -140,6 +140,11 @@ public struct XcodeProjectPlanner: Sendable {
                 scripts.declaredOutputs(of: target, stage: .beforeCompile, context: scriptContext).map(\.path)
             )
         }
+        for module in modules {
+            try writeSources(of: module, generated: generated[module.target.name] ?? [])
+            try writeClangSupportFiles(for: module)
+        }
+
         let appModule = modules[0]
         let extensionModules = Array(modules.dropFirst().filter { $0.target.kind == .appExtension })
         let libraryModules = modules.filter { $0.target.kind == .framework || $0.target.kind == .staticLibrary }
@@ -154,27 +159,16 @@ public struct XcodeProjectPlanner: Sendable {
             libraryModules.map { ($0.target.name, libraryPackageDirectory(for: $0)) },
             uniquingKeysWith: { first, _ in first }
         )
-        for module in [appModule] + extensionModules {
-            try writeSources(
-                of: module,
-                into: sourcesDirectory.appendingPathComponent(module.name),
-                generated: generated[module.target.name] ?? []
-            )
-        }
         for module in libraryModules {
             let directory = libraryPackages[module.target.name]!
-            try writeSources(
-                of: module,
-                into: directory.appendingPathComponent("Sources/\(module.name)"),
-                generated: generated[module.target.name] ?? []
-            )
+            let targets = module.targetNames.map(Self.literal).joined(separator: ", ")
             try Data(packageManifest(
                 name: directory.lastPathComponent,
                 deploymentTarget: module.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0",
                 modules: [module],
                 products: [module.isDynamicFramework
-                    ? ".library(name: \(Self.literal(module.name)), type: .dynamic, targets: [\(Self.literal(module.name))])"
-                    : ".library(name: \(Self.literal(module.name)), targets: [\(Self.literal(module.name))])"],
+                    ? ".library(name: \(Self.literal(module.name)), type: .dynamic, targets: [\(targets)])"
+                    : ".library(name: \(Self.literal(module.name)), targets: [\(targets)])"],
                 all: modules,
                 libraryPackages: libraryPackages
             ).utf8).write(to: directory.appendingPathComponent("Package.swift"))
@@ -185,7 +179,7 @@ public struct XcodeProjectPlanner: Sendable {
             deploymentTarget: appModule.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0",
             modules: [appModule] + extensionModules,
             products: ([appModule] + extensionModules).map {
-                ".library(name: \(Self.literal($0.name)), targets: [\(Self.literal($0.name))])"
+                ".library(name: \(Self.literal($0.name)), targets: [\($0.targetNames.map(Self.literal).joined(separator: ", "))])"
             },
             all: modules,
             libraryPackages: libraryPackages
@@ -246,6 +240,16 @@ public struct XcodeProjectPlanner: Sendable {
         outputDirectory.appendingPathComponent("Libraries/\(module.name.lowercased())-xtool", isDirectory: true)
     }
 
+    /// Where the SwiftPM targets of a module go: `Sources`, or its library package's.
+    private func sourcesDirectory(for module: Module) -> URL {
+        switch module.target.kind {
+        case .framework, .staticLibrary:
+            libraryPackageDirectory(for: module).appendingPathComponent("Sources", isDirectory: true)
+        default:
+            sourcesDirectory
+        }
+    }
+
     /// Where `Packer`, run in the generated package, leaves the app.
     var builtProductsDirectory: URL {
         outputDirectory.appendingPathComponent("xtool", isDirectory: true)
@@ -297,6 +301,20 @@ public struct XcodeProjectPlanner: Sendable {
         var name: String
         /// Fully expanded build settings.
         var settings: [String: String]
+        /// Whether the target has Swift sources; they're built as the SwiftPM target `name`.
+        var hasSwift: Bool
+        /// The target's C-family sources, as extra SwiftPM targets.
+        var clangGroups: [ClangGroup]
+
+        /// The SwiftPM targets the Xcode target is built as, its main one first.
+        var targetNames: [String] {
+            (hasSwift ? [name] : []) + clangGroups.map(\.name)
+        }
+
+        /// Whether any C-family code is compiled or imported (bridging header) by the target.
+        var hasClangCode: Bool {
+            !clangGroups.isEmpty || path("SWIFT_OBJC_BRIDGING_HEADER") != nil
+        }
 
         var bundleID: String {
             settings["PRODUCT_BUNDLE_IDENTIFIER"] ?? "com.example.\(name)"
@@ -352,7 +370,19 @@ public struct XcodeProjectPlanner: Sendable {
             warn("Target '\(target.name)' has no PRODUCT_BUNDLE_IDENTIFIER; using com.example.\(name).")
             settings["PRODUCT_BUNDLE_IDENTIFIER"] = "com.example.\(name)"
         }
-        return Module(target: target, name: name, settings: settings)
+        let hasSwift = target.sources.contains { Self.language(of: $0) == .swift }
+        return Module(
+            target: target,
+            name: name,
+            settings: settings,
+            hasSwift: hasSwift,
+            clangGroups: Self.clangGroups(
+                moduleName: name,
+                sources: target.sources,
+                compilerFlags: target.compilerFlags,
+                hasSwift: hasSwift
+            )
+        )
     }
 
     /// Expands references between settings, e.g. `$(PRODUCT_NAME:c99extidentifier)` where
@@ -408,32 +438,86 @@ public struct XcodeProjectPlanner: Sendable {
     private var sourcesDirectory: URL { outputDirectory.appendingPathComponent("Sources") }
     private var supportDirectory: URL { outputDirectory.appendingPathComponent("Support") }
 
-    /// Links the target's Swift files into `directory`, keeping their paths relative to
-    /// the project so files with the same name in different folders don't collide.
+    /// Links the target's sources into `Sources/<SwiftPM target>`, keeping their paths
+    /// relative to the project so files with the same name in different folders don't collide.
+    /// C-family targets also get the project's headers at their relative paths, so
+    /// `#include "../Other/Header.h"` resolves as it does next to the real file.
     /// Files in `generated` (made by build scripts) are linked even if they don't exist yet.
-    private func writeSources(of module: Module, into directory: URL, generated generatedPaths: Set<String> = []) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
+    private func writeSources(of module: Module, generated generatedPaths: Set<String> = []) throws {
         var skipped: [String: [String]] = [:]
-        var swiftFiles = 0
+        var swiftFiles: [URL] = []
         for source in module.target.sources {
-            guard source.pathExtension == "swift" else {
+            switch Self.language(of: source) {
+            case .swift: swiftFiles.append(source)
+            case .c, .cxx: break
+            case nil:
                 // Shaders of bundles are compiled after the build (see metalSources(of:)).
                 if source.pathExtension == "metal" && (module.target.kind != .staticLibrary && module.target.kind != .framework
                     || module.isDynamicFramework) { continue }
                 skipped[source.pathExtension, default: []].append(source.lastPathComponent)
-                continue
             }
+        }
+        for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
+            let reason = switch ext {
+            case "metal": "shaders of static libraries aren't compiled"
+            default: "xtool can't compile .\(ext) files"
+            }
+            warn("Skipping \(files.count) .\(ext) file(s) of '\(module.target.name)' (\(reason)): \(Self.list(files)).")
+        }
+        guard module.hasSwift || !module.clangGroups.isEmpty else {
+            throw StringError("""
+            Target '\(module.target.name)' has no Swift, C or Objective-C sources, so there's nothing to build.
+            """)
+        }
+
+        if module.hasSwift {
+            try link(swiftFiles, of: module, into: module.name, generated: generatedPaths)
+            _ = try writeCoreDataClasses(
+                of: module,
+                into: sourcesDirectory(for: module).appendingPathComponent(module.name)
+                    .appendingPathComponent("CoreDataGenerated")
+            )
+        }
+        let headers = module.target.headers.filter {
+            Self.relativePath(of: $0, in: module.target.sourceRoot) != nil
+        }
+        for group in module.clangGroups {
+            try link(group.files, of: module, into: group.name, generated: generatedPaths)
+            try link(headers, of: module, into: group.name, onlyMissing: true)
+            // An empty public headers folder: the files are the target's own, not an API.
+            try FileManager.default.createDirectory(
+                at: sourcesDirectory(for: module).appendingPathComponent(group.name)
+                    .appendingPathComponent(Self.publicHeadersPath),
+                withIntermediateDirectories: true
+            )
+        }
+    }
+
+    static let publicHeadersPath = "xtool-public-headers"
+
+    private func link(
+        _ files: [URL],
+        of module: Module,
+        into targetName: String,
+        generated generatedPaths: Set<String> = [],
+        onlyMissing: Bool = false
+    ) throws {
+        let directory = sourcesDirectory(for: module).appendingPathComponent(targetName)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (index, source) in files.enumerated() {
             guard FileManager.default.fileExists(atPath: source.path)
                     || generatedPaths.contains(source.standardizedFileURL.path) else {
-                warn("Source file \(source.path) of '\(module.target.name)' doesn't exist; skipping it.")
+                if !onlyMissing {
+                    warn("Source file \(source.path) of '\(module.target.name)' doesn't exist; skipping it.")
+                }
                 continue
             }
             var relative = Self.relativePath(of: source, in: module.target.sourceRoot)
                 ?? "External/\(source.lastPathComponent)"
             if relative.hasPrefix("xtool/") { continue }
             if FileManager.default.fileExists(atPath: directory.appendingPathComponent(relative).path) {
-                relative = "Duplicates/\(swiftFiles)/\(source.lastPathComponent)"
+                if onlyMissing { continue }
+                relative = "Duplicates/\(index)/\(source.lastPathComponent)"
             }
             let link = directory.appendingPathComponent(relative)
             try FileManager.default.createDirectory(
@@ -441,22 +525,6 @@ public struct XcodeProjectPlanner: Sendable {
                 withIntermediateDirectories: true
             )
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
-            swiftFiles += 1
-        }
-        swiftFiles += try writeCoreDataClasses(of: module, into: directory.appendingPathComponent("CoreDataGenerated"))
-        for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
-            let reason = switch ext {
-            case "metal": "shaders of static libraries aren't compiled"
-            case "m", "mm", "c", "cc", "cpp", "cxx": "mixing C or Objective-C with Swift in a target isn't supported yet"
-            default: "xtool can't compile .\(ext) files"
-            }
-            warn("Skipping \(files.count) .\(ext) file(s) of '\(module.target.name)' (\(reason)): \(Self.list(files)).")
-        }
-        guard swiftFiles > 0 else {
-            throw StringError("""
-            Target '\(module.target.name)' has no Swift sources. xtool builds Swift targets of Xcode projects; \
-            Objective-C-only targets aren't supported yet.
-            """)
         }
     }
 
@@ -500,6 +568,16 @@ public struct XcodeProjectPlanner: Sendable {
         return count
     }
 
+    /// Why xtool can't compile a storyboard like Xcode, or nil if it can.
+    func storyboardProblem(_ url: URL) -> String? {
+        do {
+            _ = try StoryboardCompiler(contentsOf: url).compile()
+            return nil
+        } catch {
+            return "\(error)"
+        }
+    }
+
     static func relativePath(of url: URL, in directory: URL) -> String? {
         let base = directory.standardizedFileURL.path
         let path = url.standardizedFileURL.path
@@ -517,104 +595,24 @@ public struct XcodeProjectPlanner: Sendable {
 
 extension XcodeProjectPlanner {
 
-    /// A package holding `modules`. Dependencies on library targets go to their own
-    /// packages (`libraryPackages`, by target name).
-    private func packageManifest( // swiftlint:disable:this cyclomatic_complexity
+    static func targetDeclaration(
         name: String,
-        deploymentTarget: String,
-        modules: [Module],
-        products productLines: [String],
-        all allModules: [Module],
-        libraryPackages: [String: URL]
-    ) throws -> String {
-        var libraryDependencies: [URL] = []
-        var usedPackages: [XcodeBuildGraph.SwiftPackage] = []
-        func package(for product: XcodeBuildGraph.PackageProduct, of module: Module) throws -> XcodeBuildGraph.SwiftPackage {
-            let candidates = graph.packages.filter { $0.identity == product.package }
-            if let package = candidates.first ?? (graph.packages.count == 1 ? graph.packages.first : nil) {
-                if !usedPackages.contains(package) { usedPackages.append(package) }
-                return package
-            }
-            throw StringError("""
-            Target '\(module.target.name)' uses the package product '\(product.name)', but xtool couldn't tell \
-            which of the project's packages provides it.
-            """)
+        dependencies: [String],
+        publicHeadersPath: String? = nil,
+        settings: [(label: String, values: [String])]
+    ) -> String {
+        var arguments = [
+            "name: \(literal(name))",
+            "dependencies: \(array(dependencies, indent: 12))",
+            "path: \(literal("Sources/\(name)"))",
+        ]
+        if let publicHeadersPath {
+            arguments.append("publicHeadersPath: \(literal(publicHeadersPath))")
         }
-
-        var targets: [String] = []
-        for module in modules {
-            var dependencies: [String] = []
-            for name in module.target.dependencies {
-                guard let directory = libraryPackages[name],
-                      let library = allModules.first(where: { $0.target.name == name })
-                else { continue }
-                if !libraryDependencies.contains(directory) { libraryDependencies.append(directory) }
-                dependencies.append(
-                    ".product(name: \(Self.literal(library.name)), package: \(Self.literal(directory.lastPathComponent)))"
-                )
-            }
-            for product in module.target.packageProducts {
-                let package = try package(for: product, of: module)
-                dependencies.append(".product(name: \(Self.literal(product.name)), package: \(Self.literal(package.identity)))")
-            }
-            let swiftSettings = swiftSettings(for: module)
-            var linkerSettings = module.target.linkedFrameworks.map { ".linkedFramework(\(Self.literal($0)))" }
-            if module.isDynamicFramework {
-                // Xcode's install name and runpath search paths for an iOS framework.
-                let flags = [
-                    "-Xlinker", "-install_name", "-Xlinker", "@rpath/\(module.name).framework/\(module.name)",
-                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
-                    "-Xlinker", "-rpath", "-Xlinker", "@loader_path/Frameworks",
-                ]
-                linkerSettings.append(".unsafeFlags(\(Self.array(flags.map(Self.literal), indent: 16)))")
-            }
-            var arguments = [
-                "name: \(Self.literal(module.name))",
-                "dependencies: \(Self.array(dependencies, indent: 12))",
-                "path: \(Self.literal("Sources/\(module.name)"))",
-            ]
-            if !swiftSettings.isEmpty {
-                arguments.append("swiftSettings: \(Self.array(swiftSettings, indent: 12))")
-            }
-            if !linkerSettings.isEmpty {
-                arguments.append("linkerSettings: \(Self.array(linkerSettings, indent: 12))")
-            }
-            targets.append(".target(\n            \(arguments.joined(separator: ",\n            "))\n        )")
+        for (label, values) in settings where !values.isEmpty {
+            arguments.append("\(label): \(array(values, indent: 12))")
         }
-
-        var dependencyLines = libraryDependencies.map { ".package(path: \(Self.literal($0.path)))" }
-        dependencyLines += usedPackages.map { package in
-            switch package.location {
-            case .local(let url):
-                return ".package(path: \(Self.literal(url.path)))"
-            case .remote(let url, let requirement):
-                let requirementCode = switch requirement {
-                case .upToNextMajor(let version): "from: \(Self.literal(version))"
-                case .upToNextMinor(let version): ".upToNextMinor(from: \(Self.literal(version)))"
-                case .exact(let version): "exact: \(Self.literal(version))"
-                case .range(let from, let to): "\(Self.literal(from))..<\(Self.literal(to))"
-                case .branch(let branch): "branch: \(Self.literal(branch))"
-                case .revision(let revision): "revision: \(Self.literal(revision))"
-                }
-                return ".package(url: \(Self.literal(url)), \(requirementCode))"
-            }
-        }
-
-        return """
-        // swift-tools-version: 6.2
-        // Generated by xtool from \(graph.url.lastPathComponent) (\(graph.configuration)). \
-        Rewritten on every build: edit the Xcode project instead.
-        import PackageDescription
-
-        let package = Package(
-            name: \(Self.literal(name)),
-            platforms: [.iOS(\(Self.literal(deploymentTarget)))],
-            products: \(Self.array(productLines, indent: 4)),
-            dependencies: \(Self.array(dependencyLines, indent: 4)),
-            targets: \(Self.array(targets, indent: 4))
-        )
-
-        """
+        return ".target(\n            \(arguments.joined(separator: ",\n            "))\n        )"
     }
 
     func swiftSettings(for module: Module) -> [String] {
@@ -664,20 +662,28 @@ extension XcodeProjectPlanner {
         if let header = module.path("SWIFT_OBJC_BRIDGING_HEADER") {
             flags += ["-import-objc-header", header.path]
         }
+        flags += swiftClangImporterFlags(for: module)
         if !flags.isEmpty {
             result.append(".unsafeFlags(\(Self.array(flags.map(Self.literal), indent: 16)))")
         }
         return result
     }
 
-    /// Splits a build setting into words, honoring quotes.
+    /// Splits a build setting into words, honoring quotes and backslash escapes like Xcode.
     static func words(_ value: String) -> [String] {
         var words: [String] = []
         var current = ""
         var quote: Character?
         var inWord = false
+        var escaped = false
         for char in value {
-            if let open = quote {
+            if escaped {
+                current.append(char)
+                escaped = false
+            } else if char == "\\" && quote != "'" {
+                escaped = true
+                inWord = true
+            } else if let open = quote {
                 if char == open { quote = nil } else { current.append(char) }
             } else if char == "\"" || char == "'" {
                 quote = char
@@ -702,7 +708,7 @@ extension XcodeProjectPlanner {
             .replacingOccurrences(of: "\n", with: "\\n") + "\""
     }
 
-    private static func array(_ items: [String], indent: Int) -> String {
+    static func array(_ items: [String], indent: Int) -> String {
         guard !items.isEmpty else { return "[]" }
         let pad = String(repeating: " ", count: indent + 4)
         let close = String(repeating: " ", count: indent)
@@ -811,13 +817,28 @@ extension XcodeProjectPlanner {
             if !families.isEmpty { plist["UIDeviceFamily"] = families }
         }
 
-        // Storyboards need Apple's interface compiler. A launch screen storyboard that isn't
-        // there would show a black screen, so fall back to a plain launch screen.
+        // xtool compiles a subset of storyboards (launch screens built from views, colors and
+        // constraints). A launch screen storyboard that isn't there would show a black screen,
+        // so for the others fall back to a plain launch screen.
         for key in ["UILaunchStoryboardName", "UIMainStoryboardFile", "UILaunchStoryboardName~ipad",
                     "UIMainStoryboardFile~ipad", "UILaunchStoryboardName~iphone", "UIMainStoryboardFile~iphone"] {
             guard let name = plist[key] as? String else { continue }
             if !name.isEmpty {
-                warn("'\(module.target.name)' uses the storyboard '\(name)' (\(key)), which xtool can't compile; removing it.")
+                let storyboards = module.target.resources.map(\.source).filter { $0.lastPathComponent == "\(name).storyboard" }
+                guard storyboards.isEmpty else {
+                    let problems = storyboards.compactMap(storyboardProblem)
+                    if problems.isEmpty { continue }
+                    warn("""
+                    '\(module.target.name)' uses the storyboard '\(name)' (\(key)), which xtool can't compile yet \
+                    (\(problems[0])); removing it.
+                    """)
+                    plist[key] = nil
+                    if key.hasPrefix("UILaunchStoryboardName") && plist["UILaunchScreen"] == nil {
+                        plist["UILaunchScreen"] = [String: any Sendable]()
+                    }
+                    continue
+                }
+                warn("'\(module.target.name)' uses the storyboard '\(name)' (\(key)), which isn't in its resources; removing it.")
             }
             plist[key] = nil
             if key.hasPrefix("UILaunchStoryboardName") && plist["UILaunchScreen"] == nil {
@@ -897,7 +918,10 @@ extension XcodeProjectPlanner {
 
     /// Paths to copy into the product's bundle root. Files that go into a subfolder of the
     /// bundle (localized `xx.lproj` files) are staged in `Support/<Module>-Resources` first.
-    func resources(of module: Module, generated: Set<String> = []) throws -> [String]? {
+    func resources( // swiftlint:disable:this cyclomatic_complexity
+        of module: Module,
+        generated: Set<String> = []
+    ) throws -> [String]? {
         var paths: [String] = []
         var staged: Set<String> = []
         var skipped: [String: [String]] = [:]
@@ -906,7 +930,14 @@ extension XcodeProjectPlanner {
         for resource in module.target.resources {
             let ext = resource.source.pathExtension.lowercased()
             switch ext {
-            case "storyboard", "xib", "xcmappingmodel", "mlmodel", "mlpackage",
+            case "storyboard":
+                // A storyboard that a Run Script phase writes is checked when it's compiled.
+                if !generated.contains(resource.source.standardizedFileURL.path),
+                   let problem = storyboardProblem(resource.source) {
+                    warn("Skipping storyboard \(resource.source.lastPathComponent) of '\(module.target.name)': \(problem).")
+                    continue
+                }
+            case "xib", "xcmappingmodel", "mlmodel", "mlpackage",
                  "intentdefinition", "rcproject", "metal":
                 skipped[ext, default: []].append(resource.source.lastPathComponent)
                 continue
@@ -938,7 +969,7 @@ extension XcodeProjectPlanner {
         }
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
-            case "storyboard", "xib": "storyboards and XIBs need Apple's interface compiler"
+            case "xib": "XIBs aren't compiled yet"
             case "xcmappingmodel": "Core Data mapping models aren't compiled yet"
             case "metal": "Metal shaders need Apple's Metal compiler"
             default: "xtool can't compile .\(ext) files yet"

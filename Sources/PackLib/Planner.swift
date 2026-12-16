@@ -247,6 +247,10 @@ public struct Planner: Sendable {
             let info = try PropertyListSerialization.propertyList(from: data, format: nil)
             if let info = info as? [String: Sendable] {
                 infoPlist.merge(info, uniquingKeysWith: { $1 })
+                // Like Xcode, no generated launch screen for an app with a launch storyboard.
+                if info["UILaunchScreen"] == nil, info.keys.contains(where: { $0.hasPrefix("UILaunchStoryboardName") }) {
+                    infoPlist["UILaunchScreen"] = nil
+                }
                 // Like Xcode, iPad orientations only for an app that runs on iPad.
                 if info["UISupportedInterfaceOrientations~ipad"] == nil,
                    let families = infoPlist["UIDeviceFamily"] as? [Int], !families.contains(2) {
