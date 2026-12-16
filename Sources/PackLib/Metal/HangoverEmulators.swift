@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 import Foundation
 import Crypto
 import Subprocess
@@ -201,3 +202,4 @@ struct HangoverEmulators: Sendable {
         throw StringError("\(deb.lastPathComponent) has no data archive")
     }
 }
+#endif
