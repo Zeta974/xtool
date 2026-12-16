@@ -35,6 +35,12 @@ export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 # SwiftBuild's llbuild: the Swift SDK for Android has no ncurses.
 export LLBUILD_NO_TERMINFO=1
+# Swift exports every symbol of the executable. SwiftBuild dlopens the toolchain's
+# libclang.so, whose LLVM calls then bind to llbuild's older LLVM copy in xtool
+# (crash in llvm::raw_ostream::write from clang_getClangVersion). Keep C++ symbols local.
+version_script="$xtool_dir/.build/xtool-android.map"
+mkdir -p "$xtool_dir/.build"
+printf '{ global: *; local: _Z*; };\n' > "$version_script"
 # Release C/C++ like the toolchain's own llbuild (CMake defines NDEBUG): SwiftPM doesn't,
 # and llbuild's LLVM asserts abort `dev build --swiftbuild` on the phone (raw_ostream.cpp:99).
 swift build -c release --product xtool \
@@ -44,6 +50,7 @@ swift build -c release --product xtool \
     -Xlinker -L"$prefix/lib" \
     -Xlinker "$prefix/lib/libssl.so" -Xlinker "$prefix/lib/libcrypto.so" \
     -Xlinker "$prefix/lib/libc++_shared.so" \
+    -Xlinker --version-script="$version_script" \
     -Xcc -idirafter -Xcc "$prefix/include" \
     -Xcc -DNDEBUG -Xcxx -DNDEBUG \
     ${XTOOL_EXTRA_BUILD_FLAGS:-}
