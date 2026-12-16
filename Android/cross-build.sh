@@ -58,7 +58,7 @@ find "$(dirname "$bin")" -maxdepth 1 \( -name "*.resources" -o -name "*.bundle" 
 # ~245 MB with debug info; strip for the phone (keep the unstripped binary in .build).
 strip_tool="${ANDROID_NDK_HOME:+$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip}"
 "${strip_tool:-llvm-strip}" "$out_dir/xtool-android-aarch64/bin/xtool" || echo "warning: strip failed" >&2
-# Unstripped copy, to symbolize phone backtraces (uploaded as a CI artifact, not shipped).
+# Unstripped copy, to symbolize phone backtraces (published beside branch builds, not shipped).
 gzip -1 -c "$bin" > "$out_dir/xtool-android-aarch64-unstripped.gz"
 # usbmuxd for USB without root (see build-usbmuxd.sh); optional
 if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
