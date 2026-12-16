@@ -1,7 +1,7 @@
 name: Build libraries for iOS
 
 # Builds the libraries an iOS version of xtool links in-process (XKit, PackLib,
-# XcodeProjects) for iPhone, so changes that break them on iOS show up early.
+# XcodeProjects, and SwiftBuild with xtool's PIF conversion) for iPhone, so changes that break them on iOS show up early.
 on:
   push:
     branches-ignore:
@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: [XKit, PackLib]
+        product: [XKit, PackLib, XPIF, XcodePIFConversion, SwiftBuild, SWBBuildService]
     steps:
       - uses: actions/checkout@v4
 
