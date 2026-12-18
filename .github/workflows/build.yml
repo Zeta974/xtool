@@ -27,11 +27,15 @@ jobs:
           docker compose run --build -e XTL_CI=1 xtool bash -c \
             "swift build --product xtool && .build/debug/xtool --help && swift test"
   build-macos:
-    runs-on: xcode-27
+    # Fork: upstream's self-hosted xcode-27 runners rarely pick up jobs here, so use
+    # GitHub's Intel macOS 26 runners (arm64 ones often stay "not acquired") with the
+    # newest Xcode they have, as the Xcode reference builds do.
+    runs-on: macos-26-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - uses: ./.github/actions/configure-xcode
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
       - name: Build
         run: |
           swift build --product xtool && .build/debug/xtool --help
@@ -39,11 +43,15 @@ jobs:
         run: |
           swift test
   build-ios:
-    runs-on: xcode-27
+    # Fork: upstream's self-hosted xcode-27 runners rarely pick up jobs here, so use
+    # GitHub's Intel macOS 26 runners (arm64 ones often stay "not acquired") with the
+    # newest Xcode they have, as the Xcode reference builds do.
+    runs-on: macos-26-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - uses: ./.github/actions/configure-xcode
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
       - name: Build
         run: |
           set -o pipefail \
