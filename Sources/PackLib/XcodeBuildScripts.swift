@@ -225,10 +225,6 @@ public struct XcodeBuildScripts: Sendable {
             (Run Script '\(phase.name)' of '\(target.target.name)': \(result.terminationStatus))
             """)
         }
-        #else
-        // iOS has no Subprocess: scripts will run through the in-process tool runner later.
-        throw StringError("Run Script '\(phase.name)' of '\(target.target.name)' can't run on this platform yet")
-        #endif
         try? Data(fingerprint.utf8).write(to: stamp)
         #else
         // iOS apps can't start a shell; a later step runs scripts some other way.
