@@ -129,32 +129,47 @@ enum CSIWriter {
         return header + tvl + envelope
     }
 
+    /// Named color: header, a two-entry TVL and a COLR body. Layout from
+    /// actool's reference (Xcode 26.6, ColorProbe and SystemColorProbe):
+    /// scale 0, TVL `1004 = (0, 0)` and `1006 = 1`, body version 1.
     static func color(name: String, body: ColorBody) -> Data {
+        let tvl = CSITVL.encode([.colorSliceScale, .bitmapFlag])
         let payload = colorBody(body: body)
         let header = CSIHeader.encode(
             renditionFlags: 0,
             width: 0,
             height: 0,
-            scaleFactor: 100,
+            scaleFactor: 0,
             pixelFormat: 0,
             colorSpace: 0,
             layout: .namedColor,
             name: name,
-            tvlLength: 0,
+            tvlLength: UInt32(tvl.count),
             bitmapCount: 1,
             renditionLength: UInt32(payload.count)
         )
-        return header + payload
+        return header + tvl + payload
     }
 
+    /// COLR body: 'RLOC', version 1, flags (colorspace id in the low byte,
+    /// 0x100 when the color names a system color), component count, the
+    /// components as doubles. A system color adds a second record:
+    /// 'RLOC', version 1, name length, name bytes (no terminator).
     private static func colorBody(body: ColorBody) -> Data {
         var w = ByteWriter()
         w.writeFourCC("RLOC")
-        w.writeLE(UInt32(0))                    // version
-        w.writeLE(body.colorSpaceID)
+        w.writeLE(UInt32(1))                    // version
+        w.writeLE(body.colorSpaceID | (body.systemColorName == nil ? 0 : 0x100))
         w.writeLE(UInt32(body.components.count))
         for component in body.components {
             w.writeLE(component.bitPattern)
+        }
+        if let name = body.systemColorName {
+            let bytes = Data(name.utf8)
+            w.writeFourCC("RLOC")
+            w.writeLE(UInt32(1))
+            w.writeLE(UInt32(bytes.count))
+            w.write(bytes)
         }
         return w.data
     }

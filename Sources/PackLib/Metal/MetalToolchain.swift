@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 import Foundation
 import Dependencies
 import Subprocess
@@ -252,3 +253,4 @@ public struct MetalToolchain: Sendable {
         try fileManager.moveItem(at: root, to: toolsDirectory)
     }
 }
+#endif
