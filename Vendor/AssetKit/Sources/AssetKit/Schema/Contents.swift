@@ -243,9 +243,9 @@ struct ColorSetContents: Codable, Sendable {
 
         /// The CoreUI color body for this entry: its components, or for a
         /// system color reference, the name plus actool's fallback value.
-        func body() throws -> ColorBody {
+        func body(appearances: [Appearance]? = nil) throws -> ColorBody {
             if let reference {
-                let fallback = SystemColors.fallback(for: reference)
+                let fallback = SystemColors.fallback(for: reference, appearances: appearances ?? [])
                 return ColorBody(
                     components: fallback.components,
                     colorSpaceID: fallback.colorSpaceID,
