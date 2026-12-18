@@ -22,8 +22,26 @@ public struct PackSchemaBase: Codable, Sendable {
 
     public var extensions: [Extension]?
 
+    /// Metal shader files (`.metal`) to compile into the app's `default.metallib`.
+    public var metalSources: [String]?
+    /// Flags for compiling `metalSources` (Xcode's MTL_* settings). Defaults to Xcode's
+    /// defaults: `-ffast-math`, plus `-gline-tables-only -frecord-sources` in Debug.
+    public var metalFlags: [String]?
+
     /// Skip auto-creating the LSP support file if it's missing.
     public var skipLSP: Bool?
+
+    /// The Apple Developer team to sign with (like Xcode's DEVELOPMENT_TEAM), if the
+    /// logged-in account belongs to it. `--team` overrides it.
+    public var teamID: String?
+
+    /// The version of Xcode the app is built with elsewhere (e.g. "26.3"). xtool then records
+    /// that Xcode's iOS SDK version in the app, so iOS treats it the same. `--sdk-version`
+    /// overrides it.
+    public var xcodeVersion: String?
+
+    /// The iOS SDK version to record in the app (e.g. "26.2") instead of the installed SDK's.
+    public var sdkVersion: String?
 
     public struct Extension: Codable, Sendable {
         public var product: String
@@ -31,6 +49,8 @@ public struct PackSchemaBase: Codable, Sendable {
         public var infoPath: String
         public var resources: [String]?
         public var entitlementsPath: String?
+        public var metalSources: [String]?
+        public var metalFlags: [String]?
     }
 }
 

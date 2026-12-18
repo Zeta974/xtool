@@ -6,6 +6,9 @@
 //  Copyright © 2020 Kabir Oberai. All rights reserved.
 //
 
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 import Crypto
 

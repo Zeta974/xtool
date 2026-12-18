@@ -1,9 +1,13 @@
+#if canImport(Android)
+import Android
+#endif
 import XCLIUtils
 import Foundation
 import Dependencies
 import libunxip
 import Subprocess
 import XKit // HTTPClient, stdoutSafe
+import PackLib
 import XUtils // System.File{Path,Descriptor}
 
 // swiftlint:disable:next type_body_length
@@ -84,6 +88,26 @@ struct SDKBuilder {
     // tag from https://github.com/xtool-org/OpenAppleMacros
     static let oamVersion = "1.4.1"
 
+    /// Host triples that may use this SDK, as a JSON array.
+    ///
+    /// Android hosts (e.g. Termux) report `<arch>-unknown-linux-android<api>`; the toolset
+    /// binaries are statically linked, so the same SDK works there as on glibc Linux.
+    static let hostTriplesJSON = """
+    ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", \
+    "aarch64-unknown-linux-android", "x86_64-unknown-linux-android", \
+    "aarch64-unknown-linux-android24", "aarch64-unknown-linux-android28"]
+    """
+
+    /// Shell used for the generated toolset trampolines. Android has no `/bin/sh`
+    /// on older releases, but always has `/system/bin/sh`.
+    static var trampolineShell: String {
+        #if os(Android)
+        "/system/bin/sh"
+        #else
+        "/bin/sh"
+        #endif
+    }
+
     static var currentSDKVersion: String {
         """
         epoch=\(sdkEpoch),darwinTools=\(darwinToolsVersion),oam=\(oamVersion)
@@ -153,7 +177,7 @@ struct SDKBuilder {
                     "variants": [
                         {
                             "path": ".",
-                            "supportedTriples": ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+                            "supportedTriples": \(Self.hostTriplesJSON)
                         }
                     ]
                 }
@@ -317,7 +341,6 @@ struct SDKBuilder {
         .checkSuccess()
     }
 
-    // swiftlint:disable:next function_body_length
     private func installToolset(in output: URL) async throws {
         let toolsetDir = output.appendingPathComponent("toolset")
         let url = URL(string: """
@@ -345,14 +368,23 @@ struct SDKBuilder {
         try FileManager.default.createDirectory(at: origBins, withIntermediateDirectories: false)
         try FileManager.default.moveItem(at: ld64, to: origLD64)
 
-        // this terrible hack works around the fact that lld doesn't support the -r option,
-        // which merges multiple object files into one (used by SPM's SWB backend to combine
-        // per-file MachOs into a single one for the module, on Darwin).
-        //
-        // so instead, we write a trampoline that intercepts `ld64.lld -r` and instead runs
-        // libtool to build a static archive.
-        try """
-        #!/bin/sh
+        try Self.ld64Trampoline.write(
+            to: ld64,
+            atomically: false,
+            encoding: .utf8
+        )
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ld64.path)
+    }
+
+    /// `toolset/bin/ld64.lld`: runs `orig/ld64.lld`, turning `-r` into a static archive.
+    ///
+    /// This terrible hack works around the fact that lld doesn't support the -r option,
+    /// which merges multiple object files into one (used by SPM's SWB backend to combine
+    /// per-file MachOs into a single one for the module, on Darwin). So instead, the
+    /// trampoline intercepts `ld64.lld -r` and runs libtool to build a static archive.
+    static var ld64Trampoline: String {
+        """
+        #!\(Self.trampolineShell)
 
         set -eu
 
@@ -425,14 +457,13 @@ struct SDKBuilder {
                 -o "$output"
         fi
 
-        exec "$bin_dir/orig/ld64.lld" "$@"
-        """.write(
-            to: ld64,
-            atomically: false,
-            encoding: .utf8
-        )
-        // set -x
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ld64.path)
+        # lld warns "does not support linking for platform iOS" on every link; it's
+        # expected (xtool's toolset is built for this), so filter just that line.
+        exec 4>&1
+        status=$( { { "$bin_dir/orig/ld64.lld" "$@" 2>&1 1>&4 4>&- && echo 0 >&3 || echo $? >&3; } \\
+            | { grep -v 'does not support linking for platform' >&2 || true; }; } 3>&1 )
+        exit "$status"
+        """
     }
 
     private func installMacros(in output: URL) async throws {
@@ -582,6 +613,17 @@ struct SDKBuilder {
                     // Slim SDKs omit Xcode.app and contain independent copies.
                     try FileManager.default.copyItem(at: child, to: dest)
                 }
+            }
+        }
+
+        // Products record the Xcode version (DTXcode); slim SDKs don't keep Xcode.app.
+        let xcodeInfo = appDir.appendingPathComponent("Contents/Info.plist")
+        if let data = try? Data(contentsOf: xcodeInfo),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            let keys = plist.filter { $0.key == "DTXcode" || $0.key == "DTXcodeBuild" }
+            if !keys.isEmpty {
+                try PropertyListSerialization.data(fromPropertyList: keys, format: .xml, options: 0)
+                    .write(to: output.appendingPathComponent(DarwinSDK.xcodeInfoFileName))
             }
         }
 

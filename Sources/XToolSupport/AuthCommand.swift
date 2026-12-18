@@ -205,6 +205,57 @@ struct AuthStatusCommand: AsyncParsableCommand {
     }
 }
 
+struct AuthTeamCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "team",
+        abstract: "Choose the default team to sign apps with",
+        discussion: """
+        Like the Team menu in Xcode. With no argument, lists your teams and asks which one \
+        to use. A project can still pick its own team (DEVELOPMENT_TEAM in an Xcode project, \
+        teamID in xtool.yml), and `--team` overrides both for one command.
+        """
+    )
+
+    @Argument(help: "Team ID or name to switch to")
+    var team: String?
+
+    @Flag(name: .shortAndLong, help: "Only list your teams")
+    var list = false
+
+    func run() async throws {
+        guard case .xcode(var xcode) = try AuthToken.saved() else {
+            throw Console.Error("You're logged in with an API key, which belongs to a single team.")
+        }
+        let teams = try await SigningTeam.listTeams(xcode)
+
+        if list {
+            for team in teams {
+                let marker = team.id.rawValue == xcode.teamID ? "*" : " "
+                d.out.print("\(marker) \(SigningTeam.describe(team))")
+            }
+            return
+        }
+
+        let chosen: DeveloperServicesTeam
+        if let team {
+            chosen = try SigningTeam.find(team, in: teams)
+        } else {
+            let current = xcode.teamID
+            chosen = try await Console.choose(
+                from: teams,
+                onNoElement: { throw Console.Error("No development teams found") },
+                multiPrompt: "Select a team",
+                formatter: { team in
+                    "\(SigningTeam.describe(team))\(team.id.rawValue == current ? " (current)" : "")"
+                }
+            )
+        }
+        xcode.teamID = chosen.id.rawValue
+        try AuthToken.xcode(xcode).save()
+        d.out.print("Apps are now signed with \(SigningTeam.describe(chosen)).")
+    }
+}
+
 struct AuthCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "auth",
@@ -213,6 +264,7 @@ struct AuthCommand: AsyncParsableCommand {
             AuthLoginCommand.self,
             AuthLogoutCommand.self,
             AuthStatusCommand.self,
+            AuthTeamCommand.self,
         ],
         defaultSubcommand: AuthLoginCommand.self
     )

@@ -141,3 +141,30 @@ struct HelloWidget: Widget {
 > Note: Blindly refreshing once an hour isn't a great strategy in practice but it makes for a short snippet. I never said this was a tutorial on writing _good_ WidgetKit code; there's plenty of other resources online if that's your goal, including Apple's own [documentation](https://developer.apple.com/documentation/widgetkit).
 
 Finally, build and run with `xtool dev`. You should be able to locate the widget in your widget library and add it to your home screen!
+
+## Live Activities
+
+A Live Activity is a widget too, so it lives in the same Widget Extension. Two more things are needed:
+
+1. Put the `ActivityAttributes` type in a target that both the app and the widget depend on, so both see the same type:
+
+    ```swift
+    .target(name: "Shared"),
+    .target(name: "Hello", dependencies: ["Shared"]),
+    .target(name: "HelloWidget", dependencies: ["Shared"]),
+    ```
+
+2. Allow Live Activities in the **app's** `Info.plist` (the top-level `infoPath` in `xtool.yml`):
+
+    ```xml
+    <key>NSSupportsLiveActivities</key>
+    <true/>
+    ```
+
+Then add an `ActivityConfiguration` to your `WidgetBundle` as usual.
+
+## Info.plist files from Xcode projects
+
+xtool fills in the Xcode build settings that `Info.plist` files commonly use, such as `$(PRODUCT_BUNDLE_IDENTIFIER)`, `$(PRODUCT_MODULE_NAME)`, `$(EXECUTABLE_NAME)`, `$(MARKETING_VERSION)` and `$(CURRENT_PROJECT_VERSION)`, so you can usually reuse an extension's `Info.plist` from an Xcode project as-is. An extension's version numbers default to the app's, as App Store rules require.
+
+Extensions can have their own asset and string catalogs: list them in the extension's `resources` in `xtool.yml`, or declare them as SwiftPM resources of the extension's target. See <doc:Control>.

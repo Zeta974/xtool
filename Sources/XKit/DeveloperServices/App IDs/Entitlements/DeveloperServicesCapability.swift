@@ -43,6 +43,12 @@ extension Entitlement {
     var anyCapability: DeveloperServicesCapability? {
         (self as? EntitlementWithCapability)?.capability
     }
+
+    /// Whether this entitlement needs a paid Apple Developer Program membership. When
+    /// signing with a free team, these entitlements are left out of the app.
+    public var requiresPaidTeam: Bool {
+        anyCapability?.isFree == false
+    }
 }
 
 // MARK: - Special Features

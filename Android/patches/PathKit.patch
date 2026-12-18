@@ -1,0 +1,59 @@
+diff --git a/Sources/PathKit.swift b/Sources/PathKit.swift
+index 3cf558f..a3077ba 100644
+--- a/Sources/PathKit.swift
++++ b/Sources/PathKit.swift
+@@ -4,6 +4,10 @@
+ import Glibc
+ 
+ let system_glob = Glibc.glob
++#elseif os(Android)
++import Android
++
++let system_glob = Android.glob
+ #else
+ import Darwin
+ 
+@@ -200,7 +204,7 @@ internal protocol FileSystemInfo {
+ 
+ internal struct DefaultFileSystemInfo: FileSystemInfo {
+   func isFSCaseSensitiveAt(path: Path) -> Bool {
+-    #if os(Linux)
++    #if os(Linux) || os(Android)
+       // URL resourceValues(forKeys:) is not supported on non-darwin platforms...
+       // But we can (fairly?) safely assume for now that the Linux FS is case sensitive.
+       // TODO: refactor when/if resourceValues is available, or look into using something
+@@ -587,7 +591,18 @@ extension Path {
+ 
+ extension Path {
+   public static func glob(_ pattern: String) -> [Path] {
++#if os(Android)
++    // Bionic's glob_t has non-nullable function pointers, so there is no zero initializer.
++    var gt: glob_t = {
++      let storage = UnsafeMutableRawPointer.allocate(
++        byteCount: MemoryLayout<glob_t>.size, alignment: MemoryLayout<glob_t>.alignment)
++      defer { storage.deallocate() }
++      memset(storage, 0, MemoryLayout<glob_t>.size)
++      return storage.load(as: glob_t.self)
++    }()
++#else
+     var gt = glob_t()
++#endif
+     guard let cPattern = strdup(pattern) else {
+       fatalError("strdup returned null: Likely out of memory")
+     }
+@@ -598,13 +613,13 @@ extension Path {
+ 
+     let flags = GLOB_TILDE | GLOB_BRACE | GLOB_MARK
+     if system_glob(cPattern, flags, nil, &gt) == 0 {
+-#if os(Linux)
++#if os(Linux) || os(Android)
+       let matchc = gt.gl_pathc
+ #else
+       let matchc = gt.gl_matchc
+ #endif
+       return (0..<Int(matchc)).compactMap { index in
+-        if let path = String(validatingUTF8: gt.gl_pathv[index]!) {
++        if let cPath = gt.gl_pathv?[index], let path = String(validatingUTF8: cPath) {
+           return Path(path)
+         }
+ 

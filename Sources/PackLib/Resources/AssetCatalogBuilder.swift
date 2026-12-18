@@ -1,0 +1,238 @@
+import Foundation
+import AssetKit
+import XUtils
+
+/// Compiles one or more asset catalogs (`.xcassets`) into a single `Assets.car`, like
+/// Xcode's `actool` does for a target, using the open-source AssetKit compiler so it works
+/// on Linux and Android.
+///
+/// Supported: image sets (PNG, JPEG, SVG; 1x/2x/3x; light/dark; sRGB/P3), color sets,
+/// one app icon set (single-size or per-size), and `provides-namespace` folders.
+/// Anything AssetKit can't compile (data sets, symbol sets, PDF-only images, ...) is
+/// skipped with a warning instead of failing the build.
+struct AssetCatalogBuilder: Sendable {
+    struct Output: Sendable {
+        /// Keys to merge into the bundle's Info.plist (app icon, accent color, ...).
+        var infoPlistAdditions: [String: any Sendable] = [:]
+    }
+
+    var deploymentTarget: String
+    /// Whether to compile the app icon set. Only an app's main bundle has one.
+    var includeAppIcon: Bool
+    var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
+
+    private static let supportedIdioms: Set<String> = ["universal", "iphone", "ipad", "ios-marketing"]
+    private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "svg"]
+
+    func compile(catalogs: [URL], into directory: URL) async throws -> Output {
+        let staging = try TemporaryDirectory(name: "Assets.xcassets")
+        let merged = staging.url
+        try Self.writeJSON(["info": ["author": "xcode", "version": 1]], to: merged.appendingPathComponent("Contents.json"))
+
+        var appIcons: [URL] = []
+        for catalog in catalogs {
+            try stage(folder: catalog, into: merged, appIcons: &appIcons, path: catalog.lastPathComponent)
+        }
+
+        if includeAppIcon, let icon = Self.pickAppIcon(appIcons) {
+            if appIcons.count > 1 {
+                warn("""
+                using app icon '\(icon.deletingPathExtension().lastPathComponent)'; ignoring other app icon sets \
+                (\(appIcons.filter { $0 != icon }.map(\.lastPathComponent).joined(separator: ", ")))
+                """)
+            }
+            try stageAppIcon(icon, into: merged)
+        }
+
+        let compiler = XCAssetCompiler(deploymentTarget: deploymentTarget)
+        let result: CompileResult
+        do {
+            result = try await compiler.compile(catalog: merged)
+        } catch {
+            // Find and drop the asset(s) AssetKit can't handle, then try again.
+            try await dropUncompilableSets(in: merged, compiler: compiler)
+            result = try await compiler.compile(catalog: merged)
+        }
+
+        try result.carData.write(to: directory.appendingPathComponent("Assets.car"))
+
+        var output = Output()
+        if let icon = result.appIconBundle {
+            for file in icon.looseFiles {
+                try file.data.write(to: directory.appendingPathComponent(file.name))
+            }
+            output.infoPlistAdditions.merge(icon.infoPlistAdditions) { $1 }
+        }
+        // Xcode's ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME and
+        // ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME default to these names.
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: merged.appendingPathComponent("AccentColor.colorset").path) {
+            output.infoPlistAdditions["NSAccentColorName"] = "AccentColor"
+        }
+        if fileManager.fileExists(atPath: merged.appendingPathComponent("WidgetBackground.colorset").path) {
+            output.infoPlistAdditions["NSWidgetBackgroundColorName"] = "WidgetBackground"
+        }
+        return output
+    }
+
+    // MARK: - Staging
+
+    /// Copies the contents of `folder` into `destination`, keeping only what AssetKit supports.
+    private func stage(folder: URL, into destination: URL, appIcons: inout [URL], path: String) throws {
+        let fileManager = FileManager.default
+        let children = try fileManager.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        ).sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+        for child in children {
+            guard (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            let name = child.lastPathComponent
+            let childPath = "\(path)/\(name)"
+            let target = destination.appendingPathComponent(name, isDirectory: true)
+            switch child.pathExtension {
+            case "":
+                // A group folder; it may provide a namespace via its Contents.json.
+                try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+                let contents = child.appendingPathComponent("Contents.json")
+                let targetContents = target.appendingPathComponent("Contents.json")
+                if fileManager.fileExists(atPath: contents.path), !fileManager.fileExists(atPath: targetContents.path) {
+                    try fileManager.copyItem(at: contents, to: targetContents)
+                }
+                try stage(folder: child, into: target, appIcons: &appIcons, path: childPath)
+            case "imageset":
+                guard !exists(target, path: childPath) else { continue }
+                try stageImageSet(child, to: target, path: childPath)
+            case "colorset":
+                guard !exists(target, path: childPath) else { continue }
+                try stageColorSet(child, to: target)
+            case "appiconset":
+                appIcons.append(child)
+            default:
+                warn("skipping \(childPath): .\(child.pathExtension) assets aren't supported by xtool yet")
+            }
+        }
+    }
+
+    private func exists(_ target: URL, path: String) -> Bool {
+        guard FileManager.default.fileExists(atPath: target.path) else { return false }
+        warn("skipping \(path): an asset with the same name was already added")
+        return true
+    }
+
+    private func stageImageSet(_ source: URL, to target: URL, path: String) throws {
+        var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
+        let images = contents["images"] as? [[String: Any]] ?? []
+        var skippedFormats: Set<String> = []
+        let kept = images.filter { image in
+            guard Self.supportedIdioms.contains(image["idiom"] as? String ?? "universal") else { return false }
+            guard let filename = image["filename"] as? String else { return false }
+            let ext = URL(fileURLWithPath: filename).pathExtension.lowercased()
+            guard Self.supportedImageExtensions.contains(ext) else {
+                skippedFormats.insert(ext)
+                return false
+            }
+            return true
+        }
+        guard !kept.isEmpty else {
+            if !skippedFormats.isEmpty {
+                warn("skipping \(path): .\(skippedFormats.sorted().joined(separator: "/.")) images aren't supported yet")
+            }
+            return
+        }
+        contents["images"] = kept
+        try copyFiles(of: kept, from: source, to: target)
+        try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
+    }
+
+    private func stageColorSet(_ source: URL, to target: URL) throws {
+        var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
+        let colors = contents["colors"] as? [[String: Any]] ?? []
+        contents["colors"] = colors.filter { Self.supportedIdioms.contains($0["idiom"] as? String ?? "universal") }
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
+    }
+
+    private func stageAppIcon(_ source: URL, into merged: URL) throws {
+        var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
+        let images = contents["images"] as? [[String: Any]] ?? []
+        // Keep the iOS entries that have an image (Xcode templates leave empty slots).
+        let kept = images.filter { image in
+            guard image["filename"] is String else { return false }
+            if let platform = image["platform"] as? String, platform != "ios" { return false }
+            return Self.supportedIdioms.contains(image["idiom"] as? String ?? "universal")
+        }
+        guard !kept.isEmpty else {
+            warn("skipping app icon \(source.lastPathComponent): it has no iOS images")
+            return
+        }
+        contents["images"] = kept
+        let target = merged.appendingPathComponent(source.lastPathComponent, isDirectory: true)
+        try copyFiles(of: kept, from: source, to: target)
+        try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
+    }
+
+    private func copyFiles(of entries: [[String: Any]], from source: URL, to target: URL) throws {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+        for filename in Set(entries.compactMap { $0["filename"] as? String }) {
+            let destination = target.appendingPathComponent(filename)
+            guard !fileManager.fileExists(atPath: destination.path) else { continue }
+            try fileManager.copyItem(at: source.appendingPathComponent(filename), to: destination)
+        }
+    }
+
+    static func pickAppIcon(_ icons: [URL]) -> URL? {
+        icons.first { $0.deletingPathExtension().lastPathComponent == "AppIcon" }
+            ?? icons.min { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    // MARK: - Fallback
+
+    /// Compiles every asset on its own and removes the ones that fail, with a warning.
+    private func dropUncompilableSets(in merged: URL, compiler: XCAssetCompiler) async throws {
+        for set in Self.assetSets(in: merged) {
+            let probe = try TemporaryDirectory(name: "Probe.xcassets")
+            try FileManager.default.copyItem(
+                at: set,
+                to: probe.url.appendingPathComponent(set.lastPathComponent, isDirectory: true)
+            )
+            do {
+                _ = try await compiler.compile(catalog: probe.url)
+            } catch {
+                let name = set.path.dropFirst(merged.path.count + 1)
+                warn("skipping asset \(name): \(error)")
+                try FileManager.default.removeItem(at: set)
+            }
+        }
+    }
+
+    private static func assetSets(in folder: URL) -> [URL] {
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )) ?? []
+        return children.sorted { $0.path < $1.path }.flatMap { child -> [URL] in
+            switch child.pathExtension {
+            case "imageset", "colorset", "appiconset": [child]
+            case "": (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                ? assetSets(in: child) : []
+            default: []
+            }
+        }
+    }
+
+    // MARK: - JSON
+
+    private static func readJSON(_ url: URL) throws -> [String: Any] {
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+        guard let dict = object as? [String: Any] else {
+            throw StringError("\(url.path): expected a JSON object")
+        }
+        return dict
+    }
+
+    private static func writeJSON(_ object: [String: Any], to url: URL) throws {
+        try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: url)
+    }
+}

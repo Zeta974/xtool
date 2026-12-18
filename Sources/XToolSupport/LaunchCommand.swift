@@ -24,8 +24,44 @@ struct LaunchCommand: AsyncParsableCommand {
         )
     ) var args: [String] = []
 
+    @Option(
+        name: .customLong("ddi"),
+        help: ArgumentHelp(
+            "iOS 17+: a folder with the personalized developer disk image (downloaded if omitted)",
+            valueName: "dir"
+        )
+    ) var imageDirectory: String?
+
     func run() async throws {
         let client = try await connectionOptions.client()
+        try await Self.launch(bundleID: bundleID, arguments: args, on: client, imageDirectory: imageDirectory)
+    }
+
+    /// Launches an installed app. `bundleID` may also be the ID from xtool.yml, without the
+    /// `XTL-<id>.` prefix that free-account provisioning adds.
+    static func launch(
+        bundleID requested: String,
+        arguments args: [String] = [],
+        on client: ClientDevice,
+        imageDirectory: String? = nil
+    ) async throws {
+        let heartbeat = try await CoreDeviceSupport.heartbeat(for: client)
+        defer { withExtendedLifetime(heartbeat) {} }
+
+        d.out.print("Looking up \(requested) on the device...")
+        let bundleID = try await CoreDeviceSupport.resolveBundleID(requested, on: client)
+
+        let info = try CoreDeviceSupport.deviceInfo(client)
+        if info.majorVersion >= 17 {
+            // iOS 17+ has no lockdown debugserver; go through the CoreDevice tunnel like Xcode.
+            let session = try await CoreDeviceSupport.readySession(
+                for: client, info: info, imageDirectory: imageDirectory
+            )
+            d.out.print("Launching \(bundleID)...")
+            let pid = try session.launchApp(bundleID: bundleID, arguments: args)
+            d.out.print("Launched \(bundleID) (pid \(pid)).")
+            return
+        }
 
         let installProxy = try InstallationProxyClient(device: client.device, label: "xtool-inst")
         let executable: URL
