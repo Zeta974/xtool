@@ -9,6 +9,7 @@ on:
     paths:
       - 'Sources/**'
       - 'Vendor/**'
+      - 'iOS/**'
       - 'Package.swift'
       - 'Package.resolved'
       - '.github/workflows/ios.yml'
