@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(Subprocess)
 import Subprocess
+#endif
 import XcodeProjects
 import XUtils
 
@@ -208,6 +210,7 @@ public struct XcodeBuildScripts: Sendable {
                 log("    export \(key)\\=\(environment[key]!)")
             }
         }
+        #if canImport(Subprocess)
         let result = try await Subprocess.run(
             .path(FilePath(shell)),
             arguments: .init(shellArguments + [scriptFile.path]),
@@ -222,6 +225,10 @@ public struct XcodeBuildScripts: Sendable {
             (Run Script '\(phase.name)' of '\(target.target.name)': \(result.terminationStatus))
             """)
         }
+        #else
+        // iOS has no Subprocess: scripts will run through the in-process tool runner later.
+        throw StringError("Run Script '\(phase.name)' of '\(target.target.name)' can't run on this platform yet")
+        #endif
         try? Data(fingerprint.utf8).write(to: stamp)
     }
 
