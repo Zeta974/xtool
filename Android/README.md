@@ -20,13 +20,16 @@ curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread
   -o /usr/local/bin/xtool-mac && chmod +x /usr/local/bin/xtool-mac
 xtool-mac link                 # prints `xtool link <address>`: run that in Termux (once)
 xtool-mac sdk                  # the SDK of this Mac's Xcode, installed on the phone
-xtool-mac sdk --xcode 26.2     # another Xcode on this Mac; `xtool-mac sdk 27.2` downloads one
+xtool-mac sdk --xcode 26.2     # another Xcode on this Mac
+xtool-mac sdk 27.2             # an Xcode this Mac lacks: the phone downloads it with your Apple ID
 xtool-mac compare ~/Convoy-swift ~/src/Convoy-swift   # build on both, diff the apps
 xtool-mac push file… / pull path… / run xtool doctor
 ```
 
 `xtool-mac sdk` sends only the parts of Xcode.app the SDK is made from (a few GB), then runs
 `xtool sdk install --slim` on the phone, so the phone builds with exactly the Mac's Xcode SDK.
+Without a Mac, `xtool sdk get 26.3` on the phone downloads that Xcode with the Apple ID of
+`xtool auth login` and installs its SDK (`--browser` downloads it in the browser instead).
 
 Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (docs/feasibility.md).
 

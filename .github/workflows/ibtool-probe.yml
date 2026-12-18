@@ -1,0 +1,61 @@
+name: ibtool probe
+
+# Research for xtool's storyboard compiler: compiles storyboards with Apple's ibtool and
+# replays nibs through UINibEncoder. Runs on a Mac only when the probe changes; the
+# result is kept as a release (ibtool-probe-<tree hash>), so the same probe runs once.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/ibtool-probe/**
+      - .github/workflows/ibtool-probe.yml
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label
+        default: macos-26-intel
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      exists: ${{ steps.tag.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse HEAD:.github/ibtool-probe)
+          tag="ibtool-probe-${tree:0:12}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  probe:
+    needs: check
+    if: needs.check.outputs.exists != 'true'
+    # Intel by default: GitHub's arm64 Macs often have no capacity for free accounts
+    # ("job was not acquired by Runner of type hosted").
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version
+      - run: .github/ibtool-probe/run.sh
+      - name: Keep it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          (cd out && zip -qr ../ibtool-probe.zip .)
+          gh release create "$TAG" ibtool-probe.zip --prerelease --target "$GITHUB_SHA" \
+            --title "ibtool probe ($TAG)" --notes "Output of .github/ibtool-probe/run.sh at $GITHUB_SHA."

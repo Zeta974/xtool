@@ -1,0 +1,41 @@
+diff --git a/Sources/SWBCSupport/MachOCompatibility.h b/Sources/SWBCSupport/MachOCompatibility.h
+index f7b24429..eb46d7db 100644
+--- a/Sources/SWBCSupport/MachOCompatibility.h
++++ b/Sources/SWBCSupport/MachOCompatibility.h
+@@ -130,4 +130,22 @@ struct ar_hdr {
+ };
+ 
+ #endif // !defined(__APPLE__)
++
++// iOS SDKs don't export ar.h through the Darwin module; provide the layout there too.
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#if !TARGET_OS_OSX
++#if __has_include(<ar.h>)
++#include <ar.h>
++#else
++#define SARMAG 8
++#define AR_EFMT1 "#1/"
++struct ar_hdr {
++  char ar_name[16], ar_date[12], ar_uid[6], ar_gid[6];
++  char ar_mode[8], ar_size[10], ar_fmag[2];
++};
++#endif
++#endif
++#endif
++
+ #endif // SWB_MACHO_COMPATIBILITY_H
+diff --git a/Sources/SWBUtil/MachO.swift b/Sources/SWBUtil/MachO.swift
+index 974c7137..a35fdc42 100644
+--- a/Sources/SWBUtil/MachO.swift
++++ b/Sources/SWBUtil/MachO.swift
+@@ -20,6 +20,9 @@ public import SWBCSupport
+ #endif
+ #if canImport(Darwin.ar)
+ import Darwin.ar
++#elseif canImport(Darwin)
++// iOS SDKs have no Darwin.ar module; SWBCSupport provides the archive header layout.
++public import SWBCSupport
+ #endif
+ 
+ #if canImport(System)

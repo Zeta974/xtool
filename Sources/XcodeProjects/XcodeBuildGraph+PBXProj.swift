@@ -55,6 +55,13 @@ extension XcodeBuildGraph {
             targets.append(result)
         }
 
+        // Xcode's project header map holds every header the project refers to.
+        shareHeaders(pbxproj.fileReferences.compactMap { reference -> URL? in
+            guard let path = try? reference.fullPath(sourceRoot: sourceRoot.path) else { return nil }
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            return SourceFileKind.of(url) == .header ? url : nil
+        })
+
         let resolved = url.appendingPathComponent("project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
         if FileManager.default.fileExists(atPath: resolved.path) {
             packageResolved = resolved
@@ -104,11 +111,17 @@ extension XcodeBuildGraph {
             return URL(fileURLWithPath: path).standardizedFileURL
         }
 
+        var compiled = false
         for phase in target.buildPhases {
             switch phase {
             case let sources as PBXSourcesBuildPhase:
+                compiled = true
                 for file in sources.files ?? [] {
-                    if let url = path(of: file.file) { result.sources.append(url) }
+                    guard let url = path(of: file.file) else { continue }
+                    result.sources.append(url)
+                    if case .string(let flags)? = file.settings?["COMPILER_FLAGS"], !flags.isEmpty {
+                        result.compilerFlags[url] = flags
+                    }
                 }
             case let resources as PBXResourcesBuildPhase:
                 for file in resources.files ?? [] {
@@ -140,7 +153,19 @@ extension XcodeBuildGraph {
                     )
                 }
             case let script as PBXShellScriptBuildPhase:
-                result.scriptPhases.append(script.name ?? "Run Script")
+                result.scriptPhases.append(ScriptPhase(
+                    name: script.name ?? "Run Script",
+                    script: script.shellScript ?? "",
+                    shellPath: script.shellPath.flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/sh",
+                    inputPaths: script.inputPaths,
+                    outputPaths: script.outputPaths,
+                    inputFileListPaths: script.inputFileListPaths ?? [],
+                    outputFileListPaths: script.outputFileListPaths ?? [],
+                    alwaysOutOfDate: script.alwaysOutOfDate,
+                    runOnlyForDeploymentPostprocessing: script.runOnlyForDeploymentPostprocessing,
+                    showEnvVarsInLog: script.showEnvVarsInLog,
+                    stage: compiled ? .afterCompile : .beforeCompile
+                ))
             default:
                 break
             }
@@ -180,11 +205,13 @@ extension XcodeBuildGraph {
         target: PBXNativeTarget
     ) {
         var excluded: Set<String> = []
+        var compilerFlags: [String: String] = [:]
         for exception in group.exceptions ?? [] {
             guard let exception = exception as? PBXFileSystemSynchronizedBuildFileExceptionSet,
                   exception.target === target
             else { continue }
             excluded.formUnion(exception.membershipExceptions ?? [])
+            compilerFlags.merge(exception.additionalCompilerFlagsByRelativePath ?? [:], uniquingKeysWith: { $1 })
         }
         let infoPlist = result.settings["INFOPLIST_FILE"].map {
             $0.replacingOccurrences(of: "$(SRCROOT)/", with: "")
@@ -202,12 +229,17 @@ extension XcodeBuildGraph {
             switch SourceFileKind.of(file) {
             case .source:
                 result.sources.append(file)
+                if let flags = compilerFlags[relative], !flags.isEmpty {
+                    result.compilerFlags[file] = flags
+                }
             case .resource:
                 result.resources.append(Resource(
                     source: file,
                     destination: SourceFileKind.bundleDestination(forRelativePath: relative)
                 ))
-            case .header, .none:
+            case .header:
+                result.headers.append(file)
+            case .none:
                 break
             }
         }

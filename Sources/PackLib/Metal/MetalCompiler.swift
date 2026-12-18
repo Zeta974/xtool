@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 import Foundation
 import Crypto
 import Subprocess
@@ -234,3 +235,4 @@ private final class ParityWarningOnce: @unchecked Sendable {
         return true
     }
 }
+#endif
