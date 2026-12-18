@@ -4,40 +4,77 @@ import NIOPosix
 
 /// The IPv4 subnet(s) this machine is on, for finding devices when Bonjour doesn't answer.
 enum LocalNetwork {
-    /// Every other IPv4 address on the local Wi-Fi/Ethernet subnets, at most a /24 around
-    /// each of our own addresses.
-    static func hosts() -> [String] {
+    /// An IPv4 network this machine is on.
+    struct Subnet: Sendable, Hashable, CustomStringConvertible {
+        var interface: String
+        var address: UInt32
+        var mask: UInt32
+
+        var prefixLength: Int { mask.nonzeroBitCount }
+        var hostCount: Int { max(0, Int(~mask) - 1) }
+        var description: String { "\(LocalNetwork.format(address & mask))/\(prefixLength) on \(interface)" }
+    }
+
+    /// The IPv4 subnets of the interfaces the iPhone can be on: Wi-Fi first (including
+    /// this device's own hotspot), then other LAN interfaces. Interfaces without a usable
+    /// IPv4 address are skipped, so a Wi-Fi interface that's down doesn't hide the others.
+    static func subnets() -> [Subnet] {
         let devices = (try? System.enumerateDevices()) ?? []
-        let candidates = devices.filter { device in
+        var subnets: [Subnet] = []
+        for device in devices {
             let name = device.name.lowercased()
             // Cellular, VPN and virtual interfaces aren't where the iPhone is.
             let skipped = ["lo", "rmnet", "ccmni", "v4-", "dummy", "tun", "p2p", "docker", "veth", "br-"]
-            return !skipped.contains { name.hasPrefix($0) }
-        }
-        // Prefer Wi-Fi when there is one.
-        let wifi = candidates.filter { $0.name.hasPrefix("wlan") || $0.name.hasPrefix("en") }
-        var result: [String] = []
-        for device in wifi.isEmpty ? candidates : wifi {
-            guard let own = device.address.flatMap(ipv4Bytes),
+            guard !skipped.contains(where: { name.hasPrefix($0) }),
+                  let own = device.address.flatMap(ipv4Bytes),
                   !own.starts(with: [127]), !own.starts(with: [169, 254])
             else { continue }
             let mask = device.netmask.flatMap(ipv4Bytes) ?? [255, 255, 255, 0]
-            // Scan at most 254 hosts: use the /24 around us on larger networks.
-            let effectiveMask = mask[2] == 255 ? mask : [255, 255, 255, 0]
-            let base = zip(own, effectiveMask).map { $0 & $1 }
-            let hostBits = 32 - effectiveMask.reduce(0) { $0 + $1.nonzeroBitCount }
-            let count = (1 << hostBits) - 2
-            guard count > 0, count <= 254 else { continue }
-            let baseValue = base.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
-            for offset in 1...UInt32(count) {
-                let value = baseValue + offset
-                let ip = [24, 16, 8, 0].map { String((value >> UInt32($0)) & 0xFF) }.joined(separator: ".")
-                if ip != own.map(String.init).joined(separator: "."), !result.contains(ip) {
-                    result.append(ip)
+            let subnet = Subnet(interface: device.name, address: value(own), mask: value(mask))
+            if subnet.hostCount > 0, !subnets.contains(subnet) { subnets.append(subnet) }
+        }
+        // Wi-Fi (wlan0), this device's hotspot (swlan0, ap0, wlan1) and Ethernet first.
+        func isWiFi(_ subnet: Subnet) -> Bool {
+            ["wlan", "swlan", "ap", "en", "eth"].contains { subnet.interface.lowercased().hasPrefix($0) }
+        }
+        return subnets.filter(isWiFi) + subnets.filter { !isWiFi($0) }
+    }
+
+    /// Other IPv4 addresses on the local subnets, nearest to our own address first, at
+    /// most `limit` per subnet. A /22 (1022 hosts) is covered whole; on larger networks,
+    /// the addresses closest to ours, where DHCP usually puts devices that joined lately.
+    static func hosts(limit: Int = 1022) -> [String] {
+        var result: [String] = []
+        var seen: Set<UInt32> = []
+        for subnet in subnets() {
+            let base = subnet.address & subnet.mask
+            let broadcast = base | ~subnet.mask
+            var added = 0
+            var distance: UInt32 = 1
+            // Walk outwards from our address: +1, -1, +2, -2, ...
+            while added < limit {
+                let up = subnet.address.addingReportingOverflow(distance)
+                let down = subnet.address.subtractingReportingOverflow(distance)
+                let upValid = !up.overflow && up.partialValue < broadcast
+                let downValid = !down.overflow && down.partialValue > base
+                guard upValid || downValid else { break }
+                for (valid, host) in [(upValid, up.partialValue), (downValid, down.partialValue)]
+                where valid && added < limit && seen.insert(host).inserted {
+                    result.append(format(host))
+                    added += 1
                 }
+                distance += 1
             }
         }
         return result
+    }
+
+    static func format(_ value: UInt32) -> String {
+        [24, 16, 8, 0].map { String((value >> UInt32($0)) & 0xFF) }.joined(separator: ".")
+    }
+
+    private static func value(_ bytes: [UInt8]) -> UInt32 {
+        bytes.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
     }
 
     private static func ipv4Bytes(_ address: SocketAddress) -> [UInt8]? {
@@ -47,7 +84,9 @@ enum LocalNetwork {
     }
 
     /// The local hosts that accept TCP connections on `port`, probed in parallel.
-    static func scan(port: Int, timeout: TimeAmount = .milliseconds(700), parallelism: Int = 64) async -> [String] {
+    /// The 1.5 s timeout leaves time for an iPhone in Wi-Fi power saving, which can take
+    /// over a second to answer the first packet.
+    static func scan(port: Int, timeout: TimeAmount = .milliseconds(1500), parallelism: Int = 128) async -> [String] {
         let hosts = self.hosts()
         return await withTaskGroup(of: String?.self) { group in
             var open: [String] = []
