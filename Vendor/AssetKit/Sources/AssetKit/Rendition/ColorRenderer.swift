@@ -4,7 +4,9 @@ enum ColorRenderer {
     static func renditions(for set: LoadedColorSet) throws -> [Rendition] {
         var out: [Rendition] = []
         for entry in set.contents.colors {
-            let body = ColorBody(components: try entry.color.values(), colorSpaceID: try entry.color.colorSpaceID())
+            // A system color can be named per platform; only iOS's applies.
+            if let platform = entry.color.platform, platform != "ios" { continue }
+            let body = try entry.color.body()
             let appearance = Appearance.keyValue(entry.appearances)
             out.append(Rendition(
                 name: set.name,

@@ -55,6 +55,10 @@ struct BitmapBody: Sendable {
 struct ColorBody: Sendable {
     var components: [Double]
     var colorSpaceID: UInt32
+    /// Set for a color that points at a system color ("systemTealColor").
+    /// CoreUI looks the name up at run time, so the color follows the
+    /// system's light/dark value; `components` is only the fallback.
+    var systemColorName: String?
 }
 
 /// Source file kept verbatim inside a DWAR envelope rather than rasterised
