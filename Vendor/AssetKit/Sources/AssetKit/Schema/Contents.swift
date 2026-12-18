@@ -117,8 +117,39 @@ struct ImageSetContents: Codable, Sendable {
             case displayGamut = "display-gamut"
         }
     }
+    struct Properties: Codable, Sendable {
+        /// Xcode's "Render As" setting: "template", "original", or absent for "Default".
+        var templateRenderingIntent: String?
+
+        enum CodingKeys: String, CodingKey {
+            case templateRenderingIntent = "template-rendering-intent"
+        }
+    }
+
     var images: [Image]
     var info: CatalogContents.Info
+    var properties: Properties?
+
+    var templateRenderingMode: TemplateRenderingMode {
+        switch properties?.templateRenderingIntent {
+        case "template": .template
+        case "original": .original
+        default: .automatic
+        }
+    }
+}
+
+/// CoreUI's template rendering mode, stored in bits 3...5 of a CSI header's
+/// renditionFlags. actool writes 2 (`automatic`, flags 0x10) for an image set's
+/// "Render As: Default" and 1 (`template`, flags 0x08) for "Template Image";
+/// iOS then tints a template image with the foreground color, as
+/// `UIImage.RenderingMode.alwaysTemplate` would.
+enum TemplateRenderingMode: UInt32, Sendable {
+    case original = 0
+    case template = 1
+    case automatic = 2
+
+    var renditionFlags: UInt32 { rawValue << 3 }
 }
 
 struct AppIconContents: Codable, Sendable {
@@ -179,12 +210,18 @@ struct ColorSetContents: Codable, Sendable {
     }
 
     struct Color: Codable, Sendable {
-        var colorSpace: String
-        var components: Components
+        /// Absent when the color points at a system color (`reference`).
+        var colorSpace: String?
+        var components: Components?
+        /// A system color name, e.g. "systemTealColor" or "labelColor"
+        /// (Content: System in Xcode's color set inspector).
+        var reference: String?
+        /// "ios" or "osx" for a system color reference.
+        var platform: String?
 
         enum CodingKeys: String, CodingKey {
             case colorSpace = "color-space"
-            case components
+            case components, reference, platform
         }
 
         static let colorSpaceIDs: [String: UInt32] = [
@@ -197,10 +234,25 @@ struct ColorSetContents: Codable, Sendable {
         ]
 
         func colorSpaceID() throws -> UInt32 {
+            guard let colorSpace else { throw XCAssetCompilerError.invalidColorComponent("missing color-space") }
             guard let id = Self.colorSpaceIDs[colorSpace] else {
                 throw XCAssetCompilerError.unsupportedColorSpace(colorSpace)
             }
             return id
+        }
+
+        /// The CoreUI color body for this entry: its components, or for a
+        /// system color reference, the name plus actool's fallback value.
+        func body(appearances: [Appearance]? = nil) throws -> ColorBody {
+            if let reference {
+                let fallback = SystemColors.fallback(for: reference, appearances: appearances ?? [])
+                return ColorBody(
+                    components: fallback.components,
+                    colorSpaceID: fallback.colorSpaceID,
+                    systemColorName: reference
+                )
+            }
+            return ColorBody(components: try values(), colorSpaceID: try colorSpaceID())
         }
 
         func values() throws -> [Double] {
@@ -213,13 +265,16 @@ struct ColorSetContents: Codable, Sendable {
                     return Double(n) / 255
                 }
                 if s.contains(".") {
-                    guard let n = Double(s) else { throw XCAssetCompilerError.invalidColorComponent(s) }
-                    return n
+                    // actool reads decimal components as 32-bit floats (0.9 is
+                    // stored as 0.8999999761581421); integer and hex ones divide
+                    // in double precision (51 -> exactly 0.2).
+                    guard let n = Float(s) else { throw XCAssetCompilerError.invalidColorComponent(s) }
+                    return Double(n)
                 }
                 guard let n = Int(s) else { throw XCAssetCompilerError.invalidColorComponent(s) }
                 return Double(n) / 255
             }
-            let c = components
+            guard let c = components else { throw XCAssetCompilerError.invalidColorComponent("missing components") }
             if ["gray-gamma-22", "extended-gray"].contains(colorSpace) {
                 return [try parse(c.white, "white"), try parse(c.alpha, "alpha")]
             }
