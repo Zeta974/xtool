@@ -124,7 +124,7 @@ public struct Packer: Sendable {
         )
 
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for product in plan.allProducts {
+            for product in plan.allProducts + plan.frameworks {
                 try pack(
                     product: product,
                     binDir: binDir,
@@ -146,7 +146,7 @@ public struct Packer: Sendable {
         }
 
         // Compile asset catalogs and string catalogs, now that every resource is in place.
-        for product in plan.allProducts {
+        for product in plan.frameworks + plan.allProducts {
             let productDir = product.directory(inApp: outputURL)
             let additions = try await ResourceCompiler(product: product).compile(productDir: productDir)
             try Self.mergeInfoPlist(additions, at: productDir.appendingPathComponent("Info.plist"))
@@ -257,7 +257,9 @@ public struct Packer: Sendable {
             }
         }
         group.addTask {
-            try await packFile(srcName: product.targetName, dstName: product.product)
+            // A framework's binary is its dynamic library product.
+            let binary = product.type == .framework ? "lib\(product.product).dylib" : product.targetName
+            try await packFile(srcName: binary, dstName: product.product)
         }
         group.addTask {
             let info = Packer.bundleInfoPlist(
@@ -300,7 +302,7 @@ public struct Packer: Sendable {
         if product.type == .application {
             info["UIRequiredDeviceCapabilities"] = ["arm64"]
             info["LSRequiresIPhoneOS"] = true
-        } else if info["UIRequiredDeviceCapabilities"] == nil {
+        } else if product.type == .appExtension && info["UIRequiredDeviceCapabilities"] == nil {
             info["UIRequiredDeviceCapabilities"] = ["arm64"]
         }
         info["CFBundleSupportedPlatforms"] = cfBundleSupportedPlatforms(for: triple)
@@ -425,6 +427,7 @@ extension Plan.Product {
             ]),
         ]
         """
+        case .framework: "[]"
         }
     }
 }

@@ -320,9 +320,10 @@ public struct XcodeBuildScripts: Sendable {
 
     // MARK: - Environment
 
+    // swiftlint:disable function_body_length cyclomatic_complexity
     /// The build settings Xcode gives a target's scripts: the target's own settings, plus the
     /// paths of the build and of the product.
-    func environment(for target: TargetScripts, context: Context) -> [String: String] { // swiftlint:disable:this function_body_length
+    func environment(for target: TargetScripts, context: Context) -> [String: String] {
         var environment = target.settings
         let settings = target.settings
         func set(_ key: String, _ value: String) {
@@ -414,7 +415,8 @@ public struct XcodeBuildScripts: Sendable {
         let productName = settings["PRODUCT_NAME"] ?? target.moduleName
         set("EXECUTABLE_NAME", target.moduleName)
         switch target.target.kind {
-        case .application, .appExtension, .framework:
+        case _ where target.target.kind == .framework && settings["MACH_O_TYPE"] != "staticlib",
+             .application, .appExtension:
             let wrapper: String
             switch target.target.kind {
             case .application:
@@ -430,8 +432,11 @@ public struct XcodeBuildScripts: Sendable {
                 set("PRODUCT_TYPE", "com.apple.product-type.app-extension")
                 set("MACH_O_TYPE", "mh_execute")
             default:
-                wrapper = "\(productName).framework"
-                set("EXECUTABLE_NAME", productName)
+                // xtool builds frameworks straight into the app's Frameworks folder.
+                wrapper = "\(target.moduleName).framework"
+                if let app = context.appBundle {
+                    set("TARGET_BUILD_DIR", app.appendingPathComponent("Frameworks").path)
+                }
                 set("PRODUCT_TYPE", "com.apple.product-type.framework")
                 set("MACH_O_TYPE", "mh_dylib")
             }
@@ -457,7 +462,7 @@ public struct XcodeBuildScripts: Sendable {
             set("DOCUMENTATION_FOLDER_PATH", "\(wrapper)/English.lproj/Documentation")
             set("LOCALIZED_RESOURCES_FOLDER_PATH", "\(wrapper)/\(settings["DEVELOPMENT_LANGUAGE"] ?? "en").lproj")
             set("DWARF_DSYM_FILE_NAME", "\(wrapper).dSYM")
-        case .staticLibrary, .other:
+        default:
             let name = "lib\(productName).a"
             set("EXECUTABLE_NAME", name)
             set("EXECUTABLE_PATH", name)
@@ -476,6 +481,8 @@ public struct XcodeBuildScripts: Sendable {
         return environment.filter { !$0.value.isEmpty }
     }
 }
+
+// swiftlint:enable function_body_length cyclomatic_complexity
 
 extension Dictionary {
     fileprivate func mapKeys<T: Hashable>(_ transform: (Key) -> T) -> [T: Value] {
