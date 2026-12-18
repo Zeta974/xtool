@@ -170,8 +170,7 @@ private func makeProbeProduct() async throws -> (step: AppIntentsPackStep, app: 
         resources: [],
         modules: ["AppIntentsProbe"]
     )
-    let settings = try await BuildSettings(configuration: .debug, triple: "arm64-apple-ios", buildSystem: .swiftPM)
-    let step = AppIntentsPackStep(product: product, buildSettings: settings, warn: { _ in })
+    let step = AppIntentsPackStep(product: product, buildSystem: .swiftPM, configuration: .debug, warn: { _ in })
     return (step, app, root.appendingPathComponent("build"))
 }
 

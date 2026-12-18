@@ -12,6 +12,10 @@ Base: `main` at e763558 (tag 1.0.0 + CI bump), with these open upstream pull req
 | [#6](https://github.com/xtool-org/AssetKit/pull/6) | Transparent pixels drawn black on device; 32-byte row padding; BOM key layout |
 | [#8](https://github.com/xtool-org/AssetKit/pull/8) | `provides-namespace` folder prefixes (`Image("Folder/name")`), named colors resolvable by CoreUI, appearance/gamut keys |
 
+Local change (xtool): `Package.swift` declares iOS 17 (as xtool does), so the in-process
+iOS build of xtool can link it; its PNG dependency needs iOS 13 or later. `RsvgConvertRasterizer` starts a process, so on iOS
+the default rasterizer (`defaultSVGRasterizer()`) reports SVG sources as unsupported.
+
 Local change (xtool): bitmap images without a `scale` ("single scale") are keyed as 1x
 instead of 0, as actool does; CoreUI never finds a bitmap stored at scale 0
 (`RenditionKey.bitmapScale`). Found with Convoy's `Cars/` images on iOS 27.
