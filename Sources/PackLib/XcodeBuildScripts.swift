@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(Subprocess)
 import Subprocess
+#endif
 import XcodeProjects
 import XUtils
 
@@ -208,6 +210,7 @@ public struct XcodeBuildScripts: Sendable {
                 log("    export \(key)\\=\(environment[key]!)")
             }
         }
+        #if canImport(Subprocess)
         let result = try await Subprocess.run(
             .path(FilePath(shell)),
             arguments: .init(shellArguments + [scriptFile.path]),
@@ -223,6 +226,13 @@ public struct XcodeBuildScripts: Sendable {
             """)
         }
         try? Data(fingerprint.utf8).write(to: stamp)
+        #else
+        // iOS apps can't start a shell; a later step runs scripts some other way.
+        throw StringError("""
+        Run Script '\(phase.name)' of '\(target.target.name)' needs a shell, which this platform \
+        can't start
+        """)
+        #endif
     }
 
     /// A path relative to the project directory, as Xcode resolves script inputs and outputs.
