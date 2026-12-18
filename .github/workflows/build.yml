@@ -27,15 +27,15 @@ jobs:
           docker compose run --build -e XTL_CI=1 xtool bash -c \
             "swift build --product xtool && .build/debug/xtool --help && swift test"
   build-macos:
-    # Fork: upstream's self-hosted xcode-27 runners rarely pick up jobs here, so use
-    # GitHub's Intel macOS 26 runners (arm64 ones often stay "not acquired") with the
-    # newest Xcode they have, as the Xcode reference builds do.
-    runs-on: macos-26-intel
+    # Needs upstream's self-hosted xcode-27 runners (xtool needs Swift 6.4 / Xcode 27,
+    # which GitHub's Mac runners don't have yet). On the fork they never start, so skip
+    # it there: ios.yml builds XKit and PackLib for iOS on GitHub's runners instead.
+    if: github.repository == 'xtool-org/xtool'
+    runs-on: xcode-27
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - uses: ./.github/actions/configure-xcode
       - name: Build
         run: |
           swift build --product xtool && .build/debug/xtool --help
@@ -43,15 +43,15 @@ jobs:
         run: |
           swift test
   build-ios:
-    # Fork: upstream's self-hosted xcode-27 runners rarely pick up jobs here, so use
-    # GitHub's Intel macOS 26 runners (arm64 ones often stay "not acquired") with the
-    # newest Xcode they have, as the Xcode reference builds do.
-    runs-on: macos-26-intel
+    # Needs upstream's self-hosted xcode-27 runners (xtool needs Swift 6.4 / Xcode 27,
+    # which GitHub's Mac runners don't have yet). On the fork they never start, so skip
+    # it there: ios.yml builds XKit and PackLib for iOS on GitHub's runners instead.
+    if: github.repository == 'xtool-org/xtool'
+    runs-on: xcode-27
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - uses: ./.github/actions/configure-xcode
       - name: Build
         run: |
           set -o pipefail \
