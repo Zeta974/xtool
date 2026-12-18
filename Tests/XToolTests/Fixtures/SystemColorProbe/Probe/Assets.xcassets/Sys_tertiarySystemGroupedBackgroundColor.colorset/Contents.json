@@ -6,6 +6,49 @@
         "reference": "tertiarySystemGroupedBackgroundColor"
       },
       "idiom": "universal"
+    },
+    {
+      "color": {
+        "platform": "ios",
+        "reference": "tertiarySystemGroupedBackgroundColor"
+      },
+      "idiom": "universal",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
+    },
+    {
+      "color": {
+        "platform": "ios",
+        "reference": "tertiarySystemGroupedBackgroundColor"
+      },
+      "idiom": "universal",
+      "appearances": [
+        {
+          "appearance": "contrast",
+          "value": "high"
+        }
+      ]
+    },
+    {
+      "color": {
+        "platform": "ios",
+        "reference": "tertiarySystemGroupedBackgroundColor"
+      },
+      "idiom": "universal",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        },
+        {
+          "appearance": "contrast",
+          "value": "high"
+        }
+      ]
     }
   ],
   "info": {

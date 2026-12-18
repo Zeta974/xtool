@@ -38,11 +38,15 @@ def ref(name, **kw):
     e = {"color": {"platform": "ios", "reference": name}, "idiom": "universal"}
     e.update(kw); return e
 DARK = [{"appearance": "luminosity", "value": "dark"}]
+HC = [{"appearance": "contrast", "value": "high"}]
 
 sets = []
 for n in NAMES:
     set_name = 'Sys_' + n
-    colorset(set_name, [ref(n)])
+    # Any, Dark, High Contrast and Dark High Contrast: actool stores a different
+    # fallback value for each.
+    colorset(set_name, [ref(n), ref(n, appearances=DARK), ref(n, appearances=HC),
+                        ref(n, appearances=DARK + HC)])
     sets.append(set_name)
 # A reference for Any and another for Dark.
 colorset('RefLightDark', [ref("systemRedColor"), ref("systemBlueColor", appearances=DARK)])
