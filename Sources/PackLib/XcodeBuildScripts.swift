@@ -230,6 +230,13 @@ public struct XcodeBuildScripts: Sendable {
         throw StringError("Run Script '\(phase.name)' of '\(target.target.name)' can't run on this platform yet")
         #endif
         try? Data(fingerprint.utf8).write(to: stamp)
+        #else
+        // iOS apps can't start a shell; a later step runs scripts some other way.
+        throw StringError("""
+        Run Script '\(phase.name)' of '\(target.target.name)' needs a shell, which this platform \
+        can't start
+        """)
+        #endif
     }
 
     /// A path relative to the project directory, as Xcode resolves script inputs and outputs.
