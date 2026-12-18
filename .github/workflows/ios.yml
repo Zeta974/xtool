@@ -9,6 +9,7 @@ on:
     paths:
       - 'Sources/**'
       - 'Vendor/**'
+      - 'iOS/**'
       - 'Package.swift'
       - 'Package.resolved'
       - '.github/workflows/ios.yml'
@@ -53,3 +54,43 @@ jobs:
             echo "::error title=$PRODUCT on iOS::${line//%/%25}"
           done
           exit $status
+
+  build-app:
+    name: Build the iOS app
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: iOS/XToolApp
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      # The way xtool builds it: SwiftPM, for an iPhone.
+      - name: Build with SwiftPM for iPhone
+        run: |
+          set -o pipefail
+          status=0
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          swift build --target XToolApp --triple arm64-apple-ios26.0 --sdk "$sdk" \
+            2>&1 | tee "$RUNNER_TEMP/app.log" || status=$?
+          { grep -E "error: " "$RUNNER_TEMP/app.log" || true; } | sort -u | head -n 40 | while IFS= read -r line; do
+            echo "::error title=XToolApp::${line//%/%25}"
+          done
+          exit $status
+
+      # The way Xcode builds it, from the XcodeGen project.
+      - name: Build with Xcode
+        run: |
+          set -o pipefail
+          brew install xcodegen
+          xcodegen
+          xcodebuild -project XToolApp.xcodeproj -scheme XToolApp \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build \
+            2>&1 | tee "$RUNNER_TEMP/xcode.log" | grep -E "error:|warning:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/xcode.log"

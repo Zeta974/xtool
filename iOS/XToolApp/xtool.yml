@@ -1,0 +1,4 @@
+version: 1
+bundleID: sh.xtool.ios
+product: XToolApp
+infoPath: Info.plist
