@@ -6,7 +6,7 @@ import Foundation
 ///
 /// The table is actool's (Xcode 26.6), read from the SystemColorProbe test
 /// app's reference build by
-/// Tests/XToolTests/Fixtures/SystemColorProbe/scripts/system-colors-from-assetutil.py.
+/// Vendor/AssetKit/scripts/system-colors-from-assetutil.py.
 /// actool keeps one value per appearance, in the colorspace UIKit defines the
 /// color in, as 32-bit floats.
 enum SystemColors {

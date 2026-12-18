@@ -1,6 +1,6 @@
 # Prints AssetKit's SystemColors table (Vendor/AssetKit/Sources/AssetKit/Rendition/
 # SystemColors.swift) from `assetutil --info` of the Assets.car that Xcode builds for
-# this fixture (release xcode-ref-systemcolorprobe-*, assetutil-Assets.car.json): the
+# Tests/XToolTests/Fixtures/SystemColorProbe (release xcode-ref-systemcolorprobe-*, assetutil-Assets.car.json): the
 # colorspace and components actool stores for each system color, per appearance.
 # Usage: python3 system-colors-from-assetutil.py assetutil-Assets.car.json
 import json, struct, sys
