@@ -83,6 +83,12 @@ struct RenditionKey: Hashable, Sendable {
                 // part; bitmap variants rasterised from the SVG (when the
                 // compiler emits them) would use Part.image instead.
                 self.part = Part.vectorSource.rawValue
+            case .pdf(let preserved):
+                // actool (Xcode 26.6): a preserved PDF is the image's vector
+                // representation at scale 1; otherwise the PDF sits with the
+                // image's files at scale 0, where bitmap lookups never land.
+                self.part = preserved ? Part.vectorSource.rawValue : Part.image.rawValue
+                self.scale = preserved ? 1 : 0
             case .jpeg:
                 // JPEG sits in the generic-image lookup category — CoreUI
                 // decodes the JPG body itself at runtime and returns the

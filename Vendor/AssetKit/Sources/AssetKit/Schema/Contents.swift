@@ -167,9 +167,13 @@ struct ImageSetContents: Codable, Sendable {
     struct Properties: Codable, Sendable {
         /// Xcode's "Render As" setting: "template", "original", or absent for "Default".
         var templateRenderingIntent: String?
+        /// "Preserve Vector Data" for a PDF: actool then keeps the PDF as the
+        /// image's own vector rendition and flags its bitmaps as such.
+        var preservesVectorRepresentation: Bool?
 
         enum CodingKeys: String, CodingKey {
             case templateRenderingIntent = "template-rendering-intent"
+            case preservesVectorRepresentation = "preserves-vector-representation"
         }
     }
 

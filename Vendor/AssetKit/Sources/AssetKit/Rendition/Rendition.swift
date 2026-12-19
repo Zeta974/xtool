@@ -44,6 +44,10 @@ struct BitmapBody: Sendable {
     /// classification (e.g. when re-rasterising via the preserved vector
     /// source at a non-intrinsic size). PNG / appicon bitmaps leave it false.
     var derivedFromVector: Bool = false
+    /// For a bitmap derived from a vector source: whether that source is kept
+    /// as the image's vector representation (always for SVG; for PDF only with
+    /// "Preserve Vector Data"). actool adds 0x100 to the flags when it is.
+    var preservesVectorRepresentation: Bool = true
     /// App icon sizes are told apart by the key's dimension2 slot (the "icon index"):
     /// 1...6 for 20, 29, 40, 60, 76 and 83.5 points, 8 for the 1024-point store icon.
     /// Matches an actool-built catalog; unused for other kinds.
@@ -91,6 +95,9 @@ struct PreservedSourceBody: Sendable {
     enum Format: Sendable {
         case svg
         case jpeg(width: UInt32, height: UInt32)
+        /// The PDF is the image's vector representation ("Preserve Vector
+        /// Data") or only the source its bitmaps were drawn from.
+        case pdf(preservesVectorRepresentation: Bool)
     }
 
     var format: Format

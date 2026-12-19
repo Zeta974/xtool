@@ -7,7 +7,8 @@ import Foundation
 enum ImageRenderer {
     static func renditions(
         for set: LoadedImageSet,
-        svgRasterizer: any SVGRasterizer
+        svgRasterizer: any SVGRasterizer,
+        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer()
     ) throws -> [Rendition] {
         var out: [Rendition] = []
         for image in set.contents.images {
@@ -49,6 +50,15 @@ enum ImageRenderer {
                     context: ctx,
                     rasteriser: svgRasterizer
                 ))
+            case .pdf:
+                let ctx = PDFSource.Context(
+                    assetName: set.name,
+                    idiom: image.idiom,
+                    appearance: appearance,
+                    filename: filename,
+                    preservesVectorRepresentation: set.contents.properties?.preservesVectorRepresentation ?? false
+                )
+                out.append(contentsOf: try PDFSource.renditions(bytes: bytes, context: ctx, rasterizer: pdfRasterizer))
             case .jpeg:
                 let ctx = JPEGSource.Context(
                     assetName: set.name,

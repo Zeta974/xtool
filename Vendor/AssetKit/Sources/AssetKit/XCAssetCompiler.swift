@@ -67,13 +67,18 @@ public struct XCAssetCompiler: Sendable {
     /// when you need a different rasteriser (no PATH dep, different
     /// performance profile, sandbox restrictions, etc).
     public var svgRasterizer: any SVGRasterizer
+    /// Strategy used to rasterise `.pdf` sources. Defaults to
+    /// `defaultPDFRasterizer()` (`pdftocairo` where processes can run).
+    public var pdfRasterizer: any PDFRasterizer
 
     public init(
         deploymentTarget: String,
-        svgRasterizer: any SVGRasterizer = defaultSVGRasterizer()
+        svgRasterizer: any SVGRasterizer = defaultSVGRasterizer(),
+        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer()
     ) {
         self.deploymentTarget = deploymentTarget
         self.svgRasterizer = svgRasterizer
+        self.pdfRasterizer = pdfRasterizer
     }
 
     public func compile(catalog catalogURL: URL) async throws -> CompileResult {
@@ -85,7 +90,8 @@ public struct XCAssetCompiler: Sendable {
         for imageSet in loaded.imageSets {
             renditions.append(contentsOf: try ImageRenderer.renditions(
                 for: imageSet,
-                svgRasterizer: svgRasterizer
+                svgRasterizer: svgRasterizer,
+                pdfRasterizer: pdfRasterizer
             ))
         }
         for colorSet in loaded.colorSets {

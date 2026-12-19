@@ -6,12 +6,13 @@ import XUtils
 /// Xcode's `actool` does for a target, using the open-source AssetKit compiler so it works
 /// on Linux and Android.
 ///
-/// Supported: image sets (PNG, JPEG, SVG; 1x/2x/3x; light/dark; sRGB/P3), color sets
-/// (including colors that point at a system color such as systemTealColor),
-/// data sets (NSDataAsset), one app icon set (single-size or per-size), and
-/// `provides-namespace` folders.
-/// Anything AssetKit can't compile (symbol sets, PDF-only images, ...) is
-/// skipped with a warning instead of failing the build.
+/// Supported: image sets (PNG, JPEG, SVG, PDF; 1x/2x/3x; light/dark; sRGB/P3;
+/// slices), color sets (including colors that point at a system color such as
+/// systemTealColor), data sets (NSDataAsset), one app icon set (single-size or
+/// per-size), and `provides-namespace` folders.
+/// Anything AssetKit can't compile (symbol sets, ...) is skipped with a warning
+/// instead of failing the build. So are PDF images when poppler's `pdftocairo`,
+/// which draws their bitmaps, isn't installed.
 struct AssetCatalogBuilder: Sendable {
     struct Output: Sendable {
         /// Keys to merge into the bundle's Info.plist (app icon, accent color, ...).
@@ -24,7 +25,15 @@ struct AssetCatalogBuilder: Sendable {
     var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
 
     private static let supportedIdioms: Set<String> = ["universal", "iphone", "ipad", "ios-marketing"]
-    private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "svg"]
+    private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "svg", "pdf"]
+
+    /// Whether `pdftocairo` (AssetKit's default PDF rasterizer) is in PATH.
+    private static let hasPDFRasterizer: Bool = {
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        return path.split(separator: ":").contains { dir in
+            FileManager.default.isExecutableFile(atPath: "\(dir)/pdftocairo")
+        }
+    }()
 
     func compile(catalogs: [URL], into directory: URL) async throws -> Output {
         let staging = try TemporaryDirectory(name: "Assets.xcassets")
@@ -129,6 +138,7 @@ struct AssetCatalogBuilder: Sendable {
         var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
         let images = contents["images"] as? [[String: Any]] ?? []
         var skippedFormats: Set<String> = []
+        var missingPDFRasterizer = false
         let kept = images.filter { image in
             guard Self.supportedIdioms.contains(image["idiom"] as? String ?? "universal") else { return false }
             guard let filename = image["filename"] as? String else { return false }
@@ -137,7 +147,17 @@ struct AssetCatalogBuilder: Sendable {
                 skippedFormats.insert(ext)
                 return false
             }
+            guard ext != "pdf" || Self.hasPDFRasterizer else {
+                missingPDFRasterizer = true
+                return false
+            }
             return true
+        }
+        if missingPDFRasterizer {
+            warn("""
+            skipping the PDF images of \(path): drawing them needs pdftocairo \
+            (Termux: pkg install poppler; Debian/Ubuntu: apt install poppler-utils; macOS: brew install poppler)
+            """)
         }
         guard !kept.isEmpty else {
             if !skippedFormats.isEmpty {
