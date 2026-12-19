@@ -71,6 +71,8 @@ included:
   - Sources
   - Tests
   - macOS/XToolMac
+  - iOS/XToolApp/Sources
+  - iOS/XToolApp/Package.swift
 excluded:
   - Sources/DeveloperAPI/Generated
   # Xcode's own output, kept byte for byte

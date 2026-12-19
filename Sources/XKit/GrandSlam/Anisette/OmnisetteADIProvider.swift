@@ -9,11 +9,51 @@ struct OmnisetteADIProvider: RawADIProvider {
 
     // should implement v3 of https://github.com/SideStore/omnisette-server
     // list: https://servers.sidestore.io/servers.json
-    private let url: URL
-    init(
-        url: URL = URL(string: "https://mac-ani.jkcoxson.com")!
-    ) {
-        self.url = url
+    static let defaultServers = [
+        "https://mac-ani.jkcoxson.com",
+        "https://ani.sidestore.io",
+        "https://ani.sidestore.app",
+        "https://ani.npeg.us",
+    ].compactMap(URL.init(string:))
+
+    /// The servers to try, in order. `XTL_ANISETTE_URL` replaces the list.
+    private let servers: [URL]
+    /// The server that answered last, tried first next time (servers go down).
+    private static let preferred = LockIsolated<URL?>(nil)
+
+    init(servers: [URL]? = nil) {
+        if let servers {
+            self.servers = servers
+        } else if let custom = ProcessInfo.processInfo.environment["XTL_ANISETTE_URL"],
+                  let url = URL(string: custom) {
+            self.servers = [url]
+        } else {
+            self.servers = Self.defaultServers
+        }
+    }
+
+    /// Runs `body` against each server until one answers. Omnisette v3 is stateless (the client
+    /// keeps adi.pb), so any server can take over.
+    private func withServer<T>(_ body: (URL) async throws -> T) async throws -> T {
+        var order = servers
+        if let preferred = Self.preferred.value, let index = order.firstIndex(of: preferred) {
+            order.insert(order.remove(at: index), at: 0)
+        }
+        var lastError: (any Error)?
+        for url in order {
+            do {
+                let result = try await body(url)
+                Self.preferred.setValue(url)
+                return result
+            } catch let error as DecodingError {
+                // The server answered, just not with what we asked for: another won't help.
+                throw error
+            } catch {
+                if error is CancellationError { throw error }
+                lastError = error
+            }
+        }
+        throw lastError ?? CancellationError()
     }
 
     static let decoder: JSONDecoder = {
@@ -35,9 +75,9 @@ struct OmnisetteADIProvider: RawADIProvider {
             let clientInfo: String
             let userAgent: String
         }
-        let body = try await client.makeRequest(
-            HTTPRequest(url: url.appendingPathComponent("v3/client_info"))
-        ).body
+        let body = try await withServer { url in
+            try await client.makeRequest(HTTPRequest(url: url.appendingPathComponent("v3/client_info"))).body
+        }
         let clientInfo = try Self.decoder.decode(ClientInfo.self, from: body)
         return ClientInfoWithUserAgent(
             clientInfo: clientInfo.clientInfo,
@@ -46,15 +86,17 @@ struct OmnisetteADIProvider: RawADIProvider {
     }
 
     func startProvisioning(spim: Data, userID: UUID) async throws -> (RawADIProvisioningSession, Data) {
-        var url = url.appendingPathComponent("v3/provisioning_session")
-        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-        components.scheme = components.scheme == "http" ? "ws" : "wss"
-        url = components.url!
+        try await withServer { server in
+            var url = server.appendingPathComponent("v3/provisioning_session")
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+            components.scheme = components.scheme == "http" ? "ws" : "wss"
+            url = components.url!
 
-        let task = try await client.makeWebSocket(url: url)
-        let connection = OmnisetteProvisioningSession(task: task)
-        let cpim = try await connection.startProvisioning(spim: spim, userID: userID)
-        return (connection, cpim)
+            let task = try await client.makeWebSocket(url: url)
+            let connection = OmnisetteProvisioningSession(task: task)
+            let cpim = try await connection.startProvisioning(spim: spim, userID: userID)
+            return (connection, cpim)
+        }
     }
 
     func requestOTP(
@@ -79,14 +121,16 @@ struct OmnisetteADIProvider: RawADIProvider {
             }
         }
 
-        var request = HTTPRequest(url: url.appendingPathComponent("v3/get_headers"))
-        request.method = .post
-        request.headerFields[.contentType] = "application/json"
         let body = try Self.encoder.encode(Request(
             identifier: userID.rawBytes,
             adiPb: provisioningInfo
         ))
-        let response = try await client.makeRequest(request, body: body).body
+        let response = try await withServer { url in
+            var request = HTTPRequest(url: url.appendingPathComponent("v3/get_headers"))
+            request.method = .post
+            request.headerFields[.contentType] = "application/json"
+            return try await client.makeRequest(request, body: body).body
+        }
         let decoded = try Self.decoder.decode(Response.self, from: response)
         if let rinfo = UInt64(decoded.rinfo) {
             routingInfo = rinfo
