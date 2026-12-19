@@ -5,6 +5,7 @@ struct Rendition: Sendable {
         case bitmap(BitmapBody)
         case color(ColorBody)
         case preservedSource(PreservedSourceBody)
+        case data(DataBody)
     }
 
     var name: String
@@ -50,6 +51,16 @@ struct BitmapBody: Sendable {
     /// The source filename (e.g. "icon@2x.png"). Stored in the CSI header's
     /// 128-char name field; actool uses the filename here, not the asset name.
     var renditionName: String
+}
+
+/// A data set's file (NSDataAsset), stored as is.
+struct DataBody: Sendable {
+    var data: Data
+    /// The type set in Xcode's inspector, if any. NSDataAsset.typeIdentifier.
+    var typeIdentifier: String?
+    /// The source filename. actool stores it in the CSI name field, except
+    /// that a file with a type set is named "CoreStructuredImage".
+    var filename: String
 }
 
 struct ColorBody: Sendable {

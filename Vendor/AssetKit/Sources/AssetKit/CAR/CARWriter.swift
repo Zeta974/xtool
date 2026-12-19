@@ -86,6 +86,8 @@ struct CARWriter: Sendable {
             )
         case .color(let body):
             return CSIWriter.color(name: rendition.name, body: body)
+        case .data(let body):
+            return CSIWriter.data(body: body)
         case .preservedSource(let body):
             // SVG renditions are scale-free; the reference leaves
             // scaleFactor=0 for them. JPGs respect the @Nx suffix the same

@@ -104,6 +104,24 @@ struct FolderContents: Codable, Sendable {
     var properties: Properties?
 }
 
+/// A `.dataset` (NSDataAsset): one file per idiom, kept as is.
+struct DataSetContents: Codable, Sendable {
+    struct DataEntry: Codable, Sendable {
+        var filename: String
+        var idiom: Idiom
+        /// The file's type, when Xcode's inspector sets one ("public.json").
+        var universalTypeIdentifier: String?
+
+        enum CodingKeys: String, CodingKey {
+            case filename, idiom
+            case universalTypeIdentifier = "universal-type-identifier"
+        }
+    }
+
+    var data: [DataEntry]
+    var info: CatalogContents.Info
+}
+
 struct ImageSetContents: Codable, Sendable {
     struct Image: Codable, Sendable {
         var idiom: Idiom

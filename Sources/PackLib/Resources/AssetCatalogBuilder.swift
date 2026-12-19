@@ -8,8 +8,9 @@ import XUtils
 ///
 /// Supported: image sets (PNG, JPEG, SVG; 1x/2x/3x; light/dark; sRGB/P3), color sets
 /// (including colors that point at a system color such as systemTealColor),
-/// one app icon set (single-size or per-size), and `provides-namespace` folders.
-/// Anything AssetKit can't compile (data sets, symbol sets, PDF-only images, ...) is
+/// data sets (NSDataAsset), one app icon set (single-size or per-size), and
+/// `provides-namespace` folders.
+/// Anything AssetKit can't compile (symbol sets, PDF-only images, ...) is
 /// skipped with a warning instead of failing the build.
 struct AssetCatalogBuilder: Sendable {
     struct Output: Sendable {
@@ -107,6 +108,9 @@ struct AssetCatalogBuilder: Sendable {
             case "colorset":
                 guard !exists(target, path: childPath) else { continue }
                 try stageColorSet(child, to: target)
+            case "dataset":
+                guard !exists(target, path: childPath) else { continue }
+                try stageDataSet(child, to: target)
             case "appiconset":
                 appIcons.append(child)
             default:
@@ -151,6 +155,17 @@ struct AssetCatalogBuilder: Sendable {
         let colors = contents["colors"] as? [[String: Any]] ?? []
         contents["colors"] = colors.filter { Self.supportedIdioms.contains($0["idiom"] as? String ?? "universal") }
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
+    }
+
+    private func stageDataSet(_ source: URL, to target: URL) throws {
+        var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
+        let data = contents["data"] as? [[String: Any]] ?? []
+        let kept = data.filter { entry in
+            entry["filename"] is String && Self.supportedIdioms.contains(entry["idiom"] as? String ?? "universal")
+        }
+        contents["data"] = kept
+        try copyFiles(of: kept, from: source, to: target)
         try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
     }
 
@@ -215,7 +230,7 @@ struct AssetCatalogBuilder: Sendable {
         )) ?? []
         return children.sorted { $0.path < $1.path }.flatMap { child -> [URL] in
             switch child.pathExtension {
-            case "imageset", "colorset", "appiconset": [child]
+            case "imageset", "colorset", "appiconset", "dataset": [child]
             case "": (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
                 ? assetSets(in: child) : []
             default: []

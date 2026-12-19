@@ -129,6 +129,31 @@ enum CSIWriter {
         return header + tvl + envelope
     }
 
+    /// Data set file: layout 1000, pixelFormat 'DATA', scale 100, TVL
+    /// slice/scale, the type identifier when set, and 1006; the bytes go in a
+    /// DWAR envelope uncompressed. Matches actool (Xcode 26.6, AssetKindsProbe).
+    static func data(body: DataBody) -> Data {
+        var entries: [TVLEntry] = [.sliceScale]
+        if let uti = body.typeIdentifier { entries.append(.typeIdentifier(uti)) }
+        entries.append(.bitmapFlag)
+        let tvl = CSITVL.encode(entries)
+        let payload = DWAREnvelope.encode(flags: 0, payload: [UInt8](body.data))
+        let header = CSIHeader.encode(
+            renditionFlags: 0,
+            width: 0,
+            height: 0,
+            scaleFactor: 100,
+            pixelFormat: CSIHeader.pixelFormatDATA,
+            colorSpace: 0,
+            layout: .data,
+            name: body.typeIdentifier == nil ? body.filename : "CoreStructuredImage",
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(payload.count)
+        )
+        return header + tvl + payload
+    }
+
     /// Named color: header, a two-entry TVL and a COLR body. Layout from
     /// actool's reference (Xcode 26.6, ColorProbe and SystemColorProbe):
     /// scale 0, TVL `1004 = (0, 0)` and `1006 = 1`, body version 1.
