@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The log of one Actions job, with filters. The on-device console lands here later.
+/// The log of the last build, with filters. The running app's console lands here later.
 struct LogView: View {
     @Environment(BuildController.self) private var build
     @State private var filter: Filter = .all
@@ -29,7 +29,7 @@ struct LogView: View {
                     Text("Warnings").tag(Filter.warnings)
                 }
                 .pickerStyle(.segmented)
-                jobMenu
+                shareMenu
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -49,10 +49,8 @@ struct LogView: View {
             .clipShape(.rect(cornerRadius: 16))
             .padding(.horizontal)
             .overlay {
-                if build.isLoadingLog {
-                    ProgressView().tint(.white)
-                } else if build.log.isEmpty {
-                    Text("Tap Log next to a job in Build to see it here.")
+                if build.log.isEmpty {
+                    Text("The log of your next build shows here.")
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.7))
                         .multilineTextAlignment(.center)
@@ -63,18 +61,12 @@ struct LogView: View {
         .searchable(text: $query, placement: .navigationBarDrawer, prompt: "Find in log")
     }
 
-    private var jobMenu: some View {
-        Menu {
-            ForEach(build.jobs) { job in
-                Button(job.name) { Task { await build.loadLog(for: job) } }
-            }
-            if let log = build.logJob {
-                ShareLink("Share log", item: build.log, subject: Text(log.name))
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle")
+    private var shareMenu: some View {
+        ShareLink(item: build.log) {
+            Image(systemName: "square.and.arrow.up")
         }
-        .accessibilityLabel("Job")
+        .disabled(build.log.isEmpty)
+        .accessibilityLabel("Share log")
     }
 
     /// Drops the timestamp GitHub puts on every line.

@@ -21,9 +21,8 @@ struct SettingsView: View {
                     later("Apple ID for signing", systemImage: "person.badge.key")
                 }
 
-                Section("Devices and builders") {
+                Section("Devices") {
                     later("Devices", systemImage: "iphone")
-                    later("Remote builders", systemImage: "desktopcomputer")
                     later("Same-iPhone install", systemImage: "arrow.down.app")
                 }
 

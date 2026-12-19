@@ -46,98 +46,73 @@ private struct BuildRunView: View {
     var body: some View {
         @Bindable var build = build
         List {
-            Section {
-                projectPicker
-                if build.project != nil {
-                    Picker("Workflow", selection: $build.workflowID) {
-                        if build.workflows.isEmpty { Text("None").tag(Int?.none) }
-                        ForEach(build.workflows) { Text($0.name).tag(Int?.some($0.id)) }
-                    }
-                    .onChange(of: build.workflowID) { _, id in
-                        guard let project = build.project else { return }
-                        store.update(project.id) { $0.buildWorkflowID = id }
-                        Task { await build.loadLatestRun() }
-                    }
-                    if let project = build.project {
-                        LabeledContent("Branch", value: project.branch)
-                    }
-                }
-            } footer: {
-                Text("""
-                v1 builds on GitHub Actions: pick a workflow with a workflow_dispatch trigger, \
-                such as one that runs xtool or xcodebuild. Building on this iPhone or on your \
-                Android or Mac builder comes later.
-                """)
-            }
-
-            if let run = build.run {
+            if let project = build.project {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(run.displayTitle ?? run.name ?? "Run").font(.headline).lineLimit(1)
-                            Spacer()
-                            StatusChip(text: run.outcome.title, color: run.outcome.color)
+                    HStack(spacing: 12) {
+                        ProjectBadge(name: project.name, size: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(project.name).font(.headline)
+                            Text(project.branch).font(.footnote).foregroundStyle(.secondary)
                         }
-                        ProgressView(value: build.progress)
-                            .tint(run.outcome == .failure ? .red : .accentColor)
-                        HStack {
-                            Text(build.currentStepName ?? "#\(run.runNumber) · \(run.headSha.prefix(7))")
-                                .lineLimit(1)
-                            Spacer()
-                            Text(build.progress, format: .percent.precision(.fractionLength(0)))
+                        Spacer()
+                        projectMenu
+                    }
+                    Picker("Configuration", selection: $build.configuration) {
+                        ForEach(BuildRequest.Configuration.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    LabeledContent("Runs on", value: String(localized: "This iPhone"))
+                }
+
+                if !build.canBuild {
+                    Section {
+                        Label {
+                            Text("""
+                            Building on this iPhone is coming: the app needs SwiftBuild and the \
+                            Swift/Clang compiler inside it first. Projects, GitHub and editing work now.
+                            """)
+                        } icon: {
+                            Image(systemName: "hammer.circle")
                         }
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 4)
                 }
 
-                ForEach(build.jobs) { job in
-                    SwiftUI.Section {
-                        ForEach(job.steps ?? []) { step in
+                if build.isRunning || build.succeeded != nil {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgressView(value: build.progress)
+                                .tint(build.succeeded == false ? .red : .accentColor)
+                            Text(statusLine)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                if !build.steps.isEmpty {
+                    Section("Steps") {
+                        ForEach(build.steps) { step in
                             HStack(spacing: 12) {
-                                OutcomeIcon(outcome: step.outcome)
-                                Text(step.name)
-                                    .fontWeight(step.outcome == .running ? .semibold : .regular)
-                                    .foregroundStyle(Self.isWaiting(step) ? Color.secondary : Color.primary)
-                                    .lineLimit(2)
-                                Spacer()
-                                if let duration = duration(step.startedAt, step.completedAt) {
-                                    Text(duration).font(.footnote).foregroundStyle(.secondary)
+                                StepIcon(state: step.state)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(step.title)
+                                        .fontWeight(step.state == .running ? .semibold : .regular)
+                                        .foregroundStyle(step.state == .waiting ? Color.secondary : Color.primary)
+                                    if let detail = step.detail {
+                                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
-                    } header: {
-                        HStack {
-                            Text(job.name)
-                            Spacer()
-                            Button("Log") {
-                                Task { await build.loadLog(for: job) }
-                                showLog()
-                            }
-                            .font(.footnote)
-                        }
+                        Button("Show log", action: showLog)
                     }
                 }
 
-                if !build.artifacts.isEmpty {
-                    SwiftUI.Section("Artifacts") {
-                        ForEach(build.artifacts) { artifact in
-                            Link(destination: run.htmlURL) {
-                                LabeledContent {
-                                    Text(artifact.expired ? String(localized: "Expired") : artifact.sizeInBytes.byteCount)
-                                } label: {
-                                    Label(artifact.name, systemImage: "shippingbox")
-                                }
-                            }
-                        }
+                if let error = build.error {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
-                }
-            }
-
-            if let error = build.error {
-                SwiftUI.Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
         }
@@ -155,19 +130,11 @@ private struct BuildRunView: View {
         .safeAreaInset(edge: .bottom) {
             if build.project != nil { actions }
         }
-        .refreshable { await build.refreshRun() }
     }
 
-    @ViewBuilder
-    private var projectPicker: some View {
-        if let project = build.project {
-            HStack(spacing: 12) {
-                ProjectBadge(name: project.name, size: 32)
-                Text(project.name).font(.headline)
-                Spacer()
-                projectMenu
-            }
-        }
+    private var statusLine: String {
+        if build.isRunning { return build.currentStepName ?? String(localized: "Starting…") }
+        return build.succeeded == true ? String(localized: "Build succeeded") : String(localized: "Build failed")
     }
 
     private var projectMenu: some View {
@@ -176,54 +143,49 @@ private struct BuildRunView: View {
                 Button(project.fullName) { build.select(project) }
             }
         }
-        .disabled(store.projects.isEmpty)
+        .disabled(store.projects.isEmpty || build.isRunning)
     }
 
     private var actions: some View {
-        HStack(spacing: 10) {
+        Group {
             if build.isRunning {
                 Button(role: .destructive) {
-                    Task { await build.stop() }
+                    build.stop()
                 } label: {
                     Text("Stop").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
             } else {
                 Button {
-                    Task { await build.start() }
+                    build.start()
                 } label: {
-                    HStack {
-                        if build.isStarting { ProgressView() } else { Image(systemName: "play.fill") }
-                        Text("Build")
-                    }
-                    .frame(maxWidth: .infinity)
-                    .fontWeight(.semibold)
+                    Label("Build & Run", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
+                        .fontWeight(.semibold)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(build.workflowID == nil || build.isStarting)
-                if build.run != nil {
-                    Button {
-                        Task { await build.rerun() }
-                    } label: {
-                        Text("Run again").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
+                .disabled(!build.canBuild)
             }
         }
         .controlSize(.large)
         .padding(.horizontal)
         .padding(.bottom, 8)
     }
+}
 
-    private static func isWaiting(_ step: GitHubJob.Step) -> Bool {
-        step.outcome == .queued || step.outcome == .skipped
-    }
+private struct StepIcon: View {
+    var state: BuildStep.State
 
-    private func duration(_ start: Date?, _ end: Date?) -> String? {
-        guard let start else { return nil }
-        let seconds = Int((end ?? .now).timeIntervalSince(start))
-        return seconds < 60 ? "\(seconds) s" : "\(seconds / 60) min \(seconds % 60) s"
+    var body: some View {
+        Group {
+            switch state {
+            case .running: ProgressView().controlSize(.small)
+            case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+            case .waiting: Image(systemName: "circle").foregroundStyle(.tertiary)
+            }
+        }
+        .frame(width: 22, height: 22)
     }
 }
 

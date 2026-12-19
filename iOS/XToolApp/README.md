@@ -13,12 +13,12 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
   (and new issues), Actions runs and releases (IPA downloads).
 - **Edit and commit**: edit a text file, commit it to the branch or to a new branch, and open a
   pull request, all through GitHub's API.
-- **Build**: runs a project's `workflow_dispatch` workflow on GitHub Actions and follows it step
-  by step; **Debug** shows job logs with error/warning filters. **Parity** (compare with an
-  Xcode build) is a placeholder.
+- **Build**: builds on this iPhone through an in-app engine (SwiftBuild plus the Swift/Clang
+  compiler, run in-process). v1 has the Build tab, steps and log ready, but the engine isn't
+  linked yet, so Build & Run says so. **Parity** (compare with an Xcode build) is a placeholder.
 - **Search**: your projects, code in them (signed in) and repos on GitHub.
 
-Not in v1: building on the iPhone, Android/Mac builders, device console, Apple ID signing,
+Not in v1: the compiler engine itself, device console, Apple ID signing,
 local git clones. Those rows show "Later" in Settings.
 
 ## GitHub app (one-time)
