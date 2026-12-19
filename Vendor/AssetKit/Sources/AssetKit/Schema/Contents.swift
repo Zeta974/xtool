@@ -129,10 +129,39 @@ struct ImageSetContents: Codable, Sendable {
         var filename: String?
         var appearances: [Appearance]?
         var displayGamut: Gamut?
+        /// Xcode's Slices setting (resizable image).
+        var resizing: Resizing?
+        /// Xcode's Alignment insets, in pixels of this file.
+        var alignmentInsets: Insets?
 
         enum CodingKeys: String, CodingKey {
-            case idiom, scale, filename, appearances
+            case idiom, scale, filename, appearances, resizing
             case displayGamut = "display-gamut"
+            case alignmentInsets = "alignment-insets"
+        }
+    }
+    /// Insets in pixels of the file they belong to.
+    struct Insets: Codable, Sendable {
+        var top: Int?
+        var bottom: Int?
+        var left: Int?
+        var right: Int?
+    }
+    struct Resizing: Codable, Sendable {
+        struct Center: Codable, Sendable {
+            /// "stretch" or "tile".
+            var mode: String?
+            var width: Int?
+            var height: Int?
+        }
+        /// "9-part", "3-part-horizontal" or "3-part-vertical".
+        var mode: String
+        var capInsets: Insets?
+        var center: Center?
+
+        enum CodingKeys: String, CodingKey {
+            case mode, center
+            case capInsets = "cap-insets"
         }
     }
     struct Properties: Codable, Sendable {

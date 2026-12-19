@@ -62,6 +62,28 @@ enum CSIHeader {
         bitmapCount: UInt32,
         renditionLength: UInt32
     ) -> Data {
+        encode(
+            renditionFlags: renditionFlags, width: width, height: height, scaleFactor: scaleFactor,
+            pixelFormat: pixelFormat, colorSpace: colorSpace, layoutValue: layout.rawValue, name: name,
+            tvlLength: tvlLength, bitmapCount: bitmapCount, renditionLength: renditionLength
+        )
+    }
+
+    /// Same, with a raw CoreUI layout value (resizable images use 20...31).
+    // swiftlint:disable:next function_parameter_count
+    static func encode(
+        renditionFlags: UInt32,
+        width: UInt32,
+        height: UInt32,
+        scaleFactor: UInt32,
+        pixelFormat: UInt32,
+        colorSpace: UInt32,
+        layoutValue: UInt16,
+        name: String,
+        tvlLength: UInt32,
+        bitmapCount: UInt32,
+        renditionLength: UInt32
+    ) -> Data {
         var w = ByteWriter()
         w.writeLE(tag)
         w.writeLE(UInt32(1))                    // version
@@ -72,7 +94,7 @@ enum CSIHeader {
         w.writeLE(pixelFormat)
         w.writeLE(colorSpace)
         w.writeLE(UInt32(0))                    // modtime (matches reference; was wall-clock)
-        w.writeLE(layout.rawValue)
+        w.writeLE(layoutValue)
         w.writeLE(UInt16(0))                    // zero
         w.writePadded(name, length: 128)
         w.writeLE(tvlLength)
