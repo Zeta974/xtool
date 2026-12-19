@@ -29,6 +29,10 @@ enum TVLEntry {
     /// Type 1004 as named colors carry it: both values zero.
     case colorSliceScale
 
+    /// Type 1005: a data set's type identifier: length including the
+    /// terminator, a zero, then the UTF-8 string and a NUL.
+    case typeIdentifier(String)
+
     /// Type 1006 (4-byte value): always 1 in the reference. Likely a
     /// bitmap-count / has-mipmap-stages flag.
     case bitmapFlag
@@ -67,6 +71,13 @@ enum TVLEntry {
             w.writeLE(UInt32(1004))
             w.writeLE(UInt32(8))
             w.writeLE(UInt64(0))
+        case .typeIdentifier(let uti):
+            let bytes = Array(uti.utf8) + [0]
+            w.writeLE(UInt32(1005))
+            w.writeLE(UInt32(8 + bytes.count))
+            w.writeLE(UInt32(bytes.count))
+            w.writeLE(UInt32(0))
+            w.write(bytes)
         case .bitmapFlag:
             w.writeLE(UInt32(1006))
             w.writeLE(UInt32(4))

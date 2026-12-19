@@ -27,6 +27,10 @@ enum CSIHeader {
     /// renderer on the DWAR-wrapped body.
     static let pixelFormatSVG: UInt32 = 0x53564720
 
+    /// `pixelFormat` = 'DATA' as an LE multi-char constant (file bytes A,T,A,D),
+    /// for data set renditions.
+    static let pixelFormatDATA: UInt32 = 0x44415441
+
     /// Layout types observed in the reference. The names are derived from
     /// CoreUI symbol names where known.
     enum Layout: UInt16 {
@@ -35,6 +39,8 @@ enum CSIHeader {
         /// pixelFormat selects the decoder, not the layout).
         case bitmapIcon = 12
         case namedColor = 1009
+        /// Data set files (NSDataAsset).
+        case data = 1000
         /// Used by preserved-source SVG renditions in CoreUI 970. JPG keeps
         /// `bitmapIcon` because JPEG sits inside CoreUI's bitmap-asset
         /// category; SVG promotes to its own layout because vector

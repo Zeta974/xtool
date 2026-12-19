@@ -63,6 +63,12 @@ struct RenditionKey: Hashable, Sendable {
                 self.dimension2 = 0
                 self.scale = Self.bitmapScale(rendition.scale)
             }
+        case .data:
+            // Same category as an image set's files, at scale 1.
+            self.element = Element.bitmap.rawValue
+            self.part = Part.image.rawValue
+            self.scale = 1
+            self.dimension2 = 0
         case .color:
             self.element = Element.bitmap.rawValue
             self.part = Part.color.rawValue

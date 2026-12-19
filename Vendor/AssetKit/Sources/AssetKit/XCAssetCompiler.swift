@@ -91,6 +91,9 @@ public struct XCAssetCompiler: Sendable {
         for colorSet in loaded.colorSets {
             renditions.append(contentsOf: try ColorRenderer.renditions(for: colorSet))
         }
+        for dataSet in loaded.dataSets {
+            renditions.append(contentsOf: try DataRenderer.renditions(for: dataSet))
+        }
 
         var appIconBundle: AppIconBundle?
         if let appIcon = loaded.appIcon {

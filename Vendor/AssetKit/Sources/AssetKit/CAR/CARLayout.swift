@@ -54,6 +54,8 @@ struct CARLayout {
         // key all reuse the same element/part as a generic PNG imageset.
         // The source format only shows up in the CSI header's pixelFormat.
         case .preservedSource: return .image
+        // Data sets too: actool gives them the image facet and BITMAPKEYS row.
+        case .data: return .image
         }
     }
 }

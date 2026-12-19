@@ -4,6 +4,7 @@ struct LoadedCatalog: Sendable {
     var url: URL
     var imageSets: [LoadedImageSet]
     var colorSets: [LoadedColorSet]
+    var dataSets: [LoadedDataSet] = []
     var appIcon: LoadedAppIcon?
 }
 
@@ -17,6 +18,12 @@ struct LoadedColorSet: Sendable {
     var name: String
     var directory: URL
     var contents: ColorSetContents
+}
+
+struct LoadedDataSet: Sendable {
+    var name: String
+    var directory: URL
+    var contents: DataSetContents
 }
 
 struct LoadedAppIcon: Sendable {
@@ -40,6 +47,7 @@ struct CatalogLoader: Sendable {
         var imageSets: [LoadedImageSet] = []
         var colorSets: [LoadedColorSet] = []
         var appIcons: [LoadedAppIcon] = []
+        var dataSets: [LoadedDataSet] = []
 
         try walk(url, namespace: "", fileManager: fm, decoder: decoder) { entry, namespace in
             let ext = entry.pathExtension
@@ -51,6 +59,9 @@ struct CatalogLoader: Sendable {
             case "colorset":
                 let contents = try decode(ColorSetContents.self, at: entry, decoder: decoder)
                 colorSets.append(LoadedColorSet(name: name, directory: entry, contents: contents))
+            case "dataset":
+                let contents = try decode(DataSetContents.self, at: entry, decoder: decoder)
+                dataSets.append(LoadedDataSet(name: name, directory: entry, contents: contents))
             case "appiconset":
                 guard namespace.isEmpty else { throw XCAssetCompilerError.appIconSetInNamespace(name) }
                 let contents = try decode(AppIconContents.self, at: entry, decoder: decoder)
@@ -70,6 +81,7 @@ struct CatalogLoader: Sendable {
             url: url,
             imageSets: imageSets,
             colorSets: colorSets,
+            dataSets: dataSets,
             appIcon: appIcons.first
         )
     }
@@ -104,7 +116,7 @@ struct CatalogLoader: Sendable {
             let values = try child.resourceValues(forKeys: [.isDirectoryKey])
             guard values.isDirectory == true else { continue }
             let ext = child.pathExtension
-            if ["imageset", "colorset", "appiconset"].contains(ext) {
+            if ["imageset", "colorset", "appiconset", "dataset"].contains(ext) {
                 try visit(child, namespace)
             } else {
                 let hasContents = fm.fileExists(atPath: child.appendingPathComponent("Contents.json").path)
