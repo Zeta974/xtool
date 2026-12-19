@@ -104,6 +104,24 @@ struct FolderContents: Codable, Sendable {
     var properties: Properties?
 }
 
+/// A `.dataset` (NSDataAsset): one file per idiom, kept as is.
+struct DataSetContents: Codable, Sendable {
+    struct DataEntry: Codable, Sendable {
+        var filename: String
+        var idiom: Idiom
+        /// The file's type, when Xcode's inspector sets one ("public.json").
+        var universalTypeIdentifier: String?
+
+        enum CodingKeys: String, CodingKey {
+            case filename, idiom
+            case universalTypeIdentifier = "universal-type-identifier"
+        }
+    }
+
+    var data: [DataEntry]
+    var info: CatalogContents.Info
+}
+
 struct ImageSetContents: Codable, Sendable {
     struct Image: Codable, Sendable {
         var idiom: Idiom
@@ -111,18 +129,51 @@ struct ImageSetContents: Codable, Sendable {
         var filename: String?
         var appearances: [Appearance]?
         var displayGamut: Gamut?
+        /// Xcode's Slices setting (resizable image).
+        var resizing: Resizing?
+        /// Xcode's Alignment insets, in pixels of this file.
+        var alignmentInsets: Insets?
 
         enum CodingKeys: String, CodingKey {
-            case idiom, scale, filename, appearances
+            case idiom, scale, filename, appearances, resizing
             case displayGamut = "display-gamut"
+            case alignmentInsets = "alignment-insets"
+        }
+    }
+    /// Insets in pixels of the file they belong to.
+    struct Insets: Codable, Sendable {
+        var top: Int?
+        var bottom: Int?
+        var left: Int?
+        var right: Int?
+    }
+    struct Resizing: Codable, Sendable {
+        struct Center: Codable, Sendable {
+            /// "stretch" or "tile".
+            var mode: String?
+            var width: Int?
+            var height: Int?
+        }
+        /// "9-part", "3-part-horizontal" or "3-part-vertical".
+        var mode: String
+        var capInsets: Insets?
+        var center: Center?
+
+        enum CodingKeys: String, CodingKey {
+            case mode, center
+            case capInsets = "cap-insets"
         }
     }
     struct Properties: Codable, Sendable {
         /// Xcode's "Render As" setting: "template", "original", or absent for "Default".
         var templateRenderingIntent: String?
+        /// "Preserve Vector Data" for a PDF: actool then keeps the PDF as the
+        /// image's own vector rendition and flags its bitmaps as such.
+        var preservesVectorRepresentation: Bool?
 
         enum CodingKeys: String, CodingKey {
             case templateRenderingIntent = "template-rendering-intent"
+            case preservesVectorRepresentation = "preserves-vector-representation"
         }
     }
 

@@ -15,8 +15,8 @@ enum CSIWriter {
         templateMode: TemplateRenderingMode = .automatic
     ) -> Data {
         let tvl = CSITVL.encode([
-            .bitmapDescriptor(width: body.width, height: body.height),
-            .destRect(width: body.width, height: body.height),
+            body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height),
+            .alignedRect(width: body.width, height: body.height, insets: body.alignment),
             .sliceScale,
             .bitmapFlag,
             .bytesPerRow(width: body.width),
@@ -44,8 +44,10 @@ enum CSIWriter {
         // vector source", letting CoreUI's runtime branch into the
         // re-rasterise-from-vector path at non-intrinsic sizes.
         var renditionFlags: UInt32 = (body.kind == .image) ? templateMode.renditionFlags : 0x00
+        // PDF bitmaps without "Preserve Vector Data" get 0x04 alone (Xcode 26.6,
+        // AssetKindsProbe reference: 0x14 / 0x0c, 0x114 when preserved).
         if body.derivedFromVector {
-            renditionFlags |= 0x104
+            renditionFlags |= body.preservesVectorRepresentation ? 0x104 : 0x04
         }
 
         let header = CSIHeader.encode(
@@ -55,7 +57,7 @@ enum CSIWriter {
             scaleFactor: scaleFactor,
             pixelFormat: CSIHeader.pixelFormatARGB,
             colorSpace: UInt32(body.colorSpaceID),
-            layout: .bitmapIcon,
+            layoutValue: body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue,
             name: body.renditionName,
             tvlLength: UInt32(tvl.count),
             bitmapCount: 1,
@@ -64,7 +66,7 @@ enum CSIWriter {
         return header + tvl + payload
     }
 
-    /// Preserved-source rendition for `.svg` and `.jpg`. The CSI header is
+    /// Preserved-source rendition for `.svg`, `.pdf` and `.jpg`. The CSI header is
     /// the same shape as for bitmaps (184 bytes) but several fields encode
     /// "not a decoded bitmap": dimensions, scaleFactor (for SVG), and
     /// colorSpace are all zero. The body is a DWAR envelope wrapping the
@@ -94,6 +96,15 @@ enum CSIWriter {
             // meaningful for a scale-free vector source.
             tvl = CSITVL.encode([.sliceScale, .bitmapFlag])
             envelope = DWAREnvelope.encode(flags: 1, payload: LZFSE.encode([UInt8](body.sourceData)))
+        case .pdf:
+            // Like the SVG source, but the PDF is stored uncompressed (Xcode 26.6,
+            // AssetKindsProbe reference). actool stores the PDF as CoreGraphics
+            // re-writes it; AssetKit keeps the original bytes.
+            layout = .vector
+            pixelFormat = CSIHeader.pixelFormatPDF
+            renditionFlags = 0x04
+            tvl = CSITVL.encode([.sliceScale, .bitmapFlag])
+            envelope = DWAREnvelope.encode(flags: 0, payload: [UInt8](body.sourceData))
         case .jpeg(let width, let height):
             layout = .bitmapIcon
             pixelFormat = CSIHeader.pixelFormatJPEG
@@ -127,6 +138,31 @@ enum CSIWriter {
             renditionLength: UInt32(envelope.count)
         )
         return header + tvl + envelope
+    }
+
+    /// Data set file: layout 1000, pixelFormat 'DATA', scale 100, TVL
+    /// slice/scale, the type identifier when set, and 1006; the bytes go in a
+    /// DWAR envelope uncompressed. Matches actool (Xcode 26.6, AssetKindsProbe).
+    static func data(body: DataBody) -> Data {
+        var entries: [TVLEntry] = [.sliceScale]
+        if let uti = body.typeIdentifier { entries.append(.typeIdentifier(uti)) }
+        entries.append(.bitmapFlag)
+        let tvl = CSITVL.encode(entries)
+        let payload = DWAREnvelope.encode(flags: 0, payload: [UInt8](body.data))
+        let header = CSIHeader.encode(
+            renditionFlags: 0,
+            width: 0,
+            height: 0,
+            scaleFactor: 100,
+            pixelFormat: CSIHeader.pixelFormatDATA,
+            colorSpace: 0,
+            layout: .data,
+            name: body.typeIdentifier == nil ? body.filename : "CoreStructuredImage",
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(payload.count)
+        )
+        return header + tvl + payload
     }
 
     /// Named color: header, a two-entry TVL and a COLR body. Layout from
