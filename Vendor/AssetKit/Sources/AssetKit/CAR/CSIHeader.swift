@@ -27,6 +27,9 @@ enum CSIHeader {
     /// renderer on the DWAR-wrapped body.
     static let pixelFormatSVG: UInt32 = 0x53564720
 
+    /// `pixelFormat` = 'PDF ' (trailing space) as an LE multi-char constant.
+    static let pixelFormatPDF: UInt32 = 0x50444620
+
     /// `pixelFormat` = 'DATA' as an LE multi-char constant (file bytes A,T,A,D),
     /// for data set renditions.
     static let pixelFormatDATA: UInt32 = 0x44415441

@@ -44,8 +44,10 @@ enum CSIWriter {
         // vector source", letting CoreUI's runtime branch into the
         // re-rasterise-from-vector path at non-intrinsic sizes.
         var renditionFlags: UInt32 = (body.kind == .image) ? templateMode.renditionFlags : 0x00
+        // PDF bitmaps without "Preserve Vector Data" get 0x04 alone (Xcode 26.6,
+        // AssetKindsProbe reference: 0x14 / 0x0c, 0x114 when preserved).
         if body.derivedFromVector {
-            renditionFlags |= 0x104
+            renditionFlags |= body.preservesVectorRepresentation ? 0x104 : 0x04
         }
 
         let header = CSIHeader.encode(
@@ -64,7 +66,7 @@ enum CSIWriter {
         return header + tvl + payload
     }
 
-    /// Preserved-source rendition for `.svg` and `.jpg`. The CSI header is
+    /// Preserved-source rendition for `.svg`, `.pdf` and `.jpg`. The CSI header is
     /// the same shape as for bitmaps (184 bytes) but several fields encode
     /// "not a decoded bitmap": dimensions, scaleFactor (for SVG), and
     /// colorSpace are all zero. The body is a DWAR envelope wrapping the
@@ -94,6 +96,15 @@ enum CSIWriter {
             // meaningful for a scale-free vector source.
             tvl = CSITVL.encode([.sliceScale, .bitmapFlag])
             envelope = DWAREnvelope.encode(flags: 1, payload: LZFSE.encode([UInt8](body.sourceData)))
+        case .pdf:
+            // Like the SVG source, but the PDF is stored uncompressed (Xcode 26.6,
+            // AssetKindsProbe reference). actool stores the PDF as CoreGraphics
+            // re-writes it; AssetKit keeps the original bytes.
+            layout = .vector
+            pixelFormat = CSIHeader.pixelFormatPDF
+            renditionFlags = 0x04
+            tvl = CSITVL.encode([.sliceScale, .bitmapFlag])
+            envelope = DWAREnvelope.encode(flags: 0, payload: [UInt8](body.sourceData))
         case .jpeg(let width, let height):
             layout = .bitmapIcon
             pixelFormat = CSIHeader.pixelFormatJPEG
