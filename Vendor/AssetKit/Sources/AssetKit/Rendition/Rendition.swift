@@ -48,6 +48,10 @@ struct BitmapBody: Sendable {
     /// 1...6 for 20, 29, 40, 60, 76 and 83.5 points, 8 for the 1024-point store icon.
     /// Matches an actool-built catalog; unused for other kinds.
     var iconIndex: UInt16 = 1
+    /// Slices of a resizable image (see `Slicing`); nil for a one-part image.
+    var slicing: Slicing?
+    /// Alignment insets, in pixels.
+    var alignment = AlignmentInsets()
     /// The source filename (e.g. "icon@2x.png"). Stored in the CSI header's
     /// 128-char name field; actool uses the filename here, not the asset name.
     var renditionName: String

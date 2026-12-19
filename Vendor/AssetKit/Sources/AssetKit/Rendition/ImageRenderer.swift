@@ -32,7 +32,11 @@ enum ImageRenderer {
                     filename: filename,
                     kind: .image
                 )
-                out.append(contentsOf: try PNGSource.renditions(bytes: bytes, context: ctx))
+                var renditions = try PNGSource.renditions(bytes: bytes, context: ctx)
+                if image.resizing != nil || image.alignmentInsets != nil {
+                    renditions = renditions.map { applySlicing(image, to: $0) }
+                }
+                out.append(contentsOf: renditions)
             case .svg:
                 let ctx = SVGSource.Context(
                     assetName: set.name,
@@ -60,6 +64,25 @@ enum ImageRenderer {
         for i in out.indices {
             out[i].templateMode = templateMode
         }
+        return out
+    }
+
+    /// Crops a resizable image to its slices and records them, plus the
+    /// alignment insets, like actool.
+    private static func applySlicing(_ image: ImageSetContents.Image, to rendition: Rendition) -> Rendition {
+        guard case .bitmap(var body) = rendition.body else { return rendition }
+        if let resizing = image.resizing,
+           let sliced = Slicing.apply(resizing, width: body.width, height: body.height, pixels: body.pixelsBGRA) {
+            body.width = sliced.width
+            body.height = sliced.height
+            body.pixelsBGRA = sliced.pixels
+            body.slicing = sliced.slicing
+        }
+        if let insets = image.alignmentInsets {
+            body.alignment = AlignmentInsets(insets)
+        }
+        var out = rendition
+        out.body = .bitmap(body)
         return out
     }
 

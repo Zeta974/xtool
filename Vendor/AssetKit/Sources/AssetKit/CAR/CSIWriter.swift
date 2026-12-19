@@ -15,8 +15,8 @@ enum CSIWriter {
         templateMode: TemplateRenderingMode = .automatic
     ) -> Data {
         let tvl = CSITVL.encode([
-            .bitmapDescriptor(width: body.width, height: body.height),
-            .destRect(width: body.width, height: body.height),
+            body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height),
+            .alignedRect(width: body.width, height: body.height, insets: body.alignment),
             .sliceScale,
             .bitmapFlag,
             .bytesPerRow(width: body.width),
@@ -55,7 +55,7 @@ enum CSIWriter {
             scaleFactor: scaleFactor,
             pixelFormat: CSIHeader.pixelFormatARGB,
             colorSpace: UInt32(body.colorSpaceID),
-            layout: .bitmapIcon,
+            layoutValue: body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue,
             name: body.renditionName,
             tvlLength: UInt32(tvl.count),
             bitmapCount: 1,

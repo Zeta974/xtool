@@ -23,6 +23,14 @@ enum TVLEntry {
     /// `(1, 0, 0, 0, 0, width, height)` -- `(flags, x, y, z, w, w, h)`.
     case destRect(width: UInt32, height: UInt32)
 
+    /// Type 1001 for a resizable image: the slice count, then each slice's
+    /// x, y, width, height (origin at the bottom left).
+    case slices([Slicing.Rect])
+
+    /// Type 1003 with alignment insets: 1, left, top, right, bottom, then the
+    /// width and height left inside them.
+    case alignedRect(width: UInt32, height: UInt32, insets: AlignmentInsets)
+
     /// Type 1004 (8-byte value): slice/scale pair. Reference is `(0, 1.0f)`.
     case sliceScale
 
@@ -62,6 +70,26 @@ enum TVLEntry {
             w.writeLE(UInt32(0))
             w.writeLE(width)
             w.writeLE(height)
+        case .slices(let rects):
+            w.writeLE(UInt32(1001))
+            w.writeLE(UInt32(4 + 16 * rects.count))
+            w.writeLE(UInt32(rects.count))
+            for r in rects {
+                w.writeLE(r.x)
+                w.writeLE(r.y)
+                w.writeLE(r.width)
+                w.writeLE(r.height)
+            }
+        case .alignedRect(let width, let height, let insets):
+            w.writeLE(UInt32(1003))
+            w.writeLE(UInt32(28))
+            w.writeLE(UInt32(1))
+            w.writeLE(insets.left)
+            w.writeLE(insets.top)
+            w.writeLE(insets.right)
+            w.writeLE(insets.bottom)
+            w.writeLE(width &- insets.left &- insets.right)
+            w.writeLE(height &- insets.top &- insets.bottom)
         case .sliceScale:
             w.writeLE(UInt32(1004))
             w.writeLE(UInt32(8))
