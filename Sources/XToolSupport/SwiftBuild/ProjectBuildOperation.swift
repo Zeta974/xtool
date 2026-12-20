@@ -12,6 +12,9 @@ struct ProjectBuildResult: Sendable {
 struct ProjectBuildOperation {
     let buildCoordinator: BuildCoordinator
     let verbose: Bool
+    /// Where the built product is copied (`<project>/xtool`). Not taken from the current
+    /// directory, which can change while the build runs (it was `/` in `dev run` on Android).
+    var outputDirectory: URL = URL(filePath: "xtool").absoluteURL
 
     func run() async throws -> ProjectBuildResult {
         let (_, bundleID, installedProduct) = try await buildCoordinator.mainProductDetails()
@@ -42,7 +45,7 @@ struct ProjectBuildOperation {
 
         Signposter.track("Build completed")
 
-        let xtoolDir = URL(filePath: "xtool").absoluteURL
+        let xtoolDir = outputDirectory
         let output = xtoolDir.appending(path: installedProduct.lastPathComponent)
         let staging = xtoolDir.appending(path: ".xtool-tmp/copy-stage")
         try FileManager.default.atomicallyCopyItem(at: installedProduct, to: output, via: staging)

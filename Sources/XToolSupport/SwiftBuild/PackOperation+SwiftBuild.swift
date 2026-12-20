@@ -49,7 +49,8 @@ extension PackOperation {
         do {
             result = try await ProjectBuildOperation(
                 buildCoordinator: coordinator,
-                verbose: ProcessInfo.processInfo.environment["XTL_VERBOSE"] == "1"
+                verbose: ProcessInfo.processInfo.environment["XTL_VERBOSE"] == "1",
+                outputDirectory: xtoolDir
             ).run()
         } catch {
             await coordinator.close()
