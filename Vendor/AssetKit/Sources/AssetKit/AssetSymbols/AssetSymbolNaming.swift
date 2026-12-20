@@ -69,7 +69,7 @@ enum AssetSymbolNaming {
     /// for a name, which may include namespace components. Non-ASCII
     /// characters are dropped, so this may be empty.
     static func objcSymbol(_ name: String) -> String {
-        let words = name.split(separator: "/", omittingEmptySubsequences: false).flatMap { words(String($0)) }
+        let words = name.split(separator: "/", omittingEmptySubsequences: false).flatMap { Self.words(String($0)) }
         let symbol: String
         if words.count > 1, words.allSatisfy(isUncased) {
             symbol = "_" + words.joined(separator: "_")
