@@ -169,6 +169,10 @@ public actor BuildCoordinator {
         -Xfrontend -enable-cross-import-overlays
         """
         #if os(Android)
+        // Clang explicit modules scan dependencies through libclang's experimental scanner API,
+        // which only Apple's/swiftlang's clang has; Termux's libclang.so is upstream LLVM.
+        // Implicit modules compile the same objects.
+        overrides["CLANG_ENABLE_EXPLICIT_MODULES"] = "NO"
         // Termux's compiler lays out iOS types the Android way; use xtool's corrected copy.
         if let darwinSwiftc {
             overrides["SWIFT_EXEC[__destination_platform=YES]"] = darwinSwiftc
