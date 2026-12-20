@@ -239,6 +239,7 @@ let package = Package(
                 "XKit",
                 "XCLIUtils",
                 "PackLib",
+                .product(name: "AssetKit", package: "AssetKit"),
                 "XcodeProjects",
                 "XPIF",
                 "XcodePIFConversion",

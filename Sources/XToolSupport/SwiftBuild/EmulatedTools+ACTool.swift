@@ -1,0 +1,72 @@
+#if !os(macOS)
+import AssetKit
+import Foundation
+import PackLib
+
+/// Compiles asset catalogs with AssetKit in place of Xcode's `actool` (as xtool 2.0's
+/// `AssetCatalogTool`). `--compile` goes through PackLib's ``AssetCatalogBuilder``, the
+/// same compiler as the converter path, so both paths produce the same `Assets.car`.
+struct AssetCatalogTool: EmulatedTool {
+    var name: String { "actool" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        let directory = URL(
+            fileURLWithPath: workingDirectory ?? FileManager.default.currentDirectoryPath,
+            isDirectory: true
+        )
+        // Like actool, ACTool reports everything (including errors) on stdout.
+        do {
+            var tool = try ACTool(arguments: Array(commandLine.dropFirst()))
+            tool.compiler = BuilderCompiler()
+            let stdout = try await tool.run(workingDirectory: directory)
+            return .result(status: .exit(0), stdout: stdout, stderr: Data())
+        } catch {
+            return .result(status: .exit(error.exitCode), stdout: error.output, stderr: Data())
+        }
+    }
+}
+
+private struct BuilderCompiler: ACToolCompiler {
+    func compile(
+        catalogs: [URL],
+        appIcon: String?,
+        deploymentTarget: String,
+        outputDirectory: URL
+    ) async throws -> ACToolCompileResult {
+        let warnings = WarningCollector()
+        let builder = AssetCatalogBuilder(
+            deploymentTarget: deploymentTarget,
+            includeAppIcon: appIcon != nil,
+            appIconName: appIcon,
+            warn: { warnings.add($0) }
+        )
+        var output = try await builder.compile(catalogs: catalogs, into: outputDirectory)
+        // ACTool adds these from --accent-color / --widget-background-color, as actool does;
+        // the builder guesses them for the converter path, which has no such flags.
+        output.infoPlistAdditions["NSAccentColorName"] = nil
+        output.infoPlistAdditions["NSWidgetBackgroundColorName"] = nil
+        return ACToolCompileResult(
+            infoPlistAdditions: output.infoPlistAdditions,
+            outputFiles: output.outputFiles,
+            warnings: warnings.all
+        )
+    }
+}
+
+private final class WarningCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var warnings: [String] = []
+
+    func add(_ warning: String) {
+        lock.withLock { warnings.append(warning) }
+    }
+
+    var all: [String] {
+        lock.withLock { warnings }
+    }
+}
+#endif
