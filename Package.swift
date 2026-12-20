@@ -240,6 +240,7 @@ let package = Package(
                 "XCLIUtils",
                 "PackLib",
                 .product(name: "AssetKit", package: "AssetKit"),
+                "StringCatalogs",
                 "XcodeProjects",
                 "XPIF",
                 "XcodePIFConversion",
@@ -267,6 +268,13 @@ let package = Package(
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
                 .product(name: "Yams", package: "Yams"),
             ],
+        ),
+        // emulates the parts of Xcode's xcstringstool that SwiftBuild uses (from xtool 2.0)
+        .target(
+            name: "StringCatalogs",
+            dependencies: [
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ]
         ),
         .target(
             name: "PackLib",

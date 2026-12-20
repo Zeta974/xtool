@@ -70,3 +70,25 @@ private final class WarningCollector: @unchecked Sendable {
     }
 }
 #endif
+
+#if !os(macOS)
+import StringCatalogs
+
+/// Xcode's `xcstringstool` (string catalogs), as in xtool 2.0.
+struct XCStringsEmulatedTool: EmulatedTool {
+    var name: String { "xcstringstool" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        let result = try await XCStringsTool().execute(
+            commandLine: commandLine,
+            workingDirectory: workingDirectory,
+            environment: environment
+        )
+        return .result(status: .exit(result.status), stdout: result.stdout, stderr: result.stderr)
+    }
+}
+#endif
