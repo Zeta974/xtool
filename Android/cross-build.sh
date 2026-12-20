@@ -54,6 +54,11 @@ if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
     "$here/build-usbmuxd.sh" "$out_dir/xtool-android-aarch64/bin" \
         || echo "warning: building xtool-usbmuxd failed; USB support left out" >&2
 fi
+# Local Mac anisette helper (XTL_ANISETTE=local, see build-adi.sh); optional
+if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
+    "$here/build-adi.sh" "$out_dir/xtool-android-aarch64/bin" \
+        || echo "warning: building xtool-adi failed; local anisette left out" >&2
+fi
 # CoreDevice library for iOS 17+ launch/debug (see build-idevice.sh); optional
 if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
     "$here/build-idevice.sh" "$out_dir/xtool-android-aarch64/lib" \
