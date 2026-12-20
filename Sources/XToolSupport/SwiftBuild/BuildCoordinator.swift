@@ -168,6 +168,19 @@ public actor BuildCoordinator {
         -external-plugin-path "\(Self.macroPlugins(bundle))#\(Self.macroServer(bundle))" \
         -Xfrontend -enable-cross-import-overlays
         """
+        // projects can check this to determine that they're being built with xtool (xtool 2.0)
+        overrides["XTL_BUILD"] = "YES"
+        // swb only knows the Xcode version when building with Xcode itself; give it the SDK's
+        // Xcode so Info.plist gets the same DTXcode/DTXcodeBuild (xtool 2.0 #517).
+        let xcode = sessionManager.darwinSDK.xcodeInfoPlistKeys()
+        if let actual = xcode["DTXcode"], let number = Int(actual) {
+            overrides["XCODE_VERSION_ACTUAL"] = actual
+            overrides["XCODE_VERSION_MAJOR"] = String(format: "%04d", number / 100 * 100)
+            overrides["XCODE_VERSION_MINOR"] = String(format: "%04d", number / 10 * 10)
+        }
+        if let build = xcode["DTXcodeBuild"] {
+            overrides["XCODE_PRODUCT_BUILD_VERSION"] = build
+        }
         #if os(Android)
         // Clang explicit modules scan dependencies through libclang's experimental scanner API,
         // which only Apple's/swiftlang's clang has; Termux's libclang.so is upstream LLVM.
