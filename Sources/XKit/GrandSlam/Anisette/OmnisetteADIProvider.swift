@@ -56,6 +56,24 @@ struct OmnisetteADIProvider: RawADIProvider {
         throw lastError ?? CancellationError()
     }
 
+    /// A server answered with something other than what was asked for (usually an error
+    /// message); unlike a `DecodingError`, the next server is tried.
+    struct ServerError: Error, CustomStringConvertible {
+        var server: URL
+        var response: Data
+
+        var description: String {
+            struct Message: Decodable {
+                var result: String?
+                var message: String?
+            }
+            let message = (try? OmnisetteADIProvider.decoder.decode(Message.self, from: response))
+                .flatMap { $0.message ?? $0.result }
+                ?? String(decoding: response.prefix(300), as: UTF8.self)
+            return "Anisette server \(server.absoluteString) failed: \(message)"
+        }
+    }
+
     static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -125,13 +143,19 @@ struct OmnisetteADIProvider: RawADIProvider {
             identifier: userID.rawBytes,
             adiPb: provisioningInfo
         ))
-        let response = try await withServer { url in
+        let decoded = try await withServer { url in
             var request = HTTPRequest(url: url.appendingPathComponent("v3/get_headers"))
             request.method = .post
             request.headerFields[.contentType] = "application/json"
-            return try await client.makeRequest(request, body: body).body
+            let response = try await client.makeRequest(request, body: body).body
+            // A server that can't make headers answers {"result": "GetHeadersError", "message": ...}
+            // instead: let the next server try.
+            do {
+                return try Self.decoder.decode(Response.self, from: response)
+            } catch {
+                throw ServerError(server: url, response: response)
+            }
         }
-        let decoded = try Self.decoder.decode(Response.self, from: response)
         if let rinfo = UInt64(decoded.rinfo) {
             routingInfo = rinfo
         }
