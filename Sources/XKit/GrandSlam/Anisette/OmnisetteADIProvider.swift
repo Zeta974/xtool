@@ -7,13 +7,16 @@ import Dependencies
 struct OmnisetteADIProvider: RawADIProvider {
     @Dependency(\.httpClient) private var client
 
-    // should implement v3 of https://github.com/SideStore/omnisette-server
-    // list: https://servers.sidestore.io/servers.json
+    // should implement v3 of https://github.com/SideStore/omnisette-server, backed by macOS:
+    // Apple refuses Android-identifying anisette for GSA (xtool #380), so the older Android-based
+    // servers (ani.sidestore.io, ani.sidestore.app, ...) can't stand in. Same list as iloader's
+    // (nab138/iloader src/pages/Settings.tsx, December 2026).
     static let defaultServers = [
         "https://mac-ani.jkcoxson.com",
-        "https://ani.sidestore.io",
-        "https://ani.sidestore.app",
-        "https://ani.npeg.us",
+        "https://ani.iloader.app",
+        "https://new.ani.sidestore.io",
+        "https://ani3.stikstore.app",
+        "https://ani2.iloader.app",
     ].compactMap(URL.init(string:))
 
     /// The servers to try, in order. `XTL_ANISETTE_URL` replaces the list.

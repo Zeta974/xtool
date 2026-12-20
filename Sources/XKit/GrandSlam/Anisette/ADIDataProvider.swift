@@ -262,10 +262,17 @@ public struct ADIDataProvider: AnisetteDataProvider {
         if let provisioningInfo = try storage.data(forKey: Self.provisioningKey),
                   let routingInfoString = try storage.string(forKey: Self.routingInfoKey),
                   let routingInfo = UInt64(routingInfoString) {
-            return try await fetchAnisetteData(
-                routingInfo: routingInfo,
-                provisioningInfo: provisioningInfo
-            )
+            do {
+                return try await fetchAnisetteData(
+                    routingInfo: routingInfo,
+                    provisioningInfo: provisioningInfo
+                )
+            } catch is OmnisetteADIProvider.ServerError {
+                // Every server refused to make headers from the stored provisioning (made with a
+                // server that is gone, or no longer valid): provision again, once.
+                try? storage.setData(nil, forKey: Self.provisioningKey)
+                try? storage.setString(nil, forKey: Self.routingInfoKey)
+            }
         }
 
         let (rinfo, data) = try await provision()
