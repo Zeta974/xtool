@@ -34,3 +34,27 @@ index b1a392f..0b55514 100644
          return .linux
          #elseif os(FreeBSD)
          return .freebsd
+diff --git a/Sources/SWBCore/ProjectModel/FileTextEncoding.swift b/Sources/SWBCore/ProjectModel/FileTextEncoding.swift
+--- a/Sources/SWBCore/ProjectModel/FileTextEncoding.swift
++++ b/Sources/SWBCore/ProjectModel/FileTextEncoding.swift
+@@ -82,6 +82,20 @@
+             // Always detect ASCII as UTF-8, because we want to prefer Unicode encodings
+             return (convertedString, stringEncoding == .ascii ? FileTextEncoding.utf8 : discoveredEncoding)
+         }
++        #else
++        // xtool: Foundation can't guess encodings off Darwin. Look for a byte order mark,
++        // else take valid UTF-8 (Xcode prefers Unicode encodings, and reports ASCII as UTF-8).
++        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
++            return (String(decoding: bytes.dropFirst(3), as: UTF8.self), .utf8)
++        }
++        for encoding in [FileTextEncoding.utf32, .utf16] {
++            if let string = String(bytes, encoding: encoding) {
++                return (string, encoding)
++            }
++        }
++        if let string = String(validating: bytes, as: UTF8.self) {
++            return (string, .utf8)
++        }
+         #endif
+ 
+         return nil
