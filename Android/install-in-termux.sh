@@ -26,6 +26,8 @@ for tool in xtool-update adopt-sdk.sh xtool-usb xtool-link xtool-coredevice-test
 done
 # USB without root: usbmuxd that adopts the fd from termux-usb (run via xtool-usb)
 [[ -f "$here/bin/xtool-usbmuxd" ]] && install -m 755 "$here/bin/xtool-usbmuxd" "$PREFIX/bin/xtool-usbmuxd"
+# Local Mac anisette without a server (XTL_ANISETTE=local)
+[[ -f "$here/bin/xtool-adi" ]] && install -m 755 "$here/bin/xtool-adi" "$PREFIX/bin/xtool-adi"
 # CoreDevice library for iOS 17+ launch and developer disk image mounting (loaded at runtime)
 [[ -f "$here/lib/libidevice_ffi.so" ]] && install -m 644 "$here/lib/libidevice_ffi.so" "$PREFIX/lib/libidevice_ffi.so"
 [[ -f "$here/BUILD_INFO" ]] && cat "$here/BUILD_INFO"
