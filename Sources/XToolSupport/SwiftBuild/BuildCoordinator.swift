@@ -50,6 +50,20 @@ public actor BuildCoordinator {
     }
 
     /// OpenAppleMacros: under `toolset/` in xtool 2.0 SDKs, at the top in this fork's.
+    /// XCODE_VERSION_* / XCODE_PRODUCT_BUILD_VERSION from the SDK's Xcode Info.plist keys.
+    static func xcodeVersionSettings(_ xcode: [String: String]) -> [String: String] {
+        var settings: [String: String] = [:]
+        if let actual = xcode["DTXcode"], let number = Int(actual) {
+            settings["XCODE_VERSION_ACTUAL"] = actual
+            settings["XCODE_VERSION_MAJOR"] = String(format: "%04d", number / 100 * 100)
+            settings["XCODE_VERSION_MINOR"] = String(format: "%04d", number / 10 * 10)
+        }
+        if let build = xcode["DTXcodeBuild"] {
+            settings["XCODE_PRODUCT_BUILD_VERSION"] = build
+        }
+        return settings
+    }
+
     static func macroServer(_ bundle: String) -> String {
         let new = "\(bundle)/toolset/bin/OpenAppleMacrosServer"
         return FileManager.default.fileExists(atPath: new) ? new : "\(bundle)/OpenAppleMacrosServer"
@@ -172,15 +186,7 @@ public actor BuildCoordinator {
         overrides["XTL_BUILD"] = "YES"
         // swb only knows the Xcode version when building with Xcode itself; give it the SDK's
         // Xcode so Info.plist gets the same DTXcode/DTXcodeBuild (xtool 2.0 #517).
-        let xcode = sessionManager.darwinSDK.xcodeInfoPlistKeys()
-        if let actual = xcode["DTXcode"], let number = Int(actual) {
-            overrides["XCODE_VERSION_ACTUAL"] = actual
-            overrides["XCODE_VERSION_MAJOR"] = String(format: "%04d", number / 100 * 100)
-            overrides["XCODE_VERSION_MINOR"] = String(format: "%04d", number / 10 * 10)
-        }
-        if let build = xcode["DTXcodeBuild"] {
-            overrides["XCODE_PRODUCT_BUILD_VERSION"] = build
-        }
+        overrides.merge(Self.xcodeVersionSettings(sessionManager.darwinSDK.xcodeInfoPlistKeys())) { $1 }
         #if os(Android)
         // Clang explicit modules scan dependencies through libclang's experimental scanner API,
         // which only Apple's/swiftlang's clang has; Termux's libclang.so is upstream LLVM.
