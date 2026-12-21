@@ -7,25 +7,37 @@ import Crypto
 /// xtool still does the provisioning HTTP exchange with Apple itself (ADIDataProvider).
 ///
 /// Opt in with `XTL_ANISETTE=local`. `XTL_ADI_HELPER` overrides the helper's path.
+/// `XTL_ADI_PLATFORM=windows` (also read by the helper) presents an iCloud for Windows identity
+/// instead of a Mac.
 struct LocalADIProvider: RawADIProvider {
     struct HelperError: Error, CustomStringConvertible {
         var message: String
         var description: String { "Local anisette (xtool-adi) failed: \(message)" }
     }
 
-    // Same Mac identity as apple-auth's Mac preset, which its ADI was validated with.
-    static let clientInfo = "<MacBookPro18,3> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
-    static let akdUserAgent = "akd/1.0"
+    static let windows = ProcessInfo.processInfo.environment["XTL_ADI_PLATFORM"] == "windows"
 
-    var providerID: String { "mac-local" }
+    var providerID: String { Self.windows ? "windows-local" : "mac-local" }
 
     func localUserID(for uid: UUID) -> String? {
-        // On macOS, X-Apple-I-MD-LU is the base64 of the device ID (X-Mme-Device-Id).
-        Data(uid.uuidString.utf8).base64EncodedString()
+        // On macOS, X-Apple-I-MD-LU is the base64 of the device ID (X-Mme-Device-Id); Windows
+        // uses xtool's default (an uppercase SHA-256 hex).
+        Self.windows ? nil : Data(uid.uuidString.utf8).base64EncodedString()
     }
 
     func clientInfo() async throws -> ClientInfoWithUserAgent {
-        ClientInfoWithUserAgent(clientInfo: Self.clientInfo, akdUserAgent: Self.akdUserAgent)
+        // The identities apple-auth's Mac and Windows presets use, which its ADI was validated with.
+        if Self.windows {
+            ClientInfoWithUserAgent(
+                clientInfo: "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKitWin/1 (com.apple.iCloud/1)>",
+                akdUserAgent: "iCloud/7.4"
+            )
+        } else {
+            ClientInfoWithUserAgent(
+                clientInfo: "<MacBookPro18,3> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>",
+                akdUserAgent: "akd/1.0"
+            )
+        }
     }
 
     func startProvisioning(spim: Data, userID: UUID) async throws -> (RawADIProvisioningSession, Data) {
