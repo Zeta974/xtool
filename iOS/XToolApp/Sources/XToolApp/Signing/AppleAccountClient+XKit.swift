@@ -8,6 +8,7 @@ extension DependencyValues {
     /// rather than in files as on Linux.
     mutating func useKeychainForXKit() {
         keyValueStorage = KeychainStorage(service: "sh.xtool.ios.signing")
+        anisetteDataProvider = AnisetteClient.provider
     }
 }
 

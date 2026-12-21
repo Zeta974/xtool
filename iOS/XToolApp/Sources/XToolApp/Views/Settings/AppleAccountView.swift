@@ -16,6 +16,13 @@ struct AppleAccountView: View {
             } else {
                 signInForm
             }
+            Section {
+                NavigationLink {
+                    AnisetteView()
+                } label: {
+                    LabeledContent("Device token (anisette)", value: controller.anisetteSource.title)
+                }
+            }
             if let error = controller.error {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -61,8 +68,7 @@ struct AppleAccountView: View {
                     .textContentType(.password)
             } footer: {
                 Text("""
-                The password goes only to Apple and isn't kept. To look like a Mac to Apple, the app \
-                gets a device token from a public anisette server, which never sees your Apple ID. \
+                The password goes only to Apple and isn't kept. \
                 This is a private Apple API, so consider using a second Apple ID.
                 """)
             }

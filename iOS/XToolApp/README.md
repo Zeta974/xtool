@@ -20,6 +20,9 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
 - **Install** an `.ipa` on another iPhone over Wi-Fi: from Files, the share sheet or a GitHub
   release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
   installs it like `xtool install`, with XKit.
+- **Local anisette**: the Mac-style device token that Apple's sign-in wants is made in the app
+  (`Vendor/AppleADI`), with no server. Settings › Apple ID › Device token can use your own
+  `xtool-adi serve --host 0.0.0.0` instead (by address, or found on the Wi-Fi), or public servers.
 - **Debug**: the other device's live console, its crash logs, and the last build's log.
 - **Settings**: Apple ID and team, paired devices, and the team's certificates, app IDs, devices
   and profiles.
@@ -46,6 +49,7 @@ found, enter its IP address on the device's page.
 
 ## Building
 
-- With xtool: `xtool dev` in this folder.
+- With xtool: `xtool dev` in this folder. SwiftPM warns about a "conflicting identity for
+  xtool-core": that's on purpose, see `../xtool-core/README.md`.
 - With Xcode 26.3: `xcodegen` here, then open `XToolApp.xcodeproj`. Xcode 26 can't link XKit's
   signing library, so this build can't sign, install or read device logs.

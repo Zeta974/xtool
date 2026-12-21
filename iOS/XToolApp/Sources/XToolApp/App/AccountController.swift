@@ -11,9 +11,12 @@ final class AccountController {
     private(set) var isSigningIn = false
     /// True while Apple waits for the code it sent to the account's devices.
     private(set) var needsCode = false
+    /// Where the sign-in's device token comes from.
+    private(set) var anisetteSource = AnisetteChoice.saved
     var error: String?
 
     @ObservationIgnored @Dependency(\.appleAccounts) private var client
+    @ObservationIgnored @Dependency(\.anisette) private var anisette
     @ObservationIgnored @Dependency(\.keychain) private var keychain
     @ObservationIgnored private var codeReply: CheckedContinuation<String?, Never>?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
@@ -91,6 +94,16 @@ final class AccountController {
         teams = []
         error = nil
         if resetDevice { await client.resetDevice() }
+    }
+
+    /// Apple sees another device with some sources; the sign-in ends then.
+    func use(_ source: AnisetteChoice) async {
+        guard source != anisetteSource else { return }
+        let keepsLogin = anisette.sharesLogin(anisetteSource, source)
+        anisetteSource = source
+        source.save()
+        anisette.use(source)
+        if !keepsLogin, account != nil { await signOut() }
     }
 
     private func save(_ account: AppleAccount?) {
