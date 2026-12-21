@@ -4,6 +4,7 @@ import XUtils
 import XPIF
 import SwiftBuild
 import Foundation
+import XEmulatedTools
 import Dependencies
 
 actor BuildSessionManager {

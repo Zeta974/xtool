@@ -16,6 +16,8 @@ done
 rm -rf "$PREFIX/libexec/xtool"
 mkdir -p "$PREFIX/libexec/xtool"
 install -m 755 "$here/bin/xtool" "$PREFIX/libexec/xtool/xtool"
+# SwiftBuild helper (`xtool dev build --swiftbuild`), found next to the real xtool binary
+[[ -f "$here/bin/xtool-swb" ]] && install -m 755 "$here/bin/xtool-swb" "$PREFIX/libexec/xtool/xtool-swb"
 for res in "$here"/bin/*.resources "$here"/bin/*.bundle; do
     [[ -d "$res" ]] && cp -R "$res" "$PREFIX/libexec/xtool/"
 done
