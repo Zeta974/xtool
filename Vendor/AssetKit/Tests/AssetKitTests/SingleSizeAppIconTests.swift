@@ -9,16 +9,17 @@ struct SingleSizeAppIconTests {
     func singleSizeLikeXcode26() async throws {
         let catalog = try makeCatalog(entries: [
             #"{ "filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }"#,
-        ], master: solidPNG(size: 1024, rgba: (3, 246, 254, 255)))
+        ], master: masterPNG())
         defer { try? FileManager.default.removeItem(at: catalog) }
 
-        let result = try await XCAssetCompiler(deploymentTarget: "17.0").compile(catalog: catalog)
+        let result = try await XCAssetCompiler(deploymentTarget: "17.0", targetDevices: [.iphone])
+            .compile(catalog: catalog)
         #expect(result.carData.prefix(8) == Data("BOMStore".utf8))
 
         // In the car: the master alone, as an iPhone icon at scale 1 with icon index 1.
         let appIcon = try loadAppIcon(at: catalog)
-        let plist = try AppIconPlistEmitter.emit(appIcon)
-        let renditions = try ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles)
+        let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: [.iphone])
+        let renditions = ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles)
         #expect(renditions.count == 1)
         let key = RenditionKey(rendition: renditions[0])
         #expect(key.part == 220 && key.idiom == 1 && key.scale == 1 && key.dimension2 == 1)
@@ -43,6 +44,24 @@ struct SingleSizeAppIconTests {
         for (file, pixels) in zip(bundle.looseFiles, [120, 152]) {
             let decoded = try PNGResizer.decode(file.data)
             #expect(decoded.width == pixels && decoded.height == pixels, "\(file.name) is \(decoded.width)")
+        }
+    }
+
+    @Test("An iPhone and iPad app gets a copy of the icon for each (Xcode 26.6, AppIconProbe reference)")
+    func bothDevices() throws {
+        let catalog = try makeCatalog(entries: [
+            #"{ "filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }"#,
+        ], master: masterPNG())
+        defer { try? FileManager.default.removeItem(at: catalog) }
+        let appIcon = try loadAppIcon(at: catalog)
+
+        for devices: Set<TargetDevice> in [[], [.iphone, .ipad]] {
+            let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: devices)
+            #expect(plist.iconFiles.map(\.idiom) == [.iphone, .ipad])
+            #expect(plist.multiSizeIdioms == [.iphone, .ipad])
+            let ipad = plist.infoPlistAdditions["CFBundleIcons~ipad"] as? [String: any Sendable]
+            let primary = ipad?["CFBundlePrimaryIcon"] as? [String: any Sendable]
+            #expect(primary?["CFBundleIconName"] as? String == "AppIcon")
         }
     }
 
@@ -107,21 +126,6 @@ struct SingleSizeAppIconTests {
             _ = try AppIconPlistEmitter.emit(appIcon)
         }
     }
-
-    @Test("Downscaling averages instead of sampling, and keeps transparency")
-    func resizeAverages() throws {
-        // left half white, right half black, both opaque; 2x2 blocks average to grey at the seam only
-        var rgba = [PNG.RGBA<UInt8>]()
-        for _ in 0..<4 { rgba += [PNG.RGBA(255, 255, 255, 255), PNG.RGBA(0, 0, 0, 255), PNG.RGBA(255, 255, 255, 0), PNG.RGBA(0, 0, 0, 0)] }
-        let png = try encode(rgba, size: 4)
-        let decoded = try PNGResizer.decode(png)
-        let small = try PNGResizer.decode(PNGResizer.resize(decoded, width: 2, height: 2))
-        // top-left output pixel covers white + black opaque: premultiplied average is 127.5
-        #expect(abs(small.pixels[0] - 127.5) < 1)
-        #expect(small.pixels[3] == 255)
-        // top-right covers fully transparent pixels
-        #expect(small.pixels[7] == 0)
-    }
 }
 
 private func loadAppIcon(at catalog: URL) throws -> LoadedAppIcon {
@@ -141,6 +145,11 @@ private func makeCatalog(entries: [String], master: Data) throws -> URL {
     let json = #"{ "images": [\#(entries.joined(separator: ","))], "info": { "author": "xcode", "version": 1 } }"#
     try Data(json.utf8).write(to: set.appendingPathComponent("Contents.json"))
     return root
+}
+
+/// The AppIconProbe icon. (Encoding a 1024 px PNG here takes a minute in a debug build.)
+private func masterPNG() throws -> Data {
+    try Data(contentsOf: #require(Bundle.module.resourceURL).appendingPathComponent("Fixtures/AppIcon/AppIcon.png"))
 }
 
 private func solidPNG(size: Int, rgba: (UInt8, UInt8, UInt8, UInt8)) -> Data {

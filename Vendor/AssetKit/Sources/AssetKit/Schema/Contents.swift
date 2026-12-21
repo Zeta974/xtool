@@ -22,6 +22,34 @@ enum Idiom: String, Codable, Sendable, Hashable {
         case .mac: return 7
         }
     }
+
+    /// The idioms actool compiles image and color entries for on iOS. It
+    /// drops entries for any other idiom (`watch`, `vision`, ...) without
+    /// a diagnostic.
+    static let iOS: Set<Idiom> = [.universal, .iphone, .ipad]
+}
+
+private enum IdiomCodingKey: String, CodingKey {
+    case idiom
+}
+
+extension KeyedDecodingContainer {
+    /// Decodes an array of per-idiom entries, keeping only those for
+    /// ``Idiom/iOS``. Entries for idioms AssetKit doesn't know (like
+    /// `vision`) are skipped too, instead of failing the whole asset.
+    func decodeIOSEntries<Entry: Decodable>(_ type: Entry.Type, forKey key: Key) throws -> [Entry] {
+        var list = try nestedUnkeyedContainer(forKey: key)
+        var entries: [Entry] = []
+        while !list.isAtEnd {
+            let entryDecoder = try list.superDecoder()
+            let idiom = try entryDecoder.container(keyedBy: IdiomCodingKey.self)
+                .decodeIfPresent(String.self, forKey: .idiom)
+            // Without an idiom, let `Entry` report the error.
+            if let idiom, Idiom(rawValue: idiom).map(Idiom.iOS.contains) != true { continue }
+            entries.append(try Entry(from: entryDecoder))
+        }
+        return entries
+    }
 }
 
 enum Scale: String, Codable, Sendable, Hashable {
@@ -181,12 +209,25 @@ struct ImageSetContents: Codable, Sendable {
     var info: CatalogContents.Info
     var properties: Properties?
 
+    enum CodingKeys: String, CodingKey {
+        case images, info, properties
+    }
+
     var templateRenderingMode: TemplateRenderingMode {
         switch properties?.templateRenderingIntent {
         case "template": .template
         case "original": .original
         default: .automatic
         }
+    }
+}
+
+extension ImageSetContents {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        images = try c.decodeIOSEntries(Image.self, forKey: .images)
+        info = try c.decode(CatalogContents.Info.self, forKey: .info)
+        properties = try c.decodeIfPresent(Properties.self, forKey: .properties)
     }
 }
 
@@ -252,7 +293,10 @@ struct ColorSetContents: Codable, Sendable {
         var idiom: Idiom
         var appearances: [Appearance]?
         var displayGamut: Gamut?
-        var color: Color
+        /// Absent for an entry left at Xcode's default, like a new project's
+        /// AccentColor (which then follows the system accent). actool compiles
+        /// nothing for such an entry.
+        var color: Color?
 
         enum CodingKeys: String, CodingKey {
             case idiom, appearances, color
@@ -343,4 +387,16 @@ struct ColorSetContents: Codable, Sendable {
 
     var colors: [ColorEntry]
     var info: CatalogContents.Info
+
+    enum CodingKeys: String, CodingKey {
+        case colors, info
+    }
+}
+
+extension ColorSetContents {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        colors = try c.decodeIOSEntries(ColorEntry.self, forKey: .colors)
+        info = try c.decode(CatalogContents.Info.self, forKey: .info)
+    }
 }

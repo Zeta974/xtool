@@ -123,3 +123,24 @@ struct MultiSizedBody: Sendable {
     }
     var sizes: [Size]
 }
+
+extension BitmapBody {
+    var isOpaque: Bool {
+        stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
+    }
+
+    /// The pixels as gray and alpha bytes when every one of them is gray, which is how
+    /// actool stores such images ('GA8 '); nil for an image with any color. The gray value
+    /// is the sRGB one, unconverted.
+    var grayPixels: [UInt8]? {
+        guard colorSpaceID == Gamut.sRGB.colorSpaceID else { return nil }
+        var out = [UInt8](repeating: 0, count: pixelsBGRA.count / 2)
+        for i in 0..<pixelsBGRA.count / 4 {
+            let gray = pixelsBGRA[i * 4]
+            guard gray == pixelsBGRA[i * 4 + 1], gray == pixelsBGRA[i * 4 + 2] else { return nil }
+            out[i * 2] = gray
+            out[i * 2 + 1] = pixelsBGRA[i * 4 + 3]
+        }
+        return out
+    }
+}

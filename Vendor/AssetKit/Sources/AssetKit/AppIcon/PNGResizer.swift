@@ -1,117 +1,99 @@
 import Foundation
-import PNG
 
-/// Area-averaging PNG downscaler, used to expand a single-size app icon
-/// master into the sizes the home screen, Spotlight and Settings need.
+/// Scales a single-size app icon's 1024 px master down to the sizes that sit next to
+/// `Assets.car`, as Xcode does.
 ///
-/// Averaging is done on premultiplied alpha so transparent pixels don't bleed
-/// their (meaningless) colour into the edges.
+/// Worked out from an Xcode 26.6 build of a noise icon (AppIconProbe fixture): Lanczos-2
+/// over corner-aligned samples, on premultiplied 8-bit pixels, horizontally then
+/// vertically, with 14-bit integer weights. About 98% of the 120 and 152 px icons' samples
+/// come out identical to Xcode's, the others are off by one. Smooth artwork differs less.
 enum PNGResizer {
-    struct Decoded {
+    struct Bitmap: Sendable, Hashable {
         var width: Int
         var height: Int
-        /// Premultiplied RGBA, 0...255 as Float.
-        var pixels: [Float]
+        /// Premultiplied sRGB BGRA, top row first.
+        var pixels: [UInt8]
     }
 
-    private struct MemoryStream: PNG.BytestreamSource {
-        var bytes: [UInt8]
-        var offset = 0
-        mutating func read(count: Int) -> [UInt8]? {
-            guard offset + count <= bytes.count else { return nil }
-            defer { offset += count }
-            return Array(bytes[offset..<offset + count])
-        }
+    static func decode(_ data: Data) throws -> Bitmap {
+        let (width, height, pixels) = try PNGSource.decodeBGRA(data)
+        return Bitmap(width: Int(width), height: Int(height), pixels: pixels)
     }
 
-    private struct MemoryDestination: PNG.BytestreamDestination {
-        var bytes: [UInt8] = []
-        mutating func write(_ data: [UInt8]) -> Void? {
-            bytes.append(contentsOf: data)
-            return ()
-        }
-    }
-
-    static func decode(_ data: Data) throws -> Decoded {
-        var stream = MemoryStream(bytes: [UInt8](data))
-        let image = try PNG.Image.decompress(stream: &stream)
-        let rgba: [PNG.RGBA<UInt8>] = image.unpack(as: PNG.RGBA<UInt8>.self)
-        var pixels = [Float](repeating: 0, count: rgba.count * 4)
-        for (i, px) in rgba.enumerated() {
-            let a = Float(px.a) / 255
-            pixels[i * 4 + 0] = Float(px.r) * a
-            pixels[i * 4 + 1] = Float(px.g) * a
-            pixels[i * 4 + 2] = Float(px.b) * a
-            pixels[i * 4 + 3] = Float(px.a)
-        }
-        return Decoded(width: image.size.x, height: image.size.y, pixels: pixels)
-    }
-
-    /// Returns PNG bytes of `source` scaled to `width` x `height`.
-    static func resize(_ source: Decoded, width: Int, height: Int) throws -> Data {
+    static func resize(_ source: Bitmap, width: Int, height: Int) -> Bitmap {
         // Horizontal pass: `source.height` rows, each shrunk to `width` pixels.
         let horizontal = resample(
-            source.pixels, outer: source.height, srcCount: source.width, dstCount: width,
-            srcStep: 4, srcOuterStep: source.width * 4, dstStep: 4, dstOuterStep: width * 4
+            source.pixels, lines: source.height, kernels: kernels(from: source.width, to: width),
+            srcStep: 4, srcLineStep: source.width * 4, dstStep: 4, dstLineStep: width * 4
         )
         // Vertical pass: `width` columns, each shrunk to `height` pixels.
         let scaled = resample(
-            horizontal, outer: width, srcCount: source.height, dstCount: height,
-            srcStep: width * 4, srcOuterStep: 4, dstStep: width * 4, dstOuterStep: 4
+            horizontal, lines: width, kernels: kernels(from: source.height, to: height),
+            srcStep: width * 4, srcLineStep: 4, dstStep: width * 4, dstLineStep: 4
         )
+        return Bitmap(width: width, height: height, pixels: scaled)
+    }
 
-        var rgba = [PNG.RGBA<UInt8>](repeating: PNG.RGBA<UInt8>(0, 0, 0, 0), count: width * height)
-        for i in 0..<(width * height) {
-            let a = scaled[i * 4 + 3]
-            guard a > 0 else { continue }
-            let k = 255 / a
-            rgba[i] = PNG.RGBA<UInt8>(
-                clamp(scaled[i * 4 + 0] * k), clamp(scaled[i * 4 + 1] * k), clamp(scaled[i * 4 + 2] * k), clamp(a)
-            )
+    /// The source samples a destination sample is made of.
+    private struct Kernel {
+        /// Position of the first sample; samples outside the image repeat its edge.
+        var first: Int
+        /// Fixed-point weights, `1 << weightBits` in total.
+        var weights: [Int32]
+    }
+
+    private static let weightBits: Int32 = 14
+
+    private static func kernels(from sourceCount: Int, to count: Int) -> [Kernel] {
+        // The first and last samples of both images line up.
+        let ratio = Double(sourceCount - 1) / Double(max(count - 1, 1))
+        return (0..<count).map { index in
+            let center = Double(index) * ratio
+            let first = Int((center - 2 * ratio).rounded(.up))
+            let last = Int((center + 2 * ratio).rounded(.down))
+            let raw = (first...last).map { lanczos2((Double($0) - center) / ratio) }
+            let one = Int32(1) << weightBits
+            let scale = Double(one) / raw.reduce(0, +)
+            var weights = raw.map { Int32(($0 * scale).rounded(.toNearestOrEven)) }
+            // What rounding lost or added goes to the largest weight.
+            let peak = weights.indices.max { weights[$0] < weights[$1] } ?? 0
+            weights[peak] += one - weights.reduce(0, +)
+            return Kernel(first: first, weights: weights)
         }
-        let image = PNG.Image(
-            packing: rgba,
-            size: (x: width, y: height),
-            layout: PNG.Layout(format: .rgba8(palette: [], fill: nil))
-        )
-        var out = MemoryDestination()
-        try image.compress(stream: &out)
-        return Data(out.bytes)
     }
 
-    private static func clamp(_ v: Float) -> UInt8 {
-        UInt8(max(0, min(255, v.rounded())))
+    private static func lanczos2(_ x: Double) -> Double {
+        let distance = abs(x)
+        guard distance > 1e-6 else { return 1 }
+        guard distance < 2 else { return 0 }
+        let angle = Double.pi * x
+        return 2 * sin(angle) * sin(angle / 2) / (angle * angle)
     }
 
-    /// One separable pass of box (area) resampling along an axis. Steps are in `Float` units.
+    /// One separable pass along an axis. Steps are in bytes.
     private static func resample(
-        _ src: [Float], outer: Int, srcCount: Int, dstCount: Int,
-        srcStep: Int, srcOuterStep: Int, dstStep: Int, dstOuterStep: Int
-    ) -> [Float] {
-        var dst = [Float](repeating: 0, count: outer * dstCount * 4)
-        let ratio = Double(srcCount) / Double(dstCount)
+        _ src: [UInt8], lines: Int, kernels: [Kernel],
+        srcStep: Int, srcLineStep: Int, dstStep: Int, dstLineStep: Int
+    ) -> [UInt8] {
+        let lastSample = src.count / (lines * 4) - 1
+        let half = Int32(1) << (weightBits - 1)
+        var dst = [UInt8](repeating: 0, count: lines * kernels.count * 4)
         src.withUnsafeBufferPointer { src in
             dst.withUnsafeMutableBufferPointer { dst in
-                for d in 0..<dstCount {
-                    let start = Double(d) * ratio
-                    let end = start + ratio
-                    let first = Int(start)
-                    let last = min(srcCount - 1, Int(end.nextDown))
-                    for line in 0..<outer {
-                        var r = 0.0, g = 0.0, b = 0.0, a = 0.0
-                        for s in first...last {
-                            let weight = min(end, Double(s + 1)) - max(start, Double(s))
-                            let base = line * srcOuterStep + s * srcStep
-                            r += Double(src[base]) * weight
-                            g += Double(src[base + 1]) * weight
-                            b += Double(src[base + 2]) * weight
-                            a += Double(src[base + 3]) * weight
+                for (index, kernel) in kernels.enumerated() {
+                    let offsets = kernel.weights.indices.map {
+                        min(max(kernel.first + $0, 0), lastSample) * srcStep
+                    }
+                    for line in 0..<lines {
+                        for channel in 0..<4 {
+                            let base = line * srcLineStep + channel
+                            var sum = half
+                            for tap in offsets.indices {
+                                sum += Int32(src[base + offsets[tap]]) * kernel.weights[tap]
+                            }
+                            dst[line * dstLineStep + index * dstStep + channel] =
+                                UInt8(min(max(sum >> weightBits, 0), 255))
                         }
-                        let out = line * dstOuterStep + d * dstStep
-                        dst[out] = Float(r / ratio)
-                        dst[out + 1] = Float(g / ratio)
-                        dst[out + 2] = Float(b / ratio)
-                        dst[out + 3] = Float(a / ratio)
                     }
                 }
             }

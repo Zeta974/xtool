@@ -15,6 +15,12 @@ enum CSIHeader {
     /// bytes B,G,R,A. The pixel encoding is in BGRA byte order in memory.
     static let pixelFormatARGB: UInt32 = 0x41524742
 
+    /// `pixelFormat` = 'GA8 ' (trailing space): a gray and an alpha byte per pixel.
+    static let pixelFormatGA8: UInt32 = 0x4741_3820
+
+    /// `colorSpace` of a 'GA8 ' bitmap ("gray gamma 22" in assetutil).
+    static let colorSpaceGray: UInt32 = 2
+
     /// `pixelFormat` = 'JPEG' as an LE multi-char constant. Produces file
     /// bytes G,E,P,J. Reused for preserved-source JPG renditions; CoreUI
     /// dispatches on this constant to invoke its JPEG decoder on the

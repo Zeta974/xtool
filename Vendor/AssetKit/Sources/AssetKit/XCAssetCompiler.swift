@@ -70,19 +70,24 @@ public struct XCAssetCompiler: Sendable {
     /// Strategy used to rasterise `.pdf` sources. Defaults to
     /// `defaultPDFRasterizer()` (`pdftocairo` where processes can run).
     public var pdfRasterizer: any PDFRasterizer
+    /// The devices to compile for, like actool's `--target-device`. Empty compiles for
+    /// iPhone and iPad and drops nothing.
+    public var targetDevices: Set<TargetDevice>
 
     public init(
         deploymentTarget: String,
         svgRasterizer: any SVGRasterizer = defaultSVGRasterizer(),
-        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer()
+        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer(),
+        targetDevices: Set<TargetDevice> = []
     ) {
         self.deploymentTarget = deploymentTarget
         self.svgRasterizer = svgRasterizer
         self.pdfRasterizer = pdfRasterizer
+        self.targetDevices = targetDevices
     }
 
     public func compile(catalog catalogURL: URL) async throws -> CompileResult {
-        let loader = CatalogLoader()
+        let loader = CatalogLoader(targetDevices: targetDevices)
         let loaded = try await loader.load(catalog: catalogURL)
 
         var renditions: [Rendition] = []
@@ -103,11 +108,11 @@ public struct XCAssetCompiler: Sendable {
 
         var appIconBundle: AppIconBundle?
         if let appIcon = loaded.appIcon {
-            let plist = try AppIconPlistEmitter.emit(appIcon)
-            renditions.append(contentsOf: try ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles))
-            if !plist.multiSizes.isEmpty {
+            let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: targetDevices)
+            renditions.append(contentsOf: ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles))
+            for idiom in plist.multiSizeIdioms {
                 renditions.append(Rendition(
-                    name: appIcon.name, idiom: .iphone, scale: .x1, appearance: 0, gamut: nil,
+                    name: appIcon.name, idiom: idiom, scale: .x1, appearance: 0, gamut: nil,
                     body: .multiSized(MultiSizedBody(sizes: plist.multiSizes))
                 ))
             }
@@ -119,7 +124,7 @@ public struct XCAssetCompiler: Sendable {
                 let target = "\(file.outputName)\(suffix).png"
                 // iPhone and iPad entries can share a name (and, when generated, pixels).
                 if seen.insert(target).inserted {
-                    looseFiles.append(LooseFile(name: target, data: file.data))
+                    looseFiles.append(LooseFile(name: target, data: AppleIconPNG.encode(file.image)))
                 }
             }
 

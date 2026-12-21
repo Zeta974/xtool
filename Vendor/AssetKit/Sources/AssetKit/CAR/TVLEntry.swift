@@ -48,7 +48,7 @@ enum TVLEntry {
     /// Type 1007 (4-byte value): bytes per row, aligned up to 16. Caller
     /// passes the pixel width; encoding computes `width * 4` then rounds up
     /// to a 16-byte stride.
-    case bytesPerRow(width: UInt32)
+    case bytesPerRow(width: UInt32, bytesPerPixel: Int)
 
     func encode(into w: inout ByteWriter) {
         switch self {
@@ -110,10 +110,10 @@ enum TVLEntry {
             w.writeLE(UInt32(1006))
             w.writeLE(UInt32(4))
             w.writeLE(UInt32(1))
-        case .bytesPerRow(let width):
+        case .bytesPerRow(let width, let bytesPerPixel):
             w.writeLE(UInt32(1007))
             w.writeLE(UInt32(4))
-            w.writeLE(UInt32(MLECBody.bytesPerRow(width: width)))
+            w.writeLE(UInt32(MLECBody.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)))
         }
     }
 }

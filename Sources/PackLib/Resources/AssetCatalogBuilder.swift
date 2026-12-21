@@ -20,6 +20,8 @@ struct AssetCatalogBuilder: Sendable {
     }
 
     var deploymentTarget: String
+    /// The devices to compile for (actool's `--target-device`); empty means iPhone and iPad.
+    var targetDevices: Set<TargetDevice> = []
     /// Whether to compile the app icon set. Only an app's main bundle has one.
     var includeAppIcon: Bool
     var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
@@ -55,7 +57,7 @@ struct AssetCatalogBuilder: Sendable {
             try stageAppIcon(icon, into: merged)
         }
 
-        let compiler = XCAssetCompiler(deploymentTarget: deploymentTarget)
+        let compiler = XCAssetCompiler(deploymentTarget: deploymentTarget, targetDevices: targetDevices)
         let result: CompileResult
         do {
             result = try await compiler.compile(catalog: merged)
@@ -101,8 +103,8 @@ struct AssetCatalogBuilder: Sendable {
             let name = child.lastPathComponent
             let childPath = "\(path)/\(name)"
             let target = destination.appendingPathComponent(name, isDirectory: true)
-            switch child.pathExtension {
-            case "":
+            switch AssetFolderKind(extension: child.pathExtension) {
+            case .group:
                 // A group folder; it may provide a namespace via its Contents.json.
                 try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
                 let contents = child.appendingPathComponent("Contents.json")
@@ -111,18 +113,17 @@ struct AssetCatalogBuilder: Sendable {
                     try fileManager.copyItem(at: contents, to: targetContents)
                 }
                 try stage(folder: child, into: target, appIcons: &appIcons, path: childPath)
-            case "imageset":
-                guard !exists(target, path: childPath) else { continue }
+            case .imageSet where !exists(target, path: childPath):
                 try stageImageSet(child, to: target, path: childPath)
-            case "colorset":
-                guard !exists(target, path: childPath) else { continue }
+            case .colorSet where !exists(target, path: childPath):
                 try stageColorSet(child, to: target)
-            case "dataset":
-                guard !exists(target, path: childPath) else { continue }
+            case .dataSet where !exists(target, path: childPath):
                 try stageDataSet(child, to: target)
-            case "appiconset":
+            case .appIconSet:
                 appIcons.append(child)
-            default:
+            case .otherPlatform, .imageSet, .colorSet, .dataSet:
+                break
+            case .unsupported:
                 warn("skipping \(childPath): .\(child.pathExtension) assets aren't supported by xtool yet")
             }
         }
@@ -249,11 +250,11 @@ struct AssetCatalogBuilder: Sendable {
             includingPropertiesForKeys: [.isDirectoryKey]
         )) ?? []
         return children.sorted { $0.path < $1.path }.flatMap { child -> [URL] in
-            switch child.pathExtension {
-            case "imageset", "colorset", "appiconset", "dataset": [child]
-            case "": (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            switch AssetFolderKind(extension: child.pathExtension) {
+            case .imageSet, .colorSet, .appIconSet, .dataSet: [child]
+            case .group: (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
                 ? assetSets(in: child) : []
-            default: []
+            case .unsupported, .otherPlatform: []
             }
         }
     }

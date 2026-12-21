@@ -14,21 +14,24 @@ enum CSIWriter {
         scaleFactor: UInt32,
         templateMode: TemplateRenderingMode = .automatic
     ) -> Data {
+        let gray = body.grayPixels
+        let bytesPerPixel = gray == nil ? 4 : 2
         let tvl = CSITVL.encode([
             body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height),
             .alignedRect(width: body.width, height: body.height, insets: body.alignment),
             .sliceScale,
             .bitmapFlag,
-            .bytesPerRow(width: body.width),
+            .bytesPerRow(width: body.width, bytesPerPixel: bytesPerPixel),
         ])
         // actool writes 1 in the MLEC field after the magic for images and 3
-        // for app icons (see MLECBody). With 3, iOS draws an image's
+        // for opaque app icons (see MLECBody). With 3, iOS draws an image's
         // transparent pixels black.
         let payload = MLECBody.encode(
             width: body.width,
             height: body.height,
-            pixelsBGRA: body.pixelsBGRA,
-            pixelMode: body.kind == .appIcon ? .opaque : .alpha
+            pixels: gray ?? body.pixelsBGRA,
+            bytesPerPixel: bytesPerPixel,
+            pixelMode: body.kind == .appIcon && body.isOpaque ? .opaque : .alpha
         )
 
         // Bits 3...5: the template rendering mode (see TemplateRenderingMode):
@@ -55,8 +58,8 @@ enum CSIWriter {
             width: body.width,
             height: body.height,
             scaleFactor: scaleFactor,
-            pixelFormat: CSIHeader.pixelFormatARGB,
-            colorSpace: UInt32(body.colorSpaceID),
+            pixelFormat: gray == nil ? CSIHeader.pixelFormatARGB : CSIHeader.pixelFormatGA8,
+            colorSpace: gray == nil ? UInt32(body.colorSpaceID) : CSIHeader.colorSpaceGray,
             layoutValue: body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue,
             name: body.renditionName,
             tvlLength: UInt32(tvl.count),

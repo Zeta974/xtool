@@ -96,46 +96,32 @@ enum ImageRenderer {
         return out
     }
 
-    static func appIconRenditions(for appIcon: LoadedAppIcon, files: [IconFile]) throws -> [Rendition] {
-        var out: [Rendition] = []
-        for file in files {
-            let filename = file.sourceName
-            guard SourceFormat.detect(filename: filename) == .png else {
-                throw XCAssetCompilerError.unsupportedAppIconSource(asset: appIcon.name, filename: filename)
+    static func appIconRenditions(for appIcon: LoadedAppIcon, files: [IconFile]) -> [Rendition] {
+        files.map { file in
+            let scale: Scale = switch file.scale {
+            case 2: .x2
+            case 3: .x3
+            default: .x1
             }
-            let bytes = file.data
-            let scale: Scale = {
-                switch file.scale {
-                case 1: return .x1
-                case 2: return .x2
-                case 3: return .x3
-                default: return .x1
-                }
-            }()
-            // The appiconset's basename ("AppIcon") is the rendition name in
-            // the CSI header for the reference; the per-file outputName
-            // ("AppIcon60x60") is only used for CFBundleIconFiles in
-            // Info.plist. We pass the source filename through as renditionName
-            // because actool uses the filename (not the asset name) here.
-            let ctx = PNGSource.Context(
-                assetName: appIcon.name,
+            return Rendition(
+                name: appIcon.name,
                 idiom: file.idiom,
                 scale: scale,
                 appearance: 0,
                 gamut: .sRGB,
-                filename: filename,
-                kind: .appIcon
+                body: .bitmap(BitmapBody(
+                    width: UInt32(file.image.width),
+                    height: UInt32(file.image.height),
+                    pixelsBGRA: file.image.pixels,
+                    colorSpaceID: Gamut.sRGB.colorSpaceID,
+                    kind: .appIcon,
+                    iconIndex: file.iconIndex ?? iconIndex(idiom: file.idiom, pointSize: file.pointSize),
+                    // actool uses the source filename here, not the asset name; the per-file
+                    // outputName ("AppIcon60x60") is only for CFBundleIconFiles.
+                    renditionName: file.sourceName
+                ))
             )
-            var renditions = try PNGSource.renditions(bytes: bytes, context: ctx)
-            for i in renditions.indices {
-                if case .bitmap(var body) = renditions[i].body {
-                    body.iconIndex = file.iconIndex ?? iconIndex(idiom: file.idiom, pointSize: file.pointSize)
-                    renditions[i].body = .bitmap(body)
-                }
-            }
-            out.append(contentsOf: renditions)
         }
-        return out
     }
 
     /// See `BitmapBody.iconIndex`.
