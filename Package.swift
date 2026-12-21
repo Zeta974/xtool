@@ -228,6 +228,19 @@ let package = Package(
             exclude: ["Fixtures"],
             swiftSettings: swiftSettings,
         ),
+        // apart from XToolTests: only these need SwiftBuild compiled
+        .testTarget(
+            name: "XToolSwiftBuildTests",
+            dependencies: [
+                "XToolSwiftBuild",
+                "PackLib",
+                "XPIF",
+                "XCLIUtils",
+                .product(name: "CustomDump", package: "swift-custom-dump"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
         .target(
             name: "XCLIUtils",
             dependencies: [
