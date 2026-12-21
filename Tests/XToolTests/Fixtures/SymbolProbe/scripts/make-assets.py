@@ -163,3 +163,21 @@ symbolset('VariableValue', [('variable.value.svg', template(layers, VARIABLE, '4
 symbolset('Directions', [
     ('direction.left.svg', template(arrow, VARIABLE, '3.0'), {"language-direction": "left-to-right"}),
     ('direction.right.svg', template(ring, VARIABLE, '3.0'), {"language-direction": "right-to-left"})])
+
+# One kind of element each, and none touching the baseline, to read their bounds.
+for name, drawn in (
+    ('Rect', '<rect x="10" y="-60" width="20" height="30" rx="4"/>'),
+    ('Ellipse', '<ellipse cx="20" cy="-40" rx="10" ry="6"/>'),
+    ('Polygon', '<polygon points="10,-20 40,-20 20,-50"/>'),
+    ('Group', '<g transform="translate(70 -30) scale(0.5)"><path d="M0 0L40 0L40 40L0 40Z"/></g>'),
+    ('Curve', '<path d="M10-20C10-60 50-60 50-20C40-10 20-10 10-20Z"/>')):
+    symbolset('Shape' + name, [('shape.%s.svg' % name.lower(),
+                                template(lambda scale, stroke, d=drawn: ([d], 60), [('Regular', 'M')], '2.0'), {})])
+
+# Layers with corners at their edges, drawn as a wireframe and without it.
+def corners(scale, stroke):
+    return ['M10-10L50-10L20-60Z', 'M60-20L70-50L80-20L70-25Z'], 90
+
+symbolset('CornersWireframe', [('corners.wireframe.svg', template(corners, [('Regular', 'M')], '3.0', STYLES[:2]), {})])
+symbolset('CornersPlain', [('corners.plain.svg', template(corners, [('Regular', 'M')], '3.0', STYLES[:2])
+                            .replace(' SFSymbolsPreviewWireframe"', '"'), {})])

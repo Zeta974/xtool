@@ -11,7 +11,8 @@ struct SymbolProbeApp: App {
 
 private let names = ["RingRegular", "RingScales", "RingAll", "ArrowVariable", "LayersVariable", "LayersMotion",
                      "StretchVariable", "Commands", "Elements", "LayersStatic", "IntentTemplate", "IntentHierarchical",
-                     "IntentMulticolor", "VariableValue", "Directions"]
+                     "IntentMulticolor", "VariableValue", "Directions", "ShapeRect", "ShapeEllipse", "ShapePolygon",
+                     "ShapeGroup", "ShapeCurve", "CornersWireframe", "CornersPlain"]
 private let weights: [Font.Weight] = [.ultraLight, .regular, .semibold, .black]
 
 struct ProbeView: View {
