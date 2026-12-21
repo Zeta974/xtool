@@ -24,6 +24,7 @@
 #include <array>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <iostream>
@@ -77,13 +78,19 @@ std::string read_line() {
     return line;
 }
 
+// XTL_ADI_PLATFORM=windows makes iCloud-for-Windows ADI instead of macOS ADI.
+ProfilePlatform platform() {
+    const char* value = std::getenv("XTL_ADI_PLATFORM");
+    return value && std::string(value) == "windows" ? ProfilePlatform::windows : ProfilePlatform::mac;
+}
+
 std::uint32_t now() {
     return static_cast<std::uint32_t>(std::time(nullptr));
 }
 
 int provision(const HardwareId& hardware) {
     const auto spim = unbase64(read_line());
-    ProvisioningSession session(spim, hardware, now(), ProfilePlatform::mac);
+    ProvisioningSession session(spim, hardware, now(), platform());
     std::cout << base64(session.request()) << std::endl;
 
     std::istringstream finish(read_line());
@@ -102,8 +109,8 @@ int provision(const HardwareId& hardware) {
 int headers(const HardwareId& hardware) {
     const auto file = unbase64(read_line());
     const auto profile = Profile::import_file(file, hardware, "adi.pb");
-    if (profile.platform() != ProfilePlatform::mac) {
-        throw Error(ErrorCode::invalid_data, "Stored provisioning is not a Mac profile");
+    if (profile.platform() != platform()) {
+        throw Error(ErrorCode::invalid_data, "Stored provisioning is for another platform");
     }
     std::cout << profile.machine_id_header() << "\n"
               << profile.otp_header(time_counter(std::time(nullptr))) << std::endl;
@@ -283,7 +290,7 @@ void provisioning_session(Connection& connection, const std::string& request) {
         const auto hardware = hardware_for(identifier);
         connection.ws_send(R"({"result":"GiveStartProvisioningData"})");
         const auto spim = unbase64(json_field(connection.ws_receive(), "spim"));
-        ProvisioningSession session(spim, hardware, now(), ProfilePlatform::mac);
+        ProvisioningSession session(spim, hardware, now(), platform());
         connection.ws_send(R"({"result":"GiveEndProvisioningData","cpim":")" +
                            base64(session.request()) + "\"}");
         const auto finish = connection.ws_receive();
