@@ -110,7 +110,7 @@ struct LinkerTool: EmulatedTool {
             error: .string(limit: .max),
         )
         guard result.terminationStatus.isSuccess else {
-            throw TrampolineError(message: result.standardError ?? "clang failed")
+            throw TrampolineError(message: result.standardError)
         }
         return object
     }
