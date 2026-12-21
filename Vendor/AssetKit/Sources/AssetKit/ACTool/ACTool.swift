@@ -116,6 +116,7 @@ public struct ACTool: Sendable {
                 catalogs: catalogs,
                 appIcon: appIcon,
                 deploymentTarget: options.minimumDeploymentTarget ?? "15.0",
+                targetDevices: options.targetDevices,
                 outputDirectory: outputDirectory
             )
             for warning in result.warnings {
@@ -169,7 +170,7 @@ public struct ACTool: Sendable {
         do {
             var result: [LoadedCatalog] = []
             for catalog in catalogs {
-                result.append(try await CatalogLoader().load(catalog: catalog))
+                result.append(try await CatalogLoader(targetDevices: options.targetDevices).load(catalog: catalog))
             }
             loaded = result
         } catch {
@@ -275,10 +276,12 @@ public struct ACToolError: Error, Sendable, CustomStringConvertible {
 /// What ``ACTool`` needs from an asset catalog compiler for `--compile`.
 public protocol ACToolCompiler: Sendable {
     /// Compiles `catalogs` into `outputDirectory` (`Assets.car` and loose app icon files).
+    /// No `targetDevices` means every iOS device.
     func compile(
         catalogs: [URL],
         appIcon: String?,
         deploymentTarget: String,
+        targetDevices: Set<TargetDevice>,
         outputDirectory: URL
     ) async throws -> ACToolCompileResult
 }
@@ -305,12 +308,14 @@ public struct DefaultACToolCompiler: ACToolCompiler {
         catalogs: [URL],
         appIcon: String?,
         deploymentTarget: String,
+        targetDevices: Set<TargetDevice>,
         outputDirectory: URL
     ) async throws -> ACToolCompileResult {
         guard catalogs.count == 1 else {
             throw ACToolError(exitCode: 1, output: Data("Only one asset catalog is supported.".utf8))
         }
-        let compiled = try await XCAssetCompiler(deploymentTarget: deploymentTarget).compile(catalog: catalogs[0])
+        let compiled = try await XCAssetCompiler(deploymentTarget: deploymentTarget, targetDevices: targetDevices)
+            .compile(catalog: catalogs[0])
         var outputs: [URL] = []
         let icon = appIcon == nil ? nil : compiled.appIconBundle
         for file in icon?.looseFiles ?? [] {
