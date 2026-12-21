@@ -15,7 +15,12 @@ struct LocalADIProvider: RawADIProvider {
         var description: String { "Local anisette (xtool-adi) failed: \(message)" }
     }
 
-    static let windows = ProcessInfo.processInfo.environment["XTL_ADI_PLATFORM"] == "windows"
+    /// The Mac client info to send. Since December 2026 Apple's login answers HTTP 503 to every
+    /// request whose client info says `<macOS;...>` (any version, any anisette), while the older
+    /// `<Mac OS X;...>` form is still served.
+    static let macClientInfo = "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+
+        static let windows = ProcessInfo.processInfo.environment["XTL_ADI_PLATFORM"] == "windows"
 
     var providerID: String { Self.windows ? "windows-local" : "mac-local" }
 
@@ -33,10 +38,7 @@ struct LocalADIProvider: RawADIProvider {
                 akdUserAgent: "iCloud/7.4"
             )
         } else {
-            ClientInfoWithUserAgent(
-                clientInfo: "<MacBookPro18,3> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>",
-                akdUserAgent: "akd/1.0"
-            )
+            ClientInfoWithUserAgent(clientInfo: Self.macClientInfo, akdUserAgent: "akd/1.0")
         }
     }
 
