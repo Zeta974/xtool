@@ -104,7 +104,11 @@ actor BuildSessionManager {
 
     /// Tools SwiftBuild needs at a physical path that xtool emulates (xtool 2.0's
     /// `SDKBuilder.toolsToEmulate`).
-    static let toolsToEmulate = ["strip", "bitcode_strip", "ld64.lld"]
+    static let toolsToEmulate = [
+        "strip", "bitcode_strip", "ld64.lld",
+        // for Run Script phases
+        "xcrun", "PlistBuddy", "lipo", "codesign", "actool", "carthage", MacScript.runnerName,
+    ]
     #endif
 
     /// Must call this before deinit. Idempotent.

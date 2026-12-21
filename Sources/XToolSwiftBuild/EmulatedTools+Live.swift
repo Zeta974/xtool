@@ -29,6 +29,8 @@ extension EmulatedTools {
             AppIntentsTrainingTool(),
             AppShortcutStringsTool(),
             LinkerTool(),
+            LipoTool(),
+            CarthageTool(),
         ]
         #endif
         return tools
