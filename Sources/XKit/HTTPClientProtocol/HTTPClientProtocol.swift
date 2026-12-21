@@ -34,13 +34,15 @@ extension HTTPClientProtocol {
     ) async throws -> (response: HTTPResponse, body: HTTPBody?) {
         let transport = asOpenAPITransport
         let request = request
-        var baseComponents = URLComponents()
-        baseComponents.scheme = request.scheme
-        baseComponents.host = request.authority
+        // The authority can carry a port (`127.0.0.1:6969`): `URLComponents.host` can't take
+        // one (Foundation traps on the colon), so parse it as a URL instead.
+        guard let baseURL = URL(string: "\(request.scheme ?? "https")://\(request.authority ?? "")") else {
+            throw URLError(.badURL)
+        }
         return try await transport.send(
             request,
             body: body,
-            baseURL: baseComponents.url!,
+            baseURL: baseURL,
             operationID: "dummy"
         )
     }

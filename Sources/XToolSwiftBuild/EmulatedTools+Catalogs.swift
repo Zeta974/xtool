@@ -1,6 +1,7 @@
 #if !os(macOS)
 import AssetKit
 import Foundation
+import XEmulatedTools
 import PackLib
 
 /// Compiles asset catalogs with AssetKit in place of Xcode's `actool` (as xtool 2.0's
@@ -89,6 +90,78 @@ struct XCStringsEmulatedTool: EmulatedTool {
             environment: environment
         )
         return .result(status: .exit(result.status), stdout: result.stdout, stderr: result.stderr)
+    }
+}
+#endif
+
+#if !os(macOS)
+/// Xcode's `appintentsmetadataprocessor`: writes `Metadata.appintents` from the compiler's
+/// `.swiftconstvalues`, with the converter path's generator.
+struct AppIntentsMetadataTool: EmulatedTool {
+    var name: String { "appintentsmetadataprocessor" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        let directory = URL(
+            fileURLWithPath: workingDirectory ?? FileManager.default.currentDirectoryPath,
+            isDirectory: true
+        )
+        do {
+            let processor = try AppIntentsMetadataProcessor(
+                arguments: Array(commandLine.dropFirst()),
+                workingDirectory: directory
+            )
+            let result = try processor.run()
+            let stderr = result.warnings.map { "warning: \($0)\n" }.joined()
+            return .result(status: .exit(0), stdout: Data(), stderr: Data(stderr.utf8))
+        } catch {
+            return .result(status: .exit(1), stdout: Data(), stderr: Data("error: \(error)\n".utf8))
+        }
+    }
+}
+
+/// Xcode's `appshortcutstringsprocessor` only checks that `AppShortcuts.xcstrings` matches
+/// the App Shortcuts in `Metadata.appintents` (it writes nothing); not checked yet.
+struct AppShortcutStringsTool: EmulatedTool {
+    var name: String { "appshortcutstringsprocessor" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        // SwiftBuild reads the validation results as a JSON array from stdout.
+        .result(status: .exit(0), stdout: Data("[\n]\n".utf8), stderr: Data())
+    }
+}
+
+/// Xcode's `appintentsnltrainingprocessor`: writes the App Shortcut phrases
+/// (`root.ssu.yaml`); Siri's compiled `nlu.appintents` isn't generated yet.
+struct AppIntentsTrainingTool: EmulatedTool {
+    var name: String { "appintentsnltrainingprocessor" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        let directory = URL(
+            fileURLWithPath: workingDirectory ?? FileManager.default.currentDirectoryPath,
+            isDirectory: true
+        )
+        do {
+            let processor = try AppIntentsTrainingProcessor(
+                arguments: Array(commandLine.dropFirst()),
+                workingDirectory: directory
+            )
+            let stderr = try processor.run().warnings.map { "warning: \($0)\n" }.joined()
+            return .result(status: .exit(0), stdout: Data(), stderr: Data(stderr.utf8))
+        } catch {
+            return .result(status: .exit(1), stdout: Data(), stderr: Data("error: \(error)\n".utf8))
+        }
     }
 }
 #endif
