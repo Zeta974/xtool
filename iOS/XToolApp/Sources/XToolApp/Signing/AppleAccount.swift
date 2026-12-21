@@ -92,10 +92,10 @@ extension Error {
             return description
         }
         if self is CancellationError { return String(localized: "Stopped.") }
-        if self is any CustomStringConvertible { return String(describing: self) }
-        let bridged = self as NSError
-        return bridged.domain.contains(".") && !bridged.domain.hasPrefix("NS") && !bridged.domain.hasPrefix("com.")
-            ? String(describing: self)
-            : bridged.localizedDescription
+        // Apple's own errors come with a message for people.
+        if type(of: self) is NSError.Type || self is URLError || self is CocoaError || self is POSIXError {
+            return localizedDescription
+        }
+        return String(describing: self)
     }
 }

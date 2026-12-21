@@ -34,8 +34,8 @@ final class AccountController {
         isSigningIn = true
         signInTask = Task {
             do {
-                var account = try await client.signIn(appleID, password) { [weak self] in
-                    await self?.askForCode()
+                var account = try await client.signIn(appleID, password) {
+                    await self.askForCode()
                 }
                 teams = try await client.teams(account)
                 // One team: nothing to pick. Several: a paid one can do more.

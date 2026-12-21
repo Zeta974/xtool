@@ -84,7 +84,7 @@ final class InstallController {
                 let app = try await file(for: source)
                 let events = client.install(InstallRequest(
                     app: app, udid: target, account: account,
-                    confirmRevocation: { [weak self] in await self?.askToRevoke($0) ?? false }
+                    confirmRevocation: { await self.askToRevoke($0) }
                 ))
                 for try await event in events {
                     switch event {

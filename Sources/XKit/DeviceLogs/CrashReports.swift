@@ -10,6 +10,11 @@ public struct CrashReports: Sendable {
 
         public var id: String { path }
 
+        public init(path: String, date: Date?) {
+            self.path = path
+            self.date = date
+        }
+
         public var formattedDate: String {
             guard let date else { return "                   " }
             let formatter = DateFormatter()
