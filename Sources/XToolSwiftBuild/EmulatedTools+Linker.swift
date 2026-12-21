@@ -38,6 +38,15 @@ struct LinkerTool: EmulatedTool {
             arguments.append(object.path)
         }
 
+        // __preview.dylib links no code: lld leaves it without sections (ld64 keeps an empty
+        // __text), and the signer then finds no room for its signature. lld's own ad-hoc
+        // signature reserves it; xtool re-signs the bundle anyway.
+        if Self.output(of: arguments)?.lastPathComponent == "__preview.dylib" {
+            // (lld only signs macOS and simulator binaries by default)
+            arguments.removeAll { $0 == "-no_adhoc_codesign" }
+            arguments.append("-adhoc_codesign")
+        }
+
         return try await Subprocess.run(
             .path(FilePath(linker.path)),
             arguments: Arguments(executablePathOverride: "ld64.lld", remainingValues: arguments),
@@ -59,6 +68,11 @@ struct LinkerTool: EmulatedTool {
             }
         }
         return nil
+    }
+
+    static func output(of arguments: [String]) -> URL? {
+        guard let index = arguments.lastIndex(of: "-o"), index + 1 < arguments.endIndex else { return nil }
+        return URL(fileURLWithPath: arguments[index + 1])
     }
 
     /// The object's target, from lld's `-arch` and `-platform_version`.
