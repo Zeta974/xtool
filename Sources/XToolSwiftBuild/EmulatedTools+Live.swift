@@ -25,6 +25,8 @@ extension EmulatedTools {
             DerqTool(),
             AssetCatalogTool(),
             XCStringsEmulatedTool(),
+            AppIntentsMetadataTool(),
+            AppIntentsTrainingTool(),
         ]
         #endif
         return tools

@@ -93,3 +93,47 @@ struct XCStringsEmulatedTool: EmulatedTool {
     }
 }
 #endif
+
+#if !os(macOS)
+/// Xcode's `appintentsmetadataprocessor`: writes `Metadata.appintents` from the compiler's
+/// `.swiftconstvalues`, with the converter path's generator.
+struct AppIntentsMetadataTool: EmulatedTool {
+    var name: String { "appintentsmetadataprocessor" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        let directory = URL(
+            fileURLWithPath: workingDirectory ?? FileManager.default.currentDirectoryPath,
+            isDirectory: true
+        )
+        do {
+            let processor = try AppIntentsMetadataProcessor(
+                arguments: Array(commandLine.dropFirst()),
+                workingDirectory: directory
+            )
+            let result = try processor.run()
+            let stderr = result.warnings.map { "warning: \($0)\n" }.joined()
+            return .result(status: .exit(0), stdout: Data(), stderr: Data(stderr.utf8))
+        } catch {
+            return .result(status: .exit(1), stdout: Data(), stderr: Data("error: \(error)\n".utf8))
+        }
+    }
+}
+
+/// Xcode's `appintentsnltrainingprocessor` compiles Siri's App Shortcut phrases
+/// (`nlu.appintents`), which xtool doesn't generate yet; the metadata step warns about it.
+struct AppIntentsTrainingTool: EmulatedTool {
+    var name: String { "appintentsnltrainingprocessor" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        .result(status: .exit(0), stdout: Data(), stderr: Data())
+    }
+}
+#endif
