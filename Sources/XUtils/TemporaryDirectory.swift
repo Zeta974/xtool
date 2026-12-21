@@ -17,6 +17,14 @@ package struct TemporaryDirectory: ~Copyable {
         _ = TemporaryDirectoryRoot.shared
     }
 
+    /// Claims a tmpdir root in `cache` for this process, pruning those of exited processes.
+    ///
+    /// Use ``prepare()`` instead outside of tests.
+    @discardableResult
+    package static func claimRoot(in cache: URL) throws -> URL {
+        try TemporaryDirectoryRoot.claim(in: cache)
+    }
+
     /// Creates a temporary directory where `lastPathComponent` is exactly `name`.
     ///
     /// The directory is deleted on deinit or (if the object never deinits) on next launch.
@@ -75,15 +83,14 @@ private struct TemporaryDirectoryRoot {
 
     private init() {
         let url = XToolCache.directory
+        self._url = Result { try Self.claim(in: url) }.mapError { $0 as? Errors ?? .tmpdirCreationFailed(url, $0) }
+    }
 
-        Self.pruneOrphans(in: url)
-
-        self._url = Result {
-            let childDir = try Self.claimDirectory(in: url)
-            try FileManager.default.createDirectory(at: childDir, withIntermediateDirectories: true)
-            return childDir
-        }
-        .mapError { $0 as? Errors ?? .tmpdirCreationFailed(url, $0) }
+    static func claim(in url: URL) throws -> URL {
+        pruneOrphans(in: url)
+        let childDir = try claimDirectory(in: url)
+        try FileManager.default.createDirectory(at: childDir, withIntermediateDirectories: true)
+        return childDir
     }
 
     private static func claimDirectory(in url: URL) throws -> URL {

@@ -1,4 +1,3 @@
-import Dependencies
 import Foundation
 import Testing
 import XUtils
@@ -7,26 +6,9 @@ import XUtils
     private let caches = FileManager.default.temporaryDirectory
         .appending(path: "TemporaryDirectoryTests-\(UUID().uuidString)")
 
-    private var cacheDirectory: URL {
-        withDependencies {
-            $0.systemDirectories.caches = caches
-        } operation: {
-            d.cacheDirectory
-        }
-    }
-
-    /// Claims a tmpdir root in ``cacheDirectory``, pruning any orphans there.
-    private func claimRoot() throws {
-        try withDependencies {
-            $0.systemDirectories.caches = caches
-        } operation: {
-            _ = try TemporaryDirectory(name: "Test")
-        }
-    }
-
     @Test func prunesDirectoriesOfExitedProcesses() throws {
         defer { try? FileManager.default.removeItem(at: caches) }
-        let root = cacheDirectory
+        let root = caches
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 
         // a directory whose owner exited
@@ -44,7 +26,7 @@ import XUtils
         defer { try? lock.close() }
         #expect(try lock.tryLock(mode: .exclusive))
 
-        try claimRoot()
+        try TemporaryDirectory.claimRoot(in: caches)
 
         #expect(!FileManager.default.fileExists(atPath: exited.path))
         #expect(!FileManager.default.fileExists(atPath: exited.path + ".lock"))
@@ -54,10 +36,10 @@ import XUtils
 
     @Test func childProcessesDoNotInheritTheLock() throws {
         defer { try? FileManager.default.removeItem(at: caches) }
-        try claimRoot()
+        try TemporaryDirectory.claimRoot(in: caches)
 
         let pid = ProcessInfo.processInfo.processIdentifier
-        let lockPath = cacheDirectory.appending(path: "pid-\(pid)-0.lock").path
+        let lockPath = caches.appending(path: "pid-\(pid)-0.lock").path
         var lockStat = stat()
         try #require(stat(lockPath, &lockStat) == 0)
 
