@@ -30,3 +30,9 @@ The only conflict (`MLECBody.swift`: both #6 and #8 fix the alpha flag) was reso
 
 Once these land upstream, replace this directory with a regular package dependency:
 `.package(url: "https://github.com/xtool-org/AssetKit", ...)`.
+
+Local change (xtool): `Sources/AssetKit/ACTool` and `Sources/AssetKit/AssetSymbols` come from
+upstream tag 1.2.0 (9947a90), so SwiftBuild's `actool` invocations can be emulated
+(`xtool dev build --swiftbuild`). `ACTool.compiler` is injectable (upstream compiles with
+`XCAssetCompiler` directly): xtool passes PackLib's `AssetCatalogBuilder`. `CatalogLoader`
+gained upstream's `relativePath`, which the asset symbol index needs.

@@ -3,9 +3,24 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # runtime libraries the binary links against, plus swift for `xtool dev`
-pkg install -y swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
-    libusb libimobiledevice-glue termux-api
-install -m 755 "$here/bin/xtool" "$PREFIX/bin/xtool"
+# Only install what is missing: `pkg install` would also upgrade installed packages, and an
+# xtool update shouldn't pull a new 130 MB swift (run `pkg upgrade` for that).
+missing=()
+for p in swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
+    libusb libimobiledevice-glue termux-api; do
+    dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
+done
+(( ${#missing[@]} == 0 )) || pkg install -y "${missing[@]}"
+# The binary lives in libexec/xtool with its resource bundles (SwiftBuild's specs), which
+# Foundation looks up next to the real executable; bin/xtool links to it.
+rm -rf "$PREFIX/libexec/xtool"
+mkdir -p "$PREFIX/libexec/xtool"
+install -m 755 "$here/bin/xtool" "$PREFIX/libexec/xtool/xtool"
+for res in "$here"/bin/*.resources "$here"/bin/*.bundle; do
+    [[ -d "$res" ]] && cp -R "$res" "$PREFIX/libexec/xtool/"
+done
+rm -f "$PREFIX/bin/xtool"
+ln -s ../libexec/xtool/xtool "$PREFIX/bin/xtool"
 for tool in xtool-update adopt-sdk.sh xtool-usb xtool-link xtool-coredevice-test; do
     [[ -f "$here/$tool" ]] && install -m 755 "$here/$tool" "$PREFIX/bin/${tool%.sh}"
 done

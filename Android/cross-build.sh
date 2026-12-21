@@ -33,22 +33,40 @@ t0=$SECONDS
 cd "$xtool_dir"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+# SwiftBuild's llbuild: the Swift SDK for Android has no ncurses.
+export LLBUILD_NO_TERMINFO=1
+# Swift exports every symbol of the executable. SwiftBuild dlopens the toolchain's
+# libclang.so, whose LLVM calls then bind to llbuild's older LLVM copy in xtool
+# (crash in llvm::raw_ostream::write from clang_getClangVersion). Keep C++ symbols local.
+version_script="$xtool_dir/.build/xtool-android.map"
+mkdir -p "$xtool_dir/.build"
+printf '{ global: *; local: _Z*; };\n' > "$version_script"
+# Release C/C++ like the toolchain's own llbuild (CMake defines NDEBUG): SwiftPM doesn't,
+# and llbuild's LLVM asserts abort `dev build --swiftbuild` on the phone (raw_ostream.cpp:99).
 swift build -c release --product xtool \
     --swift-sdk "$triple" \
     --static-swift-stdlib \
     -Xlinker -rpath -Xlinker "$prefix/lib" \
     -Xlinker -L"$prefix/lib" \
     -Xlinker "$prefix/lib/libssl.so" -Xlinker "$prefix/lib/libcrypto.so" \
+    -Xlinker "$prefix/lib/libc++_shared.so" \
+    -Xlinker --version-script="$version_script" \
     -Xcc -idirafter -Xcc "$prefix/include" \
+    -Xcc -DNDEBUG -Xcxx -DNDEBUG \
     ${XTOOL_EXTRA_BUILD_FLAGS:-}
 
 [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::notice title=timing::swift build took $((SECONDS - t0))s"
 bin="$(swift build -c release --swift-sdk "$triple" --show-bin-path)/xtool"
 mkdir -p "$out_dir/xtool-android-aarch64/bin"
 cp "$bin" "$out_dir/xtool-android-aarch64/bin/xtool"
+# Resource bundles (SwiftBuild's .xcspec files) must sit next to the binary: .bundle when
+# built with SwiftBuild, .resources with the native build system.
+find "$(dirname "$bin")" -maxdepth 1 \( -name "*.resources" -o -name "*.bundle" \) -exec cp -R {} "$out_dir/xtool-android-aarch64/bin/" \;
 # ~245 MB with debug info; strip for the phone (keep the unstripped binary in .build).
 strip_tool="${ANDROID_NDK_HOME:+$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip}"
 "${strip_tool:-llvm-strip}" "$out_dir/xtool-android-aarch64/bin/xtool" || echo "warning: strip failed" >&2
+# Unstripped copy, to symbolize phone backtraces (published beside branch builds, not shipped).
+gzip -1 -c "$bin" > "$out_dir/xtool-android-aarch64-unstripped.gz"
 # usbmuxd for USB without root (see build-usbmuxd.sh); optional
 if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
     "$here/build-usbmuxd.sh" "$out_dir/xtool-android-aarch64/bin" \

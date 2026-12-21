@@ -1,5 +1,5 @@
 {
-  "originHash" : "04b579a4a7006fac1a3c9504f6db7d4d7c5e2dc5046c2db87b64efda4142d3c1",
+  "originHash" : "5908a0d0ff5c953f69107a1b64bb3713e4d317282510352d6e6ebe677c832219",
   "pins" : [
     {
       "identity" : "aexml",
@@ -44,6 +44,15 @@
       "state" : {
         "revision" : "aa3626829160917d4378330617971977cbd78f5b",
         "version" : "1.0.1"
+      }
+    },
+    {
+      "identity" : "jsonutilities",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/yonaskolb/JSONUtilities.git",
+      "state" : {
+        "revision" : "9b5a95553a0598a59477b33286e394999c5bd382",
+        "version" : "4.3.0"
       }
     },
     {
@@ -125,6 +134,14 @@
       "state" : {
         "revision" : "0442cb5a3f98ab802acb777929fdb446bda11a34",
         "version" : "1.3.1"
+      }
+    },
+    {
+      "identity" : "swift-build",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/xtool-org/swift-build",
+      "state" : {
+        "revision" : "99791cd680907523337e4b8477e5867764d2cb24"
       }
     },
     {
@@ -227,6 +244,15 @@
       }
     },
     {
+      "identity" : "swift-driver",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/xtool-org/swift-driver.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "8e7a60e14b81b451f2bb8d844e927cdff62d73a5"
+      }
+    },
+    {
       "identity" : "swift-http-structured-headers",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-http-structured-headers.git",
@@ -251,6 +277,15 @@
       "state" : {
         "revision" : "b23bb4493c439d3e05152bc167014235ba3d47fc",
         "version" : "2.1.2"
+      }
+    },
+    {
+      "identity" : "swift-llbuild",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/xtool-org/swift-llbuild.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "cb8b25e399e8f2fa82c5894736def23bea5dceb3"
       }
     },
     {
@@ -416,6 +451,33 @@
       }
     },
     {
+      "identity" : "swift-toolchain-sqlite",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-toolchain-sqlite",
+      "state" : {
+        "revision" : "d9b11cb79071d5ab992ff47dfd2e8d6e19418d97",
+        "version" : "1.0.13"
+      }
+    },
+    {
+      "identity" : "swift-tools-protocols",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-tools-protocols.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "4345e69c5572ec3d1f737fba90bca024b32da5cf"
+      }
+    },
+    {
+      "identity" : "swift-tools-support-core",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-tools-support-core.git",
+      "state" : {
+        "branch" : "release/6.4.x",
+        "revision" : "0496a15648b286a259356c534f3f26a57bbf48a5"
+      }
+    },
+    {
       "identity" : "swiftymobiledevice",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/xtool-org/SwiftyMobileDevice",
@@ -431,6 +493,15 @@
       "state" : {
         "revision" : "6c3990517fcc4c1db6952fccf4c562fb14097601",
         "version" : "3.3.0"
+      }
+    },
+    {
+      "identity" : "version",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mxcl/Version",
+      "state" : {
+        "revision" : "21e1814ddf9ab8aa5cc44ff1eb5cfb55e0e384ab",
+        "version" : "2.2.2"
       }
     },
     {
