@@ -108,11 +108,22 @@ struct SDKBuilder {
         #endif
     }
 
+    /// The layout of the SDK, everything but the tools. An SDK of another version has to be
+    /// built again from Xcode.
+    ///
+    /// The tool versions in it are frozen: they're those of the first xtool that kept the tools'
+    /// version apart, so xtools from before that still accept an SDK with newer tools. Drop them
+    /// when bumping the epoch.
     static var currentSDKVersion: String {
-        """
-        epoch=\(sdkEpoch),darwinTools=\(darwinToolsVersion),oam=\(oamVersion)
-        """
+        "epoch=\(sdkEpoch),darwinTools=1.1.0,oam=1.4.1"
     }
+
+    /// The downloaded tools, which `updateTools` replaces without needing Xcode.
+    static var currentToolsVersion: String {
+        "darwinTools=\(darwinToolsVersion),oam=\(oamVersion)"
+    }
+
+    static let toolsVersionFileName = "darwin-tools-version.txt"
 
     // swiftlint:disable:next function_body_length
     func buildSDK() async throws {
@@ -255,6 +266,8 @@ struct SDKBuilder {
 
         try Data("\(sdkVersion)\n".utf8)
             .write(to: output.appendingPathComponent("darwin-sdk-version.txt"))
+        try Data("\(Self.currentToolsVersion)\n".utf8)
+            .write(to: output.appendingPathComponent(Self.toolsVersionFileName))
     }
 
     private func fetchTarball(

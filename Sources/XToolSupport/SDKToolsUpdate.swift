@@ -6,10 +6,10 @@ extension SDKBuilder {
     /// What `installToolset` and `installMacros` put at the top of an SDK bundle.
     static let toolItems = ["toolset", "OpenAppleMacrosServer", "OpenAppleMacrosPlugins"]
 
-    /// Replaces the linker and macros of every installed SDK that differs from what this xtool
-    /// builds only in those. Works for slim SDKs too, since Xcode isn't needed.
+    /// Replaces the linker and macros of the installed SDKs that have other versions of them
+    /// than this xtool uses. Works for slim SDKs too, since Xcode isn't needed.
     static func updateTools() async throws {
-        let outdated = try DarwinSDK.installed().filter { $0.hasOutdatedToolsOnly() }
+        let outdated = try DarwinSDK.installed().filter { $0.hasOutdatedTools() }
         guard !outdated.isEmpty else { return }
         d.out.print("Updating the linker and macros of \(outdated.map(\.displayName).joined(separator: ", "))...")
 
@@ -30,6 +30,7 @@ extension SDKBuilder {
     /// The version file is written last, so an interrupted update is done again.
     static func replaceTools(of bundle: URL, with staging: URL) throws {
         let fileManager = FileManager.default
+        try? fileManager.removeItem(at: bundle.appending(path: toolsVersionFileName))
         for item in toolItems {
             // copy next to the old item first, so it's only missing for a moment
             let new = bundle.appending(path: ".\(item).new")
@@ -39,7 +40,7 @@ extension SDKBuilder {
             try? fileManager.removeItem(at: destination)
             try fileManager.moveItem(at: new, to: destination)
         }
-        try Data("\(currentSDKVersion)\n".utf8)
-            .write(to: bundle.appending(path: "darwin-sdk-version.txt"), options: .atomic)
+        try Data("\(currentToolsVersion)\n".utf8)
+            .write(to: bundle.appending(path: toolsVersionFileName), options: .atomic)
     }
 }

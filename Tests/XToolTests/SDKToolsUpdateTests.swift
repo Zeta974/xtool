@@ -16,25 +16,33 @@ private func bundle(version: String) throws -> URL {
     return url
 }
 
-@Test func onlyOutdatedToolsKeepAnSDKUsable() throws {
-    let cases = [
-        // (version, usable, only the tools are outdated)
-        (SDKBuilder.currentSDKVersion, true, false),
-        ("epoch=\(SDKBuilder.sdkEpoch),darwinTools=1.1.0,oam=1.4.1", true, true),
-        ("epoch=\(SDKBuilder.sdkEpoch - 1),darwinTools=1.1.0,oam=1.4.1", false, false),
-        ("develop", false, false),
+/// Older xtools compare the whole string, so they must keep accepting updated SDKs.
+private let versionOfOlderXtools = "epoch=4,darwinTools=1.1.0,oam=1.4.1"
+
+@Test func tellsOutdatedToolsFromOutdatedSDK() throws {
+    #expect(SDKBuilder.currentSDKVersion == versionOfOlderXtools)
+
+    let cases: [(sdk: String, tools: String?, upToDate: Bool, outdatedTools: Bool)] = [
+        (versionOfOlderXtools, SDKBuilder.currentToolsVersion, true, false),
+        (versionOfOlderXtools, nil, true, true),
+        (versionOfOlderXtools, "darwinTools=1.3.0,oam=1.4.1", true, true),
+        ("epoch=3,darwinTools=1.1.0,oam=1.4.1", nil, false, false),
+        ("develop", nil, false, false),
     ]
-    for (version, usable, toolsOnly) in cases {
+    for (version, tools, upToDate, outdatedTools) in cases {
         let url = try bundle(version: version)
         defer { try? FileManager.default.removeItem(at: url) }
+        if let tools {
+            try Data("\(tools)\n".utf8).write(to: url.appendingPathComponent(SDKBuilder.toolsVersionFileName))
+        }
         let sdk = try #require(DarwinSDK(bundle: url))
-        #expect(sdk.isUsable() == usable, "\(version)")
-        #expect(sdk.hasOutdatedToolsOnly() == toolsOnly, "\(version)")
+        #expect(sdk.isUpToDate() == upToDate, "\(version), \(tools ?? "no tools version")")
+        #expect(sdk.hasOutdatedTools() == outdatedTools, "\(version), \(tools ?? "no tools version")")
     }
 }
 
 @Test func replacesToolsInPlace() throws {
-    let old = try bundle(version: "epoch=\(SDKBuilder.sdkEpoch),darwinTools=1.1.0,oam=1.4.1")
+    let old = try bundle(version: versionOfOlderXtools)
     let staging = try temporaryDirectory()
     defer {
         try? FileManager.default.removeItem(at: old)
@@ -53,9 +61,11 @@ private func bundle(version: String) throws -> URL {
         #expect(try String(contentsOf: old.appendingPathComponent(item), encoding: .utf8) == "new")
     }
     #expect(try String(contentsOf: old.appendingPathComponent("Developer"), encoding: .utf8) == "sdk")
-    #expect(try #require(DarwinSDK(bundle: old)).isUpToDate())
+    let sdk = try #require(DarwinSDK(bundle: old))
+    #expect(sdk.version == versionOfOlderXtools)
+    #expect(!sdk.hasOutdatedTools())
     let names = try FileManager.default.contentsOfDirectory(atPath: old.path)
-    #expect(Set(names) == Set(SDKBuilder.toolItems + ["Developer", "darwin-sdk-version.txt"]))
+    #expect(Set(names) == Set(SDKBuilder.toolItems + ["Developer", "darwin-sdk-version.txt", SDKBuilder.toolsVersionFileName]))
 }
 
 @Test func writesLibrarianScriptForMulticallToolsetsOnly() throws {
