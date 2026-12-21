@@ -36,7 +36,8 @@ package struct Lipo {
     package init() {}
 
     /// Runs lipo's command line (without the program name) and returns what it prints.
-    package func run(arguments: [String], directory: URL) throws -> String { // swiftlint:disable:this cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    package func run(arguments: [String], directory: URL) throws -> String {
         var inputs: [String] = []
         var output: String?
         var extracted: [String] = []
