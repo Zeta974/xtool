@@ -129,7 +129,7 @@ enum ImageRenderer {
             var renditions = try PNGSource.renditions(bytes: bytes, context: ctx)
             for i in renditions.indices {
                 if case .bitmap(var body) = renditions[i].body {
-                    body.iconIndex = iconIndex(idiom: file.idiom, pointSize: file.pointSize)
+                    body.iconIndex = file.iconIndex ?? iconIndex(idiom: file.idiom, pointSize: file.pointSize)
                     renditions[i].body = .bitmap(body)
                 }
             }

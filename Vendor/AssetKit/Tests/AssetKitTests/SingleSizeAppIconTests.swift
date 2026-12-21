@@ -5,8 +5,8 @@ import Testing
 
 @Suite("Single-size AppIcon")
 struct SingleSizeAppIconTests {
-    @Test("Xcode 14+ single 1024 universal icon expands to the iPhone, iPad and store sizes")
-    func expandsMaster() async throws {
+    @Test("A single 1024 universal icon compiles like Xcode 26: master, multi-sized image, two loose PNGs")
+    func singleSizeLikeXcode26() async throws {
         let catalog = try makeCatalog(entries: [
             #"{ "filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }"#,
         ], master: solidPNG(size: 1024, rgba: (3, 246, 254, 255)))
@@ -15,38 +15,53 @@ struct SingleSizeAppIconTests {
         let result = try await XCAssetCompiler(deploymentTarget: "17.0").compile(catalog: catalog)
         #expect(result.carData.prefix(8) == Data("BOMStore".utf8))
 
-        // every generated rendition has a distinct key (the icon index tells sizes apart)
+        // In the car: the master alone, as an iPhone icon at scale 1 with icon index 1.
         let appIcon = try loadAppIcon(at: catalog)
-        let renditions = try ImageRenderer.appIconRenditions(
-            for: appIcon,
-            files: AppIconPlistEmitter.emit(appIcon).iconFiles
-        )
-        #expect(renditions.count == 18)
-        #expect(Set(renditions.map { RenditionKey(rendition: $0).encode() }).count == renditions.count)
+        let plist = try AppIconPlistEmitter.emit(appIcon)
+        let renditions = try ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles)
+        #expect(renditions.count == 1)
+        let key = RenditionKey(rendition: renditions[0])
+        #expect(key.part == 220 && key.idiom == 1 && key.scale == 1 && key.dimension2 == 1)
+        #expect(plist.multiSizes == [.init(width: 1024, height: 1024, index: 1)])
 
+        // Info.plist: Xcode 26.3's keys, no top-level CFBundleIconFiles / CFBundleIconName.
         let bundle = try #require(result.appIconBundle)
         #expect(bundle.primaryIconName == "AppIcon")
+        #expect(bundle.infoPlistAdditions["CFBundleIconFiles"] == nil)
+        #expect(bundle.infoPlistAdditions["CFBundleIconName"] == nil)
         let icons = bundle.infoPlistAdditions["CFBundleIcons"] as? [String: any Sendable]
         let primary = icons?["CFBundlePrimaryIcon"] as? [String: any Sendable]
-        #expect(primary?["CFBundleIconFiles"] as? [String] == [
-            "AppIcon20x20", "AppIcon29x29", "AppIcon40x40", "AppIcon60x60",
-        ])
+        #expect(primary?["CFBundleIconFiles"] as? [String] == ["AppIcon60x60"])
+        #expect(primary?["CFBundleIconName"] as? String == "AppIcon")
         let ipad = bundle.infoPlistAdditions["CFBundleIcons~ipad"] as? [String: any Sendable]
         let ipadPrimary = ipad?["CFBundlePrimaryIcon"] as? [String: any Sendable]
-        #expect((ipadPrimary?["CFBundleIconFiles"] as? [String])?.contains("AppIcon83.5x83.5") == true)
+        #expect(ipadPrimary?["CFBundleIconFiles"] as? [String] == ["AppIcon60x60", "AppIcon76x76"])
+        #expect(ipadPrimary?["CFBundleIconName"] == nil)
 
-        // names are unique and each file has the pixel size its name promises
-        let names = bundle.looseFiles.map(\.name)
-        #expect(Set(names).count == names.count)
-        let expected: [String: Int] = [
-            "AppIcon60x60@2x.png": 120, "AppIcon60x60@3x.png": 180, "AppIcon76x76@2x.png": 152,
-            "AppIcon83.5x83.5@2x.png": 167, "AppIcon20x20.png": 20, "AppIcon1024x1024.png": 1024,
-        ]
-        for (name, pixels) in expected {
-            let file = try #require(bundle.looseFiles.first { $0.name == name }, "missing \(name)")
+        // Loose files: exactly Xcode's two, at the sizes their names promise.
+        #expect(bundle.looseFiles.map(\.name) == ["AppIcon60x60@2x.png", "AppIcon76x76@2x~ipad.png"])
+        for (file, pixels) in zip(bundle.looseFiles, [120, 152]) {
             let decoded = try PNGResizer.decode(file.data)
-            #expect(decoded.width == pixels && decoded.height == pixels, "\(name) is \(decoded.width)")
+            #expect(decoded.width == pixels && decoded.height == pixels, "\(file.name) is \(decoded.width)")
         }
+    }
+
+    @Test("Multi-sized image CSI matches actool (Xcode 26.3, Convoy reference)")
+    func multiSizedBytes() {
+        let data = CSIWriter.multiSized(
+            name: "AppIcon",
+            body: MultiSizedBody(sizes: [.init(width: 1024, height: 1024, index: 1)])
+        )
+        var expected = Data("ISTC".utf8) + Data([1, 0, 0, 0]) + Data(count: 28)
+        expected += Data([0xF2, 0x03, 0, 0])
+        var name = Data("AppIcon".utf8)
+        name.append(Data(count: 128 - name.count))
+        expected += name
+        expected += Data([28, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 24, 0, 0, 0])
+        expected += Data([0xEC, 0x03, 0, 0, 8, 0, 0, 0]) + Data(count: 8)
+        expected += Data([0xEE, 0x03, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0])
+        expected += Data("SISM".utf8) + Data([1, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 1, 0, 0, 0])
+        #expect(data == expected)
     }
 
     @Test("Dark and tinted variants are skipped, not compiled as the default icon")

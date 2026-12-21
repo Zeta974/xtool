@@ -3,7 +3,12 @@ import Foundation
 struct AppIconPlistResult: Sendable {
     var infoPlistAdditions: [String: any Sendable]
     var iconName: String
+    /// The icons compiled into the car.
     var iconFiles: [IconFile]
+    /// The PNGs copied next to the car, when they aren't `iconFiles` themselves.
+    var looseFiles: [LooseFile]?
+    /// For a single-size icon: the sizes of its multi-sized image rendition.
+    var multiSizes: [MultiSizedBody.Size] = []
 }
 
 struct IconFile: Sendable, Hashable {
@@ -14,10 +19,15 @@ struct IconFile: Sendable, Hashable {
     var sourceName: String
     var data: Data
     var outputName: String
+    /// The key's icon index, when not the one of `pointSize`.
+    var iconIndex: UInt16?
 }
 
 enum AppIconPlistEmitter {
     static func emit(_ appIcon: LoadedAppIcon) throws -> AppIconPlistResult {
+        if let master = try singleSizeMaster(of: appIcon) {
+            return try singleSize(appIcon, master: master)
+        }
         var iphoneFiles: [String] = []
         var ipadFiles: [String] = []
         var allFiles: [IconFile] = []
@@ -77,6 +87,68 @@ enum AppIconPlistEmitter {
             infoPlistAdditions: additions,
             iconName: appIcon.name,
             iconFiles: allFiles
+        )
+    }
+
+    /// The master of a single-size icon: the only default-appearance entry is
+    /// one universal 1024x1024 image.
+    private static func singleSizeMaster(of appIcon: LoadedAppIcon) throws -> (filename: String, data: Data)? {
+        let defaults = appIcon.contents.images.filter { ($0.appearances ?? []).isEmpty }
+        guard defaults.count == 1, let image = defaults.first, image.isSingleSizeMaster,
+              image.platform == nil || image.platform == "ios",
+              let filename = image.filename, !filename.isEmpty else { return nil }
+        let src = appIcon.directory.appendingPathComponent(filename)
+        guard FileManager.default.fileExists(atPath: src.path) else {
+            throw XCAssetCompilerError.missingReferencedFile(asset: appIcon.name, filename: filename)
+        }
+        return (filename, try Data(contentsOf: src))
+    }
+
+    /// A single-size icon as actool (Xcode 26.3, Convoy reference) compiles it:
+    /// the master alone in the car (idiom phone, scale 1, icon index 1) plus a
+    /// multi-sized image rendition listing it, two loose PNGs (60pt @2x for
+    /// iPhone, 76pt @2x for iPad) and no top-level icon keys in Info.plist.
+    private static func singleSize(
+        _ appIcon: LoadedAppIcon,
+        master: (filename: String, data: Data)
+    ) throws -> AppIconPlistResult {
+        let decoded = try PNGResizer.decode(master.data)
+        guard decoded.width == 1024, decoded.height == 1024 else {
+            throw XCAssetCompilerError.appIconSourceSizeMismatch(
+                asset: appIcon.name,
+                filename: master.filename,
+                expected: "1024x1024",
+                actual: "\(decoded.width)x\(decoded.height)"
+            )
+        }
+        let name = appIcon.name
+        let icon = IconFile(
+            idiom: .iphone, pointSize: 1024, scale: 1, sourceName: master.filename,
+            data: master.data, outputName: name, iconIndex: 1
+        )
+        let loose = [
+            LooseFile(name: "\(name)60x60@2x.png", data: try PNGResizer.resize(decoded, width: 120, height: 120)),
+            LooseFile(name: "\(name)76x76@2x~ipad.png", data: try PNGResizer.resize(decoded, width: 152, height: 152)),
+        ]
+        let additions: [String: any Sendable] = [
+            "CFBundleIcons": [
+                "CFBundlePrimaryIcon": [
+                    "CFBundleIconFiles": ["\(name)60x60"],
+                    "CFBundleIconName": name,
+                ] as [String: any Sendable],
+            ] as [String: any Sendable],
+            "CFBundleIcons~ipad": [
+                "CFBundlePrimaryIcon": [
+                    "CFBundleIconFiles": ["\(name)60x60", "\(name)76x76"],
+                ] as [String: any Sendable],
+            ] as [String: any Sendable],
+        ]
+        return AppIconPlistResult(
+            infoPlistAdditions: additions,
+            iconName: name,
+            iconFiles: [icon],
+            looseFiles: loose,
+            multiSizes: [.init(width: 1024, height: 1024, index: 1)]
         )
     }
 

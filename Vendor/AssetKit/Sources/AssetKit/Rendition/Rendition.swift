@@ -6,6 +6,7 @@ struct Rendition: Sendable {
         case color(ColorBody)
         case preservedSource(PreservedSourceBody)
         case data(DataBody)
+        case multiSized(MultiSizedBody)
     }
 
     var name: String
@@ -109,4 +110,16 @@ struct PreservedSourceBody: Sendable {
     /// CSI header's 128-char name field; actool uses the filename here, not
     /// the asset name.
     var renditionName: String
+}
+
+/// A single-size app icon's multi-sized image (CoreUI "MultiSized Image",
+/// body tag SISM): the sizes its icon renditions come in.
+struct MultiSizedBody: Sendable {
+    struct Size: Sendable, Equatable {
+        var width: UInt32
+        var height: UInt32
+        /// The icon renditions' key dimension2 (icon index).
+        var index: UInt16
+    }
+    var sizes: [Size]
 }
