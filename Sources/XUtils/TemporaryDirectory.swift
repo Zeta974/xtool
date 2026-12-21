@@ -194,10 +194,14 @@ private struct TemporaryDirectoryRoot {
 extension FileDescriptor {
     /// Whether this descriptor refers to the file currently at `path`.
     fileprivate func isLinked(at path: String) -> Bool {
-        // unqualified `stat` would refer to FileDescriptor.stat(), which needs a newer OS
-        var opened = Foundation::stat()
-        var linked = Foundation::stat()
-        guard fstat(rawValue, &opened) == 0, Foundation::stat(path, &linked) == 0 else { return false }
-        return opened.st_dev == linked.st_dev && opened.st_ino == linked.st_ino
+        isOpenFile(rawValue, linkedAt: path)
     }
+}
+
+// Not in the extension: there, `stat` would refer to FileDescriptor.stat(), which needs a newer OS.
+private func isOpenFile(_ descriptor: CInt, linkedAt path: String) -> Bool {
+    var opened = stat()
+    var linked = stat()
+    guard fstat(descriptor, &opened) == 0, stat(path, &linked) == 0 else { return false }
+    return opened.st_dev == linked.st_dev && opened.st_ino == linked.st_ino
 }
