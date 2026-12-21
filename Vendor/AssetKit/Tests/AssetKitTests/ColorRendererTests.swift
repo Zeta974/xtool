@@ -97,7 +97,7 @@ struct ColorRendererTests {
         #expect(body.components == [1, 0, 128.0 / 255, 1])
     }
 
-    @Test("Reads gray as white and alpha, decimals as is and integers over 255")
+    @Test("Reads gray as white and alpha, decimals as 32-bit floats and integers over 255")
     func parsesGrayAndIntegers() throws {
         func body(_ colorSpace: String, _ components: String) throws -> ColorBody {
             let json = """
@@ -118,6 +118,6 @@ struct ColorRendererTests {
         let gray = try body("gray-gamma-22", #""white": "0.500", "alpha": "1.000""#)
         #expect(gray.components == [0.5, 1])
         let extended = try body("extended-srgb", #""red": "1", "green": "255", "blue": "1.2", "alpha": "1""#)
-        #expect(extended.components == [1.0 / 255, 1, 1.2, 1.0 / 255])
+        #expect(extended.components == [1.0 / 255, 1, Double(Float(1.2)), 1.0 / 255])
     }
 }
