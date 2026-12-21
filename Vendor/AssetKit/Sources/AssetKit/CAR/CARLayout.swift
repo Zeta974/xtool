@@ -56,6 +56,7 @@ struct CARLayout {
         case .preservedSource: return .image
         // Data sets too: actool gives them the image facet and BITMAPKEYS row.
         case .data: return .image
+        case .multiSized: return .appIcon
         }
     }
 }

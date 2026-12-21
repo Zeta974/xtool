@@ -140,6 +140,39 @@ enum CSIWriter {
         return header + tvl + envelope
     }
 
+    /// Multi-sized image of a single-size app icon, like actool (Xcode 26.3,
+    /// Convoy reference): an empty header with layout 1010, TVL 1004 (0, 0)
+    /// and 1006, then "SISM", version 1, the count and each width, height and
+    /// icon index (u16, then a zero u16).
+    static func multiSized(name: String, body: MultiSizedBody) -> Data {
+        let tvl = CSITVL.encode([.colorSliceScale, .bitmapFlag])
+        var w = ByteWriter()
+        w.writeLE(UInt32(0x4D53_4953))          // "SISM" in file order
+        w.writeLE(UInt32(1))
+        w.writeLE(UInt32(body.sizes.count))
+        for size in body.sizes {
+            w.writeLE(size.width)
+            w.writeLE(size.height)
+            w.writeLE(size.index)
+            w.writeLE(UInt16(0))
+        }
+        let payload = w.data
+        let header = CSIHeader.encode(
+            renditionFlags: 0,
+            width: 0,
+            height: 0,
+            scaleFactor: 0,
+            pixelFormat: 0,
+            colorSpace: 0,
+            layoutValue: 1010,
+            name: name,
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(payload.count)
+        )
+        return header + tvl + payload
+    }
+
     /// Data set file: layout 1000, pixelFormat 'DATA', scale 100, TVL
     /// slice/scale, the type identifier when set, and 1006; the bytes go in a
     /// DWAR envelope uncompressed. Matches actool (Xcode 26.6, AssetKindsProbe).

@@ -105,10 +105,16 @@ public struct XCAssetCompiler: Sendable {
         if let appIcon = loaded.appIcon {
             let plist = try AppIconPlistEmitter.emit(appIcon)
             renditions.append(contentsOf: try ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles))
+            if !plist.multiSizes.isEmpty {
+                renditions.append(Rendition(
+                    name: appIcon.name, idiom: .iphone, scale: .x1, appearance: 0, gamut: nil,
+                    body: .multiSized(MultiSizedBody(sizes: plist.multiSizes))
+                ))
+            }
 
-            var looseFiles: [LooseFile] = []
+            var looseFiles: [LooseFile] = plist.looseFiles ?? []
             var seen: Set<String> = []
-            for file in plist.iconFiles {
+            for file in plist.iconFiles where plist.looseFiles == nil {
                 let suffix = file.scale == 1 ? "" : "@\(file.scale)x"
                 let target = "\(file.outputName)\(suffix).png"
                 // iPhone and iPad entries can share a name (and, when generated, pixels).

@@ -30,6 +30,8 @@ struct RenditionKey: Hashable, Sendable {
     enum Part: UInt16 {
         /// Used by SpringBoard's icon-render pipeline (`.appiconset`).
         case appIcon = 220
+        /// A single-size app icon's multi-sized image.
+        case multiSizedImage = 218
         /// Used by UIImage(named:) for generic `.imageset` assets.
         case image = 181
         /// Slot for preserved-source vector renditions (SVG). Reference
@@ -67,6 +69,11 @@ struct RenditionKey: Hashable, Sendable {
             // Same category as an image set's files, at scale 1.
             self.element = Element.bitmap.rawValue
             self.part = Part.image.rawValue
+            self.scale = 1
+            self.dimension2 = 0
+        case .multiSized:
+            self.element = Element.bitmap.rawValue
+            self.part = Part.multiSizedImage.rawValue
             self.scale = 1
             self.dimension2 = 0
         case .color:
