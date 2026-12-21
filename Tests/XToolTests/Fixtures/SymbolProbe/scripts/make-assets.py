@@ -121,7 +121,8 @@ VARIABLE = [('Ultralight', 'S'), ('Regular', 'S'), ('Black', 'S')]
 STYLES = [('systemBlueColor', '#007AFF', 'tertiary'), ('tintColor', '#007AFF', 'primary'),
           ('systemRedColor', '#FF3B30', 'secondary')]
 
-symbolset('RingRegular', [('ring.regular.svg', template(ring, [('Regular', 'S')], '2.0'), {})])
+# actool requires Regular-M in a template that isn't variable.
+symbolset('RingRegular', [('ring.regular.svg', template(ring, [('Regular', 'M')], '2.0'), {})])
 symbolset('RingScales', [('ring.scales.svg', template(ring, [('Regular', s) for s in 'SML'], '2.0'), {})])
 symbolset('RingAll', [('ring.all.svg', template(ring, ALL, '2.0'), {})])
 symbolset('ArrowVariable', [('arrow.variable.svg', template(arrow, VARIABLE, '3.0'), {})])
