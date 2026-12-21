@@ -7,14 +7,14 @@ import Compression
 ///
 /// Keeps what an app bundle needs: file modes and symbolic links. Archives of 4 GiB and more
 /// (ZIP64) and encrypted ones aren't supported.
-enum ZIPArchive {
-    enum Error: LocalizedError, Equatable {
+package enum ZIPArchive {
+    package enum Error: LocalizedError, Equatable {
         case notAnArchive
         case unsupported(String)
         case unsafePath(String)
         case damaged(String)
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self {
             case .notAnArchive: "This isn't an .ipa or zip file."
             case .unsupported(let what): "This archive uses \(what), which xtool can't read."
@@ -29,7 +29,7 @@ enum ZIPArchive {
     // MARK: - Packing
 
     /// Writes `directory`, itself included, to a new uncompressed archive.
-    static func pack(
+    package static func pack(
         directory: URL,
         to archive: URL,
         progress: (Double) -> Void = { _ in }
@@ -85,7 +85,7 @@ enum ZIPArchive {
         var headerOffset: Int
     }
 
-    static func unpack(
+    package static func unpack(
         _ archive: URL,
         into directory: URL,
         progress: (Double) -> Void = { _ in }

@@ -59,6 +59,10 @@ let package = Package(
             targets: ["XWiFi"]
         ),
         .library(
+            name: "AppParity",
+            targets: ["AppParity"]
+        ),
+        .library(
             name: "XToolSupport",
             targets: ["XToolSupport"]
         ),
@@ -226,9 +230,16 @@ let package = Package(
             ],
             swiftSettings: swiftSettings,
         ),
+        // Compares an app with Xcode's build of it (the iOS app's Parity screen).
+        .target(
+            name: "AppParity",
+            dependencies: ["XKit"],
+            swiftSettings: swiftSettings,
+        ),
         .testTarget(
             name: "XToolTests",
             dependencies: [
+                "AppParity",
                 "XKit",
                 "XWiFi",
                 "XToolSupport",
