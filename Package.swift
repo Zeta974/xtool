@@ -271,6 +271,7 @@ let package = Package(
             name: "XToolSwiftBuildTests",
             dependencies: [
                 "XToolSwiftBuild",
+                "XEmulatedTools",
                 "PackLib",
                 "XPIF",
                 "XCLIUtils",

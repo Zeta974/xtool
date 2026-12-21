@@ -36,11 +36,13 @@ private struct BuilderCompiler: ACToolCompiler {
         catalogs: [URL],
         appIcon: String?,
         deploymentTarget: String,
+        targetDevices: Set<TargetDevice>,
         outputDirectory: URL
     ) async throws -> ACToolCompileResult {
         let warnings = WarningCollector()
         let builder = AssetCatalogBuilder(
             deploymentTarget: deploymentTarget,
+            targetDevices: targetDevices,
             includeAppIcon: appIcon != nil,
             appIconName: appIcon,
             warn: { warnings.add($0) }

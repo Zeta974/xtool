@@ -67,17 +67,27 @@ public struct XCAssetCompiler: Sendable {
     /// when you need a different rasteriser (no PATH dep, different
     /// performance profile, sandbox restrictions, etc).
     public var svgRasterizer: any SVGRasterizer
+    /// Strategy used to rasterise `.pdf` sources. Defaults to
+    /// `defaultPDFRasterizer()` (`pdftocairo` where processes can run).
+    public var pdfRasterizer: any PDFRasterizer
+    /// The devices to compile for, like actool's `--target-device`. Empty compiles for
+    /// iPhone and iPad and drops nothing.
+    public var targetDevices: Set<TargetDevice>
 
     public init(
         deploymentTarget: String,
-        svgRasterizer: any SVGRasterizer = defaultSVGRasterizer()
+        svgRasterizer: any SVGRasterizer = defaultSVGRasterizer(),
+        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer(),
+        targetDevices: Set<TargetDevice> = []
     ) {
         self.deploymentTarget = deploymentTarget
         self.svgRasterizer = svgRasterizer
+        self.pdfRasterizer = pdfRasterizer
+        self.targetDevices = targetDevices
     }
 
     public func compile(catalog catalogURL: URL) async throws -> CompileResult {
-        let loader = CatalogLoader()
+        let loader = CatalogLoader(targetDevices: targetDevices)
         let loaded = try await loader.load(catalog: catalogURL)
 
         var renditions: [Rendition] = []
@@ -85,26 +95,36 @@ public struct XCAssetCompiler: Sendable {
         for imageSet in loaded.imageSets {
             renditions.append(contentsOf: try ImageRenderer.renditions(
                 for: imageSet,
-                svgRasterizer: svgRasterizer
+                svgRasterizer: svgRasterizer,
+                pdfRasterizer: pdfRasterizer
             ))
         }
         for colorSet in loaded.colorSets {
             renditions.append(contentsOf: try ColorRenderer.renditions(for: colorSet))
         }
+        for dataSet in loaded.dataSets {
+            renditions.append(contentsOf: try DataRenderer.renditions(for: dataSet))
+        }
 
         var appIconBundle: AppIconBundle?
         if let appIcon = loaded.appIcon {
-            let plist = try AppIconPlistEmitter.emit(appIcon)
-            renditions.append(contentsOf: try ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles))
+            let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: targetDevices)
+            renditions.append(contentsOf: ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles))
+            for idiom in plist.multiSizeIdioms {
+                renditions.append(Rendition(
+                    name: appIcon.name, idiom: idiom, scale: .x1, appearance: 0, gamut: nil,
+                    body: .multiSized(MultiSizedBody(sizes: plist.multiSizes))
+                ))
+            }
 
-            var looseFiles: [LooseFile] = []
+            var looseFiles: [LooseFile] = plist.looseFiles ?? []
             var seen: Set<String> = []
-            for file in plist.iconFiles {
+            for file in plist.iconFiles where plist.looseFiles == nil {
                 let suffix = file.scale == 1 ? "" : "@\(file.scale)x"
                 let target = "\(file.outputName)\(suffix).png"
                 // iPhone and iPad entries can share a name (and, when generated, pixels).
                 if seen.insert(target).inserted {
-                    looseFiles.append(LooseFile(name: target, data: file.data))
+                    looseFiles.append(LooseFile(name: target, data: AppleIconPNG.encode(file.image)))
                 }
             }
 

@@ -23,11 +23,23 @@ enum TVLEntry {
     /// `(1, 0, 0, 0, 0, width, height)` -- `(flags, x, y, z, w, w, h)`.
     case destRect(width: UInt32, height: UInt32)
 
+    /// Type 1001 for a resizable image: the slice count, then each slice's
+    /// x, y, width, height (origin at the bottom left).
+    case slices([Slicing.Rect])
+
+    /// Type 1003 with alignment insets: 1, left, top, right, bottom, then the
+    /// width and height left inside them.
+    case alignedRect(width: UInt32, height: UInt32, insets: AlignmentInsets)
+
     /// Type 1004 (8-byte value): slice/scale pair. Reference is `(0, 1.0f)`.
     case sliceScale
 
     /// Type 1004 as named colors carry it: both values zero.
     case colorSliceScale
+
+    /// Type 1005: a data set's type identifier: length including the
+    /// terminator, a zero, then the UTF-8 string and a NUL.
+    case typeIdentifier(String)
 
     /// Type 1006 (4-byte value): always 1 in the reference. Likely a
     /// bitmap-count / has-mipmap-stages flag.
@@ -36,7 +48,7 @@ enum TVLEntry {
     /// Type 1007 (4-byte value): bytes per row, aligned up to 16. Caller
     /// passes the pixel width; encoding computes `width * 4` then rounds up
     /// to a 16-byte stride.
-    case bytesPerRow(width: UInt32)
+    case bytesPerRow(width: UInt32, bytesPerPixel: Int)
 
     func encode(into w: inout ByteWriter) {
         switch self {
@@ -58,6 +70,26 @@ enum TVLEntry {
             w.writeLE(UInt32(0))
             w.writeLE(width)
             w.writeLE(height)
+        case .slices(let rects):
+            w.writeLE(UInt32(1001))
+            w.writeLE(UInt32(4 + 16 * rects.count))
+            w.writeLE(UInt32(rects.count))
+            for r in rects {
+                w.writeLE(r.x)
+                w.writeLE(r.y)
+                w.writeLE(r.width)
+                w.writeLE(r.height)
+            }
+        case .alignedRect(let width, let height, let insets):
+            w.writeLE(UInt32(1003))
+            w.writeLE(UInt32(28))
+            w.writeLE(UInt32(1))
+            w.writeLE(insets.left)
+            w.writeLE(insets.top)
+            w.writeLE(insets.right)
+            w.writeLE(insets.bottom)
+            w.writeLE(width &- insets.left &- insets.right)
+            w.writeLE(height &- insets.top &- insets.bottom)
         case .sliceScale:
             w.writeLE(UInt32(1004))
             w.writeLE(UInt32(8))
@@ -67,14 +99,21 @@ enum TVLEntry {
             w.writeLE(UInt32(1004))
             w.writeLE(UInt32(8))
             w.writeLE(UInt64(0))
+        case .typeIdentifier(let uti):
+            let bytes = Array(uti.utf8) + [0]
+            w.writeLE(UInt32(1005))
+            w.writeLE(UInt32(8 + bytes.count))
+            w.writeLE(UInt32(bytes.count))
+            w.writeLE(UInt32(0))
+            w.write(bytes)
         case .bitmapFlag:
             w.writeLE(UInt32(1006))
             w.writeLE(UInt32(4))
             w.writeLE(UInt32(1))
-        case .bytesPerRow(let width):
+        case .bytesPerRow(let width, let bytesPerPixel):
             w.writeLE(UInt32(1007))
             w.writeLE(UInt32(4))
-            w.writeLE(UInt32(MLECBody.bytesPerRow(width: width)))
+            w.writeLE(UInt32(MLECBody.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)))
         }
     }
 }

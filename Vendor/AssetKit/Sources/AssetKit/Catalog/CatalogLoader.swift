@@ -4,6 +4,7 @@ struct LoadedCatalog: Sendable {
     var url: URL
     var imageSets: [LoadedImageSet]
     var colorSets: [LoadedColorSet]
+    var dataSets: [LoadedDataSet] = []
     var appIcon: LoadedAppIcon?
 }
 
@@ -24,6 +25,12 @@ struct LoadedColorSet: Sendable {
     var relativePath = ""
 }
 
+struct LoadedDataSet: Sendable {
+    var name: String
+    var directory: URL
+    var contents: DataSetContents
+}
+
 struct LoadedAppIcon: Sendable {
     var name: String
     var directory: URL
@@ -31,7 +38,12 @@ struct LoadedAppIcon: Sendable {
 }
 
 struct CatalogLoader: Sendable {
-    init() {}
+    /// The devices to keep image and color entries for. Empty keeps them all.
+    var targetDevices: Set<TargetDevice>
+
+    init(targetDevices: Set<TargetDevice> = []) {
+        self.targetDevices = targetDevices
+    }
 
     func load(catalog url: URL) async throws -> LoadedCatalog {
         let fm = FileManager.default
@@ -45,25 +57,34 @@ struct CatalogLoader: Sendable {
         var imageSets: [LoadedImageSet] = []
         var colorSets: [LoadedColorSet] = []
         var appIcons: [LoadedAppIcon] = []
+        var dataSets: [LoadedDataSet] = []
 
-        try walk(url, namespace: "", relativePath: "", fileManager: fm, decoder: decoder) { entry, namespace, path in
-            let ext = entry.pathExtension
+        try walk(url, namespace: "", relativePath: "", fileManager: fm, decoder: decoder) { entry, kind, namespace, path in
             let name = namespace + entry.deletingPathExtension().lastPathComponent
-            switch ext {
-            case "imageset":
-                let contents = try decode(ImageSetContents.self, at: entry, decoder: decoder)
+            switch kind {
+            case .imageSet:
+                var contents = try decode(ImageSetContents.self, at: entry, decoder: decoder)
+                contents.images = contents.images.thinned(for: targetDevices)
+                // Like an empty color set, a set without images gets no symbol.
+                guard contents.images.contains(where: \.hasContent) else { return }
                 imageSets.append(LoadedImageSet(name: name, directory: entry, contents: contents, relativePath: path))
-            case "colorset":
-                let contents = try decode(ColorSetContents.self, at: entry, decoder: decoder)
+            case .colorSet:
+                var contents = try decode(ColorSetContents.self, at: entry, decoder: decoder)
+                // actool compiles nothing for an entry without a color, and
+                // generates no symbol for a set that's left without entries.
+                contents.colors.removeAll { $0.color == nil }
+                contents.colors = contents.colors.thinned(for: targetDevices)
+                guard !contents.colors.isEmpty else { return }
                 colorSets.append(LoadedColorSet(name: name, directory: entry, contents: contents, relativePath: path))
-            case "appiconset":
+            case .dataSet:
+                let contents = try decode(DataSetContents.self, at: entry, decoder: decoder)
+                dataSets.append(LoadedDataSet(name: name, directory: entry, contents: contents))
+            case .appIconSet:
                 guard namespace.isEmpty else { throw XCAssetCompilerError.appIconSetInNamespace(name) }
                 let contents = try decode(AppIconContents.self, at: entry, decoder: decoder)
                 appIcons.append(LoadedAppIcon(name: name, directory: entry, contents: contents))
-            default:
-                if !ext.isEmpty {
-                    throw XCAssetCompilerError.unsupportedAssetType("\(name).\(ext)")
-                }
+            case .unsupported, .otherPlatform, .group:
+                break
             }
         }
 
@@ -75,6 +96,7 @@ struct CatalogLoader: Sendable {
             url: url,
             imageSets: imageSets,
             colorSets: colorSets,
+            dataSets: dataSets,
             appIcon: appIcons.first
         )
     }
@@ -103,15 +125,15 @@ struct CatalogLoader: Sendable {
         relativePath: String,
         fileManager fm: FileManager,
         decoder: JSONDecoder,
-        visit: (URL, String, String) throws -> Void
+        visit: (URL, AssetFolderKind, String, String) throws -> Void
     ) throws {
         let children = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
         for child in children {
             let values = try child.resourceValues(forKeys: [.isDirectoryKey])
             guard values.isDirectory == true else { continue }
-            let ext = child.pathExtension
-            if ["imageset", "colorset", "appiconset"].contains(ext) {
-                try visit(child, namespace, relativePath + child.lastPathComponent)
+            let kind = AssetFolderKind(extension: child.pathExtension)
+            if kind != .group {
+                try visit(child, kind, namespace, relativePath + child.lastPathComponent)
             } else {
                 let hasContents = fm.fileExists(atPath: child.appendingPathComponent("Contents.json").path)
                 let folder = hasContents ? try decode(FolderContents.self, at: child, decoder: decoder) : nil

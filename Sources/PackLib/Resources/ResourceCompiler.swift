@@ -1,3 +1,4 @@
+import AssetKit
 import Foundation
 import XUtils
 
@@ -88,10 +89,23 @@ struct ResourceCompiler: Sendable {
         return infoPlistAdditions
     }
 
+    /// The devices the product runs on (actool's `--target-device`), from UIDeviceFamily.
+    private var targetDevices: Set<TargetDevice> {
+        let families = product.infoPlist["UIDeviceFamily"] as? [Int] ?? []
+        return Set(families.compactMap { family in
+            switch family {
+            case 1: .iphone
+            case 2: .ipad
+            default: nil
+            }
+        })
+    }
+
     @discardableResult
     private func compileAssets(_ catalogs: [URL], into directory: URL, includeAppIcon: Bool) async -> [String: any Sendable] {
         let builder = AssetCatalogBuilder(
             deploymentTarget: product.deploymentTarget,
+            targetDevices: targetDevices,
             includeAppIcon: includeAppIcon,
             warn: warn
         )

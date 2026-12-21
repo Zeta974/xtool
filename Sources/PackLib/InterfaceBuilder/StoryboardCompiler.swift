@@ -94,13 +94,17 @@ extension StoryboardCompiler {
     static func compileStoryboard(at source: URL, into directory: URL) throws -> URL {
         let files = try StoryboardCompiler(contentsOf: source).compile()
         let output = directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".storyboardc")
+        try write(files, to: output)
+        return output
+    }
+
+    static func write(_ files: [String: Data], to output: URL) throws {
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: output)
         try fileManager.createDirectory(at: output, withIntermediateDirectories: true)
         for (name, data) in files {
             try data.write(to: output.appendingPathComponent(name))
         }
-        return output
     }
 }
 

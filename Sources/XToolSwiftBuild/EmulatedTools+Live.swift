@@ -26,6 +26,8 @@ extension EmulatedTools {
             DerqTool(),
             AssetCatalogTool(),
             XCStringsEmulatedTool(),
+            StoryboardTool(),
+            DataModelCompilerTool(),
             AppIntentsMetadataTool(),
             AppIntentsTrainingTool(),
             AppShortcutStringsTool(),
