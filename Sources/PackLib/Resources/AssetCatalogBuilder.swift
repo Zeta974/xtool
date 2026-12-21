@@ -11,21 +11,37 @@ import XUtils
 /// one app icon set (single-size or per-size), and `provides-namespace` folders.
 /// Anything AssetKit can't compile (data sets, symbol sets, PDF-only images, ...) is
 /// skipped with a warning instead of failing the build.
-struct AssetCatalogBuilder: Sendable {
-    struct Output: Sendable {
+package struct AssetCatalogBuilder: Sendable {
+    package struct Output: Sendable {
         /// Keys to merge into the bundle's Info.plist (app icon, accent color, ...).
-        var infoPlistAdditions: [String: any Sendable] = [:]
+        package var infoPlistAdditions: [String: any Sendable] = [:]
+        /// Files written: loose app icon PNGs, then `Assets.car`.
+        package var outputFiles: [URL] = []
     }
 
-    var deploymentTarget: String
+    package var deploymentTarget: String
     /// Whether to compile the app icon set. Only an app's main bundle has one.
-    var includeAppIcon: Bool
-    var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
+    package var includeAppIcon: Bool
+    /// The app icon set to compile (actool's `--app-icon`); otherwise "AppIcon" or the first one.
+    package var appIconName: String?
+    package var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
+
+    package init(
+        deploymentTarget: String,
+        includeAppIcon: Bool,
+        appIconName: String? = nil,
+        warn: @escaping @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
+    ) {
+        self.deploymentTarget = deploymentTarget
+        self.includeAppIcon = includeAppIcon
+        self.appIconName = appIconName
+        self.warn = warn
+    }
 
     private static let supportedIdioms: Set<String> = ["universal", "iphone", "ipad", "ios-marketing"]
     private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "svg"]
 
-    func compile(catalogs: [URL], into directory: URL) async throws -> Output {
+    package func compile(catalogs: [URL], into directory: URL) async throws -> Output {
         let staging = try TemporaryDirectory(name: "Assets.xcassets")
         let merged = staging.url
         try Self.writeJSON(["info": ["author": "xcode", "version": 1]], to: merged.appendingPathComponent("Contents.json"))
@@ -35,7 +51,7 @@ struct AssetCatalogBuilder: Sendable {
             try stage(folder: catalog, into: merged, appIcons: &appIcons, path: catalog.lastPathComponent)
         }
 
-        if includeAppIcon, let icon = Self.pickAppIcon(appIcons) {
+        if includeAppIcon, let icon = Self.pickAppIcon(appIcons, named: appIconName) {
             if appIcons.count > 1 {
                 warn("""
                 using app icon '\(icon.deletingPathExtension().lastPathComponent)'; ignoring other app icon sets \
@@ -55,15 +71,18 @@ struct AssetCatalogBuilder: Sendable {
             result = try await compiler.compile(catalog: merged)
         }
 
-        try result.carData.write(to: directory.appendingPathComponent("Assets.car"))
-
         var output = Output()
         if let icon = result.appIconBundle {
             for file in icon.looseFiles {
-                try file.data.write(to: directory.appendingPathComponent(file.name))
+                let url = directory.appendingPathComponent(file.name)
+                try file.data.write(to: url)
+                output.outputFiles.append(url)
             }
             output.infoPlistAdditions.merge(icon.infoPlistAdditions) { $1 }
         }
+        let car = directory.appendingPathComponent("Assets.car")
+        try result.carData.write(to: car)
+        output.outputFiles.append(car)
         // Xcode's ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME and
         // ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME default to these names.
         let fileManager = FileManager.default
@@ -183,8 +202,8 @@ struct AssetCatalogBuilder: Sendable {
         }
     }
 
-    static func pickAppIcon(_ icons: [URL]) -> URL? {
-        icons.first { $0.deletingPathExtension().lastPathComponent == "AppIcon" }
+    static func pickAppIcon(_ icons: [URL], named name: String? = nil) -> URL? {
+        icons.first { $0.deletingPathExtension().lastPathComponent == (name ?? "AppIcon") }
             ?? icons.min { $0.lastPathComponent < $1.lastPathComponent }
     }
 
