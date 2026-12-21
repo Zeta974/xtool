@@ -14,8 +14,7 @@ enum CSIWriter {
         scaleFactor: UInt32,
         templateMode: TemplateRenderingMode = .automatic
     ) -> Data {
-        let gray = body.grayPixels
-        let bytesPerPixel = gray == nil ? 4 : 2
+        let (pixels, bytesPerPixel, pixelFormat, colorSpace) = storedPixels(of: body)
         let tvl = CSITVL.encode([
             body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height),
             .alignedRect(width: body.width, height: body.height, insets: body.alignment),
@@ -29,7 +28,7 @@ enum CSIWriter {
         let payload = MLECBody.encode(
             width: body.width,
             height: body.height,
-            pixels: gray ?? body.pixelsBGRA,
+            pixels: pixels,
             bytesPerPixel: bytesPerPixel,
             pixelMode: body.kind == .appIcon && body.isOpaque ? .opaque : .alpha
         )
@@ -58,8 +57,8 @@ enum CSIWriter {
             width: body.width,
             height: body.height,
             scaleFactor: scaleFactor,
-            pixelFormat: gray == nil ? CSIHeader.pixelFormatARGB : CSIHeader.pixelFormatGA8,
-            colorSpace: gray == nil ? UInt32(body.colorSpaceID) : CSIHeader.colorSpaceGray,
+            pixelFormat: pixelFormat,
+            colorSpace: colorSpace,
             layoutValue: body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue,
             name: body.renditionName,
             tvlLength: UInt32(tvl.count),
@@ -67,6 +66,20 @@ enum CSIWriter {
             renditionLength: UInt32(payload.count)
         )
         return header + tvl + payload
+    }
+
+    /// A bitmap's bytes as actool stores them: the wide copy as is, an all-gray image as
+    /// gray and alpha, anything else as BGRA.
+    private static func storedPixels(
+        of body: BitmapBody
+    ) -> (pixels: [UInt8], bytesPerPixel: Int, pixelFormat: UInt32, colorSpace: UInt32) {
+        if let wide = body.widePixels {
+            return (wide, 8, CSIHeader.pixelFormatRGBW, CSIHeader.colorSpaceExtendedSRGB)
+        }
+        if let gray = body.grayPixels {
+            return (gray, 2, CSIHeader.pixelFormatGA8, CSIHeader.colorSpaceGray)
+        }
+        return (body.pixelsBGRA, 4, CSIHeader.pixelFormatARGB, UInt32(body.colorSpaceID))
     }
 
     /// Preserved-source rendition for `.svg`, `.pdf` and `.jpg`. The CSI header is

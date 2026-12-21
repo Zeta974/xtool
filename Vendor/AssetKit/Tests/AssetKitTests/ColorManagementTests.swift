@@ -38,4 +38,63 @@ struct ColorManagementTests {
         #expect(SourceColor(iccProfile: nil, gamma: 0.45455, hasSRGBChunk: false).isSRGB)
         #expect(SourceColor(iccProfile: nil, gamma: 0.55556, hasSRGBChunk: true).isSRGB)
     }
+
+    /// Colors of the AppIconProbe Display P3 icon and what Xcode 26.6 stored for them:
+    /// the 8-bit sRGB copy and the bits of the half floats in the 16-bit one.
+    private static let wideCases: [(source: [UInt16], bytes: [UInt8], halves: [UInt16])] = [
+        ([215, 119, 55], [230, 113, 31], [15158, 14096, 12252]),
+        ([27, 5, 86], [30, 3, 90], [12184, 8832, 13731]),
+        ([57, 227, 68], [0, 231, 8], [46633, 15166, 10248]),
+        ([134, 111, 30], [138, 110, 0], [14424, 14053, 43224]),
+        ([114, 243, 80], [14, 247, 32], [11016, 15292, 12290]),
+    ]
+
+    @Test("Display P3 becomes extended sRGB with Xcode's rounding", arguments: wideCases.indices)
+    func displayP3(index: Int) throws {
+        let item = Self.wideCases[index]
+        let matrix = [[0.51512, 0.29198, 0.1571], [0.2412, 0.69225, 0.06657], [-0.00105, 0.04189, 0.78407]]
+        var tag = Data("para".utf8) + Data([0, 0, 0, 0, 0, 3, 0, 0])
+        for value in [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045] {
+            withUnsafeBytes(of: Int32((value * 65536).rounded()).bigEndian) { tag.append(contentsOf: $0) }
+        }
+        let curve = try #require(ToneCurve([UInt8](tag)[...]))
+        let converter = ExtendedSRGBConverter(toXYZ: matrix, curves: [curve, curve, curve])
+        #expect(converter.isWide)
+        let color = converter.convert(item.source[0] * 257, item.source[1] * 257, item.source[2] * 257)
+        let channels = [color.red, color.green, color.blue]
+        #expect(channels.map(ExtendedSRGBConverter.byte) == item.bytes)
+        #expect(channels.map { ExtendedSRGBConverter.halfBits(Float($0) / 4096) } == item.halves)
+    }
+
+    @Test("Half floats round to nearest even, also below the normal range")
+    func halfFloats() {
+        let cases: [(Float, UInt16)] = [
+            (0, 0), (1, 0x3C00), (-1, 0xBC00), (0.5, 0x3800), (0x1p-14, 0x0400), (0x1p-24, 1), (0x1.8p-24, 2),
+            (1 + 0x1p-11, 0x3C00), (1 + 0x1.8p-10, 0x3C02), (2 - 0x1p-12, 0x4000),
+        ]
+        for (value, bits) in cases {
+            #expect(ExtendedSRGBConverter.halfBits(value) == bits, "\(value)")
+        }
+    }
+
+    @Test("A wide profile adds a 16-bit copy for P3 displays, unless the entry is for one gamut")
+    func wideCopy() throws {
+        func gamuts(_ file: String, entry: Gamut?) throws -> [String] {
+            let url = try #require(Bundle.module.url(forResource: "Fixtures/ColorManaged/" + file, withExtension: nil))
+            let context = PNGSource.Context(
+                assetName: "a", idiom: .universal, appearance: 0, gamut: entry, filename: file, kind: .image
+            )
+            return try PNGSource.renditions(bytes: Data(contentsOf: url), context: context).map { rendition in
+                guard case .bitmap(let body) = rendition.body else { return "?" }
+                return "\(rendition.gamut?.rawValue ?? "-") \(body.widePixels.map { $0.count / 1024 } ?? 4)"
+            }
+        }
+        #expect(try gamuts("p3.png", entry: nil) == ["sRGB 4", "display-P3 8"])
+        #expect(try gamuts("adobe.png", entry: nil) == ["sRGB 4", "display-P3 8"])
+        #expect(try gamuts("p3.png", entry: .displayP3) == ["display-P3 8"])
+        #expect(try gamuts("p3.png", entry: .sRGB) == ["sRGB 4"])
+        // actool makes no wide copy for a gAMA chunk or a gray profile.
+        #expect(try gamuts("gamma.png", entry: nil) == ["sRGB 4"])
+        #expect(try gamuts("grayicc.png", entry: nil) == ["sRGB 4"])
+    }
 }

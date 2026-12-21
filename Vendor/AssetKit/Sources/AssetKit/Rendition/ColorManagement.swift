@@ -14,8 +14,8 @@ import Foundation
 enum SourceColor: Sendable {
     /// Pixels are sRGB already.
     case sRGB
-    /// `toXYZ` maps linear RGB to PCS XYZ (D50); `curves` decode each channel.
-    case rgb(toXYZ: [[Double]], curves: [ToneCurve])
+    /// An RGB matrix profile.
+    case rgb(ExtendedSRGBConverter)
     /// A gray profile's tone curve: gray decodes to luminance Y.
     case gray(ToneCurve)
     /// A PNG gAMA chunk: stored value = linear ^ gamma.
@@ -38,48 +38,40 @@ enum SourceColor: Sendable {
         return false
     }
 
-    /// Converts one pixel (components 0...1, unpremultiplied) to sRGB, unclipped:
-    /// values outside 0...1 are colors sRGB can't show.
-    func toSRGB(red: Double, green: Double, blue: Double) -> (Double, Double, Double) {
+    /// Converts one pixel (16-bit components, unpremultiplied) to 8-bit sRGB, clipping
+    /// colors sRGB can't show.
+    func toSRGB(_ red: UInt16, _ green: UInt16, _ blue: UInt16) -> (UInt8, UInt8, UInt8) {
+        func byte(_ linear: Double) -> UInt8 {
+            UInt8((min(max(Self.encodeSRGB(linear), 0), 1) * 255).rounded())
+        }
+        func unit(_ value: UInt16) -> Double { Double(value) / 65535 }
         switch self {
         case .sRGB:
-            return (red, green, blue)
+            return (UInt8(red >> 8), UInt8(green >> 8), UInt8(blue >> 8))
         case .gamma(let gamma):
-            let decode = { (v: Double) in Self.signedPow(v, 1 / gamma) }
-            return (Self.encodeSRGB(decode(red)), Self.encodeSRGB(decode(green)), Self.encodeSRGB(decode(blue)))
+            func decode(_ value: UInt16) -> Double { pow(unit(value), 1 / gamma) }
+            return (byte(decode(red)), byte(decode(green)), byte(decode(blue)))
         case .gray(let curve):
             // Gray is luminance: same value in all three sRGB channels.
-            let r = Self.encodeSRGB(curve.decode(red))
-            let g = Self.encodeSRGB(curve.decode(green))
-            let b = Self.encodeSRGB(curve.decode(blue))
-            return (r, g, b)
-        case .rgb(let toXYZ, let curves):
-            let lin = [curves[0].decode(red), curves[1].decode(green), curves[2].decode(blue)]
-            let xyz = Self.multiply(toXYZ, lin)
-            let srgb = Self.multiply(Self.xyzD50ToSRGB, xyz)
-            return (Self.encodeSRGB(srgb[0]), Self.encodeSRGB(srgb[1]), Self.encodeSRGB(srgb[2]))
+            return (
+                byte(curve.decode(unit(red))), byte(curve.decode(unit(green))), byte(curve.decode(unit(blue)))
+            )
+        case .rgb(let converter):
+            let color = converter.convert(red, green, blue)
+            return (
+                ExtendedSRGBConverter.byte(color.red), ExtendedSRGBConverter.byte(color.green),
+                ExtendedSRGBConverter.byte(color.blue)
+            )
         }
     }
 
     // MARK: - sRGB
-
-    /// sRGB primaries adapted to D50 (Bradford), as in ICC sRGB profiles, inverted:
-    /// PCS XYZ to linear sRGB.
-    static let xyzD50ToSRGB: [[Double]] = invert([
-        [0.4360747, 0.3850649, 0.1430804],
-        [0.2225045, 0.7168786, 0.0606169],
-        [0.0139322, 0.0971045, 0.7141733],
-    ])
 
     /// sRGB transfer function, mirrored for negative values (extended sRGB).
     static func encodeSRGB(_ v: Double) -> Double {
         let a = abs(v)
         let e = a <= 0.0031308 ? 12.92 * a : 1.055 * pow(a, 1 / 2.4) - 0.055
         return v < 0 ? -e : e
-    }
-
-    static func signedPow(_ v: Double, _ p: Double) -> Double {
-        v < 0 ? -pow(-v, p) : pow(v, p)
     }
 
     // MARK: - ICC
@@ -106,7 +98,7 @@ enum SourceColor: Sendable {
            let rc = tags["rTRC"].flatMap(ToneCurve.init), let gc = tags["gTRC"].flatMap(ToneCurve.init),
            let bc = tags["bTRC"].flatMap(ToneCurve.init) {
             let matrix = (0..<3).map { row in [r[row], g[row], b[row]] }
-            return .rgb(toXYZ: matrix, curves: [rc, gc, bc])
+            return .rgb(ExtendedSRGBConverter(toXYZ: matrix, curves: [rc, gc, bc]))
         }
         if colorSpace == 0x4752_4159, let k = tags["kTRC"].flatMap(ToneCurve.init) {
             return .gray(k)
@@ -126,10 +118,6 @@ enum SourceColor: Sendable {
     }
 
     // MARK: - Matrices
-
-    static func multiply(_ m: [[Double]], _ v: [Double]) -> [Double] {
-        m.map { row in row[0] * v[0] + row[1] * v[1] + row[2] * v[2] }
-    }
 
     static func invert(_ m: [[Double]]) -> [[Double]] {
         let a = m[0][0], b = m[0][1], c = m[0][2]

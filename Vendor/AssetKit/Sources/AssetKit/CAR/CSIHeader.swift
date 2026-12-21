@@ -15,6 +15,9 @@ enum CSIHeader {
     /// bytes B,G,R,A. The pixel encoding is in BGRA byte order in memory.
     static let pixelFormatARGB: UInt32 = 0x41524742
 
+    /// `pixelFormat` = 'RGBW': half-float RGBA in extended sRGB.
+    static let pixelFormatRGBW: UInt32 = 0x5247_4257
+    static let colorSpaceExtendedSRGB: UInt32 = 4
     /// `pixelFormat` = 'GA8 ' (trailing space): a gray and an alpha byte per pixel.
     static let pixelFormatGA8: UInt32 = 0x4741_3820
 

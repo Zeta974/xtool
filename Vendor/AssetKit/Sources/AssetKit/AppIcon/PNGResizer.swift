@@ -13,11 +13,15 @@ enum PNGResizer {
         var height: Int
         /// Premultiplied sRGB BGRA, top row first.
         var pixels: [UInt8]
+        /// See `BitmapBody.widePixels`. Not scaled: only the master's own rendition has it.
+        var widePixels: [UInt8]?
     }
 
     static func decode(_ data: Data) throws -> Bitmap {
-        let (width, height, pixels) = try PNGSource.decodeBGRA(data)
-        return Bitmap(width: Int(width), height: Int(height), pixels: pixels)
+        let image = try PNGSource.decode(data)
+        return Bitmap(
+            width: Int(image.width), height: Int(image.height), pixels: image.pixelsBGRA, widePixels: image.widePixels
+        )
     }
 
     static func resize(_ source: Bitmap, width: Int, height: Int) -> Bitmap {

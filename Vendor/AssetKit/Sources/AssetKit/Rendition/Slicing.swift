@@ -22,7 +22,8 @@ struct Slicing: Sendable, Equatable {
         _ resizing: ImageSetContents.Resizing,
         width: UInt32,
         height: UInt32,
-        pixels: [UInt8]
+        pixels: [UInt8],
+        bytesPerPixel: Int = 4
     ) -> (slicing: Slicing, width: UInt32, height: UInt32, pixels: [UInt8])? {
         let insets = resizing.capInsets ?? .init()
         let tile = resizing.center?.mode == "tile"
@@ -41,11 +42,11 @@ struct Slicing: Sendable, Equatable {
         let columns = horizontal ? Array(0..<left + centerW) + Array(w - right..<w) : Array(0..<w)
         let rows = vertical ? Array(0..<top + centerH) + Array(h - bottom..<h) : Array(0..<h)
         var out = [UInt8]()
-        out.reserveCapacity(columns.count * rows.count * 4)
+        out.reserveCapacity(columns.count * rows.count * bytesPerPixel)
         for y in rows {
             for x in columns {
-                let o = (y * w + x) * 4
-                out.append(contentsOf: pixels[o..<o + 4])
+                let o = (y * w + x) * bytesPerPixel
+                out.append(contentsOf: pixels[o..<o + bytesPerPixel])
             }
         }
         let outW = UInt32(columns.count), outH = UInt32(rows.count)

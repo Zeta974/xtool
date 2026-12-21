@@ -29,7 +29,7 @@ enum ImageRenderer {
                     idiom: image.idiom,
                     scale: image.scale,
                     appearance: appearance,
-                    gamut: image.displayGamut ?? .sRGB,
+                    gamut: image.displayGamut,
                     filename: filename,
                     kind: .image
                 )
@@ -83,6 +83,9 @@ enum ImageRenderer {
         guard case .bitmap(var body) = rendition.body else { return rendition }
         if let resizing = image.resizing,
            let sliced = Slicing.apply(resizing, width: body.width, height: body.height, pixels: body.pixelsBGRA) {
+            body.widePixels = body.widePixels.flatMap {
+                Slicing.apply(resizing, width: body.width, height: body.height, pixels: $0, bytesPerPixel: 8)?.pixels
+            }
             body.width = sliced.width
             body.height = sliced.height
             body.pixelsBGRA = sliced.pixels
@@ -97,31 +100,38 @@ enum ImageRenderer {
     }
 
     static func appIconRenditions(for appIcon: LoadedAppIcon, files: [IconFile]) -> [Rendition] {
-        files.map { file in
-            let scale: Scale = switch file.scale {
-            case 2: .x2
-            case 3: .x3
-            default: .x1
-            }
-            return Rendition(
-                name: appIcon.name,
-                idiom: file.idiom,
-                scale: scale,
-                appearance: 0,
-                gamut: .sRGB,
-                body: .bitmap(BitmapBody(
-                    width: UInt32(file.image.width),
-                    height: UInt32(file.image.height),
-                    pixelsBGRA: file.image.pixels,
-                    colorSpaceID: Gamut.sRGB.colorSpaceID,
-                    kind: .appIcon,
-                    iconIndex: file.iconIndex ?? iconIndex(idiom: file.idiom, pointSize: file.pointSize),
-                    // actool uses the source filename here, not the asset name; the per-file
-                    // outputName ("AppIcon60x60") is only for CFBundleIconFiles.
-                    renditionName: file.sourceName
-                ))
-            )
+        files.flatMap { file in
+            [Gamut.sRGB, .displayP3].compactMap { appIconRendition(for: appIcon, file: file, gamut: $0) }
         }
+    }
+
+    /// The icon's 8-bit sRGB rendition or, for a wide-color source, its 16-bit one for P3 displays.
+    private static func appIconRendition(for appIcon: LoadedAppIcon, file: IconFile, gamut: Gamut) -> Rendition? {
+        guard gamut == .sRGB || file.image.widePixels != nil else { return nil }
+        let scale: Scale = switch file.scale {
+        case 2: .x2
+        case 3: .x3
+        default: .x1
+        }
+        return Rendition(
+            name: appIcon.name,
+            idiom: file.idiom,
+            scale: scale,
+            appearance: 0,
+            gamut: gamut,
+            body: .bitmap(BitmapBody(
+                width: UInt32(file.image.width),
+                height: UInt32(file.image.height),
+                pixelsBGRA: file.image.pixels,
+                widePixels: gamut == .displayP3 ? file.image.widePixels : nil,
+                colorSpaceID: Gamut.sRGB.colorSpaceID,
+                kind: .appIcon,
+                iconIndex: file.iconIndex ?? iconIndex(idiom: file.idiom, pointSize: file.pointSize),
+                // actool uses the source filename here, not the asset name; the per-file
+                // outputName ("AppIcon60x60") is only for CFBundleIconFiles.
+                renditionName: file.sourceName
+            ))
+        )
     }
 
     /// See `BitmapBody.iconIndex`.

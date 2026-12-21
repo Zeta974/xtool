@@ -23,47 +23,82 @@ enum PNGSource {
         var idiom: Idiom
         var scale: Scale?
         var appearance: UInt16
-        var gamut: Gamut
+        /// The entry's display gamut, if it is for one only.
+        var gamut: Gamut?
         var filename: String
         var kind: BitmapBody.Kind
     }
 
+    /// The image's renditions: 8-bit sRGB, plus a 16-bit one keyed for P3 displays when the
+    /// file's color profile is wider than sRGB. An entry for one display gamut only gets its own.
     static func renditions(bytes: Data, context: Context) throws -> [Rendition] {
-        let (width, height, bgra) = try decodeBGRA(bytes)
-        return [Rendition(
-            name: context.assetName,
-            idiom: context.idiom,
-            scale: context.scale,
-            appearance: context.appearance,
-            gamut: context.gamut,
-            body: .bitmap(BitmapBody(
-                width: width,
-                height: height,
-                pixelsBGRA: bgra,
-                colorSpaceID: context.gamut.colorSpaceID,
-                kind: context.kind,
-                renditionName: context.filename
-            ))
-        )]
+        let image = try decode(bytes)
+        let body = BitmapBody(
+            width: image.width,
+            height: image.height,
+            pixelsBGRA: image.pixelsBGRA,
+            colorSpaceID: Gamut.sRGB.colorSpaceID,
+            kind: context.kind,
+            renditionName: context.filename
+        )
+        func rendition(_ body: BitmapBody, gamut: Gamut) -> Rendition {
+            Rendition(
+                name: context.assetName,
+                idiom: context.idiom,
+                scale: context.scale,
+                appearance: context.appearance,
+                gamut: gamut,
+                body: .bitmap(body)
+            )
+        }
+        guard let widePixels = image.widePixels, context.gamut != .sRGB else {
+            return [rendition(body, gamut: context.gamut ?? .sRGB)]
+        }
+        var wide = body
+        wide.widePixels = widePixels
+        let wideRendition = rendition(wide, gamut: .displayP3)
+        return context.gamut == .displayP3 ? [wideRendition] : [rendition(body, gamut: .sRGB), wideRendition]
+    }
+
+    struct DecodedImage {
+        var width: UInt32
+        var height: UInt32
+        /// Premultiplied 8-bit sRGB.
+        var pixelsBGRA: [UInt8]
+        /// See `BitmapBody.widePixels`; nil unless the file's color profile is wider than sRGB.
+        var widePixels: [UInt8]?
     }
 
     /// Decode PNG bytes to BGRA-premultiplied pixels. Shared with SVGSource's
     /// rasterised fanout, which feeds PNG bytes returned by the SVG rasteriser
     /// straight through this path.
     static func decodeBGRA(_ bytes: Data) throws -> (UInt32, UInt32, [UInt8]) {
+        let image = try decode(bytes)
+        return (image.width, image.height, image.pixelsBGRA)
+    }
+
+    static func decode(_ bytes: Data) throws -> DecodedImage {
         var blob = MemoryBytestream(bytes: [UInt8](bytes))
         let image = try PNG.Image.decompress(stream: &blob)
-        let width = UInt32(image.size.x)
-        let height = UInt32(image.size.y)
         let metadata = image.metadata
         let source = SourceColor(
             iccProfile: metadata.colorProfile?.profile,
             gamma: metadata.gamma.map { Double($0.value.points) / 100_000 },
             hasSRGBChunk: metadata.colorRendering != nil
         )
-        if !source.isSRGB {
-            return (width, height, convertedBGRA(image, from: source))
+        var out = DecodedImage(width: UInt32(image.size.x), height: UInt32(image.size.y), pixelsBGRA: [])
+        if source.isSRGB {
+            out.pixelsBGRA = untouchedBGRA(image)
+        } else {
+            out.pixelsBGRA = convertedBGRA(image, from: source)
+            if case .rgb(let converter) = source, converter.isWide {
+                out.widePixels = widePixels(image, converter: converter)
+            }
         }
+        return out
+    }
+
+    private static func untouchedBGRA(_ image: PNG.Image) -> [UInt8] {
         let rgba: [PNG.RGBA<UInt8>] = image.unpack(as: PNG.RGBA<UInt8>.self)
         var out = [UInt8](repeating: 0, count: rgba.count * 4)
         for i in 0..<rgba.count {
@@ -78,7 +113,7 @@ enum PNGSource {
             out[base + 2] = r
             out[base + 3] = px.a
         }
-        return (width, height, out)
+        return out
     }
 
     /// Converts a PNG with an ICC profile or gAMA chunk to premultiplied sRGB BGRA,
@@ -89,7 +124,6 @@ enum PNGSource {
         // Pixels repeat a lot (flat colors, gradients' steps): cache conversions.
         var cache: [UInt64: (UInt8, UInt8, UInt8)] = [:]
         var out = [UInt8](repeating: 0, count: rgba.count * 4)
-        func byte(_ v: Double) -> UInt8 { UInt8((min(max(v, 0), 1) * 255).rounded()) }
         for i in 0..<rgba.count {
             let px = rgba[i]
             let key = UInt64(px.r) << 32 | UInt64(px.g) << 16 | UInt64(px.b)
@@ -97,8 +131,7 @@ enum PNGSource {
             if let hit = cache[key] {
                 rgb = hit
             } else {
-                let c = source.toSRGB(red: Double(px.r) / 65535, green: Double(px.g) / 65535, blue: Double(px.b) / 65535)
-                rgb = (byte(c.0), byte(c.1), byte(c.2))
+                rgb = source.toSRGB(px.r, px.g, px.b)
                 cache[key] = rgb
             }
             let a = UInt16(px.a >> 8)
@@ -109,5 +142,30 @@ enum PNGSource {
             out[base + 3] = UInt8(a)
         }
         return out
+    }
+
+    /// The 16-bit copy: premultiplied half-float RGBA in extended sRGB.
+    private static func widePixels(_ image: PNG.Image, converter: ExtendedSRGBConverter) -> [UInt8] {
+        let rgba: [PNG.RGBA<UInt16>] = image.unpack(as: PNG.RGBA<UInt16>.self)
+        var cache: [UInt64: UInt64] = [:]
+        var out: [UInt64] = []
+        out.reserveCapacity(rgba.count)
+        for px in rgba {
+            let key = UInt64(px.r) << 48 | UInt64(px.g) << 32 | UInt64(px.b) << 16 | UInt64(px.a)
+            if let hit = cache[key] {
+                out.append(hit)
+                continue
+            }
+            let color = converter.convert(px.r, px.g, px.b)
+            let alpha = Float(px.a) / 65535
+            func half(_ value: Int32) -> UInt64 {
+                UInt64(ExtendedSRGBConverter.halfBits(Float(value) / 4096 * alpha))
+            }
+            let pixel = half(color.red) | half(color.green) << 16 | half(color.blue) << 32
+                | UInt64(ExtendedSRGBConverter.halfBits(alpha)) << 48
+            cache[key] = pixel.littleEndian
+            out.append(pixel.littleEndian)
+        }
+        return out.withUnsafeBytes { Array($0) }
     }
 }

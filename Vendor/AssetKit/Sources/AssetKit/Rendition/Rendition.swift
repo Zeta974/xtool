@@ -36,6 +36,9 @@ struct BitmapBody: Sendable {
     var width: UInt32
     var height: UInt32
     var pixelsBGRA: [UInt8]
+    /// Set for the 16-bit copy of a wide-color image: premultiplied half-float RGBA in
+    /// extended sRGB, stored instead of `pixelsBGRA` (which then only tells opacity).
+    var widePixels: [UInt8]?
     var colorSpaceID: UInt8
     var kind: Kind
     /// True iff this bitmap was rasterised from a vector source (SVG, PDF)
