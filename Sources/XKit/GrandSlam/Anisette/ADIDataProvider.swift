@@ -16,6 +16,17 @@ public protocol RawADIProvider: Sendable {
         routingInfo: inout UInt64,
         provisioningInfo: Data
     ) async throws -> (machineID: Data, otp: Data)
+
+    /// Stored with the provisioning: a change makes xtool provision again (and log in again).
+    var providerID: String { get }
+
+    /// The X-Apple-I-MD-LU header for this identity, or nil for xtool's default.
+    func localUserID(for uid: UUID) -> String?
+}
+
+extension RawADIProvider {
+    public var providerID: String { "mac-omnisette" }
+    public func localUserID(for uid: UUID) -> String? { nil }
 }
 
 public struct ClientInfoWithUserAgent: Sendable {
@@ -49,7 +60,15 @@ private struct UnimplementedRawADIProvider: RawADIProvider {
 
 private enum RawADIProviderDependencyKey: DependencyKey {
     static let testValue: RawADIProvider = UnimplementedRawADIProvider()
-    static let liveValue: RawADIProvider = OmnisetteADIProvider()
+    static let liveValue: RawADIProvider = {
+        #if os(macOS) || os(Linux) || os(Android)
+        // XTL_ANISETTE=local: make anisette on this machine, no server (see LocalADIProvider)
+        if ProcessInfo.processInfo.environment["XTL_ANISETTE"] == "local" {
+            return LocalADIProvider()
+        }
+        #endif
+        return OmnisetteADIProvider()
+    }()
 }
 
 extension DependencyValues {
@@ -89,6 +108,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
 
     public init() {
         @Dependency(\.keyValueStorage) var storage
+        @Dependency(\.rawADIProvider) var rawProvider
 
         if let localUserUIDString = try? storage.string(forKey: Self.localUserUIDKey),
            let localUserUID = UUID(uuidString: localUserUIDString) {
@@ -98,14 +118,15 @@ public struct ADIDataProvider: AnisetteDataProvider {
             try? storage.setString(localUserUID.uuidString, forKey: Self.localUserUIDKey)
             self.localUserUID = localUserUID
         }
-        // localUserID = SHA256(local user UID)
-        self.localUserID = SHA256.hash(data: Data(localUserUID.uuidString.utf8))
-            .map { String(format: "%02X", $0) }
-            .joined()
+        // localUserID = SHA256(local user UID), unless the provider has its own
+        self.localUserID = rawProvider.localUserID(for: localUserUID)
+            ?? SHA256.hash(data: Data(localUserUID.uuidString.utf8))
+                .map { String(format: "%02X", $0) }
+                .joined()
 
-        if (try? storage.string(forKey: Self.providerIDKey)) != Self.providerID {
+        if (try? storage.string(forKey: Self.providerIDKey)) != rawProvider.providerID {
             self.resetProvisioning()
-            try? storage.setString(Self.providerID, forKey: Self.providerIDKey)
+            try? storage.setString(rawProvider.providerID, forKey: Self.providerIDKey)
         }
     }
 
@@ -240,11 +261,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
         try? storage.setString(nil, forKey: Self.routingInfoKey)
     }
 
-    private static var providerID: String? {
-        "mac-omnisette"
-    }
-
-    public var providerID: String? { Self.providerID }
+    public var providerID: String? { rawProvider.providerID }
 
     public func provisioningData() -> ProvisioningData? {
         guard let provisioningInfo = try? storage.data(forKey: Self.provisioningKey),
@@ -262,10 +279,17 @@ public struct ADIDataProvider: AnisetteDataProvider {
         if let provisioningInfo = try storage.data(forKey: Self.provisioningKey),
                   let routingInfoString = try storage.string(forKey: Self.routingInfoKey),
                   let routingInfo = UInt64(routingInfoString) {
-            return try await fetchAnisetteData(
-                routingInfo: routingInfo,
-                provisioningInfo: provisioningInfo
-            )
+            do {
+                return try await fetchAnisetteData(
+                    routingInfo: routingInfo,
+                    provisioningInfo: provisioningInfo
+                )
+            } catch is OmnisetteADIProvider.ServerError {
+                // Every server refused to make headers from the stored provisioning (made with a
+                // server that is gone, or no longer valid): provision again, once.
+                try? storage.setData(nil, forKey: Self.provisioningKey)
+                try? storage.setString(nil, forKey: Self.routingInfoKey)
+            }
         }
 
         let (rinfo, data) = try await provision()

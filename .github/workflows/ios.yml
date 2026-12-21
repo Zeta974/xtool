@@ -1,7 +1,7 @@
 name: Build libraries for iOS
 
 # Builds the libraries an iOS version of xtool links in-process (XKit, PackLib,
-# XcodeProjects) for iPhone, so changes that break them on iOS show up early.
+# XcodeProjects, and SwiftBuild with xtool's PIF conversion) for iPhone, so changes that break them on iOS show up early.
 on:
   push:
     branches-ignore:
@@ -9,6 +9,7 @@ on:
     paths:
       - 'Sources/**'
       - 'Vendor/**'
+      - 'iOS/**'
       - 'Package.swift'
       - 'Package.resolved'
       - '.github/workflows/ios.yml'
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: [XKit, PackLib]
+        product: [XKit, PackLib, XPIF, XcodePIFConversion, SwiftBuild, SWBBuildService]
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +37,9 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
           swift --version
+
+      - name: Patch dependencies for iOS
+        run: ./iOS/prepare-deps.sh .
 
       # SwiftPM rather than xcodebuild: rcodesign ships as a static-library artifact
       # bundle, which SwiftPM reads but Xcode 26's build system does not.
