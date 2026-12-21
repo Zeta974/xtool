@@ -27,6 +27,10 @@ jobs:
           docker compose run --build -e XTL_CI=1 xtool bash -c \
             "swift build --product xtool && .build/debug/xtool --help && swift test"
   build-macos:
+    # Needs upstream's self-hosted xcode-27 runners (xtool needs Swift 6.4 / Xcode 27,
+    # which GitHub's Mac runners don't have yet). On the fork they never start, so skip
+    # it there: ios.yml builds XKit and PackLib for iOS on GitHub's runners instead.
+    if: github.repository == 'xtool-org/xtool'
     runs-on: xcode-27
     steps:
       - name: Checkout
@@ -39,6 +43,10 @@ jobs:
         run: |
           swift test
   build-ios:
+    # Needs upstream's self-hosted xcode-27 runners (xtool needs Swift 6.4 / Xcode 27,
+    # which GitHub's Mac runners don't have yet). On the fork they never start, so skip
+    # it there: ios.yml builds XKit and PackLib for iOS on GitHub's runners instead.
+    if: github.repository == 'xtool-org/xtool'
     runs-on: xcode-27
     steps:
       - name: Checkout

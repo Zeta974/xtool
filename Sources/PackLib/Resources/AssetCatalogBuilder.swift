@@ -6,7 +6,8 @@ import XUtils
 /// Xcode's `actool` does for a target, using the open-source AssetKit compiler so it works
 /// on Linux and Android.
 ///
-/// Supported: image sets (PNG, JPEG, SVG; 1x/2x/3x; light/dark; sRGB/P3), color sets,
+/// Supported: image sets (PNG, JPEG, SVG; 1x/2x/3x; light/dark; sRGB/P3), color sets
+/// (including colors that point at a system color such as systemTealColor),
 /// one app icon set (single-size or per-size), and `provides-namespace` folders.
 /// Anything AssetKit can't compile (data sets, symbol sets, PDF-only images, ...) is
 /// skipped with a warning instead of failing the build.
