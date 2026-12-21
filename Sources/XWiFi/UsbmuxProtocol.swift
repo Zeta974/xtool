@@ -86,11 +86,11 @@ extension UsbmuxPacket {
 /// 2.1.1 (Linux distros, Termux) copies the bytes as-is and libimobiledevice then reads
 /// them as a native `sockaddr`, so on Linux/Android the native layout is what works.
 /// Newer libusbmuxd converts from the BSD layout instead.
-enum SockaddrLayout: String, CaseIterable, Sendable {
+package enum SockaddrLayout: String, CaseIterable, Sendable {
     case native
     case bsd
 
-    static let lockdownPort: UInt16 = 62078
+    package static let lockdownPort: UInt16 = 62078
 
     /// Encodes `address` as a 128-byte `sockaddr_storage`-sized blob.
     func encode(_ address: SocketAddress) -> [UInt8]? {

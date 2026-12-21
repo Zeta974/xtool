@@ -48,7 +48,8 @@ enum DeviceDiscovery {
         let deadline = start + timeout
         var round = 0
         while NIODeadline.now() < deadline {
-            try await send(channel, to: group, questions: [(service, .ptr)])
+            // iOS apps can't multicast without a special entitlement; the unicast sweep still works.
+            try? await send(channel, to: group, questions: [(service, .ptr)])
             // Unicast sweep on the first round and then every few rounds; it's ~250 packets.
             if round % 4 == 0 {
                 for host in neighbours {
@@ -59,7 +60,7 @@ enum DeviceDiscovery {
             // Hosts we know the name of but not the address of.
             let unresolved = collected.withLockedValue { $0.unresolvedHosts }
             if !unresolved.isEmpty {
-                try await send(channel, to: group, questions: unresolved.flatMap { [($0, .a), ($0, .aaaa)] })
+                try? await send(channel, to: group, questions: unresolved.flatMap { [($0, .a), ($0, .aaaa)] })
             }
             // Answers come fast; query often at first, then back off.
             let pause: UInt64 = round < 4 ? 250_000_000 : 750_000_000

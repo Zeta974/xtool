@@ -5,6 +5,7 @@ import NIOPosix
 import SwiftyMobileDevice
 import XKit
 import XUtils
+import XWiFi
 
 struct WiFiCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(

@@ -104,7 +104,8 @@ public actor Connection {
         client = try LockdownClient(device: device, label: Self.label, performHandshake: true)
 
         #if os(iOS)
-        isNetworkDevice = false
+        // An iPhone can only reach other devices (and itself) over the network.
+        isNetworkDevice = true
         progress(3/4)
         heartbeatHandler = try await HeartbeatHandler(device: device, client: client)
         #else
@@ -185,6 +186,8 @@ private actor WeakPool<Key: Hashable & SendableMetatype, Value: AnyObject & Send
                 pendingValues[key] = nil
                 return .success(connection)
             } catch {
+                // let the next caller try again
+                pendingValues[key] = nil
                 return .failure(error)
             }
         }

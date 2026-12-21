@@ -32,6 +32,11 @@ extension RawADIProvider {
 public struct ClientInfoWithUserAgent: Sendable {
     public let clientInfo: String
     public let akdUserAgent: String
+
+    /// The Mac client info to send. Since December 2026 Apple's login answers HTTP 503 to every
+    /// request whose client info says `<macOS;...>` (any version, any anisette), while the older
+    /// `<Mac OS X;...>` form is still served.
+    static let macClientInfo = "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
 }
 
 private struct UnimplementedRawADIProvider: RawADIProvider {

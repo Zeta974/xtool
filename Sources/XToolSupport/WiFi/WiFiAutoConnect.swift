@@ -1,6 +1,7 @@
 import Foundation
 import NIOCore
 import XUtils
+import XWiFi
 
 /// Connects to remembered Wi-Fi devices automatically, like Xcode does with devices
 /// set to "Connect via network".

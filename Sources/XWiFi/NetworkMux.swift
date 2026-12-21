@@ -5,18 +5,18 @@ import NIOConcurrencyHelpers
 import XUtils
 
 /// A device that ``NetworkMux`` exposes to usbmuxd clients.
-struct NetworkMuxDevice: Sendable {
-    var id: Int
-    var udid: String
+package struct NetworkMuxDevice: Sendable {
+    package var id: Int
+    package var udid: String
     /// The device's address on the network (lockdown listens on port 62078).
-    var address: SocketAddress
+    package var address: SocketAddress
     /// The raw pair record (pairing file) contents.
     var pairRecord: Data
     var systemBUID: String?
     /// Where `SavePairRecord` writes updates, if anywhere.
     var pairRecordURL: URL?
 
-    init(id: Int, address: SocketAddress, pairRecord: Data, pairRecordURL: URL?, udid: String? = nil) throws {
+    package init(id: Int, address: SocketAddress, pairRecord: Data, pairRecordURL: URL?, udid: String? = nil) throws {
         var format: PropertyListSerialization.PropertyListFormat = .xml
         let object = try PropertyListSerialization.propertyList(from: pairRecord, options: [], format: &format)
         guard let plist = object as? [String: Any] else { throw NetworkMux.Error.invalidPairingFile }
@@ -39,16 +39,16 @@ struct NetworkMuxDevice: Sendable {
 /// `Connect` requests are proxied over TCP too, for clients that go through usbmuxd.
 ///
 /// This is the same job netmuxd does, without mDNS discovery: the device address is given.
-final class NetworkMux: Sendable {
-    typealias ClientChannel = NIOAsyncChannel<ByteBuffer, ByteBuffer>
-    typealias ServerChannel = NIOAsyncChannel<ClientChannel, Never>
+package final class NetworkMux: Sendable {
+    package typealias ClientChannel = NIOAsyncChannel<ByteBuffer, ByteBuffer>
+    package typealias ServerChannel = NIOAsyncChannel<ClientChannel, Never>
 
-    enum Error: Swift.Error, LocalizedError {
+    package enum Error: Swift.Error, LocalizedError {
         case invalidPairingFile
         case missingUDID
         case unsupportedAddress(String)
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self {
             case .invalidPairingFile:
                 "The pairing file is not a valid pair record plist."
@@ -60,7 +60,7 @@ final class NetworkMux: Sendable {
         }
     }
 
-    enum Advertisement: String, CaseIterable, Sendable {
+    package enum Advertisement: String, CaseIterable, Sendable {
         /// Report devices as network devices; clients connect to them directly.
         case network
         /// Report devices as USB devices; every connection is proxied through this server.
@@ -68,11 +68,11 @@ final class NetworkMux: Sendable {
     }
 
     private let devices: NIOLockedValueBox<[NetworkMuxDevice]>
-    let advertisement: Advertisement
-    let sockaddrLayout: SockaddrLayout
+    package let advertisement: Advertisement
+    package let sockaddrLayout: SockaddrLayout
     let verbose: Bool
 
-    init(
+    package init(
         devices: [NetworkMuxDevice],
         advertisement: Advertisement = .network,
         sockaddrLayout: SockaddrLayout = .native,
@@ -84,12 +84,17 @@ final class NetworkMux: Sendable {
         self.verbose = verbose
     }
 
-    var currentDevices: [NetworkMuxDevice] {
+    package var currentDevices: [NetworkMuxDevice] {
         devices.withLockedValue { $0 }
     }
 
+    /// Replaces the served devices, e.g. after one moved to another address.
+    package func setDevices(_ devices: [NetworkMuxDevice]) {
+        self.devices.withLockedValue { $0 = devices }
+    }
+
     /// Binds to `address` and returns the server channel. Run it with ``serve(_:)``.
-    func bind(to address: SocketAddress) async throws -> ServerChannel {
+    package func bind(to address: SocketAddress) async throws -> ServerChannel {
         try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
             .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
             .bind(to: address) { channel in
@@ -99,7 +104,7 @@ final class NetworkMux: Sendable {
             }
     }
 
-    func serve(_ server: ServerChannel) async throws {
+    package func serve(_ server: ServerChannel) async throws {
         try await server.executeThenClose { clients in
             try await withThrowingDiscardingTaskGroup { group in
                 for try await client in clients {

@@ -5,6 +5,7 @@ import SwiftyMobileDevice
 import XCLIUtils
 import XKit
 import XUtils
+import XWiFi
 
 /// Helpers for iOS 17+ developer services over the CoreDevice tunnel.
 enum CoreDeviceSupport {

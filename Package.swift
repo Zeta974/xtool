@@ -55,6 +55,10 @@ let package = Package(
             targets: ["PackLib"]
         ),
         .library(
+            name: "XWiFi",
+            targets: ["XWiFi"]
+        ),
+        .library(
             name: "XToolSupport",
             targets: ["XToolSupport"]
         ),
@@ -208,10 +212,25 @@ let package = Package(
             cSettings: cSettings,
             swiftSettings: swiftSettings,
         ),
+        // Talks to iPhones over Wi-Fi with a pairing file: finds them on the network and
+        // stands in for usbmuxd. Shared by the CLI and the iOS app (iOS/XToolApp).
+        .target(
+            name: "XWiFi",
+            dependencies: [
+                "XKit",
+                "XUtils",
+                "SwiftyMobileDevice",
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOPosix", package: "swift-nio"),
+                .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
         .testTarget(
             name: "XToolTests",
             dependencies: [
                 "XKit",
+                "XWiFi",
                 "XToolSupport",
                 "XCLIUtils",
                 "PackLib",
@@ -243,6 +262,7 @@ let package = Package(
                 "SwiftyMobileDevice",
                 .product(name: "libimobiledevice", package: "xtool-core"),
                 "XKit",
+                "XWiFi",
                 "XCLIUtils",
                 "PackLib",
                 .product(name: "AssetKit", package: "AssetKit"),

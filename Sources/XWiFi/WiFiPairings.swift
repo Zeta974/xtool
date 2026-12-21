@@ -7,24 +7,24 @@ import XUtils
 ///
 /// Stored as `<persistent dir>/wifi/<udid>.plist`. The last address a device was seen
 /// at is kept next to it in `<udid>.address`, as a fallback when Bonjour gets no answer.
-struct WiFiPairings {
-    struct Entry: Sendable {
-        var udid: String
-        var url: URL
-        var macAddress: String?
-        var lastAddress: String?
+package struct WiFiPairings {
+    package struct Entry: Sendable {
+        package var udid: String
+        package var url: URL
+        package var macAddress: String?
+        package var lastAddress: String?
     }
 
     static var directory: URL {
         d.persistentDirectory.appendingPathComponent("wifi", isDirectory: true)
     }
 
-    static func all() -> [Entry] {
+    package static func all() -> [Entry] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "plist" }.sorted { $0.path < $1.path }.compactMap(entry(at:))
     }
 
-    static func entry(at url: URL) -> Entry? {
+    package static func entry(at url: URL) -> Entry? {
         guard let data = try? Data(contentsOf: url),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         else { return nil }
@@ -40,7 +40,7 @@ struct WiFiPairings {
 
     /// Copies a pairing file into the store. Adds `UDID` and `WiFiMACAddress` when given.
     @discardableResult
-    static func save(_ data: Data, udid: String? = nil, macAddress: String? = nil) throws -> Entry {
+    package static func save(_ data: Data, udid: String? = nil, macAddress: String? = nil) throws -> Entry {
         var format: PropertyListSerialization.PropertyListFormat = .xml
         guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: &format)
                 as? [String: Any]
@@ -59,7 +59,13 @@ struct WiFiPairings {
         return entry(at: url)!
     }
 
-    static func remember(address: String, for entry: Entry) {
+    /// Forgets a device: deletes its pairing file and last address.
+    package static func remove(_ entry: Entry) throws {
+        try FileManager.default.removeItem(at: entry.url)
+        try? FileManager.default.removeItem(at: addressURL(for: entry.url))
+    }
+
+    package static func remember(address: String, for entry: Entry) {
         try? Data(address.utf8).write(to: addressURL(for: entry.url), options: .atomic)
     }
 
@@ -67,17 +73,17 @@ struct WiFiPairings {
         url.deletingPathExtension().appendingPathExtension("address")
     }
 
-    struct Located: Sendable {
-        var entry: Entry
-        var address: String?
+    package struct Located: Sendable {
+        package var entry: Entry
+        package var address: String?
         /// How the address was found, e.g. "Bonjour".
-        var method: String?
+        package var method: String?
     }
 
     /// Where each entry is right now. Tries, in order: Bonjour (matching the MAC in the
     /// service name, then the UDID lockdown reports), the last known address, and finally
     /// a scan of the local subnet for lockdown.
-    static func locate(_ entries: [Entry], timeout: TimeAmount = .seconds(4)) async -> [Located] {
+    package static func locate(_ entries: [Entry], timeout: TimeAmount = .seconds(4)) async -> [Located] {
         var results = entries.map { Located(entry: $0, address: nil, method: nil) }
         var asked: Set<String> = [] // IPs whose UDID we already asked for
 
