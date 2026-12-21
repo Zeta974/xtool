@@ -54,7 +54,7 @@ enum BitmapKeys {
     static func descriptor(forAsset name: String, renditions: [Rendition]) -> Data? {
         let hasBitmapOrPreservedSource = renditions.contains { rendition in
             switch rendition.body {
-            case .bitmap, .preservedSource: return true
+            case .bitmap, .preservedSource, .data, .multiSized: return true
             case .color: return false
             }
         }
