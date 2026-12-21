@@ -49,7 +49,7 @@ found, enter its IP address on the device's page.
 
 ## Building
 
-- With xtool: `xtool dev` in this folder. SwiftPM warns about a "conflicting identity for
-  xtool-core": that's on purpose, see `../xtool-core/README.md`.
+- With xtool: `xtool dev` in this folder.
+  It uses the iPhone parts of xtool through `../XToolKit`.
 - With Xcode 26.3: `xcodegen` here, then open `XToolApp.xcodeproj`. Xcode 26 can't link XKit's
   signing library, so this build can't sign, install or read device logs.
