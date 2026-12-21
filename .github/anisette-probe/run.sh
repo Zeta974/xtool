@@ -12,6 +12,8 @@ curl -s http://127.0.0.1:6969/v3/client_info; echo
 export HOME=/tmp/home-url; mkdir -p $HOME
 XTL_ANISETTE_URL=http://127.0.0.1:6969 .build/debug/xtool ds anisette; echo "url exit $?"
 cat /tmp/serve.log
+exit 0
+cat /tmp/serve.log
 export HOME=/tmp/home-local; mkdir -p $HOME
 XTL_ANISETTE=local .build/debug/xtool ds anisette; echo "local exit $?"
 export HOME=/tmp/home-public; mkdir -p $HOME

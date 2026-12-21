@@ -14,7 +14,7 @@ jobs:
       - name: Annotate
         if: always()
         run: |
-          tail -c 60000 probe.log | grep -v '^\s*$' | tail -120 > tail.txt || true
+          { grep -n -m1 -B15 -A70 -E 'Program crashed|Fatal error|crashed:' probe.log | cut -c1-300; tail -30 probe.log; } > tail.txt || true
           python3 - <<'PY'
           import re
           t=open('tail.txt').read().replace('%','%25').replace('\r','').replace('\n','%0A')
