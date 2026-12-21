@@ -133,7 +133,8 @@ struct AppShortcutStringsTool: EmulatedTool {
         workingDirectory: String?,
         environment: [String: String]
     ) async throws -> EmulatedToolResult {
-        .result(status: .exit(0), stdout: Data(), stderr: Data())
+        // SwiftBuild reads the validation results as a JSON array from stdout.
+        .result(status: .exit(0), stdout: Data("[\n]\n".utf8), stderr: Data())
     }
 }
 
