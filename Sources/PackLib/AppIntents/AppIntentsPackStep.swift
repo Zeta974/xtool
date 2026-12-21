@@ -27,8 +27,7 @@ struct AppIntentsPackStep: Sendable {
 
     func run(productDir: URL, buildDir: URL) throws {
         let output = productDir.appendingPathComponent("Metadata.appintents", isDirectory: true)
-        // An index the project bundles itself (e.g. one made by Xcode, with Siri's compiled
-        // phrases that xtool doesn't generate yet) wins over the generated one.
+        // An index the project bundles itself (e.g. one made by Xcode) wins over the generated one.
         if FileManager.default.fileExists(atPath: output.path) { return }
 
         var files: [URL] = []
@@ -64,11 +63,16 @@ struct AppIntentsPackStep: Sendable {
             \(result.unsupported.map { "  - \($0)" }.joined(separator: "\n"))
             """)
         }
-        if result.files["root.ssu.yaml"] != nil {
-            warn("""
-            \(product.product): Siri's compiled App Shortcut phrases (nlu.appintents) aren't \
-            generated yet; the shortcuts show in Shortcuts and Spotlight
-            """)
+        if let ssuYAML = result.files["root.ssu.yaml"] {
+            let phrases = try SiriPhrases(ssuYAML: ssuYAML)
+            try phrases.write(to: productDir)
+            if !phrases.unsupportedLanguages.isEmpty {
+                warn("""
+                \(product.product): Siri's compiled App Shortcut phrases (nlu.appintents) aren't generated \
+                for \(phrases.unsupportedLanguages.joined(separator: ", ")) yet; the shortcuts still show \
+                in Shortcuts and Spotlight
+                """)
+            }
         }
     }
 
