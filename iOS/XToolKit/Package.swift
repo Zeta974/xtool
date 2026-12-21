@@ -23,7 +23,10 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-openapi-urlsession", from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-nio", from: "2.81.0"),
-        .package(url: "https://github.com/pointfreeco/swift-concurrency-extras", from: "1.3.0"),
+        // Newer versions of these two use Swift 6.4's standard library when the compiler
+        // is 6.4. xtool pairs that compiler with Xcode 26's SDK, whose library is older.
+        .package(url: "https://github.com/pointfreeco/swift-concurrency-extras", "1.3.0"..<"1.4.2"),
+        .package(url: "https://github.com/apple/swift-collections", "1.1.0"..<"1.4.0"),
         .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.6.2"),
         .package(url: "https://github.com/attaswift/BigInt", from: "6.0.0"),
     ],
@@ -86,6 +89,8 @@ let package = Package(
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
+                // Unused here: SwiftPM ignores the version limit above otherwise.
+                .product(name: "DequeModule", package: "swift-collections"),
             ]
         ),
         .target(name: "AppParity", dependencies: ["XKit"]),
