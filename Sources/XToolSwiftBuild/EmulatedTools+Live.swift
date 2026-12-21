@@ -27,6 +27,7 @@ extension EmulatedTools {
             XCStringsEmulatedTool(),
             AppIntentsMetadataTool(),
             AppIntentsTrainingTool(),
+            AppShortcutStringsTool(),
             LinkerTool(),
         ]
         #endif

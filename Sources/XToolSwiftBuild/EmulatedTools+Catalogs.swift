@@ -123,6 +123,20 @@ struct AppIntentsMetadataTool: EmulatedTool {
     }
 }
 
+/// Xcode's `appshortcutstringsprocessor` only checks that `AppShortcuts.xcstrings` matches
+/// the App Shortcuts in `Metadata.appintents` (it writes nothing); not checked yet.
+struct AppShortcutStringsTool: EmulatedTool {
+    var name: String { "appshortcutstringsprocessor" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        .result(status: .exit(0), stdout: Data(), stderr: Data())
+    }
+}
+
 /// Xcode's `appintentsnltrainingprocessor` compiles Siri's App Shortcut phrases
 /// (`nlu.appintents`), which xtool doesn't generate yet; the metadata step warns about it.
 struct AppIntentsTrainingTool: EmulatedTool {
