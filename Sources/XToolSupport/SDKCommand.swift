@@ -174,7 +174,7 @@ struct DevSDKListCommand: AsyncParsableCommand {
         }
         for sdk in sdks {
             let state = sdk.isActive ? " (active)" : ""
-            let outdated = sdk.isUpToDate() ? "" : " (built by an older xtool; install it again to use it)"
+            let outdated = sdk.isUsable() ? "" : " (built by an older xtool; install it again to use it)"
             d.out.print("- \(sdk.displayName)\(state)\(outdated)")
         }
         d.out.print("""
@@ -225,6 +225,16 @@ extension DarwinSDK {
     func isUpToDate() -> Bool {
         version == SDKBuilder.currentSDKVersion
     }
+
+    /// Whether only the downloaded tools (linker, macros) are from an older xtool. Builds
+    /// update those in place, without needing Xcode again.
+    func hasOutdatedToolsOnly() -> Bool {
+        !isUpToDate() && version.split(separator: ",").first == SDKBuilder.currentSDKVersion.split(separator: ",").first
+    }
+
+    func isUsable() -> Bool {
+        isUpToDate() || hasOutdatedToolsOnly()
+    }
 }
 
 struct EnsureSDKOperation {
@@ -236,8 +246,15 @@ struct EnsureSDKOperation {
             d.out.print("Skipping Darwin SDK setup since we're on macOS.")
         }
         #else
+        do {
+            try await SDKBuilder.updateTools()
+        } catch where !(error is CancellationError || Task.isCancelled) {
+            // The older tools still work, e.g. when offline.
+            d.out.print("warning: Couldn't update the SDK's linker and macros, using the older ones: \(error)")
+        }
+
         let sdk = try DarwinSDK.current()
-        switch sdk.map({ ($0.isUpToDate(), $0.flavor) }) {
+        switch sdk.map({ ($0.isUsable(), $0.flavor) }) {
         case (true, _)?: // swiftlint:disable:this optional_enum_case_matching
             if !quiet {
                 d.out.print("Darwin SDK is up to date.")
@@ -326,7 +343,7 @@ struct InstallSDKOperation {
             try stored.remove()
         }
         if let sdk = try DarwinSDK.current() {
-            if keepOthers && sdk.iOSVersion != newVersion && sdk.isUpToDate() {
+            if keepOthers && sdk.iOSVersion != newVersion && sdk.isUsable() {
                 try DarwinSDK.storeActive()
                 d.out.print("""
                 Kept the SDK \(sdk.displayName) installed too. Remove it with \
@@ -350,6 +367,11 @@ struct UpdateSDKOperation {
         #else
         guard let existing = try DarwinSDK.current() else {
             throw Console.Error("Could not locate existing SDK; cannot perform update.")
+        }
+        if existing.hasOutdatedToolsOnly() {
+            try await SDKBuilder.updateTools()
+            d.out.print("Updated SDK")
+            return
         }
         let xcode = existing.bundle.appendingPathComponent("Xcode.app")
         guard xcode.dirExists else {

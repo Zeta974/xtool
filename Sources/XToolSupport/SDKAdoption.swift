@@ -6,7 +6,7 @@ extension SDKBuilder {
     ///
     /// - SwiftPM only offers an SDK to the host triples its `info.json` lists, and an SDK
     ///   built by another xtool may not list Android's.
-    /// - The `ld64.lld` trampoline names its shell, and Android has no `/bin/sh`.
+    /// - The toolset's scripts name their shell, and Android may have no `/bin/sh`.
     ///
     /// Returns warnings to show (e.g. a toolset built for another CPU).
     static func adoptForThisHost(_ bundle: URL) throws -> [String] {
@@ -17,11 +17,7 @@ extension SDKBuilder {
         let original = bin.appendingPathComponent("orig/ld64.lld")
         guard FileManager.default.fileExists(atPath: original.path) else { return warnings }
 
-        let trampoline = bin.appendingPathComponent("ld64.lld")
-        if (try? String(contentsOf: trampoline, encoding: .utf8)) != ld64Trampoline {
-            try ld64Trampoline.write(to: trampoline, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: trampoline.path)
-        }
+        try writeTrampolines(in: bin)
 
         if let machine = elfMachine(of: original), let host = hostELFMachine, machine != host {
             warnings.append("""

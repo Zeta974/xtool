@@ -350,7 +350,7 @@ extension PackOperation {
         // Xcode's own SDK is used on macOS.
         return SDKChoice(override: requestedSDK(schema: schema, graph: graph, directory: directory)?.0)
         #else
-        let installedSDKs = ((try? DarwinSDK.installed()) ?? []).filter { $0.isActive || $0.isUpToDate() }
+        let installedSDKs = ((try? DarwinSDK.installed()) ?? []).filter { $0.isActive || $0.isUsable() }
         let active = installedSDKs.first { $0.isActive }
         guard let (override, source) = requestedSDK(schema: schema, graph: graph, directory: directory) else {
             // Without a version, build with the newest SDK.

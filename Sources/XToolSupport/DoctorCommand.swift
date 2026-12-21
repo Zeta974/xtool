@@ -127,7 +127,7 @@ struct DoctorReport {
         let sdks = (try? DarwinSDK.installed()) ?? []
         var checks: [Check] = sdks.map { sdk in
             let active = sdk.isActive ? " (default)" : ""
-            if sdk.isActive || sdk.isUpToDate() {
+            if sdk.isActive || sdk.isUsable() {
                 return Check(status: .ok, title: "\(sdk.displayName)\(active)", detail: sdk.bundle.path)
             }
             return Check(
@@ -146,7 +146,7 @@ struct DoctorReport {
         guard let (request, source) = await PackOperation.projectSDKRequest() else { return checks }
         let wanted = request.sdkVersion
         let xcode = request.xcodeVersion.map { "Xcode \($0), " } ?? ""
-        if sdks.contains(where: { $0.iOSVersion == wanted && ($0.isActive || $0.isUpToDate()) }) {
+        if sdks.contains(where: { $0.iOSVersion == wanted && ($0.isActive || $0.isUsable()) }) {
             checks.append(Check(
                 status: .ok, title: "This project uses \(xcode)iOS SDK \(wanted) (from \(source)): installed"
             ))
