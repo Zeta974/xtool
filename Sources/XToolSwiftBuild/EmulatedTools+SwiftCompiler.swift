@@ -1,5 +1,6 @@
 import Dependencies
 import Foundation
+import XEmulatedTools
 import Subprocess
 import XUtils
 

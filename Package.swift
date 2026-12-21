@@ -62,6 +62,11 @@ let package = Package(
             name: "xtool",
             targets: ["xtool"]
         ),
+        // SwiftBuild helper of `xtool dev build --swiftbuild`, installed next to xtool.
+        .executable(
+            name: "xtool-swb",
+            targets: ["xtool-swb"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/xtool-org/xtool-core", .upToNextMinor(from: "1.5.1")),
@@ -82,6 +87,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-http-types", from: "1.3.1"),
         .package(url: "https://github.com/apple/swift-certificates", from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-crypto", from: "5.0.0"),
+        .package(url: "https://github.com/apple/swift-asn1.git", from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
         .package(url: "https://github.com/apple/swift-openapi-generator", from: "1.6.0"),
         .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.0.0"),
@@ -242,10 +248,7 @@ let package = Package(
                 .product(name: "AssetKit", package: "AssetKit"),
                 "StringCatalogs",
                 "XcodeProjects",
-                "XPIF",
-                "XcodePIFConversion",
-                .product(name: "SwiftBuild", package: "swift-build"),
-                .product(name: "SWBBuildService", package: "swift-build"),
+                "XEmulatedTools",
                 .product(name: "XcodeGenKit", package: "XcodeGen"),
                 .product(name: "ProjectSpec", package: "XcodeGen"),
                 .product(name: "PathKit", package: "PathKit"),
@@ -257,6 +260,51 @@ let package = Package(
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
+            ],
+            cSettings: cSettings,
+            swiftSettings: swiftSettings,
+        ),
+        // Build tools that xtool and xtool-swb emulate (codesign, actool, ...).
+        .target(
+            name: "XEmulatedTools",
+            dependencies: [
+                "XCLIUtils",
+                "XUtils",
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
+        // The SwiftBuild path (`dev build --swiftbuild`). SwiftBuild and llbuild are most of
+        // xtool's compile time, so they live in the xtool-swb helper, not in xtool: Android CI
+        // builds it only when the sources it's made from change. Keep XToolSupport and XKit
+        // out of its dependencies (xtool-swb runs `xtool _emulate` for what needs them).
+        .target(
+            name: "XToolSwiftBuild",
+            dependencies: [
+                "PackLib",
+                "XCLIUtils",
+                "XUtils",
+                "XEmulatedTools",
+                "XPIF",
+                "XcodePIFConversion",
+                "XcodeProjects",
+                "StringCatalogs",
+                .product(name: "AssetKit", package: "AssetKit"),
+                .product(name: "SwiftBuild", package: "swift-build"),
+                .product(name: "SWBBuildService", package: "swift-build"),
+                .product(name: "SwiftASN1", package: "swift-asn1"),
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+                .product(name: "SystemPackage", package: "swift-system"),
+            ],
+            cSettings: cSettings,
+            swiftSettings: swiftSettings,
+        ),
+        .executableTarget(
+            name: "xtool-swb",
+            dependencies: [
+                "CXKit",
+                "XToolSwiftBuild",
             ],
             cSettings: cSettings,
             swiftSettings: swiftSettings,

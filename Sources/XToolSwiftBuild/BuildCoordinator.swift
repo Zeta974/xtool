@@ -51,6 +51,18 @@ public actor BuildCoordinator {
 
     /// OpenAppleMacros: under `toolset/` in xtool 2.0 SDKs, at the top in this fork's.
     /// XCODE_VERSION_* / XCODE_PRODUCT_BUILD_VERSION from the SDK's Xcode Info.plist keys.
+    /// swb reads PLATFORM_PRODUCT_BUILD_VERSION (Info.plist DTPlatformBuild) from the
+    /// platform's version.plist, which slim SDKs don't ship; Xcode's value is the SDK build.
+    static func platformBuildSettings(_ sdk: DarwinSDK) -> [String: String] {
+        var settings: [String: String] = [:]
+        for (platform, name) in [("iPhoneOS", "iphoneos"), ("iPhoneSimulator", "iphonesimulator")] {
+            if let build = sdk.infoPlistKeys(platform: platform)["DTPlatformBuild"] {
+                settings["PLATFORM_PRODUCT_BUILD_VERSION[sdk=\(name)*]"] = build
+            }
+        }
+        return settings
+    }
+
     static func xcodeVersionSettings(_ xcode: [String: String]) -> [String: String] {
         var settings: [String: String] = [:]
         if let actual = xcode["DTXcode"], let number = Int(actual) {
@@ -140,6 +152,11 @@ public actor BuildCoordinator {
         case .debug:
             parameters.configurationName = "Debug"
             parameters.action = "build"
+            if !description.hotReloadable {
+                // Xcode turns on XOJIT previews for every Debug build, so apps ship as a stub
+                // executable + <name>.debug.dylib + __preview.dylib; do the same for a 1:1 bundle.
+                overrides.merge(["ENABLE_XOJIT_PREVIEWS": "YES", "ENABLE_PREVIEWS": "NO"]) { $1 }
+            }
         case .release:
             parameters.configurationName = "Release"
             parameters.action = "install"
@@ -149,8 +166,6 @@ public actor BuildCoordinator {
 
         #if !os(macOS)
         let bundle = sessionManager.darwinSDK.bundle.path
-        // we don't have appintentsmetadataprocessor yet
-        overrides["LM_SKIP_METADATA_EXTRACTION"] = "1"
         // Our toolset doesn't yet include the tapi tool
         overrides["EAGER_LINKING"] = "NO"
         overrides["GENERATE_TEXT_BASED_STUBS"] = "NO"
@@ -161,7 +176,8 @@ public actor BuildCoordinator {
         let emulatedBin = "\(bundle)/toolset/xtool-emulated"
         overrides["PBXCP_BITCODE_STRIP_TOOL[__destination_platform=YES]"] = "\(emulatedBin)/bitcode_strip"
         overrides["ALTERNATE_LINKER[__destination_platform=YES]"] = "lld"
-        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = "\(bin)/ld64.lld"
+        // through LinkerTool, for what lld can't do yet (see there)
+        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = "\(emulatedBin)/ld64.lld"
         overrides["AR[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         overrides["LIBTOOL[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         let developerDir = sessionManager.darwinSDK.developerDirectory.path
@@ -187,6 +203,7 @@ public actor BuildCoordinator {
         // swb only knows the Xcode version when building with Xcode itself; give it the SDK's
         // Xcode so Info.plist gets the same DTXcode/DTXcodeBuild (xtool 2.0 #517).
         overrides.merge(Self.xcodeVersionSettings(sessionManager.darwinSDK.xcodeInfoPlistKeys())) { $1 }
+        overrides.merge(Self.platformBuildSettings(sessionManager.darwinSDK)) { $1 }
         #if os(Android)
         // Clang explicit modules scan dependencies through libclang's experimental scanner API,
         // which only Apple's/swiftlang's clang has; Termux's libclang.so is upstream LLVM.

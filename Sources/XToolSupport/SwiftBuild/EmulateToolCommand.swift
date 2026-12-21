@@ -1,14 +1,20 @@
 import ArgumentParser
 import Foundation
-import XCLIUtils
-import XUtils
+import XEmulatedTools
 
+/// Build tools that the `xtool-swb` SwiftBuild helper runs through xtool, because they need
+/// parts of xtool that the helper doesn't link (codesign uses XKit's signer).
+/// The helper emulates every other tool itself (see `XToolSwiftBuild`).
 struct EmulateToolCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "_emulate",
         abstract: "Emulate a build tool",
         shouldDisplay: false,
     )
+
+    static let tools = EmulatedTools([
+        CodesignTool(),
+    ])
 
     @Argument(help: "The name of the tool to emulate")
     var toolName: String
@@ -20,27 +26,6 @@ struct EmulateToolCommand: AsyncParsableCommand {
     var arguments: [String] = []
 
     func run() async throws {
-        let result = try await d.emulatedTools.execute(
-            commandLine: [toolName] + arguments,
-            workingDirectory: nil,
-            environment: ProcessInfo.processInfo.environment,
-        )
-        let status: EmulatedToolExitStatus
-        switch result {
-        case .deferred:
-            throw Console.Error("Unable to emulate tool \(toolName)")
-        case .result(let exitStatus, let stdout, let stderr):
-            d.out.write(stdout, .stdout, true)
-            d.out.write(stderr, .stderr, true)
-            status = exitStatus
-        }
-        switch status {
-        case .exit(0):
-            break
-        case .exit(let code):
-            throw ExitCode(code)
-        case .uncaughtSignal(let signal):
-            throw Console.Error("Tool \(toolName) terminated with signal \(signal)")
-        }
+        try await Self.tools.runAsCommand(toolName: toolName, arguments: arguments)
     }
 }
