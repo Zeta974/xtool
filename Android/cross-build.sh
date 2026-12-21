@@ -36,6 +36,8 @@ fi
 t0=$SECONDS
 
 # 3. Build.
+# -lz: the SDK's static FoundationNetworking (libcurl) needs zlib. xtool gets it through its
+# other dependencies; xtool-swb, which has none of them, must ask for it.
 # The Swift SDK for Android ships a BoringSSL-flavoured libcrypto that lacks some OpenSSL
 # APIs (e.g. PKCS7_dataDecode) used by CXKit, so link Termux's OpenSSL explicitly.
 cd "$xtool_dir"
@@ -58,6 +60,7 @@ swift build -c release --product "$product" \
     -Xlinker -L"$prefix/lib" \
     -Xlinker "$prefix/lib/libssl.so" -Xlinker "$prefix/lib/libcrypto.so" \
     -Xlinker "$prefix/lib/libc++_shared.so" \
+    -Xlinker -lz \
     -Xlinker --version-script="$version_script" \
     -Xcc -idirafter -Xcc "$prefix/include" \
     -Xcc -DNDEBUG -Xcxx -DNDEBUG \
