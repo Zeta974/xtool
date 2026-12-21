@@ -196,17 +196,3 @@ private struct StepIcon: View {
         .frame(width: 22, height: 22)
     }
 }
-
-private struct ParityView: View {
-    var body: some View {
-        ContentUnavailableView {
-            Label("Parity checks come next", systemImage: "equal.circle")
-        } description: {
-            Text("""
-            Here the app will compare each build with an Xcode build of the same project, file by \
-            file: Info.plist keys, Assets.car, binaries and signatures. An Xcode reference can come \
-            from a macOS GitHub Actions run.
-            """)
-        }
-    }
-}

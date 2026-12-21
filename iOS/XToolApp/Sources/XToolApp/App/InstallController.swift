@@ -61,10 +61,7 @@ final class InstallController {
             return
         }
         do {
-            let directory = URL.temporaryDirectory.appending(path: "ipa")
-            try? FileManager.default.removeItem(at: directory)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let copy = directory.appending(path: url.lastPathComponent)
+            let copy = try Self.emptyDirectory().appending(path: url.lastPathComponent)
             try url.readingSecurityScoped { try FileManager.default.copyItem(at: $0, to: copy) }
             present(.file(copy))
         } catch {
@@ -119,8 +116,15 @@ final class InstallController {
             return url
         case .release(let repo, let asset):
             phase = .working(stage: String(localized: "Downloading \(asset.name)"), progress: nil)
-            return try await gitHub.download(asset, from: repo)
+            return try await gitHub.download(asset, from: repo, into: Self.emptyDirectory())
         }
+    }
+
+    private static func emptyDirectory() throws -> URL {
+        let directory = URL.temporaryDirectory.appending(path: "ipa")
+        try? FileManager.default.removeItem(at: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
     }
 
     private func askToRevoke(_ certificates: [SigningAsset]) async -> Bool {

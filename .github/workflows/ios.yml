@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: [XKit, XWiFi, PackLib, XPIF, XcodePIFConversion, SwiftBuild, SWBBuildService]
+        product: [XKit, XWiFi, AppParity, PackLib, XPIF, XcodePIFConversion, SwiftBuild, SWBBuildService]
     steps:
       - uses: actions/checkout@v4
 

@@ -24,6 +24,7 @@ struct XToolApp: App {
                 .environment(model.devices)
                 .environment(model.install)
                 .environment(model.console)
+                .environment(model.parity)
                 .onOpenURL { url in
                     // an .ipa shared to the app, or opened with it in Files
                     if url.isFileURL { model.install.open(url) }

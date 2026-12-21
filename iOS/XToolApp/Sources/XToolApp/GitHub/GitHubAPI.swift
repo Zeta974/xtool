@@ -224,8 +224,8 @@ extension GitHubAPI {
         try await get("repos/\(repo)/releases", query: Self.page(20))
     }
 
-    /// Downloads a release file into a temporary folder, keeping its name.
-    func download(_ asset: GitHubRelease.Asset, from repo: String) async throws -> URL {
+    /// Downloads a release file into `directory`, keeping its name.
+    func download(_ asset: GitHubRelease.Asset, from repo: String, into directory: URL) async throws -> URL {
         @Dependency(\.gitHubAuth) var auth
         var request = URLRequest(url: Self.base.appending(path: "repos/\(repo)/releases/assets/\(asset.id)"))
         request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
@@ -236,9 +236,6 @@ extension GitHubAPI {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw GitHubError(status: status, message: "") }
 
-        let directory = URL.temporaryDirectory.appending(path: "ipa")
-        try? FileManager.default.removeItem(at: directory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appending(path: asset.name)
         try FileManager.default.moveItem(at: file, to: destination)
         return destination

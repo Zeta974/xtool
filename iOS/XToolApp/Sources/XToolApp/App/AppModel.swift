@@ -17,6 +17,7 @@ final class AppModel {
     let devices = DeviceController()
     let install = InstallController()
     let console = ConsoleController()
+    let parity = ParityController()
 
     private(set) var user: GitHubUser?
     private(set) var tokenKind: StoredToken.Kind?

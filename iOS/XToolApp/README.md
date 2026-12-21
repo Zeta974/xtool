@@ -15,7 +15,8 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
   pull request, all through GitHub's API.
 - **Build**: builds on this iPhone through an in-app engine (SwiftBuild plus the Swift/Clang
   compiler, run in-process). v1 has the Build tab, steps and log ready, but the engine isn't
-  linked yet, so Build & Run says so. **Parity** (compare with an Xcode build) is a placeholder.
+  linked yet, so Build & Run says so. **Parity** compares two
+  builds (from Files or GitHub releases) file by file, like `compare-app.py` in xtool-android-port.
 - **Install** an `.ipa` on another iPhone over Wi-Fi: from Files, the share sheet or a GitHub
   release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
   installs it like `xtool install`, with XKit.
