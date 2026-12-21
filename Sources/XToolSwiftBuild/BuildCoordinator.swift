@@ -63,6 +63,15 @@ public actor BuildCoordinator {
         return settings
     }
 
+    /// What swb only knows when it runs inside Xcode, from the SDK: the Xcode version, so
+    /// Info.plist gets the same DTXcode/DTXcodeBuild (xtool 2.0 #517), and DEVELOPER_DIR for
+    /// Run Scripts ("/" otherwise).
+    static func xcodeSettings(_ sdk: DarwinSDK) -> [String: String] {
+        xcodeVersionSettings(sdk.xcodeInfoPlistKeys())
+            .merging(platformBuildSettings(sdk)) { $1 }
+            .merging(["DEVELOPER_DIR": sdk.developerDirectory.path]) { $1 }
+    }
+
     static func xcodeVersionSettings(_ xcode: [String: String]) -> [String: String] {
         var settings: [String: String] = [:]
         if let actual = xcode["DTXcode"], let number = Int(actual) {
@@ -200,10 +209,7 @@ public actor BuildCoordinator {
         """
         // projects can check this to determine that they're being built with xtool (xtool 2.0)
         overrides["XTL_BUILD"] = "YES"
-        // swb only knows the Xcode version when building with Xcode itself; give it the SDK's
-        // Xcode so Info.plist gets the same DTXcode/DTXcodeBuild (xtool 2.0 #517).
-        overrides.merge(Self.xcodeVersionSettings(sessionManager.darwinSDK.xcodeInfoPlistKeys())) { $1 }
-        overrides.merge(Self.platformBuildSettings(sessionManager.darwinSDK)) { $1 }
+        overrides.merge(Self.xcodeSettings(sessionManager.darwinSDK)) { $1 }
         #if os(Android)
         // Clang explicit modules scan dependencies through libclang's experimental scanner API,
         // which only Apple's/swiftlang's clang has; Termux's libclang.so is upstream LLVM.

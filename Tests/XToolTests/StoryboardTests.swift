@@ -119,3 +119,46 @@ private final class WarningLog: @unchecked Sendable {
     var messages: [String] { lock.withLock { stored } }
     func append(_ message: String) { lock.withLock { stored.append(message) } }
 }
+
+/// SwiftBuild's two `ibtool` steps: compile next to the intermediates, then link into the app.
+@Test func ibtoolCommandsCompileAndLinkStoryboards() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("ibtool \(UUID().uuidString)")
+    defer { try? fileManager.removeItem(at: root) }
+    let compiled = root.appendingPathComponent("Build/Base.lproj")
+    let app = root.appendingPathComponent("App.app")
+    let info = root.appendingPathComponent("Build/LaunchScreen-SBPartialInfo.plist")
+
+    let version = try InterfaceBuilderTool(
+        arguments: ["--version", "--output-format", "xml1"], workingDirectory: root
+    ).run().output
+    let versions = try PropertyListSerialization.propertyList(from: version, format: nil) as? [String: [String: String]]
+    #expect(versions?["com.apple.ibtool.version"]?["bundle-version"] != nil)
+
+    for (name, isComplete) in [("LaunchScreen", true), ("Splash", false)] {
+        let result = try InterfaceBuilderTool(arguments: [
+            "--errors", "--warnings", "--notices", "--module", "Probe", "--output-partial-info-plist", info.path,
+            "--target-device", "iphone", "--minimum-deployment-target", "17.0",
+            "--output-format", "human-readable-text", paths(name).source.path,
+            "--compilation-directory", compiled.path,
+        ], workingDirectory: root).run()
+        // Splash has a label and an image view: it becomes a plain launch screen.
+        #expect(result.warnings.isEmpty == isComplete)
+        #expect(fileManager.fileExists(atPath: info.path))
+        _ = try InterfaceBuilderTool(arguments: [
+            "--module", "Probe", "--output-format", "human-readable-text", "--link", app.path,
+            compiled.appendingPathComponent("\(name).storyboardc").path,
+        ], workingDirectory: root).run()
+        let output = app.appendingPathComponent("Base.lproj/\(name).storyboardc")
+        let expected = paths(name).reference
+        for file in try fileManager.contentsOfDirectory(atPath: expected.path) {
+            let actual = try Data(contentsOf: output.appendingPathComponent(file))
+            if isComplete {
+                #expect(try actual == Data(contentsOf: expected.appendingPathComponent(file)), "\(file) differs from Xcode's")
+            }
+        }
+    }
+    #expect(throws: InterfaceBuilderTool.ToolError.self) {
+        try InterfaceBuilderTool(arguments: ["--compile", "A.nib", "A.xib"], workingDirectory: root).run()
+    }
+}
