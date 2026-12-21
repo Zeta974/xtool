@@ -54,22 +54,24 @@ struct CSIWriterTests {
     func colorBody() {
         let body = ColorBody(components: [1, 0, 0.5, 1], colorSpaceID: 1)
         let data = CSIWriter.color(name: "Accent", body: body)
-        // CSI header is 184 bytes; body starts at offset 184
-        #expect(data.count >= 184 + 4 + 4 + 4 + 4 + 8 * 4)
-        let payloadStart = 184
+        // 184-byte CSI header, 28-byte TVL, then the body
+        #expect(data.count == 184 + 28 + 4 + 4 + 4 + 4 + 8 * 4)
+        let payloadStart = 184 + 28
         let magic = data.subdata(in: payloadStart..<(payloadStart + 4))
         #expect(Array(magic) == Array("RLOC".utf8))
     }
 
-    @Test("MLEC flags mark a bitmap opaque only when every pixel's alpha is 255")
-    func mlecOpacity() {
-        func flags(_ alphas: [UInt8]) -> UInt32 {
-            let pixels: [UInt8] = alphas.flatMap { alpha -> [UInt8] in [0, 0, 0, alpha] }
-            let data = MLECBody.encode(width: UInt32(alphas.count), height: 1, pixelsBGRA: pixels)
+    @Test("MLEC pixel mode is 1 for images and 3 only when asked (app icon catalogs)")
+    func mlecPixelMode() {
+        func mode(_ pixelMode: MLECBody.PixelMode?) -> UInt32 {
+            let pixels: [UInt8] = [0, 0, 0, 255, 0, 0, 0, 255]
+            let data = pixelMode.map { MLECBody.encode(width: 2, height: 1, pixelsBGRA: pixels, pixelMode: $0) }
+                ?? MLECBody.encode(width: 2, height: 1, pixelsBGRA: pixels)
             return UInt32(littleEndian: data.subdata(in: 4..<8).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
         }
-        #expect(flags([255, 255]) == 3)
-        #expect(flags([255, 128]) == 1)
-        #expect(flags([0, 0]) == 1)
+        // actool writes 1 even for fully opaque images outside app icon catalogs.
+        #expect(mode(nil) == 1)
+        #expect(mode(.alpha) == 1)
+        #expect(mode(.opaque) == 3)
     }
 }

@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 import Foundation
 import Subprocess
 import XUtils
@@ -285,3 +286,4 @@ package enum DarwinFrontend {
         return withUnsafeBytes(of: (appleMovk | (word & 0x1F)).littleEndian) { Data($0) }
     }
 }
+#endif

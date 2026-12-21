@@ -6,7 +6,8 @@ import XUtils
 /// into its bundle.
 struct AppIntentsPackStep: Sendable {
     var product: Plan.Product
-    var buildSettings: BuildSettings
+    var buildSystem: BuildSystem
+    var configuration: BuildConfiguration
     var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
 
     /// Used when the SDK doesn't say which Xcode it came from: the build of Xcode 26.6.
@@ -103,13 +104,13 @@ struct AppIntentsPackStep: Sendable {
             (try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
         }
         var directories: [URL] = []
-        switch buildSettings.buildSystem {
+        switch buildSystem {
         case .swiftPM:
             directories = [buildDir.appendingPathComponent("\(module).build", isDirectory: true)]
         case .swiftBuild:
             // .build/out/Intermediates.noindex/<Package>.build/<Config>-iphoneos/<Module>-t.build/Objects-normal/<arch>
             let intermediates = URL(fileURLWithPath: ".build/out/Intermediates.noindex", isDirectory: true)
-            let config = "\(buildSettings.configuration.swiftBuildValue)-"
+            let config = "\(configuration.swiftBuildValue)-"
             for package in children(intermediates) {
                 for configDir in children(package) where configDir.lastPathComponent.hasPrefix(config) {
                     let objects = configDir.appendingPathComponent("\(module)-t.build/Objects-normal")

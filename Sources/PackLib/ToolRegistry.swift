@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 import Foundation
 import Subprocess
 
@@ -45,3 +46,4 @@ package enum ToolRegistry {
         }
     }
 }
+#endif
