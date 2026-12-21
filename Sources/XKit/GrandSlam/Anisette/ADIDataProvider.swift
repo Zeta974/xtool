@@ -39,6 +39,9 @@ public struct ClientInfoWithUserAgent: Sendable {
     static let macClientInfo = "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
 }
 
+/// The provider refused the stored provisioning: provisioning again may help.
+protocol StaleProvisioningError: Error {}
+
 private struct UnimplementedRawADIProvider: RawADIProvider {
     func startProvisioning(
         spim: Data,
@@ -289,9 +292,9 @@ public struct ADIDataProvider: AnisetteDataProvider {
                     routingInfo: routingInfo,
                     provisioningInfo: provisioningInfo
                 )
-            } catch is OmnisetteADIProvider.ServerError {
-                // Every server refused to make headers from the stored provisioning (made with a
-                // server that is gone, or no longer valid): provision again, once.
+            } catch is any StaleProvisioningError {
+                // The stored provisioning was refused (made with a server that is gone, or no
+                // longer valid): provision again, once.
                 try? storage.setData(nil, forKey: Self.provisioningKey)
                 try? storage.setString(nil, forKey: Self.routingInfoKey)
             }

@@ -85,6 +85,8 @@ let package = Package(
         .package(url: "https://github.com/xtool-org/swift-build", revision: "99791cd680907523337e4b8477e5867764d2cb24"),
         // Asset catalog (.xcassets -> Assets.car) compiler. See Vendor/AssetKit/VENDORED.md.
         .package(path: "Vendor/AssetKit"),
+        // Mac anisette made in-process (iOS app). See Vendor/AppleADI/VENDORED.md.
+        .package(path: "Vendor/AppleADI"),
         // XcodeGen project.yml -> .xcodeproj for the SwiftBuild path. See Vendor/XcodeGen/VENDORED.md.
         .package(path: "Vendor/XcodeGen"),
         // (XcodeGen's API types)
@@ -183,6 +185,12 @@ let package = Package(
                 "DeveloperAPI",
                 "CXKit",
                 "XUtils",
+                // Android uses the xtool-adi helper instead
+                .product(
+                    name: "CAppleADI",
+                    package: "AppleADI",
+                    condition: .when(platforms: [.iOS, .macOS, .linux])
+                ),
                 .product(name: "ConcurrencyExtras", package: "swift-concurrency-extras"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "SwiftyMobileDevice", package: "SwiftyMobileDevice"),
