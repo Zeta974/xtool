@@ -224,12 +224,28 @@ struct WiFiServeCommand: AsyncParsableCommand {
             ))
         }
         guard !devices.isEmpty else {
-            throw ValidationError("""
-            No paired device found on the network. Make sure it's unlocked and on the same \
-            Wi-Fi, or pass --address.
-            """)
+            throw ValidationError("No paired device found on the network.\n" + notFoundHint)
         }
         return devices
+    }
+
+    /// What was searched and how to point xtool at the device by hand.
+    static var notFoundHint: String {
+        let subnets = LocalNetwork.subnets()
+        let searched = subnets.isEmpty
+            ? "No Wi-Fi network found on this device."
+            : "Searched \(subnets.map(\.description).joined(separator: ", "))."
+        let large = subnets.contains { $0.hostCount > 1022 }
+            ? " This network is large, so only the addresses closest to this device were scanned."
+            : ""
+        return """
+        \(searched)\(large)
+        Make sure the iPhone is unlocked and on the same Wi-Fi. If it still isn't found, give its \
+        address (iPhone Settings > Wi-Fi > (i) > IP Address) once, for example \
+        `XTL_WIFI_ADDRESS=192.168.1.20 xtool dev` or `xtool wifi serve --address 192.168.1.20`; \
+        xtool remembers it for next time. If this Wi-Fi has no internet, Android may send traffic \
+        over mobile data instead: turn mobile data off and try again.
+        """
     }
 
     /// Termux's libusbmuxd looks for usbmuxd at $PREFIX/var/run/usbmuxd.
@@ -322,9 +338,13 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
             return
         }
         d.out.print("Looking for paired devices on the network...")
-        for located in await WiFiPairings.locate(entries) {
+        let located = await WiFiPairings.locate(entries)
+        for located in located {
             let place = located.address.map { "\($0) (\(located.method ?? "?"))" } ?? "not found"
             d.out.print("\(located.entry.udid)  \(place)")
+        }
+        if located.contains(where: { $0.address == nil }) {
+            d.out.print(WiFiServeCommand.notFoundHint)
         }
     }
 }

@@ -21,6 +21,9 @@ on:
       xcode:
         description: Xcode version installed on the runner (macos-26 has 26.0.1 to 26.6)
         default: "26.6"
+      runner:
+        description: Mac runner (macos-26 is Apple silicon; macos-26-intel often starts sooner when arm64 Macs are short)
+        default: macos-26-intel
       rebuild:
         description: Build again even if a fixture already has a reference
         type: boolean
@@ -62,8 +65,9 @@ jobs:
   build:
     needs: check
     if: needs.check.outputs.fixtures != '[]'
-    # Intel Macs: the fork rarely gets an arm64 one ("not acquired by Runner of type hosted").
-    runs-on: macos-26-intel
+    # Intel by default: arm64 Macs sometimes stay queued for an hour ("not acquired by
+    # Runner"). actool, momc and swiftc give the same output on both.
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

@@ -5,15 +5,22 @@ import XUtils
 /// Pairing files xtool remembers, so Wi-Fi devices work without passing files and
 /// addresses around (like Xcode's "Connect via network").
 ///
-/// Stored as `<persistent dir>/wifi/<udid>.plist`. The last address a device was seen
-/// at is kept next to it in `<udid>.address`, as a fallback when Bonjour gets no answer.
+/// Stored as `<persistent dir>/wifi/<udid>.plist`. The addresses a device was seen at
+/// are kept next to it in `<udid>.address`, newest first, one per line, as a fallback
+/// when Bonjour gets no answer. Several are kept so that going back to a network (home,
+/// work, a hotspot) finds the device where it was there.
 package struct WiFiPairings {
     package struct Entry: Sendable {
         package var udid: String
         package var url: URL
         package var macAddress: String?
-        package var lastAddress: String?
+        /// Where the device was seen, newest first.
+        package var knownAddresses: [String] = []
+        package var lastAddress: String? { knownAddresses.first }
     }
+
+    /// How many past addresses to keep per device.
+    static let maxKnownAddresses = 8
 
     static var directory: URL {
         d.persistentDirectory.appendingPathComponent("wifi", isDirectory: true)
@@ -29,12 +36,13 @@ package struct WiFiPairings {
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         else { return nil }
         let udid = (plist["UDID"] as? String) ?? url.deletingPathExtension().lastPathComponent
-        let lastAddress = try? String(contentsOf: addressURL(for: url), encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let addresses = (try? String(contentsOf: addressURL(for: url), encoding: .utf8)) ?? ""
         return Entry(
             udid: udid, url: url,
             macAddress: (plist["WiFiMACAddress"] as? String)?.lowercased(),
-            lastAddress: lastAddress?.isEmpty == false ? lastAddress : nil
+            knownAddresses: addresses.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
         )
     }
 
@@ -59,14 +67,18 @@ package struct WiFiPairings {
         return entry(at: url)!
     }
 
-    /// Forgets a device: deletes its pairing file and last address.
+    /// Forgets a device: deletes its pairing file and addresses.
     package static func remove(_ entry: Entry) throws {
         try FileManager.default.removeItem(at: entry.url)
         try? FileManager.default.removeItem(at: addressURL(for: entry.url))
     }
 
+    /// Records `address` as the newest place `entry` was seen.
     package static func remember(address: String, for entry: Entry) {
-        try? Data(address.utf8).write(to: addressURL(for: entry.url), options: .atomic)
+        let url = addressURL(for: entry.url)
+        let current = self.entry(at: entry.url)?.knownAddresses ?? entry.knownAddresses
+        let addresses = ([address] + current.filter { $0 != address }).prefix(maxKnownAddresses)
+        try? Data((addresses.joined(separator: "\n") + "\n").utf8).write(to: url, options: .atomic)
     }
 
     private static func addressURL(for url: URL) -> URL {
@@ -81,8 +93,8 @@ package struct WiFiPairings {
     }
 
     /// Where each entry is right now. Tries, in order: Bonjour (matching the MAC in the
-    /// service name, then the UDID lockdown reports), the last known address, and finally
-    /// a scan of the local subnet for lockdown.
+    /// service name, then the UDID lockdown reports), the addresses it was seen at
+    /// before, and finally a scan of the local subnet for lockdown.
     package static func locate(_ entries: [Entry], timeout: TimeAmount = .seconds(4)) async -> [Located] {
         var results = entries.map { Located(entry: $0, address: nil, method: nil) }
         var asked: Set<String> = [] // IPs whose UDID we already asked for
@@ -125,10 +137,10 @@ package struct WiFiPairings {
             await identify(found.map(\.ipAddress), method: "Bonjour")
         }
 
-        // 2. Last known address
+        // 2. Addresses it was seen at before (on this network or another one)
         if missing {
-            await identify(results.filter { $0.address == nil }.compactMap(\.entry.lastAddress), method: "last address")
-            // Lockdown didn't say who it is, but something answers where the device was.
+            await identify(results.filter { $0.address == nil }.flatMap(\.entry.knownAddresses), method: "last address")
+            // Lockdown didn't say who it is, but something answers where the device was last.
             for index in results.indices where results[index].address == nil {
                 guard let last = results[index].entry.lastAddress,
                       !results.contains(where: { $0.address == last }),
