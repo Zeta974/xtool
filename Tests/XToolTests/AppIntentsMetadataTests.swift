@@ -229,13 +229,37 @@ private func normalized(_ value: JSONValue) -> JSONValue {
     }
 }
 
+/// Xcode 26's `{"valueKind": "RawLiteral", "value": "nil"}` as Swift 6.4 writes it.
+private func withNilLiterals(_ value: JSONValue) -> JSONValue {
+    switch value {
+    case .object(var object):
+        object = object.mapValues(withNilLiterals)
+        if object["valueKind"]?.string == "RawLiteral", object["value"]?.string == "nil" {
+            object["valueKind"] = "NilLiteral"
+            object["value"] = nil
+        }
+        return .object(object)
+    case .array(let values):
+        return .array(values.map(withNilLiterals))
+    default:
+        return value
+    }
+}
+
 /// fixtures/ConvoyIntentsProbe of xtool-android-port (Convoy's intents, entity, query, enum
-/// and App Shortcuts with French phrases), built by Xcode 26.3 (17C529, iOS 26.2 SDK).
-@Test func appIntentsMetadataMatchesXcodeForConvoy() throws {
+/// and App Shortcuts with French phrases), built by Xcode 26.3 (17C529, iOS 26.2 SDK);
+/// also with `nil` written the way open source Swift 6.4 does, which xtool builds with.
+@Test(arguments: [false, true])
+func appIntentsMetadataMatchesXcodeForConvoy(swift64: Bool) throws {
     var entries: [JSONValue] = []
     for name in ["ConvoyIntents", "ConvoyShortcuts", "ProbeApp", "TripEntity"] {
         let data = try Data(contentsOf: convoy.appendingPathComponent("\(name).swiftconstvalues"))
         entries += try JSONValue(parsing: data).array ?? []
+    }
+    if swift64 {
+        let original = entries
+        entries = entries.map(withNilLiterals)
+        #expect(entries != original)
     }
     let context = AppIntentsMetadata.Context(
         bundleIdentifier: "app.convoy.ios",
