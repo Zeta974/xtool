@@ -7,13 +7,16 @@ import Dependencies
 struct OmnisetteADIProvider: RawADIProvider {
     @Dependency(\.httpClient) private var client
 
-    // should implement v3 of https://github.com/SideStore/omnisette-server
-    // list: https://servers.sidestore.io/servers.json
+    // should implement v3 of https://github.com/SideStore/omnisette-server, backed by macOS:
+    // Apple refuses Android-identifying anisette for GSA (xtool #380), so the older Android-based
+    // servers (ani.sidestore.io, ani.sidestore.app, ...) can't stand in. Same list as iloader's
+    // (nab138/iloader src/pages/Settings.tsx, December 2026).
     static let defaultServers = [
         "https://mac-ani.jkcoxson.com",
-        "https://ani.sidestore.io",
-        "https://ani.sidestore.app",
-        "https://ani.npeg.us",
+        "https://ani.iloader.app",
+        "https://new.ani.sidestore.io",
+        "https://ani3.stikstore.app",
+        "https://ani2.iloader.app",
     ].compactMap(URL.init(string:))
 
     /// The servers to try, in order. `XTL_ANISETTE_URL` replaces the list.
@@ -56,6 +59,24 @@ struct OmnisetteADIProvider: RawADIProvider {
         throw lastError ?? CancellationError()
     }
 
+    /// A server answered with something other than what was asked for (usually an error
+    /// message); unlike a `DecodingError`, the next server is tried.
+    struct ServerError: Error, CustomStringConvertible {
+        var server: URL
+        var response: Data
+
+        var description: String {
+            struct Message: Decodable {
+                var result: String?
+                var message: String?
+            }
+            let message = (try? OmnisetteADIProvider.decoder.decode(Message.self, from: response))
+                .flatMap { $0.message ?? $0.result }
+                ?? String(decoding: response.prefix(300), as: UTF8.self)
+            return "Anisette server \(server.absoluteString) failed: \(message)"
+        }
+    }
+
     static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -79,8 +100,14 @@ struct OmnisetteADIProvider: RawADIProvider {
             try await client.makeRequest(HTTPRequest(url: url.appendingPathComponent("v3/client_info"))).body
         }
         let clientInfo = try Self.decoder.decode(ClientInfo.self, from: body)
+        #if os(macOS) || os(Linux) || os(Android)
+        // Apple now answers 503 to `<macOS;...>` client info: send the form it still serves.
+        let info = clientInfo.clientInfo.contains("<macOS;") ? LocalADIProvider.macClientInfo : clientInfo.clientInfo
+        #else
+        let info = clientInfo.clientInfo
+        #endif
         return ClientInfoWithUserAgent(
-            clientInfo: clientInfo.clientInfo,
+            clientInfo: info,
             akdUserAgent: clientInfo.userAgent,
         )
     }
@@ -125,13 +152,19 @@ struct OmnisetteADIProvider: RawADIProvider {
             identifier: userID.rawBytes,
             adiPb: provisioningInfo
         ))
-        let response = try await withServer { url in
+        let decoded = try await withServer { url in
             var request = HTTPRequest(url: url.appendingPathComponent("v3/get_headers"))
             request.method = .post
             request.headerFields[.contentType] = "application/json"
-            return try await client.makeRequest(request, body: body).body
+            let response = try await client.makeRequest(request, body: body).body
+            // A server that can't make headers answers {"result": "GetHeadersError", "message": ...}
+            // instead: let the next server try.
+            do {
+                return try Self.decoder.decode(Response.self, from: response)
+            } catch {
+                throw ServerError(server: url, response: response)
+            }
         }
-        let decoded = try Self.decoder.decode(Response.self, from: response)
         if let rinfo = UInt64(decoded.rinfo) {
             routingInfo = rinfo
         }

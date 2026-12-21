@@ -52,6 +52,27 @@ extension FileManager {
 
         try self.copyItem(at: srcURL, to: dstURL)
     }
+
+    /// Copies source to destination _nearly_ atomically: first into `stagingDir`,
+    /// then swapped with `destination`. (From xtool 2.0.)
+    public func atomicallyCopyItem(
+        at source: URL,
+        to destination: URL,
+        via stagingDir: URL,
+    ) throws {
+        let newStaged = stagingDir.appending(path: "new-\(destination.lastPathComponent)")
+        let oldStaged = stagingDir.appending(path: "old-\(destination.lastPathComponent)")
+        try? removeItem(at: stagingDir)
+        try createDirectory(at: stagingDir, withIntermediateDirectories: true)
+        defer { try? removeItem(at: stagingDir) }
+        try copyItem(at: source, to: newStaged)
+        do {
+            try moveItem(at: destination, to: oldStaged)
+        } catch CocoaError.fileNoSuchFile {
+            // destination doesn't exist yet, that's fine
+        }
+        try moveItem(at: newStaged, to: destination)
+    }
 }
 
 package func stderrPrint(_ message: String, terminator: String = "\n") {

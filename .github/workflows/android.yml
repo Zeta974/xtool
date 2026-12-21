@@ -71,7 +71,7 @@ jobs:
       - name: Inspect binary
         run: |
           bin=dist/xtool-android-aarch64/bin/xtool
-          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true; ls -la dist/xtool-android-aarch64/lib || true)"
+          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true; ls -la dist/xtool-android-aarch64/lib || true; echo "exported C++ symbols: $(nm -D --defined-only "$bin" | grep -c " _Z" || true)")"
           echo "$info"
           echo "::notice title=binary::$(echo "$info" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
 
@@ -122,7 +122,9 @@ jobs:
         run: |
           tag="android-branch-${GITHUB_REF_NAME//\//-}"
           gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          # The unstripped binary rides along to symbolize phone backtraces (xtool-update ignores it).
           gh release create "$tag" -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            dist/xtool-android-aarch64-unstripped.gz \
             --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "xtool for Android: ${GITHUB_REF_NAME} (test build)" \
             --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update --branch ${GITHUB_REF_NAME}\`"
