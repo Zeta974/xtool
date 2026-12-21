@@ -18,6 +18,9 @@ let package = Package(
         // XKit (sign and install), XWiFi (reach devices over Wi-Fi) and AppParity
         // (compare with an Xcode build), from this repository.
         .package(name: "xtool", path: "../.."),
+        // Takes the place of xtool-org/xtool-core, so that XKit links iOS's OpenSSL and
+        // libimobiledevice when built from Linux or Android too. See its README.
+        .package(path: "../xtool-core"),
     ],
     targets: [
         .target(
