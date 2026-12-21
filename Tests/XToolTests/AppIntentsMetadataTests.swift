@@ -184,6 +184,10 @@ private func makeProbeProduct() async throws -> (step: AppIntentsPackStep, app: 
         let actual = try Data(contentsOf: app.appendingPathComponent("Metadata.appintents/\(name)"))
         #expect(actual == expected, "\(name) differs from Xcode's")
     }
+    let nlu = try FileManager.default.contentsOfDirectory(
+        atPath: app.appendingPathComponent("Metadata.appintents/nlu").path
+    )
+    #expect(nlu.count == 2 && nlu.contains("nlu.lzfse"))
 }
 
 /// An index the project bundles (e.g. made by Xcode, with Siri's compiled phrases) is kept
@@ -290,7 +294,12 @@ private func normalized(_ value: JSONValue) -> JSONValue {
         "--temp-dir-path", root.appendingPathComponent("Convoy.build/ssu").path,
         "--bundle-id", "app.convoy.ios", "--product-path", app.path, "--archive-ssu-assets",
     ], workingDirectory: root).run()
-    #expect(training.written == ["root.ssu.yaml"])
+    #expect(training.warnings.isEmpty)
+    #expect(training.written == ["root.ssu.yaml", "Metadata.appintents/nlu", "fr.lproj/nlu.appintents"])
+    for folder in training.written.dropFirst() {
+        let archive = app.appendingPathComponent("\(folder)/nlu.lzfse")
+        #expect(fileManager.fileExists(atPath: archive.path), "\(folder) has no archive")
+    }
 
     func read(_ bundle: URL, _ name: String) throws -> Data {
         try Data(contentsOf: bundle.appendingPathComponent("Metadata.appintents/\(name)"))
@@ -301,4 +310,61 @@ private func normalized(_ value: JSONValue) -> JSONValue {
     let actual = try JSONValue(parsing: read(app, "extract.actionsdata"))
     let expected = try JSONValue(parsing: read(xcode, "extract.actionsdata"))
     #expect(normalized(actual).serialized() == normalized(expected).serialized())
+
+    // A later build without App Shortcuts leaves none of it behind.
+    try fileManager.removeItem(at: list)
+    let empty = try AppIntentsTrainingProcessor(arguments: [
+        "--temp-dir-path", root.appendingPathComponent("Convoy.build/ssu").path, "--product-path", app.path,
+    ], workingDirectory: root).run()
+    #expect(empty.written.isEmpty)
+    for path in training.written.dropFirst() + ["Metadata.appintents/root.ssu.yaml"] {
+        #expect(!fileManager.fileExists(atPath: app.appendingPathComponent(path).path), "\(path) is left over")
+    }
+}
+
+/// Xcode's archives hold their build time and a version that isn't reproducible; with those
+/// taken from Xcode's file, the generated archive must be the same byte for byte.
+@Test(arguments: [
+    (probe, "Metadata.appintents/nlu", "en", 1_796_552_358),
+    (convoy, "Metadata.appintents/nlu", "en", 1_796_905_834),
+    (convoy, "fr.lproj/nlu.appintents", "fr", 1_796_905_834),
+] as [(URL, String, String, UInt64)])
+func siriPhrasesMatchXcode(fixture: URL, folder: String, language: String, timestamp: UInt64) throws {
+    let xcode = fixture.appendingPathComponent("Xcode")
+    let phrases = try SiriPhrases(
+        ssuYAML: Data(contentsOf: xcode.appendingPathComponent("Metadata.appintents/root.ssu.yaml"))
+    )
+    #expect(phrases.unsupportedLanguages.isEmpty)
+    let archive = try #require(phrases.archives.first { $0.language == language })
+    let versionFile = try #require(
+        try FileManager.default.contentsOfDirectory(atPath: xcode.appendingPathComponent(folder).path)
+            .first { $0.hasSuffix(".version") }
+    )
+    let actual = archive.compressed(version: String(versionFile.dropLast(8)), timestamp: timestamp)
+    let expected = try Data(contentsOf: xcode.appendingPathComponent("\(folder)/nlu.lzfse"))
+    #expect(actual == expected)
+}
+
+@Test func siriPhrasesGoWhereXcodePutsThem() throws {
+    let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("SiriPhrases-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: bundle) }
+    let stale = bundle.appendingPathComponent("fr.lproj/nlu.appintents/old.version")
+    try FileManager.default.createDirectory(at: stale.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data([0]).write(to: stale)
+    let yaml = try String(
+        contentsOf: convoy.appendingPathComponent("Xcode/Metadata.appintents/root.ssu.yaml"), encoding: .utf8
+    )
+
+    let phrases = try SiriPhrases(ssuYAML: Data(yaml.utf8))
+    #expect(try phrases.write(to: bundle) == ["Metadata.appintents/nlu", "fr.lproj/nlu.appintents"])
+    for archive in phrases.archives {
+        let folder = archive.language == "fr" ? "fr.lproj/nlu.appintents" : "Metadata.appintents/nlu"
+        let files = try FileManager.default.contentsOfDirectory(atPath: bundle.appendingPathComponent(folder).path)
+        #expect(Set(files) == ["nlu.lzfse", "\(archive.version).version"])
+        #expect(archive.version.count == 32)
+    }
+
+    let german = try SiriPhrases(ssuYAML: Data(yaml.replacingOccurrences(of: "locale: fr", with: "locale: de").utf8))
+    #expect(german.unsupportedLanguages == ["de"])
+    #expect(german.archives.map(\.language) == ["en"])
 }
