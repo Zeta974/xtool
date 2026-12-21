@@ -14,8 +14,10 @@ rm -rf staging/tmp
 mkdir -p staging/tmp staging/linuxdeploy
 
 swift build --package-path .. -c release --product xtool
+# SwiftBuild helper of `xtool dev build --swiftbuild`, shipped next to xtool
+swift build --package-path .. -c release --product xtool-swb
 bin="$(swift build --package-path .. -c release --show-bin-path)"
-strip "${bin}/xtool"
+strip "${bin}/xtool" "${bin}/xtool-swb"
 
 curr_git_info="$(curl -fsSL https://api.github.com/repos/linuxdeploy/linuxdeploy/git/refs/tags/continuous)"
 curr_arch="$(uname -m)"
@@ -47,6 +49,7 @@ export LDAI_UPDATE_INFORMATION="gh-releases-zsync|xtool-org|xtool|latest|xtool-$
     --appdir staging/tmp/AppDir \
     --output appimage \
     -e "${bin}/xtool" \
+    -e "${bin}/xtool-swb" \
     -d xtool.desktop \
     -i xtool.png
 mkdir -p packages

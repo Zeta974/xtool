@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import XEmulatedTools
 import SWBUtil
 import SwiftASN1
 import XCLIUtils

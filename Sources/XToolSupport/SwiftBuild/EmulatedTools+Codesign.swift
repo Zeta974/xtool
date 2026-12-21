@@ -2,6 +2,7 @@ import ArgumentParser
 import Dependencies
 import Foundation
 import XCLIUtils
+import XEmulatedTools
 import XKit
 
 struct CodesignTool: EmulatedTool {

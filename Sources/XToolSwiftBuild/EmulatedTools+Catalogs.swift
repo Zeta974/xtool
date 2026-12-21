@@ -1,6 +1,7 @@
 #if !os(macOS)
 import AssetKit
 import Foundation
+import XEmulatedTools
 import PackLib
 
 /// Compiles asset catalogs with AssetKit in place of Xcode's `actool` (as xtool 2.0's

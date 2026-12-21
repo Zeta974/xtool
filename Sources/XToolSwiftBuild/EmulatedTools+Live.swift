@@ -1,12 +1,14 @@
 import Dependencies
 import Foundation
 import Subprocess
+import XEmulatedTools
 import XUtils
 
 // MARK: - Tools
 
-extension EmulatedTools: DependencyKey {
-    static let liveValue = EmulatedTools({
+extension EmulatedTools {
+    /// The tools `xtool-swb` emulates.
+    static let live = EmulatedTools({
         var tools: [any EmulatedTool] = [
             SwiftCompilerTool(),
             // TODO: swb: MetalTool once `xtool metal-toolchain` (PR 11) lands here.
@@ -18,7 +20,8 @@ extension EmulatedTools: DependencyKey {
             ObjcopyTool(mode: .strip),
             ObjcopyTool(mode: .bitcodeStrip),
             ChmodTool(),
-            CodesignTool(),
+            // XKit's signer lives in xtool, not in this helper.
+            XToolForwardedTool(name: "codesign"),
             DerqTool(),
             AssetCatalogTool(),
             XCStringsEmulatedTool(),
@@ -26,6 +29,47 @@ extension EmulatedTools: DependencyKey {
         #endif
         return tools
     }())
+}
+
+private enum EmulatedToolsKey: DependencyKey {
+    static let liveValue = EmulatedTools.live
+    static let testValue = EmulatedTools([])
+}
+
+extension DependencyValues {
+    var emulatedTools: EmulatedTools {
+        get { self[EmulatedToolsKey.self] }
+        set { self[EmulatedToolsKey.self] = newValue }
+    }
+}
+
+/// A tool that xtool emulates (`xtool _emulate <tool>`), for tools that need parts of xtool
+/// this helper doesn't link. xtool passes its path in `XTL_XTOOL_PATH`.
+private struct XToolForwardedTool: EmulatedTool {
+    let name: String
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        guard let xtool = ProcessInfo.processInfo.environment["XTL_XTOOL_PATH"] else {
+            return .result(
+                status: .exit(1),
+                stdout: Data(),
+                stderr: Data("\(name): XTL_XTOOL_PATH isn't set (xtool-swb runs from xtool)\n".utf8)
+            )
+        }
+        return try await Subprocess.run(
+            .path(FilePath(xtool)),
+            arguments: Arguments(["_emulate", name] + commandLine.dropFirst()),
+            environment: Environment(environment),
+            workingDirectory: workingDirectory.map { FilePath($0) },
+            output: .data(limit: .max),
+            error: .data(limit: .max),
+        )
+        .emulatedToolResult
+    }
 }
 
 private struct LSRegisterTool: EmulatedTool {
