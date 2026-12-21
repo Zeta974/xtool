@@ -7,6 +7,9 @@ import Crypto
 /// xtool still does the provisioning HTTP exchange with Apple itself (ADIDataProvider).
 ///
 /// Opt in with `XTL_ANISETTE=local`. `XTL_ADI_HELPER` overrides the helper's path.
+/// With `XTL_ANISETTE_URL` also set, the ADI work goes to that `xtool-adi serve` instead of a
+/// helper process. Both make the same identity from the same adi.pb, so switching between them
+/// keeps the login.
 /// `XTL_ADI_PLATFORM=windows` (also read by the helper) presents an iCloud for Windows identity
 /// instead of a Mac.
 struct LocalADIProvider: RawADIProvider {
@@ -42,7 +45,16 @@ struct LocalADIProvider: RawADIProvider {
         }
     }
 
+    /// An `xtool-adi serve` to use instead of running the helper (`XTL_ANISETTE_URL`).
+    private static let server: OmnisetteADIProvider? = ProcessInfo.processInfo
+        .environment["XTL_ANISETTE_URL"]
+        .flatMap(URL.init(string:))
+        .map { OmnisetteADIProvider(servers: [$0]) }
+
     func startProvisioning(spim: Data, userID: UUID) async throws -> (RawADIProvisioningSession, Data) {
+        if let server = Self.server {
+            return try await server.startProvisioning(spim: spim, userID: userID)
+        }
         let helper = try HelperProcess(arguments: ["provision", Self.hardwareID(for: userID)])
         try helper.writeLine(spim.base64EncodedString())
         let cpim = try helper.readData()
@@ -54,6 +66,15 @@ struct LocalADIProvider: RawADIProvider {
         routingInfo: inout UInt64,
         provisioningInfo: Data
     ) async throws -> (machineID: Data, otp: Data) {
+        if let server = Self.server {
+            // keep our routing info: the server doesn't know it and answers a placeholder
+            var placeholder = routingInfo
+            return try await server.requestOTP(
+                userID: userID,
+                routingInfo: &placeholder,
+                provisioningInfo: provisioningInfo
+            )
+        }
         let helper = try HelperProcess(arguments: ["headers", Self.hardwareID(for: userID)])
         try helper.writeLine(provisioningInfo.base64EncodedString())
         let machineID = try helper.readData()
@@ -63,7 +84,7 @@ struct LocalADIProvider: RawADIProvider {
     }
 
     /// The 20-byte hardware binding of adi.pb: fixed per identity, so the stored provisioning
-    /// keeps working.
+    /// keeps working. `xtool-adi serve` derives the same from the identifier (the UUID's bytes).
     private static func hardwareID(for userID: UUID) -> String {
         Insecure.SHA1.hash(data: Data(userID.uuidString.utf8))
             .map { String(format: "%02x", $0) }
