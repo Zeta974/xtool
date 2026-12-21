@@ -61,7 +61,25 @@ def layers(scale, stroke):
     dot = circle(cx, -CAP / 2 + 20 * scale, 3 * scale + stroke)
     return [back[0], bar, dot], width
 
-def template(shape, variants, version, layer_styles=None, extra_css=''):
+# Moves a lot between the weights, to read the weights' positions and margins precisely.
+def stretch(scale, stroke):
+    return [polygon([(10, -60), (10 + 100 * stroke, -60 - 20 * stroke), (10 + 100 * stroke, 5 * stroke), (10, 0)])], 100 * stroke + 20
+
+# Every path command, absolute and relative.
+def commands(scale, stroke):
+    return ['M10 -60h20v20H10zm40 0l20 0 0 20-20 0zM10-30c5-10 15-10 20 0s15 10 20 0S65-40 70-30l0 10H10Z'
+            'M10 -10q10 -10 20 0t20 0T70-10V0H10zM80-60a10 10 0 1 0 20 0a10 10 0 1 0-20 0z'
+            'M80-30A15 8 30 0 1 105-20L80-10z'], 120
+
+# Other elements than paths, a nested group, a transform and the even-odd rule.
+def elements(scale, stroke):
+    return ['<rect x="10" y="-60" width="20" height="20"/>', '<rect x="40" y="-60" width="20" height="20" rx="4"/>',
+            '<circle cx="80" cy="-50" r="10"/>', '<ellipse cx="20" cy="-20" rx="10" ry="6"/>',
+            '<polygon points="40,-10 60,-10 50,-30"/>',
+            '<g transform="translate(70 -30) scale(0.5)"><path d="M0 0L40 0L40 40L0 40Z"/></g>',
+            '<path fill-rule="evenodd" d="M100-60L130-60L130-30L100-30ZM107-53L123-53L123-37L107-37Z"/>'], 140
+
+def template(shape, variants, version, layer_styles=None, extra_css='', margins=(0, 0)):
     css, classes = [], []
     for i, (color, rgb, level) in enumerate(layer_styles or []):
         gray = {'primary': '#212121', 'secondary': '#6D6D6D', 'tertiary': '#A9A9A9'}[level]
@@ -80,10 +98,12 @@ def template(shape, variants, version, layer_styles=None, extra_css=''):
     for weight, size in variants:
         paths, width = shape(SCALES[size], STROKE[weight])
         left, y = COLUMN[weight] - width / 2, BASELINES[size]
-        for side, x in (('left', left), ('right', left + width)):
+        inset_left, inset_right = margins
+        for side, x in (('left', left + inset_left), ('right', left + width - inset_right)):
             guides.append('<line id="%s-margin-%s-%s" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" '
                           'x1="%s" x2="%s" y1="%s" y2="%s"/>' % (side, weight, size, n(x), n(x), n(y - 95.215), n(y + 24.121)))
-        drawn = ''.join('\n   <path%s d="%s"/>' % (' class="%s"' % classes[i] if classes else '', d)
+        drawn = ''.join('\n   ' + d if d.startswith('<') else
+                        '\n   <path%s d="%s"/>' % (' class="%s"' % classes[i] if classes else '', d)
                         for i, d in enumerate(paths))
         symbols.append('<g id="%s-%s" transform="matrix(1 0 0 1 %s %s)">%s\n  </g>' % (weight, size, n(left), n(y), drawn))
     style = ('\n <style>' + '\n'.join(css) + extra_css + '\n </style>') if css else ''
@@ -129,3 +149,17 @@ symbolset('ArrowVariable', [('arrow.variable.svg', template(arrow, VARIABLE, '3.
 symbolset('LayersVariable', [('layers.variable.svg', template(layers, VARIABLE, '3.0', STYLES), {})])
 symbolset('LayersMotion', [('layers.motion.svg', template(layers, VARIABLE, '5.0', STYLES, ''.join(
     '\n.monochrome-%d {-sfsymbols-motion-group:%d}' % (i, 1 if i == 0 else 0) for i in range(3))), {})])
+symbolset('StretchVariable', [('stretch.variable.svg', template(stretch, VARIABLE, '3.0', margins=(3, 8)), {})])
+symbolset('Commands', [('commands.svg', template(commands, [('Regular', 'M')], '2.0', margins=(2, 5)), {})])
+symbolset('Elements', [('elements.svg', template(elements, [('Regular', 'M')], '2.0'), {})])
+LAYERED = [('Regular', s) for s in 'SML']
+symbolset('LayersStatic', [('layers.static.svg', template(layers, LAYERED, '3.0', STYLES), {})])
+for intent in ('template', 'hierarchical', 'multicolor'):
+    symbolset('Intent' + intent.capitalize(), [('intent.%s.svg' % intent, template(layers, VARIABLE, '3.0', STYLES), {})],
+              {"symbol-rendering-intent": intent})
+symbolset('VariableValue', [('variable.value.svg', template(layers, VARIABLE, '4.0', [
+    ('custom1', '#12AB34', 'primary'), ('white', '#FFFFFF', 'primary'), ('systemRedColor', '#FF3B30', 'secondary')], ''.join(
+    '\n.monochrome-%d {-sfsymbols-variable-value-threshold:%s;opacity:0.5}' % (i, t) for i, t in enumerate(('0', '0.34', '0.68')))), {})])
+symbolset('Directions', [
+    ('direction.left.svg', template(arrow, VARIABLE, '3.0'), {"language-direction": "left-to-right"}),
+    ('direction.right.svg', template(ring, VARIABLE, '3.0'), {"language-direction": "right-to-left"})])
