@@ -1,0 +1,160 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Settings › Devices: the iPhones this app can install on and read logs from.
+struct DevicesView: View {
+    @Environment(DeviceController.self) private var controller
+    @State private var isImporting = false
+
+    var body: some View {
+        List {
+            if !controller.isAvailable {
+                Section { Text(SigningUnavailable.message).font(.footnote) }
+            }
+
+            if !controller.paired.isEmpty {
+                Section {
+                    ForEach(controller.paired) { device in
+                        NavigationLink {
+                            DeviceView(udid: device.udid)
+                        } label: {
+                            DeviceRow(device: device)
+                        }
+                        .swipeActions {
+                            Button("Forget", role: .destructive) { controller.forget(device.udid) }
+                        }
+                    }
+                } footer: {
+                    Text("Devices must be unlocked and on the same Wi-Fi as this iPhone.")
+                }
+            }
+
+            if let error = controller.error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+            }
+
+            Section {
+                Button("Add a pairing file", systemImage: "plus") { isImporting = true }
+                    .disabled(!controller.isAvailable)
+            } header: {
+                Text("Add a device")
+            } footer: {
+                Text("""
+                A device is paired once over USB: run “xtool wifi pair -o iphone.plist” on Android, \
+                Linux or a Mac with the device plugged in, send that file to this iPhone and pick it here. \
+                Pairing files from other tools work too. Keep the file private: it gives the same access \
+                as a trusted computer.
+                """)
+            }
+        }
+        .navigationTitle("Devices")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if controller.isSearching {
+                ProgressView()
+            } else {
+                Button("Look again", systemImage: "arrow.clockwise") { Task { await controller.search() } }
+                    .disabled(controller.paired.isEmpty)
+            }
+        }
+        .refreshable { await controller.search() }
+        .task { if !controller.hasSearched { await controller.search() } }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: Self.pairingTypes) { result in
+            switch result {
+            case .success(let url):
+                controller.importPairing(from: url)
+                Task { await controller.search() }
+            case .failure(let error):
+                controller.error = error.userMessage
+            }
+        }
+    }
+
+    /// Pairing files are property lists, but tools name them .plist, .mobiledevicepairing, …
+    private static let pairingTypes: [UTType] = [
+        .propertyList, .xmlPropertyList, .binaryPropertyList, .data,
+        UTType(filenameExtension: "mobiledevicepairing"),
+        UTType(filenameExtension: "mobiledevicepair"),
+    ].compactMap { $0 }
+}
+
+struct DeviceRow: View {
+    @Environment(DeviceController.self) private var controller
+    var device: PairedDevice
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "iphone").font(.title2).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(controller.name(of: device.udid))
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if controller.found[device.udid] != nil {
+                Circle()
+                    .fill(controller.found[device.udid]?.problem == nil ? Color.green : .orange)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var status: String {
+        if let found = controller.found[device.udid] {
+            return found.problem ?? String(localized: "On the network at \(found.address)")
+        }
+        if controller.isSearching { return String(localized: "Looking…") }
+        return controller.hasSearched
+            ? String(localized: "Not found on the network")
+            : device.lastAddress.map { String(localized: "Last seen at \($0)") } ?? device.udid
+    }
+}
+
+private struct DeviceView: View {
+    @Environment(DeviceController.self) private var controller
+    @Environment(\.dismiss) private var dismiss
+    var udid: String
+    @State private var address = ""
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Name", value: controller.name(of: udid))
+                LabeledContent("UDID") {
+                    Text(udid).font(.caption.monospaced()).textSelection(.enabled)
+                }
+                if let found = controller.found[udid] {
+                    LabeledContent("Address", value: found.address)
+                    LabeledContent("Found by", value: found.method)
+                    if let problem = found.problem {
+                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                }
+            }
+            Section {
+                TextField("192.168.0.75", text: $address)
+                    .keyboardType(.numbersAndPunctuation)
+                    .autocorrectionDisabled()
+                Button("Use this address") {
+                    controller.setAddress(address, for: udid)
+                    Task { await controller.search() }
+                }
+                .disabled(address.isEmpty || controller.isSearching)
+            } header: {
+                Text("Can't find it?")
+            } footer: {
+                Text("The device shows its address in iOS Settings › Wi-Fi › ⓘ › IP Address.")
+            }
+            Section {
+                Button("Forget this device", role: .destructive) {
+                    controller.forget(udid)
+                    dismiss()
+                }
+            }
+        }
+        .navigationTitle(controller.name(of: udid))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

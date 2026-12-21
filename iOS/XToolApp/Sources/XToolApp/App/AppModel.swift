@@ -13,6 +13,10 @@ final class AppModel {
     var tab: AppTab = .projects
     let projects = ProjectStore()
     let build = BuildController()
+    let account = AccountController()
+    let devices = DeviceController()
+    let install = InstallController()
+    let console = ConsoleController()
 
     private(set) var user: GitHubUser?
     private(set) var tokenKind: StoredToken.Kind?

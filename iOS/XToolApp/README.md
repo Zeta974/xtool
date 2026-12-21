@@ -16,10 +16,23 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
 - **Build**: builds on this iPhone through an in-app engine (SwiftBuild plus the Swift/Clang
   compiler, run in-process). v1 has the Build tab, steps and log ready, but the engine isn't
   linked yet, so Build & Run says so. **Parity** (compare with an Xcode build) is a placeholder.
+- **Install** an `.ipa` on another iPhone over Wi-Fi: from Files, the share sheet or a GitHub
+  release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
+  installs it like `xtool install`, with XKit.
+- **Debug**: the other device's live console, its crash logs, and the last build's log.
+- **Settings**: Apple ID and team, paired devices, and the team's certificates, app IDs, devices
+  and profiles.
 - **Search**: your projects, code in them (signed in) and repos on GitHub.
 
-Not in v1: the compiler engine itself, device console, Apple ID signing,
-local git clones. Those rows show "Later" in Settings.
+Not in v1: the compiler engine itself, installing on the same iPhone, local git clones.
+Those rows show "Later" in Settings.
+
+## Adding a device
+
+iOS only pairs over USB, so pair the target iPhone once with a computer or an Android phone:
+`xtool wifi pair -o iphone.plist`. Send the file to the iPhone that runs this app and pick it in
+Settings › Devices. Both devices must be on the same Wi-Fi, and the target unlocked. If it isn't
+found, enter its IP address on the device's page.
 
 ## GitHub app (one-time)
 
@@ -33,4 +46,5 @@ local git clones. Those rows show "Later" in Settings.
 ## Building
 
 - With xtool: `xtool dev` in this folder.
-- With Xcode 26.3: `xcodegen` here, then open `XToolApp.xcodeproj`.
+- With Xcode 26.3: `xcodegen` here, then open `XToolApp.xcodeproj`. Xcode 26 can't link XKit's
+  signing library, so this build can't sign, install or read device logs.

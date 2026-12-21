@@ -203,6 +203,7 @@ struct RunsView: View {
 
 struct ReleasesView: View {
     @Dependency(\.gitHub) private var gitHub
+    @Environment(InstallController.self) private var install
     var project: Project
 
     var body: some View {
@@ -220,15 +221,30 @@ struct ReleasesView: View {
                     }
                 }
                 ForEach(release.assets) { asset in
-                    Link(destination: asset.browserDownloadURL) {
-                        LabeledContent {
-                            Text(asset.size.byteCount)
+                    if asset.name.lowercased().hasSuffix(".ipa") {
+                        Button {
+                            install.present(.release(repo: project.fullName, asset: asset))
                         } label: {
-                            Label(asset.name, systemImage: asset.name.hasSuffix(".ipa") ? "app.badge" : "arrow.down.circle")
+                            assetRow(asset, systemImage: "app.badge", detail: "Install")
+                        }
+                    } else {
+                        Link(destination: asset.browserDownloadURL) {
+                            assetRow(asset, systemImage: "arrow.down.circle")
                         }
                     }
                 }
             }
+        }
+    }
+
+    private func assetRow(
+        _ asset: GitHubRelease.Asset, systemImage: String, detail: LocalizedStringKey? = nil
+    ) -> some View {
+        LabeledContent {
+            Text(asset.size.byteCount)
+        } label: {
+            Label(asset.name, systemImage: systemImage)
+            if let detail { Text(detail) }
         }
     }
 }

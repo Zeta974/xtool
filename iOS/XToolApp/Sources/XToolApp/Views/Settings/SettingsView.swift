@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(AccountController.self) private var account
+    @Environment(DeviceController.self) private var devices
     @AppStorage("appearance") private var appearance: Appearance = .system
     @State private var cacheCleared = false
 
@@ -18,17 +20,41 @@ struct SettingsView: View {
                             Label("GitHub", systemImage: "person.crop.square")
                         }
                     }
-                    later("Apple ID for signing", systemImage: "person.badge.key")
+                    NavigationLink {
+                        AppleAccountView()
+                    } label: {
+                        LabeledContent {
+                            Text(account.account?.appleID ?? String(localized: "Not signed in"))
+                        } label: {
+                            Label("Apple ID for signing", systemImage: "person.badge.key")
+                        }
+                    }
                 }
 
                 Section("Devices") {
-                    later("Devices", systemImage: "iphone")
+                    NavigationLink {
+                        DevicesView()
+                    } label: {
+                        LabeledContent {
+                            Text(devices.paired.isEmpty ? "" : "\(devices.paired.count)")
+                        } label: {
+                            Label("Devices", systemImage: "iphone")
+                        }
+                    }
                     later("Same-iPhone install", systemImage: "arrow.down.app")
                 }
 
                 Section("Build") {
                     later("SDKs and toolchains", systemImage: "shippingbox")
-                    later("Signing and profiles", systemImage: "lock")
+                    NavigationLink {
+                        SigningView()
+                    } label: {
+                        LabeledContent {
+                            Text(account.account?.team?.name ?? "")
+                        } label: {
+                            Label("Signing and profiles", systemImage: "lock")
+                        }
+                    }
                     Button {
                         URLCache.shared.removeAllCachedResponses()
                         cacheCleared = true

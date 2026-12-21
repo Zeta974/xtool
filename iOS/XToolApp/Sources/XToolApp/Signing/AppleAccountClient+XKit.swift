@@ -1,0 +1,82 @@
+#if canImport(XKit)
+import Dependencies
+import Foundation
+import XKit
+
+extension DependencyValues {
+    /// XKit keeps its secrets (the anisette identity, signing keys) in the Keychain here,
+    /// rather than in files as on Linux.
+    mutating func useKeychainForXKit() {
+        keyValueStorage = KeychainStorage(service: "sh.xtool.ios.signing")
+    }
+}
+
+extension AppleAccount {
+    var loginToken: DeveloperServicesLoginToken {
+        DeveloperServicesLoginToken(adsid: adsid, token: token, expiry: expiresAt)
+    }
+
+    func authData() throws -> DeveloperAPIAuthData {
+        guard let team else { throw NoTeam() }
+        return .xcode(XcodeAuthData(loginToken: loginToken, teamID: .init(rawValue: team.id)))
+    }
+
+    struct NoTeam: LocalizedError {
+        var errorDescription: String? { String(localized: "Pick a team in Settings › Apple ID first.") }
+    }
+}
+
+private final class CodePrompt: TwoFactorAuthDelegate {
+    let ask: @Sendable () async -> String?
+    init(ask: @escaping @Sendable () async -> String?) { self.ask = ask }
+    func fetchCode() async -> String? { await ask() }
+}
+
+extension AppleAccountClient {
+    static let xkit = AppleAccountClient(
+        signIn: { appleID, password, code in
+            let prompt = CodePrompt(ask: code)
+            let token = try await DeveloperServicesLoginManager().logIn(
+                withUsername: appleID, password: password, twoFactorDelegate: prompt
+            )
+            return AppleAccount(
+                appleID: appleID, adsid: token.adsid, token: token.token, expiresAt: token.expiry
+            )
+        },
+        teams: { account in
+            try await DeveloperServicesClient(loginToken: account.loginToken)
+                .send(DeveloperServicesListTeamsRequest())
+                .map { AppleTeam(id: $0.id.rawValue, name: $0.name, isFree: $0.isFree) }
+        },
+        overview: { account in
+            let assets = try await SigningAssets.fetch(auth: account.authData())
+            return SigningOverview(
+                certificates: assets.certificates.map(SigningAsset.init),
+                appIDs: assets.appIDs.map { SigningAsset(id: $0.id, name: $0.name, detail: $0.bundleID) },
+                devices: assets.devices.map { device in
+                    SigningAsset(
+                        id: device.id, name: device.name,
+                        detail: [device.model, device.udid].compactMap { $0 }.joined(separator: " · ")
+                    )
+                },
+                profiles: assets.profiles.map {
+                    SigningAsset(id: $0.id, name: $0.name, expiresAt: $0.expirationDate)
+                }
+            )
+        },
+        resetDevice: {
+            @Dependency(\.anisetteDataProvider) var anisette
+            await anisette.resetProvisioning()
+        }
+    )
+}
+
+extension SigningAsset {
+    init(_ certificate: SigningAssets.Certificate) {
+        self.init(
+            id: certificate.id, name: certificate.name,
+            detail: certificate.serialNumber, expiresAt: certificate.expirationDate
+        )
+    }
+}
+#endif

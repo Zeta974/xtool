@@ -224,6 +224,26 @@ extension GitHubAPI {
         try await get("repos/\(repo)/releases", query: Self.page(20))
     }
 
+    /// Downloads a release file into a temporary folder, keeping its name.
+    func download(_ asset: GitHubRelease.Asset, from repo: String) async throws -> URL {
+        @Dependency(\.gitHubAuth) var auth
+        var request = URLRequest(url: Self.base.appending(path: "repos/\(repo)/releases/assets/\(asset.id)"))
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        if let token = try await auth.validToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (file, response) = try await session.download(for: request, delegate: DropTokenOnRedirect())
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw GitHubError(status: status, message: "") }
+
+        let directory = URL.temporaryDirectory.appending(path: "ipa")
+        try? FileManager.default.removeItem(at: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let destination = directory.appending(path: asset.name)
+        try FileManager.default.moveItem(at: file, to: destination)
+        return destination
+    }
+
     // MARK: Writing
 
     /// Makes a new branch at `sha`.
@@ -254,6 +274,22 @@ extension GitHubAPI {
     func openPullRequest(_ repo: String, title: String, head: String, base: String, body: String) async throws -> GitHubPullRequest {
         struct Body: Encodable, Sendable { var title: String; var head: String; var base: String; var body: String }
         return try await send("POST", "repos/\(repo)/pulls", body: Body(title: title, head: head, base: base, body: body))
+    }
+}
+
+/// GitHub sends downloads on to its storage host, which must not get the GitHub token.
+private final class DropTokenOnRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        var request = request
+        if request.url?.host() != GitHubAPI.base.host() {
+            request.setValue(nil, forHTTPHeaderField: "Authorization")
+        }
+        return request
     }
 }
 

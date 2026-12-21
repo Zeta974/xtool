@@ -1,9 +1,18 @@
+import Dependencies
 import SwiftUI
 
 @main
 struct XToolApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
     @AppStorage("appearance") private var appearance: Appearance = .system
+
+    init() {
+        #if canImport(XKit)
+        // Before anything reads a dependency.
+        prepareDependencies { $0.useKeychainForXKit() }
+        #endif
+        _model = State(initialValue: AppModel())
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -11,6 +20,14 @@ struct XToolApp: App {
                 .environment(model)
                 .environment(model.projects)
                 .environment(model.build)
+                .environment(model.account)
+                .environment(model.devices)
+                .environment(model.install)
+                .environment(model.console)
+                .onOpenURL { url in
+                    // an .ipa shared to the app, or opened with it in Files
+                    if url.isFileURL { model.install.open(url) }
+                }
                 .preferredColorScheme(appearance.colorScheme)
                 .task { await model.refreshAccount() }
         }
@@ -44,6 +61,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var install = model.install
         TabView(selection: $model.tab) {
             Tab("Projects", systemImage: "folder", value: AppTab.projects) {
                 ProjectsView()
@@ -60,5 +78,8 @@ struct RootView: View {
             }
         }
         .tint(.accentColor)
+        .sheet(isPresented: $install.isPresented) {
+            InstallView()
+        }
     }
 }

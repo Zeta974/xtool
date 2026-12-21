@@ -1,5 +1,9 @@
 # Xcode project for the xtool iOS app: `xcodegen` here, then open XToolApp.xcodeproj
 # in Xcode 26.3. xtool builds the same sources from Package.swift + xtool.yml.
+#
+# This project leaves XKit out: Xcode 26 can't link its signing library (a static-library
+# artifact bundle, which Xcode 27 reads). Signing, installing and device logs then say so;
+# everything else works. Builds made with xtool have it all.
 name: XToolApp
 options:
   bundleIdPrefix: sh.xtool

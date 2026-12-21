@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The log of the last build, with filters. The running app's console lands here later.
+/// The log of the last build, with filters.
 struct LogView: View {
     @Environment(BuildController.self) private var build
     @State private var filter: Filter = .all

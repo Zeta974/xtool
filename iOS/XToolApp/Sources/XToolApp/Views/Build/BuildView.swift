@@ -3,6 +3,7 @@ import SwiftUI
 struct BuildView: View {
     enum Pane: Hashable { case build, debug, parity }
 
+    @Environment(InstallController.self) private var install
     @State private var section: Pane = .build
 
     var body: some View {
@@ -10,12 +11,17 @@ struct BuildView: View {
             Group {
                 switch section {
                 case .build: BuildRunView(showLog: { section = .debug })
-                case .debug: LogView()
+                case .debug: DebugView()
                 case .parity: ParityView()
                 }
             }
             .navigationTitle(title)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Install an app", systemImage: "square.and.arrow.down.on.square") {
+                        install.present()
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Picker("View", selection: $section) {
                         Text("Build").tag(Pane.build)
@@ -41,6 +47,7 @@ struct BuildView: View {
 private struct BuildRunView: View {
     @Environment(BuildController.self) private var build
     @Environment(ProjectStore.self) private var store
+    @Environment(InstallController.self) private var install
     var showLog: () -> Void
 
     var body: some View {
@@ -124,6 +131,7 @@ private struct BuildRunView: View {
                     Text("Open a project and tap Build, or choose one here.")
                 } actions: {
                     projectMenu.buttonStyle(.borderedProminent)
+                    Button("Install an .ipa on another iPhone") { install.present() }
                 }
             }
         }

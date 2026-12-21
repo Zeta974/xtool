@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: [XKit, PackLib, XPIF, XcodePIFConversion, SwiftBuild, SWBBuildService]
+        product: [XKit, XWiFi, PackLib, XPIF, XcodePIFConversion, SwiftBuild, SWBBuildService]
     steps:
       - uses: actions/checkout@v4
 
@@ -85,6 +85,47 @@ jobs:
           { grep -E "error: " "$RUNNER_TEMP/app.log" || true; } | sort -u | head -n 40 | while IFS= read -r line; do
             echo "::error title=XToolApp::${line//%/%25}"
           done
+          exit $status
+
+      # `--target` doesn't link. Link it into an app executable like xtool's packer does, so
+      # a missing symbol or library shows here and not on a phone.
+      - name: Link the app for iPhone
+        run: |
+          set -o pipefail
+          builder="$RUNNER_TEMP/builder"
+          mkdir -p "$builder/Sources/XToolApp-App"
+          touch "$builder/Sources/XToolApp-App/stub.c"
+          cat > "$builder/Package.swift" <<EOF
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "XToolApp-Builder",
+              platforms: [.iOS("26.0")],
+              dependencies: [.package(name: "RootPackage", path: "$PWD")],
+              targets: [
+                  .executableTarget(
+                      name: "XToolApp-App",
+                      dependencies: [.product(name: "XToolApp", package: "RootPackage")],
+                      linkerSettings: [
+                          .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks"]),
+                      ]
+                  ),
+              ]
+          )
+          EOF
+          cp Package.resolved "$builder/" 2>/dev/null || true
+          status=0
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          swift build --package-path "$builder" --scratch-path "$PWD/.build" \
+            --product XToolApp-App --triple arm64-apple-ios26.0 --sdk "$sdk" \
+            2>&1 | tee "$RUNNER_TEMP/link.log" || status=$?
+          { grep -E "error: |Undefined symbols|referenced from|ld: " "$RUNNER_TEMP/link.log" || true; } \
+            | sort -u | head -n 40 | while IFS= read -r line; do
+            echo "::error title=Linking XToolApp::${line//%/%25}"
+          done
+          if [[ $status == 0 ]]; then
+            otool -L .build/arm64-apple-ios*/debug/XToolApp-App
+          fi
           exit $status
 
       # The way Xcode builds it, from the XcodeGen project.
