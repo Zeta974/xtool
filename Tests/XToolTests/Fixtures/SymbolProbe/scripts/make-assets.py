@@ -1,0 +1,130 @@
+# Regenerates Probe/Assets.xcassets: custom SF Symbols drawn from scratch, in the
+# template format the SF Symbols app exports.
+# Usage: python3 scripts/make-assets.py <SymbolProbe folder>
+import json, os, sys
+
+assets = os.path.join(sys.argv[1], 'Probe', 'Assets.xcassets')
+INFO = {"author": "xcode", "version": 1}
+
+def write_json(path, value):
+    with open(path, 'w') as f:
+        json.dump(value, f, indent=2)
+        f.write('\n')
+
+os.makedirs(assets, exist_ok=True)
+write_json(os.path.join(assets, 'Contents.json'), {"info": INFO})
+
+CAP = 70.459
+BASELINES = {'S': 696, 'M': 1126, 'L': 1556}
+SCALES = {'S': 0.783, 'M': 1.0, 'L': 1.29}
+WEIGHTS = ['Ultralight', 'Thin', 'Light', 'Regular', 'Medium', 'Semibold', 'Bold', 'Heavy', 'Black']
+COLUMN = {w: 560 + 297 * i for i, w in enumerate(WEIGHTS)}
+# Half the thickness of the strokes for each weight.
+STROKE = {w: 1.5 + 1.1 * i for i, w in enumerate(WEIGHTS)}
+K = 0.5522847498
+
+def n(v):
+    return ('%.4f' % v).rstrip('0').rstrip('.')
+
+def circle(cx, cy, r, clockwise=True):
+    points = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
+    curves = [((cx + K * r, cy - r), (cx + r, cy - K * r)), ((cx + r, cy + K * r), (cx + K * r, cy + r)),
+              ((cx - K * r, cy + r), (cx - r, cy + K * r)), ((cx - r, cy - K * r), (cx - K * r, cy - r))]
+    if not clockwise:
+        points = [points[0], points[3], points[2], points[1]]
+        curves = [tuple(reversed(curves[i])) for i in (3, 2, 1, 0)]
+    d = 'M%s %s' % (n(points[0][0]), n(points[0][1]))
+    for i, (a, b) in enumerate(curves):
+        end = points[(i + 1) % 4]
+        d += 'C%s' % ' '.join(n(v) for v in (*a, *b, *end))
+    return d + 'Z'
+
+def polygon(points):
+    return 'M' + 'L'.join('%s %s' % (n(x), n(y)) for x, y in points) + 'Z'
+
+# Every shape returns its layers' paths, back to front, and its width.
+def ring(scale, stroke):
+    r = 44 * scale
+    c = (r + 8, -CAP / 2)
+    return [circle(*c, r + stroke) + circle(*c, r - stroke, clockwise=False)], 2 * r + 16
+
+def arrow(scale, stroke):
+    w, h, y = 90 * scale, 30 * scale, -CAP / 2
+    return [polygon([(8, y - stroke), (8 + w - h, y - stroke), (8 + w - h, y - h), (8 + w, y),
+                     (8 + w - h, y + h), (8 + w - h, y + stroke), (8, y + stroke)])], w + 16
+
+def layers(scale, stroke):
+    back, width = ring(scale, stroke)
+    cx = width / 2
+    bar = polygon([(cx - stroke, -CAP / 2 - 26 * scale), (cx + stroke, -CAP / 2 - 26 * scale),
+                   (cx + stroke, -CAP / 2 + 4 * scale), (cx - stroke, -CAP / 2 + 4 * scale)])
+    dot = circle(cx, -CAP / 2 + 20 * scale, 3 * scale + stroke)
+    return [back[0], bar, dot], width
+
+def template(shape, variants, version, layer_styles=None, extra_css=''):
+    css, classes = [], []
+    for i, (color, rgb, level) in enumerate(layer_styles or []):
+        gray = {'primary': '#212121', 'secondary': '#6D6D6D', 'tertiary': '#A9A9A9'}[level]
+        css.append('.monochrome-%d {fill:#000000}' % i)
+        css.append('.multicolor-%d:%s {fill:%s;opacity:1.0}' % (i, color, rgb))
+        css.append('.hierarchical-%d:%s {fill:%s}' % (i, level, gray))
+        classes.append('monochrome-%d multicolor-%d:%s hierarchical-%d:%s SFSymbolsPreviewWireframe'
+                       % (i, i, color, i, level))
+    if css:
+        css.append('.SFSymbolsPreviewWireframe {fill:none;opacity:1.0;stroke:black;stroke-width:0.5}')
+    guides, symbols = [], []
+    for size, baseline in BASELINES.items():
+        for name, y in (('Baseline', baseline), ('Capline', baseline - CAP)):
+            guides.append('<line id="%s-%s" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" '
+                          'x1="263" x2="3036" y1="%s" y2="%s"/>' % (name, size, n(y), n(y)))
+    for weight, size in variants:
+        paths, width = shape(SCALES[size], STROKE[weight])
+        left, y = COLUMN[weight] - width / 2, BASELINES[size]
+        for side, x in (('left', left), ('right', left + width)):
+            guides.append('<line id="%s-margin-%s-%s" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" '
+                          'x1="%s" x2="%s" y1="%s" y2="%s"/>' % (side, weight, size, n(x), n(x), n(y - 95.215), n(y + 24.121)))
+        drawn = ''.join('\n   <path%s d="%s"/>' % (' class="%s"' % classes[i] if classes else '', d)
+                        for i, d in enumerate(paths))
+        symbols.append('<g id="%s-%s" transform="matrix(1 0 0 1 %s %s)">%s\n  </g>' % (weight, size, n(left), n(y), drawn))
+    style = ('\n <style>' + '\n'.join(css) + extra_css + '\n </style>') if css else ''
+    return '''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="3300" height="2200">%s
+ <g id="Notes">
+  <rect height="2200" id="artboard" style="fill:white;opacity:1" width="3300" x="0" y="0"/>
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.%s</text>
+ </g>
+ <g id="Guides">
+  %s
+ </g>
+ <g id="Symbols">
+  %s
+ </g>
+</svg>
+''' % (style, version, '\n  '.join(guides), '\n  '.join(symbols))
+
+def symbolset(name, files, properties=None):
+    folder = os.path.join(assets, name + '.symbolset')
+    os.makedirs(folder, exist_ok=True)
+    entries = []
+    for filename, svg, extra in files:
+        with open(os.path.join(folder, filename), 'w') as f:
+            f.write(svg)
+        entries.append({"filename": filename, "idiom": "universal", **extra})
+    contents = {"info": INFO, "symbols": entries}
+    if properties:
+        contents["properties"] = properties
+    write_json(os.path.join(folder, 'Contents.json'), contents)
+
+ALL = [(w, s) for s in 'SML' for w in WEIGHTS]
+VARIABLE = [('Ultralight', 'S'), ('Regular', 'S'), ('Black', 'S')]
+STYLES = [('systemBlueColor', '#007AFF', 'tertiary'), ('tintColor', '#007AFF', 'primary'),
+          ('systemRedColor', '#FF3B30', 'secondary')]
+
+symbolset('RingRegular', [('ring.regular.svg', template(ring, [('Regular', 'S')], '2.0'), {})])
+symbolset('RingScales', [('ring.scales.svg', template(ring, [('Regular', s) for s in 'SML'], '2.0'), {})])
+symbolset('RingAll', [('ring.all.svg', template(ring, ALL, '2.0'), {})])
+symbolset('ArrowVariable', [('arrow.variable.svg', template(arrow, VARIABLE, '3.0'), {})])
+symbolset('LayersVariable', [('layers.variable.svg', template(layers, VARIABLE, '3.0', STYLES), {})])
+symbolset('LayersMotion', [('layers.motion.svg', template(layers, VARIABLE, '5.0', STYLES, ''.join(
+    '\n.monochrome-%d {-sfsymbols-motion-group:%d}' % (i, 1 if i == 0 else 0) for i in range(3))), {})])
