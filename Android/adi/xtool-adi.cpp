@@ -136,12 +136,19 @@ std::array<std::uint8_t, 20> sha1(const void* data, std::size_t size) {
     return digest;
 }
 
-// The client's 16-byte identifier picks the identity; adi.pb is bound to this hardware ID.
+// The client's 16-byte identifier picks the identity; adi.pb is bound to this hardware ID:
+// SHA-1 of the identifier as an uppercase UUID string, as xtool's XTL_ANISETTE=local computes
+// it, so the same adi.pb works with both.
 HardwareId hardware_for(const Bytes& identifier) {
-    const std::string tag = "xtool-adi serve ";
-    Bytes input(tag.begin(), tag.end());
-    input.insert(input.end(), identifier.begin(), identifier.end());
-    return sha1(input.data(), input.size());
+    if (identifier.size() != 16) throw Error(ErrorCode::invalid_argument, "Identifier must be 16 bytes");
+    char text[37];
+    std::snprintf(text, sizeof text,
+                  "%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+                  identifier[0], identifier[1], identifier[2], identifier[3], identifier[4],
+                  identifier[5], identifier[6], identifier[7], identifier[8], identifier[9],
+                  identifier[10], identifier[11], identifier[12], identifier[13], identifier[14],
+                  identifier[15]);
+    return sha1(text, 36);
 }
 
 std::string json_escape(const std::string& text) {
