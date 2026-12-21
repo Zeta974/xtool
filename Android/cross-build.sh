@@ -99,7 +99,10 @@ if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
 fi
 # Local Mac anisette helper (XTL_ANISETTE=local, see build-adi.sh); optional
 if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
-    "$here/build-adi.sh" "$out_dir/xtool-android-aarch64/bin" \
+    "$here/prebuilt.sh" xtool-adi-android "$out_dir/prebuilt-adi" \
+        --input Android/build-adi.sh --input Android/adi --salt "api $api" \
+        -- "$here/build-adi.sh" "$out_dir/prebuilt-adi" \
+        && cp "$out_dir/prebuilt-adi/xtool-adi" "$out_dir/xtool-android-aarch64/bin/" \
         || echo "warning: building xtool-adi failed; local anisette left out" >&2
 fi
 # CoreDevice library for iOS 17+ launch/debug (see build-idevice.sh); optional
