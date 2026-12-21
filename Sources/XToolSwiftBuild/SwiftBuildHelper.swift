@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import ArgumentParser
 import Dependencies
 import Foundation
