@@ -19,11 +19,16 @@ struct BuildDescription {
     var targetSelection: TargetSelection?
 }
 
-/// The project the SwiftBuild path builds (xtool 2.0's `XToolProject`, Xcode projects only:
-/// SwiftPM packages keep using the native build system here).
+/// The project the SwiftBuild path builds (xtool 2.0's `XToolProject`).
 enum XToolProject {
     struct Base {
         let rootDirectory: URL
+    }
+
+    struct SwiftPM {
+        let base: Base
+        let schema: PackSchema
+        let manifest: URL
     }
 
     struct Xcode {

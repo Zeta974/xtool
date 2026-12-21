@@ -115,8 +115,8 @@ package struct AppIntentsMetadataProcessor: Sendable {
 
 /// Xcode's `appintentsnltrainingprocessor` command line, which SwiftBuild runs once
 /// `Metadata.appintents` and the bundle's Info.plist and App Shortcut strings are in place:
-/// writes the App Shortcut phrases (`root.ssu.yaml`). Xcode then compiles them for Siri
-/// (`nlu.appintents`), which xtool doesn't do yet.
+/// writes the App Shortcut phrases (`root.ssu.yaml`) and compiles them for Siri
+/// (`nlu.appintents`, see ``SiriPhrases``).
 package struct AppIntentsTrainingProcessor: Sendable {
     static let phrasesFileName = "root.ssu.yaml"
 
@@ -146,10 +146,8 @@ package struct AppIntentsTrainingProcessor: Sendable {
             moduleName: nil,
             xcodeBuild: nil
         )
-        let phrases = metadata.appendingPathComponent(Self.phrasesFileName)
+        try removePreviousPhrases()
         guard let data = result?.files[Self.phrasesFileName] else {
-            // left from a build that still had App Shortcuts
-            try? FileManager.default.removeItem(at: phrases)
             return .init(written: [], warnings: [])
         }
         // Xcode writes the file to the target's temporary directory, then copies it.
@@ -157,10 +155,30 @@ package struct AppIntentsTrainingProcessor: Sendable {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: directory.appendingPathComponent(Self.phrasesFileName))
         }
-        return .init(written: [Self.phrasesFileName], warnings: ["""
-        \(product.deletingPathExtension().lastPathComponent): Siri's compiled App Shortcut phrases \
-        (nlu.appintents) aren't generated yet; the shortcuts show in Shortcuts and Spotlight
-        """])
+        let phrases = try SiriPhrases(ssuYAML: data)
+        let written = try phrases.write(to: product)
+        var warnings: [String] = []
+        if !phrases.unsupportedLanguages.isEmpty {
+            warnings.append("""
+            \(product.deletingPathExtension().lastPathComponent): Siri's compiled App Shortcut phrases \
+            (nlu.appintents) aren't generated for \(phrases.unsupportedLanguages.joined(separator: ", ")) yet; \
+            the shortcuts still show in Shortcuts and Spotlight
+            """)
+        }
+        return .init(written: [Self.phrasesFileName] + written, warnings: warnings)
+    }
+
+    /// Removes what an earlier build wrote, which may have had other languages or shortcuts.
+    private func removePreviousPhrases() throws {
+        let fileManager = FileManager.default
+        let folders = try fileManager.contentsOfDirectory(at: product, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "lproj" }
+            .map { $0.appendingPathComponent("nlu.appintents") }
+        let metadata = product.appendingPathComponent("Metadata.appintents", isDirectory: true)
+        let files = [Self.phrasesFileName, "nlu"].map { metadata.appendingPathComponent($0) }
+        for url in folders + files where fileManager.fileExists(atPath: url.path) {
+            try fileManager.removeItem(at: url)
+        }
     }
 
     /// The list SwiftBuild wrote for the metadata step, which this tool isn't given:

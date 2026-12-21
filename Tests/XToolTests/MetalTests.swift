@@ -124,6 +124,36 @@ private func makeMetalTestDirectory() throws -> URL {
 }
 
 #if !os(macOS)
+/// SwiftBuild writes Unix paths; metal.exe reads and reports Windows ones.
+@Test func swiftBuildMetalCommandsUseWindowsPaths() throws {
+    var invocation = MetalInvocation(arguments: [
+        "-c", "-target", "air64-apple-ios17.0", "-frecord-sources", "-I/app/In clude", "-F/build/Products",
+        "-isysroot", "/sdk/iPhoneOS.sdk", "-DROOT=1", "-o", "/build/Metal/A.air",
+        "-MMD", "-MT", "dependencies", "-MF", "/build/Metal/A.dat", "/app/A.metal",
+    ], workingDirectory: nil, sdkRoot: "/sdk/iPhoneOS.sdk")
+    #expect(invocation.toolArguments() == [
+        "-c", "-target", "air64-apple-ios17.0", "-frecord-sources", #"-IZ:\app\In clude"#, #"-FZ:\build\Products"#,
+        "-isysroot", #"Z:\sdk\iPhoneOS.sdk"#, "-DROOT=1", "-o", #"Z:\build\Metal\A.air"#,
+        "-MMD", "-MT", "dependencies", "-MF", #"Z:\build\Metal\A.dat"#, #"Z:\app\A.metal"#,
+    ])
+    // Xcode's link step names the SDK only in the environment.
+    invocation.arguments = ["-o", "/app/default.metallib", "/build/Metal/A.air"]
+    #expect(invocation.toolArguments().suffix(2) == ["-isysroot", #"Z:\sdk\iPhoneOS.sdk"#])
+
+    #expect(
+        MetalInvocation.unixPaths(in: #"Z:\app\My Shaders\A.metal:3:1: error: unknown type name 'x'"#)
+            == "/app/My Shaders/A.metal:3:1: error: unknown type name 'x'"
+    )
+
+    let root = try makeMetalTestDirectory()
+    let depfile = root.appendingPathComponent("A.dat")
+    try (#"dependencies: Z:\app\My\ Shaders\A.metal \"# + "\r\n" + #"  Z:\app\Common.h C:\metal\metal_stdlib"# + "\r\n")
+        .write(to: depfile, atomically: true, encoding: .utf8)
+    try MetalInvocation.rewriteDependencies(in: depfile)
+    #expect(try String(contentsOf: depfile, encoding: .utf8)
+        == "dependencies: /app/My\\ Shaders/A.metal \\\n  /app/Common.h\n")
+}
+
 /// Like Xcode, a rebuild compiles only shaders whose source or included headers changed, and
 /// relinks only when an .air changed. Uses a stand-in `wine` that records each metal call.
 @Test func unchangedShadersAreNotCompiledAgain() async throws {

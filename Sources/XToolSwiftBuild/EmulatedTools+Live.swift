@@ -1,5 +1,6 @@
 import Dependencies
 import Foundation
+import PackLib
 import Subprocess
 import XEmulatedTools
 import XUtils
@@ -11,7 +12,7 @@ extension EmulatedTools {
     static let live = EmulatedTools({
         var tools: [any EmulatedTool] = [
             SwiftCompilerTool(),
-            // TODO: swb: MetalTool once `xtool metal-toolchain` (PR 11) lands here.
+            MetalTool(),
         ]
         #if !os(macOS)
         tools += [
@@ -134,6 +135,32 @@ private struct ObjcopyTool: EmulatedTool {
             error: .data(limit: .max),
         )
         .emulatedToolResult
+    }
+}
+
+/// Apple's Metal compiler and linker, see ``MetalToolchain``.
+private struct MetalTool: EmulatedTool {
+    var name: String { "metal" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        do {
+            let result = try await MetalInvocation(
+                arguments: Array(commandLine.dropFirst()),
+                workingDirectory: workingDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) },
+                sdkRoot: environment["SDKROOT"]
+            ).run()
+            return .result(
+                status: result.status.emulatedToolExitStatus,
+                stdout: Data(),
+                stderr: Data(result.output.utf8)
+            )
+        } catch {
+            return .result(status: .exit(1), stdout: Data(), stderr: Data("error: \(error)\n".utf8))
+        }
     }
 }
 
