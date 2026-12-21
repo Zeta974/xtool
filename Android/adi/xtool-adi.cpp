@@ -126,7 +126,7 @@ int headers(const HardwareId& hardware) {
 // The client keeps adi.pb; the server holds no state and never talks to Apple.
 
 const char* const mac_client_info =
-    "<MacBookPro18,3> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
+    "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"; // Apple 503s <macOS;...>
 
 std::array<std::uint8_t, 20> sha1(const void* data, std::size_t size) {
     std::array<std::uint8_t, 20> digest{};
