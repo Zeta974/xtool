@@ -176,7 +176,8 @@ public actor BuildCoordinator {
         let emulatedBin = "\(bundle)/toolset/xtool-emulated"
         overrides["PBXCP_BITCODE_STRIP_TOOL[__destination_platform=YES]"] = "\(emulatedBin)/bitcode_strip"
         overrides["ALTERNATE_LINKER[__destination_platform=YES]"] = "lld"
-        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = "\(bin)/ld64.lld"
+        // through LinkerTool, for what lld can't do yet (see there)
+        overrides["ALTERNATE_LINKER_PATH[__destination_platform=YES]"] = "\(emulatedBin)/ld64.lld"
         overrides["AR[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         overrides["LIBTOOL[__destination_platform=YES]"] = "\(bin)/llvm-lib"
         let developerDir = sessionManager.darwinSDK.developerDirectory.path

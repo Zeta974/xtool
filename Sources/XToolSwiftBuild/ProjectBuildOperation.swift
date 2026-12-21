@@ -22,9 +22,13 @@ struct ProjectBuildOperation {
         Signposter.track("Starting build")
 
         let operation = try await buildCoordinator.createBuildOperation()
+        let failures = FailedTaskReporter()
         try await withTaskCancellationHandler {
             for await event in try await operation.start() {
                 printEvent(event)
+                if !verbose, let report = failures.handle(event) {
+                    d.out.print(report)
+                }
             }
             await operation.waitForCompletion()
         } onCancel: {
@@ -116,5 +120,34 @@ fileprivate extension SwiftBuild.SwiftBuildMessage.DiagnosticInfo.Location {
         case .unknown:
             return nil
         }
+    }
+}
+
+/// Like xcodebuild, shows the command and output of each failed task (e.g. the linker's
+/// errors), which the build otherwise only summarizes as "Linker command failed".
+private final class FailedTaskReporter {
+    private var tasks: [Int: (rule: String, command: String?)] = [:]
+    private var output: [Int: String] = [:]
+
+    func handle(_ event: SwiftBuildMessage) -> String? {
+        switch event {
+        case .taskStarted(let info):
+            tasks[info.taskID] = (info.ruleInfo, info.commandLineDisplayString)
+        case .taskOutput(let info):
+            output[info.taskID, default: ""] += info.data
+        case .taskComplete(let info):
+            defer {
+                tasks[info.taskID] = nil
+                output[info.taskID] = nil
+            }
+            guard info.result == .failed, let task = tasks[info.taskID] else { return nil }
+            var lines = ["", "\u{1B}[2K\r\(task.rule)"]
+            if let command = task.command { lines.append("    \(command)") }
+            if let text = output[info.taskID], !text.isEmpty { lines.append(text) }
+            return lines.joined(separator: "\n")
+        default:
+            break
+        }
+        return nil
     }
 }
