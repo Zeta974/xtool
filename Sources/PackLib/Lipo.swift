@@ -35,8 +35,8 @@ package struct Lipo {
 
     package init() {}
 
+    // swiftlint:disable cyclomatic_complexity function_body_length
     /// Runs lipo's command line (without the program name) and returns what it prints.
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
     package func run(arguments: [String], directory: URL) throws -> String {
         var inputs: [String] = []
         var output: String?
@@ -150,6 +150,8 @@ package struct Lipo {
         }
         return ""
     }
+
+    // swiftlint:enable cyclomatic_complexity function_body_length
 
     // MARK: - File format
 
