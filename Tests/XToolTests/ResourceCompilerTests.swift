@@ -101,14 +101,20 @@ import Testing
         "info": ["author": "xcode", "version": 1],
     ], to: catalog.appendingPathComponent("AccentColor.colorset/Contents.json"))
 
-    // Not supported: skipped with a warning instead of failing the build.
     try writeJSON(
         ["data": [["idiom": "universal", "filename": "x.json"]], "info": ["author": "xcode", "version": 1]],
         to: catalog.appendingPathComponent("Config.dataset/Contents.json")
     )
+    try Data("{}".utf8).write(to: catalog.appendingPathComponent("Config.dataset/x.json"))
+
+    // Not supported: skipped with a warning instead of failing the build.
     try writeJSON(
-        ["images": [["idiom": "universal", "filename": "logo.pdf"]], "info": ["author": "xcode", "version": 1]],
+        ["images": [["idiom": "universal", "filename": "logo.heic"]], "info": ["author": "xcode", "version": 1]],
         to: catalog.appendingPathComponent("Logo.imageset/Contents.json")
+    )
+    try writeJSON(
+        ["symbols": [["idiom": "universal", "filename": "star.svg"]], "info": ["author": "xcode", "version": 1]],
+        to: catalog.appendingPathComponent("Star.symbolset/Contents.json")
     )
 
     let warnings = WarningLog()
@@ -123,8 +129,9 @@ import Testing
     #expect(output.infoPlistAdditions["NSAccentColorName"] as? String == "AccentColor")
     #expect(output.infoPlistAdditions["CFBundleIcons"] == nil)
     let messages = warnings.messages
-    #expect(messages.contains { $0.contains("Config.dataset") })
+    #expect(!messages.contains { $0.contains("Config.dataset") })
     #expect(messages.contains { $0.contains("Logo.imageset") })
+    #expect(messages.contains { $0.contains("Star.symbolset") })
 
     #if os(macOS)
     // Ask Apple's own tooling to read the catalog back.

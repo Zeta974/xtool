@@ -1,0 +1,16 @@
+{
+  "data": [
+    {
+      "filename": "any.txt",
+      "idiom": "universal"
+    },
+    {
+      "filename": "phone.txt",
+      "idiom": "iphone"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
