@@ -14,7 +14,7 @@ triple="aarch64-unknown-linux-android${api}"
 prefix=/data/data/com.termux/files/usr
 # xtool-org/swift-build, branch release/6.4.x (what upstream xtool 2.0 pins).
 swb_repo=https://github.com/xtool-org/swift-build
-swb_rev="${SWB_REV:-99791cd680907523337e4b8477e5867764d2cb24}"
+swb_rev="${SWB_REV:-b30f5fa923997760fa59431b83858d69cda67881}"
 src="${SWB_SRC:-$HOME/.cache/swift-build-src}"
 
 if [[ ! -d "$src/.git" ]]; then
