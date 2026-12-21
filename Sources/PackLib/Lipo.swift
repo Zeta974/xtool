@@ -50,6 +50,9 @@ package struct Lipo {
             guard let value = remaining.popFirst() else { throw Failure(description: "\(option) needs a value") }
             return value
         }
+        func resolve(_ path: String) -> URL {
+            path.hasPrefix("/") ? URL(fileURLWithPath: path) : directory.appendingPathComponent(path)
+        }
         while let argument = remaining.popFirst() {
             // lipo takes its options with one or two dashes
             switch argument.hasPrefix("--") ? String(argument.dropFirst()) : argument {
@@ -75,7 +78,7 @@ package struct Lipo {
         }
 
         let files = try inputs.map { path in
-            let data = try Data(contentsOf: URL(fileURLWithPath: path, relativeTo: directory))
+            let data = try Data(contentsOf: resolve(path))
             return (path: path, contents: try Self.parse(data, path: path))
         }
         guard let first = files.first else { throw Failure(description: "no input files specified") }
@@ -107,7 +110,9 @@ package struct Lipo {
                 throw Failure(description: "input file (\(first.path)) must be a fat file when the -thin option is specified")
             }
             guard let slice = slices.first(where: { $0.architecture == thinned }) else {
-                throw Failure(description: "fat input file (\(first.path)) does not contain the specified architecture (\(thinned)) to thin it to")
+                throw Failure(
+                    description: "fat input file (\(first.path)) does not contain the specified architecture (\(thinned))"
+                )
             }
             result = slice.data
         } else if command == "create" {
@@ -117,7 +122,9 @@ package struct Lipo {
             result = Self.fatFile(slices)
         } else if !removed.isEmpty || !extracted.isEmpty {
             guard first.contents.isFat else {
-                throw Failure(description: "input file (\(first.path)) must be a fat file when the -remove or -extract option is specified")
+                throw Failure(
+                    description: "input file (\(first.path)) must be a fat file for -remove and -extract"
+                )
             }
             if let missing = (removed + extracted).first(where: { !present.contains($0) }) {
                 throw Failure(description: "fat input file (\(first.path)) does not contain the specified architecture (\(missing))")
@@ -133,9 +140,9 @@ package struct Lipo {
 
         // Keep the input's permissions (executables), as lipo does. The output can be the input.
         let mode = try? FileManager.default.attributesOfItem(
-            atPath: URL(fileURLWithPath: first.path, relativeTo: directory).path
+            atPath: resolve(first.path).path
         )[.posixPermissions]
-        let destination = URL(fileURLWithPath: output, relativeTo: directory)
+        let destination = resolve(output)
         try result.write(to: destination, options: .atomic)
         if let mode {
             try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: destination.path)

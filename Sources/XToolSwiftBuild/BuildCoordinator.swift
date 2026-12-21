@@ -86,6 +86,7 @@ public actor BuildCoordinator {
         return FileManager.default.fileExists(atPath: new) ? new : "\(bundle)/OpenAppleMacrosPlugins"
     }
 
+    // swiftlint:disable:next function_body_length
     func makeBuildRequest() -> SWBBuildRequest {
         // buildTargetInfo validates the triple's structure. Like SwiftPM's archName,
         // preserve the architecture spelling from its first component.
