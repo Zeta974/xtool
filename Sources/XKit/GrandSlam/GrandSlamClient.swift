@@ -42,8 +42,18 @@ struct GrandSlamClient: Sendable {
 
         // GrandSlam doesn't seem to like reused (keep-alive) connections so create a
         // new one for each request. cf https://github.com/rileytestut/AltSign/pull/52
-        let resp = try await httpClient.makeRequest(httpRequest, body: body, ephemeral: true)
-        return try R.Decoder.decode(data: resp.body)
+        // Apple's login service often answers 503 for a while (throttling); a later try usually
+        // goes through, so wait and retry before giving up.
+        var delay: Duration = .seconds(10)
+        while true {
+            do {
+                let resp = try await httpClient.makeRequest(httpRequest, body: body, ephemeral: true)
+                return try R.Decoder.decode(data: resp.body)
+            } catch let error as HTTPResponseError where error.status.code == 503 && delay <= .seconds(40) {
+                try await Task.sleep(for: delay)
+                delay *= 2
+            }
+        }
     }
 
 }
