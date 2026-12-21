@@ -4,21 +4,21 @@ import Foundation
 /// Runs an external tool that reads its input on stdin and writes its output to
 /// stdout (`rsvg-convert`, `pdftocairo`), as the rasterizers need.
 enum FilterProcess {
-    /// Runs `tool` (resolved from PATH when `executablePath` is /usr/bin/env)
-    /// with `arguments`, streaming `input` to it; returns its stdout.
+    /// Runs `tool` (looked up in PATH unless `executablePath` is given) with
+    /// `arguments`, streaming `input` to it; returns its stdout.
     static func run(
-        executablePath: String,
+        executablePath: String?,
         tool: String,
         arguments: [String],
         input: Data,
         installHint: String
     ) throws -> Data {
+        guard let path = executablePath ?? find(tool) else {
+            throw ToolError("Could not find \(tool) in PATH; \(installHint)")
+        }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: executablePath)
-        // When executablePath is /usr/bin/env, prepend the tool name so env
-        // resolves it from PATH; otherwise the caller gave the full path.
-        let viaEnv = (executablePath as NSString).lastPathComponent == "env"
-        process.arguments = (viaEnv ? [tool] : []) + arguments
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
 
         let stdinPipe = Pipe()
         let stdoutPipe = Pipe()
@@ -30,7 +30,7 @@ enum FilterProcess {
         do {
             try process.run()
         } catch {
-            throw ToolError("Could not launch \(tool) via \(executablePath); \(installHint). Underlying error: \(error)")
+            throw ToolError("Could not launch \(tool) at \(path); \(installHint). Underlying error: \(error)")
         }
 
         // Stream the input into stdin on a background queue so we can drain
@@ -64,6 +64,15 @@ enum FilterProcess {
             throw ToolError("\(tool) exited \(process.terminationStatus): \(String(decoding: stderr, as: UTF8.self))")
         }
         return stdout
+    }
+
+    /// The path of `tool` in PATH. Not left to `/usr/bin/env`, which Android doesn't have.
+    static func find(
+        _ tool: String,
+        path: String? = ProcessInfo.processInfo.environment["PATH"]
+    ) -> String? {
+        (path ?? "").split(separator: ":").map { "\($0)/\(tool)" }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     /// Thrown by `run`. The compiler wraps any rasterizer error into

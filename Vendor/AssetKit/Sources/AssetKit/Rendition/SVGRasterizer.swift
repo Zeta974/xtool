@@ -62,12 +62,11 @@ public struct UnsupportedSVGRasterizer: SVGRasterizer {
 /// different librsvg versions for SVG-bearing catalogs; the vector
 /// rendition (DWAR-wrapped XML) remains byte-equal regardless.
 public struct RsvgConvertRasterizer: SVGRasterizer {
-    /// Absolute path to the `rsvg-convert` binary. Defaults to letting
-    /// `/usr/bin/env` resolve it from `PATH`; override if your install
-    /// puts the binary somewhere `PATH` does not cover.
-    public var executablePath: String
+    /// Absolute path to the `rsvg-convert` binary. Looked up in `PATH` when nil;
+    /// override if your install puts the binary somewhere `PATH` does not cover.
+    public var executablePath: String?
 
-    public init(executablePath: String = "/usr/bin/env") {
+    public init(executablePath: String? = nil) {
         self.executablePath = executablePath
     }
 

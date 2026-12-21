@@ -39,10 +39,10 @@ public struct UnsupportedPDFRasterizer: PDFRasterizer {
 /// `pkg install poppler` on Termux, `brew install poppler`). For the
 /// AssetKindsProbe PDFs its pixels match actool's (Xcode 26.6) exactly.
 public struct PdftocairoRasterizer: PDFRasterizer {
-    /// Absolute path to `pdftocairo`, or `/usr/bin/env` to look it up in PATH.
-    public var executablePath: String
+    /// Absolute path to `pdftocairo`; looked up in PATH when nil.
+    public var executablePath: String?
 
-    public init(executablePath: String = "/usr/bin/env") {
+    public init(executablePath: String? = nil) {
         self.executablePath = executablePath
     }
 
