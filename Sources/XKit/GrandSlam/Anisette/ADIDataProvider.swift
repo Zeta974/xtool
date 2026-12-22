@@ -118,7 +118,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
         let stored = (try? storage.string(forKey: Self.localUserUIDKey)).flatMap(UUID.init(uuidString:))
         self._localUserUID = LockIsolated(stored ?? UUID())
         if (try? storage.string(forKey: Self.providerIDKey)) != rawProvider.providerID {
-            self.resetProvisioning()
+            self.startNewDevice()
             try? storage.setString(rawProvider.providerID, forKey: Self.providerIDKey)
         } else if stored == nil {
             try? storage.setString(localUserUID.uuidString, forKey: Self.localUserUIDKey)
@@ -267,10 +267,14 @@ public struct ADIDataProvider: AnisetteDataProvider {
         )
     }
 
+    public func resetProvisioning() async {
+        startNewDevice()
+    }
+
     /// Forgets this device and starts a new one, device ID included: otherwise Apple sees the same
     /// device come back as another machine, e.g. a Mac that is now a Windows PC. That is a likely
     /// cause of refused logins (-29004, "environment mismatch"), though not a confirmed one.
-    public func resetProvisioning() {
+    private func startNewDevice() {
         let localUserUID = UUID()
         _localUserUID.setValue(localUserUID)
         try? storage.setString(localUserUID.uuidString, forKey: Self.localUserUIDKey)

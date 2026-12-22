@@ -72,7 +72,7 @@ struct AnisetteDataTests {
         #expect(windowsID != macID)
 
         let reset = provider(windows: true)
-        reset.resetProvisioning()
+        await reset.resetProvisioning()
         let resetID = try await reset.deviceInfo().deviceID
         #expect(resetID != windowsID)
         #expect(try await provider(windows: true).deviceInfo().deviceID == resetID)
