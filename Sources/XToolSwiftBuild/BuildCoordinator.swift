@@ -72,6 +72,22 @@ public actor BuildCoordinator {
             .merging(["DEVELOPER_DIR": sdk.developerDirectory.path]) { $1 }
     }
 
+    /// Clang prefers the C++ library headers next to it (`../include/c++/v1`) over the SDK's.
+    /// Termux ships Android's there, whose symbols (`std::__ndk1`) don't exist on Apple
+    /// platforms, so C++ code compiles but doesn't link. Xcode's clang has none and uses the SDK's.
+    static let cxxHeaderSettings: [String: String] = {
+        let flags = ["-nostdinc++", "-iwithsysroot/usr/include/c++/v1"]
+        return [
+            "OTHER_CPLUSPLUSFLAGS[__destination_platform=YES]": (["$(inherited)"] + flags).joined(separator: " "),
+            // Swift only looks for C++ headers in targets with C++ interoperability; elsewhere
+            // these would get in the way of the C library's. See `swiftCXXFlags`.
+            "XTL_SWIFT_CXX_FLAGS_objcxx": flags.map { "-Xcc \($0)" }.joined(separator: " "),
+        ]
+    }()
+
+    /// Expands to nothing unless the target uses C++ interoperability.
+    static let swiftCXXFlags = "$(XTL_SWIFT_CXX_FLAGS_$(SWIFT_OBJC_INTEROP_MODE))"
+
     static func xcodeVersionSettings(_ xcode: [String: String]) -> [String: String] {
         var settings: [String: String] = [:]
         if let actual = xcode["DTXcode"], let number = Int(actual) {
@@ -205,11 +221,12 @@ public actor BuildCoordinator {
         // but off by default in OSS Swift.
         targetSwiftFlags += " " + """
         -external-plugin-path "\(Self.macroPlugins(bundle))#\(Self.macroServer(bundle))" \
-        -Xfrontend -enable-cross-import-overlays
+        -Xfrontend -enable-cross-import-overlays \
+        \(Self.swiftCXXFlags)
         """
         // projects can check this to determine that they're being built with xtool (xtool 2.0)
         overrides["XTL_BUILD"] = "YES"
-        overrides.merge(Self.xcodeSettings(sessionManager.darwinSDK)) { $1 }
+        overrides.merge(Self.xcodeSettings(sessionManager.darwinSDK).merging(Self.cxxHeaderSettings) { $1 }) { $1 }
         #if os(Android)
         // Clang explicit modules scan dependencies through libclang's experimental scanner API,
         // which only Apple's/swiftlang's clang has; Termux's libclang.so is upstream LLVM.
