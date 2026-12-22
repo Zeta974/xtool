@@ -121,10 +121,11 @@ jobs:
             xcrun --sdk iphoneos assetutil --info "$car" > "out/assetutil-$name.json" || true
           done
           # Intermediate files xtool's generators are checked against: App Intents inputs,
-          # and the Swift classes momc generates for Core Data entities.
+          # the Swift classes momc generates for Core Data entities, and the names actool
+          # gives assets.
           (cd DerivedData/Build/Intermediates.noindex && find . \( -name '*.swiftconstvalues' \
             -o -name '*.appintents' -o -name '*_const_extract_protocols.json' \
-            -o -path '*/CoreDataGenerated/*' \) -print \
+            -o -path '*/CoreDataGenerated/*' -o -name 'GeneratedAssetSymbols*' \) -print \
             | zip -qr@ "$GITHUB_WORKSPACE/out/intermediates.zip") || true
           gzip -c xcodebuild.log > out/xcodebuild.log.gz
           # Apple's own reading of each compiled Core Data model, to check xtool's against.
