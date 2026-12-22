@@ -86,13 +86,26 @@ jobs:
           xcodebuild -version
 
       - name: Generate the Xcode project (XcodeGen)
+        timeout-minutes: 20
         working-directory: ${{ matrix.fixture.dir }}
         run: |
           # The release build: Homebrew has no bottle for Intel Macs, so it takes 8 minutes to compile.
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          # Diagnosing: this hangs for CoreDataProbe. Show where, then try Homebrew's build.
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate & pid=$!
+          for _ in $(seq 60); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          if kill -0 $pid 2>/dev/null; then
+            sample $pid 5 -mayDie -file "$RUNNER_TEMP/sample.txt" > /dev/null || true
+            head -250 "$RUNNER_TEMP/sample.txt"
+            kill -9 $pid
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+            xcodegen --version
+            xcodegen generate
+          else
+            wait $pid
+          fi
 
       - name: Build for iPhone with Xcode
         working-directory: ${{ matrix.fixture.dir }}
