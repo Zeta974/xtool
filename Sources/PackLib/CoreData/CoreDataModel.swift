@@ -69,6 +69,8 @@ struct CoreDataModel: Sendable, Equatable {
         var name: String
         var attributes: [String: String]
         var children: [Element]
+        /// The character data directly inside the element.
+        var text = ""
     }
 
     struct UserInfoEntry: Sendable, Equatable {
@@ -220,6 +222,11 @@ enum XMLTree {
             attributes attributeDict: [String: String] = [:]
         ) {
             stack.append(.init(name: elementName, attributes: attributeDict, children: []))
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            guard !stack.isEmpty else { return }
+            stack[stack.count - 1].text += string
         }
 
         func parser(
