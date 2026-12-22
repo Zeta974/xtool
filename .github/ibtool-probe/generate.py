@@ -397,7 +397,7 @@ write('E02-image', image(image='LaunchLogo', catalog=None, highlightedImage='Lau
                          adjustsImageSizeForAccessibilityContentSizeCategory='YES', inner=TINT + SELF, **EVERY))
 write('E03-imageSymbol', image(inner=TINT + SELF + CONFIGURATION % 'configurationType="pointSize" pointSize="40.5" scale="large" weight="thin"',
                                highlighted='YES', adjustsImageSizeForAccessibilityContentSizeCategory='YES', **EVERY))
-write('E04-stack', STACK % (attributes(EVERY, {'opaque': None}), label()))
+write('E04-stack', STACK % (attributes(EVERY, dict(opaque=None, contentMode=None)), label()))
 write('E05-bareLabel', '<label id="LBL-00-001">\n<rect key="frame" x="20" y="100" width="42" height="21"/>\n%s\n</label>\n' % SYSTEM_FONT)
 write('E06-noFont', label(font=''))
 write('E07-styleScale', label(font=font('style="UICTFontTextStyleBody"'), adjustsFontSizeToFit=None, minimumScaleFactor='0.5'))

@@ -17,7 +17,7 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-<stackView opaque="NO" contentMode="scaleToFill" hidden="YES" tag="7" userInteractionEnabled="NO" alpha="0.7" contentMode="center" clipsSubviews="YES" clearsContextBeforeDrawing="NO" horizontalHuggingPriority="100" horizontalCompressionResistancePriority="200" insetsLayoutMarginsFromSafeArea="NO" semanticContentAttribute="forceRightToLeft" translatesAutoresizingMaskIntoConstraints="NO" id="STK-00-001">
+<stackView opaque="NO" contentMode="scaleToFill" hidden="YES" tag="7" userInteractionEnabled="NO" alpha="0.7" clipsSubviews="YES" clearsContextBeforeDrawing="NO" horizontalHuggingPriority="100" horizontalCompressionResistancePriority="200" insetsLayoutMarginsFromSafeArea="NO" semanticContentAttribute="forceRightToLeft" translatesAutoresizingMaskIntoConstraints="NO" id="STK-00-001">
 <rect key="frame" x="20" y="100" width="200" height="200"/>
 <subviews>
 <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Hello" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LBL-00-001">
