@@ -73,7 +73,7 @@ struct AppIntentsMetadata: Sendable {
     func generate(entries: [JSONValue]) -> Result? { // swiftlint:disable:this cyclomatic_complexity function_body_length
         let relevant = entries.filter { entry in
             (entry["conformances"]?.array ?? []).contains { $0.string?.hasPrefix("AppIntents.") == true }
-        }
+        }.map(Self.uniformNils)
         guard !relevant.isEmpty else { return nil }
 
         var unsupported: [String] = []
@@ -186,6 +186,24 @@ struct AppIntentsMetadata: Sendable {
     }
 
     // MARK: - Helpers
+
+    /// Swift 6.4 writes `nil` as `"valueKind": "NilLiteral"`, without a value; Xcode 26's
+    /// compiler writes a `RawLiteral` with the value `nil`. Turns the first into the second.
+    private static func uniformNils(_ value: JSONValue) -> JSONValue {
+        switch value {
+        case .object(var object):
+            object = object.mapValues(uniformNils)
+            if object["valueKind"]?.string == "NilLiteral" {
+                object["valueKind"] = "RawLiteral"
+                object["value"] = "nil"
+            }
+            return .object(object)
+        case .array(let values):
+            return .array(values.map(uniformNils))
+        default:
+            return value
+        }
+    }
 
     /// The string of a property or argument set to a literal (`"Say Hello"`, `true`); `nil`
     /// when unset or set to `nil`.

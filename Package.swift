@@ -74,7 +74,7 @@ let package = Package(
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
         // SwiftBuild, the build engine behind Xcode (xtool 2.0's fork, release/6.4.x).
         // Android: Android/patches/swift-build.patch, applied by Android/prepare-deps.sh.
-        .package(url: "https://github.com/xtool-org/swift-build", revision: "99791cd680907523337e4b8477e5867764d2cb24"),
+        .package(url: "https://github.com/xtool-org/swift-build", revision: "b30f5fa923997760fa59431b83858d69cda67881"),
         // Asset catalog (.xcassets -> Assets.car) compiler. See Vendor/AssetKit/VENDORED.md.
         .package(path: "Vendor/AssetKit"),
         // XcodeGen project.yml -> .xcodeproj for the SwiftBuild path. See Vendor/XcodeGen/VENDORED.md.
@@ -226,6 +226,20 @@ let package = Package(
             ],
             // sample projects read by the tests
             exclude: ["Fixtures"],
+            swiftSettings: swiftSettings,
+        ),
+        // apart from XToolTests: only these need SwiftBuild compiled
+        .testTarget(
+            name: "XToolSwiftBuildTests",
+            dependencies: [
+                "XToolSwiftBuild",
+                "XEmulatedTools",
+                "PackLib",
+                "XPIF",
+                "XCLIUtils",
+                .product(name: "CustomDump", package: "swift-custom-dump"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+            ],
             swiftSettings: swiftSettings,
         ),
         .target(

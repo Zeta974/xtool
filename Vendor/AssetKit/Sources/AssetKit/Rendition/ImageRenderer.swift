@@ -7,7 +7,8 @@ import Foundation
 enum ImageRenderer {
     static func renditions(
         for set: LoadedImageSet,
-        svgRasterizer: any SVGRasterizer
+        svgRasterizer: any SVGRasterizer,
+        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer()
     ) throws -> [Rendition] {
         var out: [Rendition] = []
         for image in set.contents.images {
@@ -28,11 +29,15 @@ enum ImageRenderer {
                     idiom: image.idiom,
                     scale: image.scale,
                     appearance: appearance,
-                    gamut: image.displayGamut ?? .sRGB,
+                    gamut: image.displayGamut,
                     filename: filename,
                     kind: .image
                 )
-                out.append(contentsOf: try PNGSource.renditions(bytes: bytes, context: ctx))
+                var renditions = try PNGSource.renditions(bytes: bytes, context: ctx)
+                if image.resizing != nil || image.alignmentInsets != nil {
+                    renditions = renditions.map { applySlicing(image, to: $0) }
+                }
+                out.append(contentsOf: renditions)
             case .svg:
                 let ctx = SVGSource.Context(
                     assetName: set.name,
@@ -45,6 +50,15 @@ enum ImageRenderer {
                     context: ctx,
                     rasteriser: svgRasterizer
                 ))
+            case .pdf:
+                let ctx = PDFSource.Context(
+                    assetName: set.name,
+                    idiom: image.idiom,
+                    appearance: appearance,
+                    filename: filename,
+                    preservesVectorRepresentation: set.contents.properties?.preservesVectorRepresentation ?? false
+                )
+                out.append(contentsOf: try PDFSource.renditions(bytes: bytes, context: ctx, rasterizer: pdfRasterizer))
             case .jpeg:
                 let ctx = JPEGSource.Context(
                     assetName: set.name,
@@ -56,49 +70,68 @@ enum ImageRenderer {
                 out.append(contentsOf: try JPEGSource.renditions(bytes: bytes, context: ctx))
             }
         }
+        let templateMode = set.contents.templateRenderingMode
+        for i in out.indices {
+            out[i].templateMode = templateMode
+        }
         return out
     }
 
-    static func appIconRenditions(for appIcon: LoadedAppIcon, files: [IconFile]) throws -> [Rendition] {
-        var out: [Rendition] = []
-        for file in files {
-            let filename = file.sourceName
-            guard SourceFormat.detect(filename: filename) == .png else {
-                throw XCAssetCompilerError.unsupportedAppIconSource(asset: appIcon.name, filename: filename)
+    /// Crops a resizable image to its slices and records them, plus the
+    /// alignment insets, like actool.
+    private static func applySlicing(_ image: ImageSetContents.Image, to rendition: Rendition) -> Rendition {
+        guard case .bitmap(var body) = rendition.body else { return rendition }
+        if let resizing = image.resizing,
+           let sliced = Slicing.apply(resizing, width: body.width, height: body.height, pixels: body.pixelsBGRA) {
+            body.widePixels = body.widePixels.flatMap {
+                Slicing.apply(resizing, width: body.width, height: body.height, pixels: $0, bytesPerPixel: 8)?.pixels
             }
-            let bytes = file.data
-            let scale: Scale = {
-                switch file.scale {
-                case 1: return .x1
-                case 2: return .x2
-                case 3: return .x3
-                default: return .x1
-                }
-            }()
-            // The appiconset's basename ("AppIcon") is the rendition name in
-            // the CSI header for the reference; the per-file outputName
-            // ("AppIcon60x60") is only used for CFBundleIconFiles in
-            // Info.plist. We pass the source filename through as renditionName
-            // because actool uses the filename (not the asset name) here.
-            let ctx = PNGSource.Context(
-                assetName: appIcon.name,
-                idiom: file.idiom,
-                scale: scale,
-                appearance: 0,
-                gamut: .sRGB,
-                filename: filename,
-                kind: .appIcon
-            )
-            var renditions = try PNGSource.renditions(bytes: bytes, context: ctx)
-            for i in renditions.indices {
-                if case .bitmap(var body) = renditions[i].body {
-                    body.iconIndex = iconIndex(idiom: file.idiom, pointSize: file.pointSize)
-                    renditions[i].body = .bitmap(body)
-                }
-            }
-            out.append(contentsOf: renditions)
+            body.width = sliced.width
+            body.height = sliced.height
+            body.pixelsBGRA = sliced.pixels
+            body.slicing = sliced.slicing
         }
+        if let insets = image.alignmentInsets {
+            body.alignment = AlignmentInsets(insets)
+        }
+        var out = rendition
+        out.body = .bitmap(body)
         return out
+    }
+
+    static func appIconRenditions(for appIcon: LoadedAppIcon, files: [IconFile]) -> [Rendition] {
+        files.flatMap { file in
+            [Gamut.sRGB, .displayP3].compactMap { appIconRendition(for: appIcon, file: file, gamut: $0) }
+        }
+    }
+
+    /// The icon's 8-bit sRGB rendition or, for a wide-color source, its 16-bit one for P3 displays.
+    private static func appIconRendition(for appIcon: LoadedAppIcon, file: IconFile, gamut: Gamut) -> Rendition? {
+        guard gamut == .sRGB || file.image.widePixels != nil else { return nil }
+        let scale: Scale = switch file.scale {
+        case 2: .x2
+        case 3: .x3
+        default: .x1
+        }
+        return Rendition(
+            name: appIcon.name,
+            idiom: file.idiom,
+            scale: scale,
+            appearance: 0,
+            gamut: gamut,
+            body: .bitmap(BitmapBody(
+                width: UInt32(file.image.width),
+                height: UInt32(file.image.height),
+                pixelsBGRA: file.image.pixels,
+                widePixels: gamut == .displayP3 ? file.image.widePixels : nil,
+                colorSpaceID: Gamut.sRGB.colorSpaceID,
+                kind: .appIcon,
+                iconIndex: file.iconIndex ?? iconIndex(idiom: file.idiom, pointSize: file.pointSize),
+                // actool uses the source filename here, not the asset name; the per-file
+                // outputName ("AppIcon60x60") is only for CFBundleIconFiles.
+                renditionName: file.sourceName
+            ))
+        )
     }
 
     /// See `BitmapBody.iconIndex`.

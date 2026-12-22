@@ -118,7 +118,7 @@ If the asset catalog has an app icon set (`AppIcon`, or the only one) and `iconP
 
 > Note:
 >
-> Data sets, symbol sets, PDF images and a few other asset types aren't supported yet. xtool skips them with a warning instead of failing the build.
+> PDF images need the `pdftocairo` command (from poppler). A few asset types, such as sprite atlases, aren't supported yet. xtool skips what it can't compile with a warning instead of failing the build.
 
 ## Add an app icon
 

@@ -22,6 +22,34 @@ enum Idiom: String, Codable, Sendable, Hashable {
         case .mac: return 7
         }
     }
+
+    /// The idioms actool compiles image and color entries for on iOS. It
+    /// drops entries for any other idiom (`watch`, `vision`, ...) without
+    /// a diagnostic.
+    static let iOS: Set<Idiom> = [.universal, .iphone, .ipad]
+}
+
+private enum IdiomCodingKey: String, CodingKey {
+    case idiom
+}
+
+extension KeyedDecodingContainer {
+    /// Decodes an array of per-idiom entries, keeping only those for
+    /// ``Idiom/iOS``. Entries for idioms AssetKit doesn't know (like
+    /// `vision`) are skipped too, instead of failing the whole asset.
+    func decodeIOSEntries<Entry: Decodable>(_ type: Entry.Type, forKey key: Key) throws -> [Entry] {
+        var list = try nestedUnkeyedContainer(forKey: key)
+        var entries: [Entry] = []
+        while !list.isAtEnd {
+            let entryDecoder = try list.superDecoder()
+            let idiom = try entryDecoder.container(keyedBy: IdiomCodingKey.self)
+                .decodeIfPresent(String.self, forKey: .idiom)
+            // Without an idiom, let `Entry` report the error.
+            if let idiom, Idiom(rawValue: idiom).map(Idiom.iOS.contains) != true { continue }
+            entries.append(try Entry(from: entryDecoder))
+        }
+        return entries
+    }
 }
 
 enum Scale: String, Codable, Sendable, Hashable {
@@ -104,6 +132,69 @@ struct FolderContents: Codable, Sendable {
     var properties: Properties?
 }
 
+/// A `.dataset` (NSDataAsset): one file per idiom, kept as is.
+struct DataSetContents: Codable, Sendable {
+    struct DataEntry: Codable, Sendable {
+        var filename: String
+        var idiom: Idiom
+        /// The file's type, when Xcode's inspector sets one ("public.json").
+        var universalTypeIdentifier: String?
+
+        enum CodingKeys: String, CodingKey {
+            case filename, idiom
+            case universalTypeIdentifier = "universal-type-identifier"
+        }
+    }
+
+    var data: [DataEntry]
+    var info: CatalogContents.Info
+}
+
+/// A `.symbolset` (custom SF Symbol): one template, or one per layout direction.
+struct SymbolSetContents: Codable, Sendable {
+    struct Symbol: Codable, Sendable {
+        var idiom: Idiom
+        var filename: String?
+        var languageDirection: String?
+
+        enum CodingKeys: String, CodingKey {
+            case idiom, filename
+            case languageDirection = "language-direction"
+        }
+
+        /// CoreUI's number for the layout direction; 0 for either.
+        var direction: UInt16 {
+            switch languageDirection {
+            case "right-to-left": 4
+            case "left-to-right": 5
+            default: 0
+            }
+        }
+    }
+
+    struct Properties: Codable, Sendable {
+        var symbolRenderingIntent: String?
+
+        enum CodingKeys: String, CodingKey {
+            case symbolRenderingIntent = "symbol-rendering-intent"
+        }
+    }
+
+    var symbols: [Symbol]
+    var info: CatalogContents.Info
+    var properties: Properties?
+
+    /// Xcode's "Render As" setting, as CoreUI stores it.
+    var renderingMode: UInt32 {
+        switch properties?.symbolRenderingIntent {
+        case "template": 1
+        case "multicolor": 2
+        case "hierarchical": 3
+        default: 0
+        }
+    }
+}
+
 struct ImageSetContents: Codable, Sendable {
     struct Image: Codable, Sendable {
         var idiom: Idiom
@@ -111,14 +202,91 @@ struct ImageSetContents: Codable, Sendable {
         var filename: String?
         var appearances: [Appearance]?
         var displayGamut: Gamut?
+        /// Xcode's Slices setting (resizable image).
+        var resizing: Resizing?
+        /// Xcode's Alignment insets, in pixels of this file.
+        var alignmentInsets: Insets?
 
         enum CodingKeys: String, CodingKey {
-            case idiom, scale, filename, appearances
+            case idiom, scale, filename, appearances, resizing
             case displayGamut = "display-gamut"
+            case alignmentInsets = "alignment-insets"
         }
     }
+    /// Insets in pixels of the file they belong to.
+    struct Insets: Codable, Sendable {
+        var top: Int?
+        var bottom: Int?
+        var left: Int?
+        var right: Int?
+    }
+    struct Resizing: Codable, Sendable {
+        struct Center: Codable, Sendable {
+            /// "stretch" or "tile".
+            var mode: String?
+            var width: Int?
+            var height: Int?
+        }
+        /// "9-part", "3-part-horizontal" or "3-part-vertical".
+        var mode: String
+        var capInsets: Insets?
+        var center: Center?
+
+        enum CodingKeys: String, CodingKey {
+            case mode, center
+            case capInsets = "cap-insets"
+        }
+    }
+    struct Properties: Codable, Sendable {
+        /// Xcode's "Render As" setting: "template", "original", or absent for "Default".
+        var templateRenderingIntent: String?
+        /// "Preserve Vector Data" for a PDF: actool then keeps the PDF as the
+        /// image's own vector rendition and flags its bitmaps as such.
+        var preservesVectorRepresentation: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case templateRenderingIntent = "template-rendering-intent"
+            case preservesVectorRepresentation = "preserves-vector-representation"
+        }
+    }
+
     var images: [Image]
     var info: CatalogContents.Info
+    var properties: Properties?
+
+    enum CodingKeys: String, CodingKey {
+        case images, info, properties
+    }
+
+    var templateRenderingMode: TemplateRenderingMode {
+        switch properties?.templateRenderingIntent {
+        case "template": .template
+        case "original": .original
+        default: .automatic
+        }
+    }
+}
+
+extension ImageSetContents {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        images = try c.decodeIOSEntries(Image.self, forKey: .images)
+        info = try c.decode(CatalogContents.Info.self, forKey: .info)
+        properties = try c.decodeIfPresent(Properties.self, forKey: .properties)
+    }
+}
+
+/// CoreUI's template rendering mode, stored in bits 3...5 of a CSI header's
+/// renditionFlags. actool writes 2 (`automatic`, flags 0x10) for an image set's
+/// "Render As: Default" and 1 (`template`, flags 0x08) for "Template Image";
+/// iOS then tints a template image with the foreground color, as
+/// `UIImage.RenderingMode.alwaysTemplate` would.
+enum TemplateRenderingMode: UInt32, Sendable {
+    case original = 0
+    case template = 1
+    case automatic = 2
+
+    var renditionFlags: UInt32 { rawValue << 3 }
 }
 
 struct AppIconContents: Codable, Sendable {
@@ -170,7 +338,10 @@ struct ColorSetContents: Codable, Sendable {
         var idiom: Idiom
         var appearances: [Appearance]?
         var displayGamut: Gamut?
-        var color: Color
+        /// Absent for an entry left at Xcode's default, like a new project's
+        /// AccentColor (which then follows the system accent). actool compiles
+        /// nothing for such an entry.
+        var color: Color?
 
         enum CodingKeys: String, CodingKey {
             case idiom, appearances, color
@@ -179,12 +350,18 @@ struct ColorSetContents: Codable, Sendable {
     }
 
     struct Color: Codable, Sendable {
-        var colorSpace: String
-        var components: Components
+        /// Absent when the color points at a system color (`reference`).
+        var colorSpace: String?
+        var components: Components?
+        /// A system color name, e.g. "systemTealColor" or "labelColor"
+        /// (Content: System in Xcode's color set inspector).
+        var reference: String?
+        /// "ios" or "osx" for a system color reference.
+        var platform: String?
 
         enum CodingKeys: String, CodingKey {
             case colorSpace = "color-space"
-            case components
+            case components, reference, platform
         }
 
         static let colorSpaceIDs: [String: UInt32] = [
@@ -197,10 +374,25 @@ struct ColorSetContents: Codable, Sendable {
         ]
 
         func colorSpaceID() throws -> UInt32 {
+            guard let colorSpace else { throw XCAssetCompilerError.invalidColorComponent("missing color-space") }
             guard let id = Self.colorSpaceIDs[colorSpace] else {
                 throw XCAssetCompilerError.unsupportedColorSpace(colorSpace)
             }
             return id
+        }
+
+        /// The CoreUI color body for this entry: its components, or for a
+        /// system color reference, the name plus actool's fallback value.
+        func body(appearances: [Appearance]? = nil) throws -> ColorBody {
+            if let reference {
+                let fallback = SystemColors.fallback(for: reference, appearances: appearances ?? [])
+                return ColorBody(
+                    components: fallback.components,
+                    colorSpaceID: fallback.colorSpaceID,
+                    systemColorName: reference
+                )
+            }
+            return ColorBody(components: try values(), colorSpaceID: try colorSpaceID())
         }
 
         func values() throws -> [Double] {
@@ -213,13 +405,16 @@ struct ColorSetContents: Codable, Sendable {
                     return Double(n) / 255
                 }
                 if s.contains(".") {
-                    guard let n = Double(s) else { throw XCAssetCompilerError.invalidColorComponent(s) }
-                    return n
+                    // actool reads decimal components as 32-bit floats (0.9 is
+                    // stored as 0.8999999761581421); integer and hex ones divide
+                    // in double precision (51 -> exactly 0.2).
+                    guard let n = Float(s) else { throw XCAssetCompilerError.invalidColorComponent(s) }
+                    return Double(n)
                 }
                 guard let n = Int(s) else { throw XCAssetCompilerError.invalidColorComponent(s) }
                 return Double(n) / 255
             }
-            let c = components
+            guard let c = components else { throw XCAssetCompilerError.invalidColorComponent("missing components") }
             if ["gray-gamma-22", "extended-gray"].contains(colorSpace) {
                 return [try parse(c.white, "white"), try parse(c.alpha, "alpha")]
             }
@@ -237,4 +432,16 @@ struct ColorSetContents: Codable, Sendable {
 
     var colors: [ColorEntry]
     var info: CatalogContents.Info
+
+    enum CodingKeys: String, CodingKey {
+        case colors, info
+    }
+}
+
+extension ColorSetContents {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        colors = try c.decodeIOSEntries(ColorEntry.self, forKey: .colors)
+        info = try c.decode(CatalogContents.Info.self, forKey: .info)
+    }
 }

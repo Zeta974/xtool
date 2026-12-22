@@ -6,42 +6,77 @@ import Crypto
 /// (Android/adi/xtool-adi.cpp) runs apple-auth's native implementation of Apple's Mac ADI.
 /// xtool still does the provisioning HTTP exchange with Apple itself (ADIDataProvider).
 ///
-/// Opt in with `XTL_ANISETTE=local`. `XTL_ADI_HELPER` overrides the helper's path.
+/// Chosen with `XTL_ANISETTE=local` and remembered from then on; `XTL_ANISETTE=server` goes back
+/// to anisette servers. Android starts with it. `XTL_ADI_HELPER` overrides the helper's path.
 /// With `XTL_ANISETTE_URL` also set, the ADI work goes to that `xtool-adi serve` instead of a
 /// helper process. Both make the same identity from the same adi.pb, so switching between them
 /// keeps the login.
-/// `XTL_ADI_PLATFORM=windows` (also read by the helper) presents an iCloud for Windows identity
-/// instead of a Mac.
+/// `XTL_ADI_PLATFORM=windows` presents an iCloud for Windows identity instead of a Mac, also
+/// remembered; `XTL_ADI_PLATFORM=mac` goes back.
 struct LocalADIProvider: RawADIProvider {
     struct HelperError: Error, CustomStringConvertible {
         var message: String
         var description: String { "Local anisette (xtool-adi) failed: \(message)" }
     }
 
-    /// The Mac client info to send. Since December 2026 Apple's login answers HTTP 503 to every
-    /// request whose client info says `<macOS;...>` (any version, any anisette), while the older
-    /// `<Mac OS X;...>` form is still served.
-    static let macClientInfo = "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+    /// Present an iCloud for Windows identity instead of a Mac.
+    let windows: Bool
 
-        static let windows = ProcessInfo.processInfo.environment["XTL_ADI_PLATFORM"] == "windows"
+    static let macProviderID = "mac-local"
+    static let windowsProviderID = "windows-local"
 
-    var providerID: String { Self.windows ? "windows-local" : "mac-local" }
+    init(windows: Bool) {
+        self.windows = windows
+    }
+
+    /// Without a platform in `environment`, keeps the one of the last login.
+    init(environment: [String: String], lastProviderID: String?) {
+        if let platform = environment["XTL_ADI_PLATFORM"], !platform.isEmpty {
+            self.init(windows: platform == "windows")
+        } else {
+            self.init(windows: lastProviderID == Self.windowsProviderID)
+        }
+    }
+
+    var providerID: String { windows ? Self.windowsProviderID : Self.macProviderID }
+
+    /// `xtool-adi serve` answers as a Mac, so the Windows identity always uses the helper, even
+    /// with `XTL_ANISETTE_URL` set.
+    var usesServer: Bool { !windows }
+
+    /// Whether to use local anisette. Without a choice in `environment`, keeps the provider of the
+    /// last login: another one is a different device to Apple, so switching logs the user out, and
+    /// the public servers' anisette can be refused at login (-29004, "environment mismatch").
+    static func isSelected(
+        environment: [String: String],
+        lastProviderID: String?,
+        hasHelper: Bool
+    ) -> Bool {
+        if let choice = environment["XTL_ANISETTE"], !choice.isEmpty { return choice == "local" }
+        if environment["XTL_ANISETTE_URL"] != nil { return false }
+        if let lastProviderID { return [macProviderID, windowsProviderID].contains(lastProviderID) }
+        #if os(Android)
+        return hasHelper
+        #else
+        return false
+        #endif
+    }
 
     func localUserID(for uid: UUID) -> String? {
         // On macOS, X-Apple-I-MD-LU is the base64 of the device ID (X-Mme-Device-Id); Windows
         // uses xtool's default (an uppercase SHA-256 hex).
-        Self.windows ? nil : Data(uid.uuidString.utf8).base64EncodedString()
+        windows ? nil : Data(uid.uuidString.utf8).base64EncodedString()
     }
 
     func clientInfo() async throws -> ClientInfoWithUserAgent {
         // The identities apple-auth's Mac and Windows presets use, which its ADI was validated with.
-        if Self.windows {
+        if windows {
             ClientInfoWithUserAgent(
                 clientInfo: "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKitWin/1 (com.apple.iCloud/1)>",
                 akdUserAgent: "iCloud/7.4"
             )
         } else {
-            ClientInfoWithUserAgent(clientInfo: Self.macClientInfo, akdUserAgent: "akd/1.0")
+            ClientInfoWithUserAgent(clientInfo: DeviceInfo.macClientInfo, akdUserAgent: DeviceInfo.macUserAgent)
         }
     }
 
@@ -52,10 +87,10 @@ struct LocalADIProvider: RawADIProvider {
         .map { OmnisetteADIProvider(servers: [$0]) }
 
     func startProvisioning(spim: Data, userID: UUID) async throws -> (RawADIProvisioningSession, Data) {
-        if let server = Self.server {
+        if usesServer, let server = Self.server {
             return try await server.startProvisioning(spim: spim, userID: userID)
         }
-        let helper = try HelperProcess(arguments: ["provision", Self.hardwareID(for: userID)])
+        let helper = try HelperProcess(arguments: ["provision", Self.hardwareID(for: userID)], windows: windows)
         try helper.writeLine(spim.base64EncodedString())
         let cpim = try helper.readData()
         return (LocalADIProvisioningSession(helper: helper), cpim)
@@ -66,7 +101,7 @@ struct LocalADIProvider: RawADIProvider {
         routingInfo: inout UInt64,
         provisioningInfo: Data
     ) async throws -> (machineID: Data, otp: Data) {
-        if let server = Self.server {
+        if usesServer, let server = Self.server {
             // keep our routing info: the server doesn't know it and answers a placeholder
             var placeholder = routingInfo
             return try await server.requestOTP(
@@ -75,7 +110,7 @@ struct LocalADIProvider: RawADIProvider {
                 provisioningInfo: provisioningInfo
             )
         }
-        let helper = try HelperProcess(arguments: ["headers", Self.hardwareID(for: userID)])
+        let helper = try HelperProcess(arguments: ["headers", Self.hardwareID(for: userID)], windows: windows)
         try helper.writeLine(provisioningInfo.base64EncodedString())
         let machineID = try helper.readData()
         let otp = try helper.readData()
@@ -112,7 +147,7 @@ struct LocalADIProvider: RawADIProvider {
         }
         throw HelperError(message: """
         the xtool-adi helper was not found. Update xtool (xtool-update), \
-        or unset XTL_ANISETTE to use anisette servers.
+        or set XTL_ANISETTE=server to use anisette servers.
         """)
     }
 }
@@ -146,9 +181,11 @@ extension LocalADIProvider {
         private let errors = Pipe()
         private var buffer = Data()
 
-        init(arguments: [String]) throws {
+        init(arguments: [String], windows: Bool) throws {
             process.executableURL = try LocalADIProvider.helperURL()
             process.arguments = arguments
+            process.environment = ProcessInfo.processInfo.environment
+                .merging(["XTL_ADI_PLATFORM": windows ? "windows" : "mac"]) { _, new in new }
             process.standardInput = input
             process.standardOutput = output
             process.standardError = errors

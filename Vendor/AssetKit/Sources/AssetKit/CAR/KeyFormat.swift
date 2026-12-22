@@ -8,6 +8,7 @@ import Foundation
 enum AttributeID: UInt32 {
     case element = 1
     case part = 2
+    case layoutDirection = 4
     case appearance = 7
     case dimension2 = 9
     case scale = 12
@@ -16,6 +17,9 @@ enum AttributeID: UInt32 {
     case subtype = 16
     case identifier = 17
     case displayGamut = 24
+    case deploymentTarget = 25
+    case glyphWeight = 26
+    case glyphSize = 27
 }
 
 /// Attribute order CoreUI 970 emits in `KEYFORMAT` (and which the rendition key
@@ -34,6 +38,21 @@ let v1KeyFormat: [AttributeID] = [
     .element,
     .part,
 ]
+
+/// The key format of a catalog: `v1KeyFormat`, plus the attributes of symbols when it has
+/// any, where actool puts them (Xcode 26.6, SymbolProbe reference).
+func keyFormat(for renditions: [Rendition]) -> [AttributeID] {
+    let symbols = renditions.compactMap(\.symbol)
+    guard !symbols.isEmpty else { return v1KeyFormat }
+    return v1KeyFormat.flatMap { attribute -> [AttributeID] in
+        switch attribute {
+        case .dimension2: [.glyphWeight, .glyphSize, .dimension2]
+        case .identifier where symbols.contains { $0.direction != 0 }: [.deploymentTarget, .layoutDirection, .identifier]
+        case .identifier: [.deploymentTarget, .identifier]
+        default: [attribute]
+        }
+    }
+}
 
 /// `kfmt` block payload.
 enum KeyFormatBlock {

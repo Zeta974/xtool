@@ -141,7 +141,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/xtool-org/swift-build",
       "state" : {
-        "revision" : "99791cd680907523337e4b8477e5867764d2cb24"
+        "revision" : "b30f5fa923997760fa59431b83858d69cda67881"
       }
     },
     {

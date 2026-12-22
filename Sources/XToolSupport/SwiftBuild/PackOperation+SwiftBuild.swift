@@ -6,16 +6,16 @@ import XUtils
 
 extension PackOperation {
     /// Builds an Xcode project with SwiftBuild, like Xcode does (xtool 2.0's path), instead of
-    /// converting it into a Swift package.
-    func runXcodeProjectWithSwiftBuild(_ url: URL) async throws -> Output {
+    /// converting it into a Swift package. Also builds a package's app, given its Package.swift.
+    func runWithSwiftBuild(_ url: URL) async throws -> Output {
         var url = url
         if ["yml", "yaml"].contains(url.pathExtension) {
             url = try XcodeGenProject.generate(spec: url)
         }
-        guard ["xcodeproj", "xcworkspace"].contains(url.pathExtension) else {
+        guard ["xcodeproj", "xcworkspace"].contains(url.pathExtension) || url.lastPathComponent == "Package.swift" else {
             throw Console.Error("""
-            --swiftbuild builds .xcodeproj, .xcworkspace and XcodeGen project.yml projects, \
-            not \(url.lastPathComponent).
+            --swiftbuild builds .xcodeproj, .xcworkspace, XcodeGen project.yml and Package.swift \
+            projects, not \(url.lastPathComponent).
             """)
         }
         if buildOptions.target != nil {

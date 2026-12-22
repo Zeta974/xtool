@@ -20,14 +20,23 @@ struct GrandSlamClient: Sendable {
 
     init() {}
 
+    private func step(of request: any GrandSlamRequest.Type) -> String {
+        (request as? any GrandSlamOperationRequest.Type)?.operation ?? "\(request)"
+    }
+
     func send<R: GrandSlamRequest>(_ request: R) async throws -> R.Decoder.Value {
-        let anisetteData = try await anisetteDataProvider.fetchAnisetteData()
+        var anisetteData = try await anisetteDataProvider.fetchAnisetteData()
+        if R.isForXcode { anisetteData = anisetteData.forXcode }
         let url = try await lookupManager.fetchURL(forEndpoint: R.endpoint)
 
         let content = request.content(anisetteData: anisetteData)
         var httpRequest = HTTPRequest(method: content.httpMethod, url: url)
         httpRequest.headerFields[.contentType] = "text/x-xml-plist"
         httpRequest.headerFields[.init(DeviceInfo.clientInfoKey)!] = anisetteData.deviceInfo.clientInfo
+        // Apple's own client sends these as headers too, not only in the body. Without the machine
+        // ID, the login answers HTTP 503 to a current Mac (`<macOS;...>`).
+        httpRequest.headerFields[.init(AnisetteData.machineIDKey)!] = anisetteData.machineID
+        httpRequest.headerFields[.init(DeviceInfo.deviceIDKey)!] = anisetteData.deviceInfo.deviceID
         let body: Data? = switch content {
         case .get:
             nil
@@ -48,7 +57,11 @@ struct GrandSlamClient: Sendable {
         while true {
             do {
                 let resp = try await httpClient.makeRequest(httpRequest, body: body, ephemeral: true)
-                return try R.Decoder.decode(data: resp.body)
+                return try GrandSlamOperationError.withContext(
+                    "\(step(of: R.self)), \(anisetteDataProvider.providerID ?? "unknown anisette")"
+                ) {
+                    try R.Decoder.decode(data: resp.body)
+                }
             } catch let error as HTTPResponseError where error.status.code == 503 && delay <= .seconds(40) {
                 try await Task.sleep(for: delay)
                 delay *= 2

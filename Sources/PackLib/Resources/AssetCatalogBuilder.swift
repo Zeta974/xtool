@@ -6,10 +6,13 @@ import XUtils
 /// Xcode's `actool` does for a target, using the open-source AssetKit compiler so it works
 /// on Linux and Android.
 ///
-/// Supported: image sets (PNG, JPEG, SVG; 1x/2x/3x; light/dark; sRGB/P3), color sets,
-/// one app icon set (single-size or per-size), and `provides-namespace` folders.
-/// Anything AssetKit can't compile (data sets, symbol sets, PDF-only images, ...) is
-/// skipped with a warning instead of failing the build.
+/// Supported: image sets (PNG, JPEG, SVG, PDF; 1x/2x/3x; light/dark; sRGB/P3;
+/// slices), color sets (including colors that point at a system color such as
+/// systemTealColor), data sets (NSDataAsset), symbol sets (custom SF Symbols), one
+/// app icon set (single-size or per-size), and `provides-namespace` folders.
+/// Anything AssetKit can't compile (sprite atlases, ...) is skipped with a warning
+/// instead of failing the build. So are PDF images when poppler's `pdftocairo`,
+/// which draws their bitmaps, isn't installed.
 package struct AssetCatalogBuilder: Sendable {
     package struct Output: Sendable {
         /// Keys to merge into the bundle's Info.plist (app icon, accent color, ...).
@@ -19,6 +22,8 @@ package struct AssetCatalogBuilder: Sendable {
     }
 
     package var deploymentTarget: String
+    /// The devices to compile for (actool's `--target-device`); empty means iPhone and iPad.
+    package var targetDevices: Set<TargetDevice>
     /// Whether to compile the app icon set. Only an app's main bundle has one.
     package var includeAppIcon: Bool
     /// The app icon set to compile (actool's `--app-icon`); otherwise "AppIcon" or the first one.
@@ -27,18 +32,28 @@ package struct AssetCatalogBuilder: Sendable {
 
     package init(
         deploymentTarget: String,
+        targetDevices: Set<TargetDevice> = [],
         includeAppIcon: Bool,
         appIconName: String? = nil,
         warn: @escaping @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
     ) {
         self.deploymentTarget = deploymentTarget
+        self.targetDevices = targetDevices
         self.includeAppIcon = includeAppIcon
         self.appIconName = appIconName
         self.warn = warn
     }
 
     private static let supportedIdioms: Set<String> = ["universal", "iphone", "ipad", "ios-marketing"]
-    private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "svg"]
+    private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "svg", "pdf"]
+
+    /// Whether `pdftocairo` (AssetKit's default PDF rasterizer) is in PATH.
+    private static let hasPDFRasterizer: Bool = {
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        return path.split(separator: ":").contains { dir in
+            FileManager.default.isExecutableFile(atPath: "\(dir)/pdftocairo")
+        }
+    }()
 
     package func compile(catalogs: [URL], into directory: URL) async throws -> Output {
         let staging = try TemporaryDirectory(name: "Assets.xcassets")
@@ -60,7 +75,7 @@ package struct AssetCatalogBuilder: Sendable {
             try stageAppIcon(icon, into: merged)
         }
 
-        let compiler = XCAssetCompiler(deploymentTarget: deploymentTarget)
+        let compiler = XCAssetCompiler(deploymentTarget: deploymentTarget, targetDevices: targetDevices)
         let result: CompileResult
         do {
             result = try await compiler.compile(catalog: merged)
@@ -109,8 +124,8 @@ package struct AssetCatalogBuilder: Sendable {
             let name = child.lastPathComponent
             let childPath = "\(path)/\(name)"
             let target = destination.appendingPathComponent(name, isDirectory: true)
-            switch child.pathExtension {
-            case "":
+            switch AssetFolderKind(extension: child.pathExtension) {
+            case .group:
                 // A group folder; it may provide a namespace via its Contents.json.
                 try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
                 let contents = child.appendingPathComponent("Contents.json")
@@ -119,15 +134,19 @@ package struct AssetCatalogBuilder: Sendable {
                     try fileManager.copyItem(at: contents, to: targetContents)
                 }
                 try stage(folder: child, into: target, appIcons: &appIcons, path: childPath)
-            case "imageset":
-                guard !exists(target, path: childPath) else { continue }
+            case .imageSet where !exists(target, path: childPath):
                 try stageImageSet(child, to: target, path: childPath)
-            case "colorset":
-                guard !exists(target, path: childPath) else { continue }
+            case .colorSet where !exists(target, path: childPath):
                 try stageColorSet(child, to: target)
-            case "appiconset":
+            case .dataSet where !exists(target, path: childPath):
+                try stageFiles(of: "data", in: child, to: target, path: childPath)
+            case .symbolSet where !exists(target, path: childPath):
+                try stageFiles(of: "symbols", in: child, to: target, path: childPath)
+            case .appIconSet:
                 appIcons.append(child)
-            default:
+            case .otherPlatform, .imageSet, .colorSet, .dataSet, .symbolSet:
+                break
+            case .unsupported:
                 warn("skipping \(childPath): .\(child.pathExtension) assets aren't supported by xtool yet")
             }
         }
@@ -139,10 +158,17 @@ package struct AssetCatalogBuilder: Sendable {
         return true
     }
 
+    private func isPresent(_ filename: String, in set: URL, path: String) -> Bool {
+        if FileManager.default.fileExists(atPath: set.appendingPathComponent(filename).path) { return true }
+        warn("skipping '\(filename)' of \(path): the file doesn't exist")
+        return false
+    }
+
     private func stageImageSet(_ source: URL, to target: URL, path: String) throws {
         var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
         let images = contents["images"] as? [[String: Any]] ?? []
         var skippedFormats: Set<String> = []
+        var missingPDFRasterizer = false
         let kept = images.filter { image in
             guard Self.supportedIdioms.contains(image["idiom"] as? String ?? "universal") else { return false }
             guard let filename = image["filename"] as? String else { return false }
@@ -151,7 +177,17 @@ package struct AssetCatalogBuilder: Sendable {
                 skippedFormats.insert(ext)
                 return false
             }
-            return true
+            guard ext != "pdf" || Self.hasPDFRasterizer else {
+                missingPDFRasterizer = true
+                return false
+            }
+            return isPresent(filename, in: source, path: path)
+        }
+        if missingPDFRasterizer {
+            warn("""
+            skipping the PDF images of \(path): drawing them needs pdftocairo \
+            (Termux: pkg install poppler; Debian/Ubuntu: apt install poppler-utils; macOS: brew install poppler)
+            """)
         }
         guard !kept.isEmpty else {
             if !skippedFormats.isEmpty {
@@ -169,6 +205,21 @@ package struct AssetCatalogBuilder: Sendable {
         let colors = contents["colors"] as? [[String: Any]] ?? []
         contents["colors"] = colors.filter { Self.supportedIdioms.contains($0["idiom"] as? String ?? "universal") }
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
+    }
+
+    /// A data or symbol set: its entries for iOS devices, with their files.
+    private func stageFiles(of key: String, in source: URL, to target: URL, path: String) throws {
+        var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
+        let entries = contents[key] as? [[String: Any]] ?? []
+        let kept = entries.filter { entry in
+            guard let filename = entry["filename"] as? String,
+                  Self.supportedIdioms.contains(entry["idiom"] as? String ?? "universal") else { return false }
+            return isPresent(filename, in: source, path: path)
+        }
+        guard !kept.isEmpty else { return }
+        contents[key] = kept
+        try copyFiles(of: kept, from: source, to: target)
         try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
     }
 
@@ -232,11 +283,11 @@ package struct AssetCatalogBuilder: Sendable {
             includingPropertiesForKeys: [.isDirectoryKey]
         )) ?? []
         return children.sorted { $0.path < $1.path }.flatMap { child -> [URL] in
-            switch child.pathExtension {
-            case "imageset", "colorset", "appiconset": [child]
-            case "": (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            switch AssetFolderKind(extension: child.pathExtension) {
+            case .imageSet, .colorSet, .appIconSet, .dataSet, .symbolSet: [child]
+            case .group: (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
                 ? assetSets(in: child) : []
-            default: []
+            case .unsupported, .otherPlatform: []
             }
         }
     }

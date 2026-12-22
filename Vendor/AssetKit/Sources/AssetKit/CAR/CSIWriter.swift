@@ -8,27 +8,34 @@ import Foundation
 /// (`MLECBody` for bitmaps, `DWAREnvelope` for preserved-source, an inline
 /// COLR block for color).
 enum CSIWriter {
-    static func bitmap(name: String, body: BitmapBody, scaleFactor: UInt32) -> Data {
+    static func bitmap(
+        name: String,
+        body: BitmapBody,
+        scaleFactor: UInt32,
+        templateMode: TemplateRenderingMode = .automatic
+    ) -> Data {
+        let (pixels, bytesPerPixel, pixelFormat, colorSpace) = storedPixels(of: body)
         let tvl = CSITVL.encode([
-            .bitmapDescriptor(width: body.width, height: body.height),
-            .destRect(width: body.width, height: body.height),
+            body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height),
+            .alignedRect(width: body.width, height: body.height, insets: body.alignment),
             .sliceScale,
             .bitmapFlag,
-            .bytesPerRow(width: body.width),
+            .bytesPerRow(width: body.width, bytesPerPixel: bytesPerPixel),
         ])
         // actool writes 1 in the MLEC field after the magic for images and 3
-        // for app icons (see MLECBody). With 3, iOS draws an image's
+        // for opaque app icons (see MLECBody). With 3, iOS draws an image's
         // transparent pixels black.
         let payload = MLECBody.encode(
             width: body.width,
             height: body.height,
-            pixelsBGRA: body.pixelsBGRA,
-            pixelMode: body.kind == .appIcon ? .opaque : .alpha
+            pixels: pixels,
+            bytesPerPixel: bytesPerPixel,
+            pixelMode: body.kind == .appIcon && body.isOpaque ? .opaque : .alpha
         )
 
-        // Bit 4 (0x10): generic-image category; set for `.image`, cleared
-        // for `.appIcon`. Matches what UIImage(named:) walks for imageset
-        // resolution.
+        // Bits 3...5: the template rendering mode (see TemplateRenderingMode):
+        // 2 << 3 = 0x10 ("automatic") for a default image, 1 << 3 = 0x08 for a
+        // template image, 0 for app icons. Matches actool (Xcode 26.6).
         //
         // Bits 2 and 8 (0x104): set when this bitmap was rasterised from a
         // vector source (SVG / PDF). Matches actool's reference output for
@@ -38,9 +45,11 @@ enum CSIWriter {
         // together appears to mark "rendition is a raster derived from a
         // vector source", letting CoreUI's runtime branch into the
         // re-rasterise-from-vector path at non-intrinsic sizes.
-        var renditionFlags: UInt32 = (body.kind == .image) ? 0x10 : 0x00
+        var renditionFlags: UInt32 = (body.kind == .image) ? templateMode.renditionFlags : 0x00
+        // PDF bitmaps without "Preserve Vector Data" get 0x04 alone (Xcode 26.6,
+        // AssetKindsProbe reference: 0x14 / 0x0c, 0x114 when preserved).
         if body.derivedFromVector {
-            renditionFlags |= 0x104
+            renditionFlags |= body.preservesVectorRepresentation ? 0x104 : 0x04
         }
 
         let header = CSIHeader.encode(
@@ -48,9 +57,9 @@ enum CSIWriter {
             width: body.width,
             height: body.height,
             scaleFactor: scaleFactor,
-            pixelFormat: CSIHeader.pixelFormatARGB,
-            colorSpace: UInt32(body.colorSpaceID),
-            layout: .bitmapIcon,
+            pixelFormat: pixelFormat,
+            colorSpace: colorSpace,
+            layoutValue: body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue,
             name: body.renditionName,
             tvlLength: UInt32(tvl.count),
             bitmapCount: 1,
@@ -59,14 +68,32 @@ enum CSIWriter {
         return header + tvl + payload
     }
 
-    /// Preserved-source rendition for `.svg` and `.jpg`. The CSI header is
+    /// A bitmap's bytes as actool stores them: the wide copy as is, an all-gray image as
+    /// gray and alpha, anything else as BGRA.
+    private static func storedPixels(
+        of body: BitmapBody
+    ) -> (pixels: [UInt8], bytesPerPixel: Int, pixelFormat: UInt32, colorSpace: UInt32) {
+        if let wide = body.widePixels {
+            return (wide, 8, CSIHeader.pixelFormatRGBW, CSIHeader.colorSpaceExtendedSRGB)
+        }
+        if let gray = body.grayPixels {
+            return (gray, 2, CSIHeader.pixelFormatGA8, CSIHeader.colorSpaceGray)
+        }
+        return (body.pixelsBGRA, 4, CSIHeader.pixelFormatARGB, UInt32(body.colorSpaceID))
+    }
+
+    /// Preserved-source rendition for `.svg`, `.pdf` and `.jpg`. The CSI header is
     /// the same shape as for bitmaps (184 bytes) but several fields encode
     /// "not a decoded bitmap": dimensions, scaleFactor (for SVG), and
     /// colorSpace are all zero. The body is a DWAR envelope wrapping the
     /// original source bytes, with LZFSE compression for SVG and raw
     /// passthrough for JPG. Layout, pixelFormat, renditionFlags, and TVL
     /// shape all differ by source format.
-    static func preservedSource(body: PreservedSourceBody, scaleFactor: UInt32) -> Data {
+    static func preservedSource(
+        body: PreservedSourceBody,
+        scaleFactor: UInt32,
+        templateMode: TemplateRenderingMode = .automatic
+    ) -> Data {
         let layout: CSIHeader.Layout
         let pixelFormat: UInt32
         let renditionFlags: UInt32
@@ -76,20 +103,29 @@ enum CSIWriter {
         case .svg:
             layout = .vector
             pixelFormat = CSIHeader.pixelFormatSVG
-            // Bit 2 set; this distinguishes the vector category from the
-            // generic-image bitmap category (bit 4) in the reference output.
+            // Bit 2 set: vector. actool writes no template mode bits on the SVG
+            // source, even for a template image set (0x04 in the Xcode 26.6
+            // reference); its rasterised bitmaps carry the mode (0x10c).
             renditionFlags = 0x04
             // Trimmed TVL for vector renditions: only slice/scale and the
             // bitmap-count flag. Width, height, and bytes-per-row are not
             // meaningful for a scale-free vector source.
             tvl = CSITVL.encode([.sliceScale, .bitmapFlag])
             envelope = DWAREnvelope.encode(flags: 1, payload: LZFSE.encode([UInt8](body.sourceData)))
+        case .pdf:
+            // Like the SVG source, but the PDF is stored uncompressed (Xcode 26.6,
+            // AssetKindsProbe reference). actool stores the PDF as CoreGraphics
+            // re-writes it; AssetKit keeps the original bytes.
+            layout = .vector
+            pixelFormat = CSIHeader.pixelFormatPDF
+            renditionFlags = 0x04
+            tvl = CSITVL.encode([.sliceScale, .bitmapFlag])
+            envelope = DWAREnvelope.encode(flags: 0, payload: [UInt8](body.sourceData))
         case .jpeg(let width, let height):
             layout = .bitmapIcon
             pixelFormat = CSIHeader.pixelFormatJPEG
-            // Same bit as generic-image bitmap; JPEG lives in the bitmap
-            // category from CoreUI's classification standpoint.
-            renditionFlags = 0x10
+            // Template rendering mode bits, as for a bitmap.
+            renditionFlags = templateMode.renditionFlags
             // JPG TVL is the bitmap shape with bytes-per-row omitted: stride
             // is a strided-bitmap concept that has no analogue in a JPEG
             // bitstream (CoreUI consumes the JPG by decoding the SOS markers
@@ -120,32 +156,130 @@ enum CSIWriter {
         return header + tvl + envelope
     }
 
-    static func color(name: String, body: ColorBody) -> Data {
-        let payload = colorBody(body: body)
+    /// A symbol's outline: layout 1017 at scale 100, the glyph's metrics in the TVL and its
+    /// SVG as the body, compressed when that makes it smaller. Matches actool (Xcode 26.6,
+    /// SymbolProbe reference) byte for byte.
+    static func glyph(body: GlyphBody) -> Data {
+        let tvl = CSITVL.encode([.sliceScale, .bitmapFlag, .glyphMetrics(body), .glyphLayers(body)])
+        let compressed = LZFSE.encode([UInt8](body.svg))
+        let envelope = compressed.count < body.svg.count
+            ? DWAREnvelope.encode(flags: 1, payload: compressed)
+            : DWAREnvelope.encode(flags: 0, payload: [UInt8](body.svg))
+        let header = CSIHeader.encode(
+            renditionFlags: 0x04,
+            width: 0,
+            height: 0,
+            scaleFactor: 100,
+            pixelFormat: CSIHeader.pixelFormatSVG,
+            colorSpace: 0,
+            layout: .glyph,
+            name: body.renditionName,
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(envelope.count)
+        )
+        return header + tvl + envelope
+    }
+
+    /// Multi-sized image of a single-size app icon, like actool (Xcode 26.3,
+    /// Convoy reference): an empty header with layout 1010, TVL 1004 (0, 0)
+    /// and 1006, then "SISM", version 1, the count and each width, height and
+    /// icon index (u16, then a zero u16).
+    static func multiSized(name: String, body: MultiSizedBody) -> Data {
+        let tvl = CSITVL.encode([.colorSliceScale, .bitmapFlag])
+        var w = ByteWriter()
+        w.writeLE(UInt32(0x4D53_4953))          // "SISM" in file order
+        w.writeLE(UInt32(1))
+        w.writeLE(UInt32(body.sizes.count))
+        for size in body.sizes {
+            w.writeLE(size.width)
+            w.writeLE(size.height)
+            w.writeLE(size.index)
+            w.writeLE(UInt16(0))
+        }
+        let payload = w.data
+        let header = CSIHeader.encode(
+            renditionFlags: 0,
+            width: 0,
+            height: 0,
+            scaleFactor: 0,
+            pixelFormat: 0,
+            colorSpace: 0,
+            layoutValue: 1010,
+            name: name,
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(payload.count)
+        )
+        return header + tvl + payload
+    }
+
+    /// Data set file: layout 1000, pixelFormat 'DATA', scale 100, TVL
+    /// slice/scale, the type identifier when set, and 1006; the bytes go in a
+    /// DWAR envelope uncompressed. Matches actool (Xcode 26.6, AssetKindsProbe).
+    static func data(body: DataBody) -> Data {
+        var entries: [TVLEntry] = [.sliceScale]
+        if let uti = body.typeIdentifier { entries.append(.typeIdentifier(uti)) }
+        entries.append(.bitmapFlag)
+        let tvl = CSITVL.encode(entries)
+        let payload = DWAREnvelope.encode(flags: 0, payload: [UInt8](body.data))
         let header = CSIHeader.encode(
             renditionFlags: 0,
             width: 0,
             height: 0,
             scaleFactor: 100,
+            pixelFormat: CSIHeader.pixelFormatDATA,
+            colorSpace: 0,
+            layout: .data,
+            name: body.typeIdentifier == nil ? body.filename : "CoreStructuredImage",
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(payload.count)
+        )
+        return header + tvl + payload
+    }
+
+    /// Named color: header, a two-entry TVL and a COLR body. Layout from
+    /// actool's reference (Xcode 26.6, ColorProbe and SystemColorProbe):
+    /// scale 0, TVL `1004 = (0, 0)` and `1006 = 1`, body version 1.
+    static func color(name: String, body: ColorBody) -> Data {
+        let tvl = CSITVL.encode([.colorSliceScale, .bitmapFlag])
+        let payload = colorBody(body: body)
+        let header = CSIHeader.encode(
+            renditionFlags: 0,
+            width: 0,
+            height: 0,
+            scaleFactor: 0,
             pixelFormat: 0,
             colorSpace: 0,
             layout: .namedColor,
             name: name,
-            tvlLength: 0,
+            tvlLength: UInt32(tvl.count),
             bitmapCount: 1,
             renditionLength: UInt32(payload.count)
         )
-        return header + payload
+        return header + tvl + payload
     }
 
+    /// COLR body: 'RLOC', version 1, flags (colorspace id in the low byte,
+    /// 0x100 when the color names a system color), component count, the
+    /// components as doubles. A system color adds a second record:
+    /// 'RLOC', version 1, name length, name bytes (no terminator).
     private static func colorBody(body: ColorBody) -> Data {
         var w = ByteWriter()
         w.writeFourCC("RLOC")
-        w.writeLE(UInt32(0))                    // version
-        w.writeLE(body.colorSpaceID)
+        w.writeLE(UInt32(1))                    // version
+        w.writeLE(body.colorSpaceID | (body.systemColorName == nil ? 0 : 0x100))
         w.writeLE(UInt32(body.components.count))
         for component in body.components {
             w.writeLE(component.bitPattern)
+        }
+        if let name = body.systemColorName {
+            let bytes = Data(name.utf8)
+            w.writeFourCC("RLOC")
+            w.writeLE(UInt32(1))
+            w.writeLE(UInt32(bytes.count))
+            w.write(bytes)
         }
         return w.data
     }
