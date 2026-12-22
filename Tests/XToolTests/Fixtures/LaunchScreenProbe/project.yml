@@ -26,3 +26,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.xtool.probe.LaunchScreenProbe
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
