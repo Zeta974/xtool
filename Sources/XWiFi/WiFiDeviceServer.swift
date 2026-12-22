@@ -15,11 +15,22 @@ public actor WiFiDeviceServer {
         public var udid: String
         /// The address it was last seen at.
         public var lastAddress: String?
+        /// The name it had when it was paired, if known.
+        public var name: String?
+        /// The device this app runs on.
+        public var isThisDevice = false
         public var id: String { udid }
 
         init(_ entry: WiFiPairings.Entry) {
             udid = entry.udid
             lastAddress = entry.lastAddress
+        }
+
+        init(_ entry: RemotePairings.Entry) {
+            udid = entry.udid
+            lastAddress = entry.lastAddress
+            name = entry.name
+            isThisDevice = entry.isThisDevice
         }
     }
 
@@ -29,14 +40,21 @@ public actor WiFiDeviceServer {
         public var address: String
         /// How it was found, e.g. "Bonjour".
         public var method: String
+        /// Why it can't be used, although it's there.
+        public var problem: String?
     }
 
     public enum Error: LocalizedError {
         case invalidAddress(String)
+        case unnamedRemotePairing
+        case remotePairingUnavailable
 
         public var errorDescription: String? {
             switch self {
             case .invalidAddress(let address): "\(address) isn't an IP address."
+            case .unnamedRemotePairing:
+                "This file from iOS 27's pairing doesn't say which device it's for. Pair the device with xtool instead."
+            case .remotePairingUnavailable: "This build can't pair without a cable."
             }
         }
     }
@@ -46,23 +64,49 @@ public actor WiFiDeviceServer {
     private var mux: NetworkMux?
     private var port: Int?
     private var serving: Task<Void, Never>?
+    private var tunnels: [String: any DeviceTunnel] = [:]
 
     public init() {}
 
     // MARK: - Pairing files
 
     public nonisolated func pairedDevices() -> [PairedDevice] {
-        WiFiPairings.all().map(PairedDevice.init)
+        let remote = RemotePairings.all().map(PairedDevice.init)
+        let known = Set(remote.map(\.udid))
+        return remote + WiFiPairings.all().filter { !known.contains($0.udid) }.map(PairedDevice.init)
     }
 
     /// Remembers a pairing file made by `xtool wifi pair`, SideStore's tools or jitterbugpair.
     /// `udid` is only needed for files that don't name their device.
     @discardableResult
     public nonisolated func importPairing(_ data: Data, udid: String? = nil) throws -> PairedDevice {
-        PairedDevice(try WiFiPairings.save(data, udid: udid))
+        if RemotePairings.parse(data) != nil {
+            return PairedDevice(try RemotePairings.save(data, udid: udid))
+        }
+        return PairedDevice(try WiFiPairings.save(data, udid: udid))
+    }
+
+    /// Whether ``pair(as:)`` works in this build.
+    public static var canPair: Bool {
+        #if canImport(DeviceLink)
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// Waits for a device to pair with this app from its Developer Mode settings (iOS 27), where
+    /// it's listed as `name`. Stop iterating to cancel.
+    public nonisolated func pair(as name: String) -> AsyncThrowingStream<PairingEvent, any Swift.Error> {
+        #if canImport(DeviceLink)
+        PairingHost.events(name: name)
+        #else
+        AsyncThrowingStream { $0.finish(throwing: Error.remotePairingUnavailable) }
+        #endif
     }
 
     public nonisolated func forget(udid: String) throws {
+        try RemotePairings.remove(udid: udid)
         for entry in WiFiPairings.all() where entry.udid == udid {
             try WiFiPairings.remove(entry)
         }
@@ -76,6 +120,9 @@ public actor WiFiDeviceServer {
         for entry in WiFiPairings.all() where entry.udid == udid {
             WiFiPairings.remember(address: address, for: entry)
         }
+        for entry in RemotePairings.all() where entry.udid == udid {
+            RemotePairings.remember(address: address, for: entry)
+        }
     }
 
     // MARK: - Finding and serving
@@ -83,13 +130,19 @@ public actor WiFiDeviceServer {
     /// Finds the paired devices on the network and serves the ones that answered, so
     /// XKit can connect to them by UDID.
     public func findDevices() async throws -> [Location] {
-        let located = await WiFiPairings.locate(WiFiPairings.all())
+        let remote = RemotePairings.all()
+        let byTunnel = Set(remote.map(\.udid))
+        async let locatedByTunnel = openTunnels(to: remote)
+        let located = await WiFiPairings.locate(WiFiPairings.all().filter { !byTunnel.contains($0.udid) })
+        var locations = await locatedByTunnel
         var devices: [NetworkMuxDevice] = []
-        var locations: [Location] = []
-        for (index, result) in located.enumerated() {
+        for (udid, tunnel) in tunnels.sorted(by: { $0.key < $1.key }) {
+            devices.append(try NetworkMuxDevice(id: devices.count + 1, udid: udid, tunnel: tunnel))
+        }
+        for result in located {
             guard let address = result.address else { continue }
             devices.append(try NetworkMuxDevice(
-                id: index + 1,
+                id: devices.count + 1,
                 address: SocketAddress(ipAddress: address, port: Int(SockaddrLayout.lockdownPort)),
                 pairRecord: Data(contentsOf: result.entry.url),
                 pairRecordURL: result.entry.url,
@@ -131,5 +184,19 @@ public actor WiFiDeviceServer {
         self.mux = mux
         self.port = port
         serving = Task { try? await mux.serve(server) }
+    }
+
+    // MARK: - Tunnels
+
+    /// Finds the devices paired from their own settings, and keeps a tunnel to each.
+    private func openTunnels(to entries: [RemotePairings.Entry]) async -> [Location] {
+        #if canImport(DeviceLink)
+        let current = tunnels.compactMapValues { $0 as? RemoteDeviceTunnel }
+        let results = await RemoteDeviceLocator(entries: entries, current: current).locate()
+        tunnels = results.tunnels
+        return results.locations
+        #else
+        return []
+        #endif
     }
 }

@@ -69,6 +69,13 @@ package enum LocalNetwork {
         return result
     }
 
+    /// `::ffff:192.168.1.2` -> `192.168.1.2`, `fe80::1%en0` -> `fe80::1`
+    static func plainAddress(_ address: String) -> String {
+        let address = address.prefix { $0 != "%" }.lowercased()
+        let mapped = "::ffff:"
+        return address.hasPrefix(mapped) && address.contains(".") ? String(address.dropFirst(mapped.count)) : address
+    }
+
     static func format(_ value: UInt32) -> String {
         [24, 16, 8, 0].map { String((value >> UInt32($0)) & 0xFF) }.joined(separator: ".")
     }

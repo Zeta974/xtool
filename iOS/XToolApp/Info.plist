@@ -7,7 +7,7 @@
 	<key>XToolGitHubClientID</key>
 	<string></string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>xtool looks for your paired iPhones on this Wi-Fi to install apps and read their logs, and for your anisette server.</string>
+	<string>xtool pairs with iPhones on this Wi-Fi to install apps and read their logs, and looks for your anisette server.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -39,6 +39,8 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_apple-mobdev2._tcp</string>
+		<string>_remotepairing._tcp</string>
+		<string>_remotepairing-pairable-host._tcp</string>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>

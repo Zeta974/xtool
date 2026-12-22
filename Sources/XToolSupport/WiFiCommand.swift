@@ -151,15 +151,15 @@ struct WiFiServeCommand: AsyncParsableCommand {
         let server = try await mux.bind(to: endpoint)
 
         for device in devices {
-            d.out.print("Serving \(device.udid) at \(device.address.ipAddress ?? "?") on \(Self.describe(endpoint))")
+            d.out.print("Serving \(device.udid) at \(device.address?.ipAddress ?? "?") on \(Self.describe(endpoint))")
         }
         if Self.defaultSocketPath == nil || listen != nil {
             d.out.print("In other shells: export USBMUXD_SOCKET_ADDRESS=\(Self.environmentValue(for: endpoint))")
         }
         for device in devices {
-            if await Self.isReachable(device.address) { continue }
+            if let address = device.address, await Self.isReachable(address) { continue }
             d.out.print("""
-            Warning: can't reach lockdown on \(device.address.ipAddress ?? "?"):\(SockaddrLayout.lockdownPort) yet. \
+            Warning: can't reach lockdown on \(device.address?.ipAddress ?? "?"):\(SockaddrLayout.lockdownPort) yet. \
             Make sure the device is unlocked and on the same Wi-Fi network. Serving anyway.
             """)
         }

@@ -38,7 +38,7 @@ enum WiFiAutoConnect {
             let server = try await mux.bind(to: SocketAddress(unixDomainSocketPath: path))
             Task { try? await mux.serve(server) }
             for device in devices {
-                d.out.print("Connecting over Wi-Fi to \(device.udid) at \(device.address.ipAddress ?? "?")")
+                d.out.print("Connecting over Wi-Fi to \(device.udid) at \(device.address?.ipAddress ?? "?")")
             }
         } catch {
             // Lost a race with a server started at the same moment (e.g. `xtool wifi serve &`)?

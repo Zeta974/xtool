@@ -41,7 +41,6 @@ struct SettingsView: View {
                             Label("Devices", systemImage: "iphone")
                         }
                     }
-                    later("Same-iPhone install", systemImage: "arrow.down.app")
                 }
 
                 Section("Build") {

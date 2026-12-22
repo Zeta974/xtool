@@ -7,14 +7,31 @@ import XWiFi
 extension DeviceClient {
     private static let server = WiFiDeviceServer.shared
 
+    /// Devices in a tunnel (paired without a cable) are listed as USB devices.
+    private static let lookupMode = LookupMode.both(preferring: .network)
+
     static let xkit = DeviceClient(
         isAvailable: true,
         paired: {
-            server.pairedDevices().map { PairedDevice(udid: $0.udid, lastAddress: $0.lastAddress) }
+            server.pairedDevices().map(PairedDevice.init)
         },
         importPairing: { file in
-            let device = try server.importPairing(file)
-            return PairedDevice(udid: device.udid, lastAddress: device.lastAddress)
+            PairedDevice(try server.importPairing(file))
+        },
+        pair: {
+            AsyncThrowingStream { continuation in
+                let task = Task {
+                    do {
+                        for try await event in server.pair(as: DevicePairingEvent.hostName) {
+                            continuation.yield(DevicePairingEvent(event))
+                        }
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
         },
         forget: { try server.forget(udid: $0) },
         setAddress: { try server.setAddress($0, udid: $1) },
@@ -53,7 +70,7 @@ extension DeviceClient {
                         )
                         let bundleID = try await installer.install(
                             app: request.app, udid: request.udid,
-                            lookupMode: .only(.network), configureDevice: false
+                            lookupMode: lookupMode, configureDevice: false
                         )
                         withExtendedLifetime(progress) {}
                         continuation.yield(.installed(bundleID: bundleID))
@@ -70,21 +87,45 @@ extension DeviceClient {
     private static func connect(_ udid: String) async throws -> Connection {
         try await server.resume()
         return try await Connection.connection(
-            forUDID: udid, preferences: .init(lookupMode: .only(.network))
+            forUDID: udid, preferences: .init(lookupMode: lookupMode)
         ) { _ in }
     }
 
     /// Asks a device its name, with its pairing file: this shows early if the file is no longer good.
     private static func describe(_ location: WiFiDeviceServer.Location) async -> FoundDevice {
         var found = FoundDevice(udid: location.udid, address: location.address, method: location.method)
+        if let problem = location.problem {
+            found.problem = problem
+            return found
+        }
         do {
-            let device = try Device(udid: location.udid, lookupMode: .only(.network))
+            let device = try Device(udid: location.udid, lookupMode: lookupMode)
             let lockdown = try LockdownClient(device: device, label: "xtool", performHandshake: true)
             found.name = try lockdown.deviceName()
         } catch {
             found.problem = error.userMessage
         }
         return found
+    }
+}
+
+extension PairedDevice {
+    fileprivate init(_ device: WiFiDeviceServer.PairedDevice) {
+        self.init(
+            udid: device.udid, lastAddress: device.lastAddress,
+            name: device.name, isThisDevice: device.isThisDevice
+        )
+    }
+}
+
+extension DevicePairingEvent {
+    fileprivate init(_ event: PairingEvent) {
+        self = switch event {
+        case .waiting(let name): .waiting(name: name)
+        case .code(let code): .code(code)
+        case .failed(let message): .failed(message)
+        case .paired(let device): .paired(PairedDevice(device))
+        }
     }
 }
 
@@ -102,8 +143,8 @@ private final class InstallProgress: IntegratedInstallerDelegate {
 
     func setPresentedMessage(_ message: IntegratedInstaller.Message?) {
         let hint: String? = switch message {
-        case .pairDevice: String(localized: "Tap Trust on the other device.")
-        case .unlockDevice: String(localized: "Unlock the other device.")
+        case .pairDevice: String(localized: "Tap Trust on the device.")
+        case .unlockDevice: String(localized: "Unlock the device.")
         case nil: nil
         }
         continuation.yield(.hint(hint))

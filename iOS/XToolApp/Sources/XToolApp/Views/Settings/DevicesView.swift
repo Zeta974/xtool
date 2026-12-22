@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct DevicesView: View {
     @Environment(DeviceController.self) private var controller
     @State private var isImporting = false
+    @State private var isPairing = false
 
     var body: some View {
         List {
@@ -36,13 +37,20 @@ struct DevicesView: View {
             }
 
             Section {
-                Button("Add a pairing file", systemImage: "plus") { isImporting = true }
+                Button("Pair without a cable", systemImage: "wifi") { isPairing = true }
                     .disabled(!controller.isAvailable)
             } header: {
                 Text("Add a device")
             } footer: {
+                Text("For devices with iOS 27 or later, including this one.")
+            }
+
+            Section {
+                Button("Add a pairing file", systemImage: "plus") { isImporting = true }
+                    .disabled(!controller.isAvailable)
+            } footer: {
                 Text("""
-                A device is paired once over USB: run “xtool wifi pair -o iphone.plist” on Android, \
+                Devices with iOS 26 or earlier are paired once over USB: run “xtool wifi pair -o iphone.plist” on Android, \
                 Linux or a Mac with the device plugged in, send that file to this iPhone and pick it here. \
                 Pairing files from other tools work too. Keep the file private: it gives the same access \
                 as a trusted computer.
@@ -61,6 +69,7 @@ struct DevicesView: View {
         }
         .refreshable { await controller.search() }
         .task { if !controller.hasSearched { await controller.search() } }
+        .sheet(isPresented: $isPairing) { PairingView() }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: Self.pairingTypes) { result in
             switch result {
             case .success(let url):
@@ -103,7 +112,10 @@ struct DeviceRow: View {
 
     private var status: String {
         if let found = controller.found[device.udid] {
-            return found.problem ?? String(localized: "On the network at \(found.address)")
+            if let problem = found.problem { return problem }
+            return device.isThisDevice
+                ? String(localized: "This iPhone")
+                : String(localized: "On the network at \(found.address)")
         }
         if controller.isSearching { return String(localized: "Looking…") }
         return controller.hasSearched
@@ -118,6 +130,8 @@ private struct DeviceView: View {
     var udid: String
     @State private var address = ""
 
+    private var isThisDevice: Bool { controller.paired.contains { $0.udid == udid && $0.isThisDevice } }
+
     var body: some View {
         Form {
             Section {
@@ -130,6 +144,9 @@ private struct DeviceView: View {
                     LabeledContent("Found by", value: found.method)
                     if let problem = found.problem {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                    if isThisDevice, found.problem != nil {
+                        Link("LocalDevVPN in the App Store", destination: .localDevVPN)
                     }
                 }
             }
@@ -145,7 +162,9 @@ private struct DeviceView: View {
             } header: {
                 Text("Can't find it?")
             } footer: {
-                Text("The device shows its address in iOS Settings › Wi-Fi › ⓘ › IP Address.")
+                Text(isThisDevice
+                    ? "The address LocalDevVPN gives this iPhone, usually 10.7.0.1."
+                    : "The device shows its address in iOS Settings › Wi-Fi › ⓘ › IP Address.")
             }
             Section {
                 Button("Forget this device", role: .destructive) {

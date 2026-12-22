@@ -8,8 +8,17 @@ import XUtils
 package struct NetworkMuxDevice: Sendable {
     package var id: Int
     package var udid: String
-    /// The device's address on the network (lockdown listens on port 62078).
-    package var address: SocketAddress
+    package enum Route: Sendable {
+        /// The device's address on the network (lockdown listens on port 62078).
+        case address(SocketAddress)
+        /// For a device paired from its own settings (iOS 27).
+        case tunnel(any DeviceTunnel)
+    }
+
+    package var route: Route
+    package var address: SocketAddress? {
+        if case .address(let address) = route { address } else { nil }
+    }
     /// The raw pair record (pairing file) contents.
     var pairRecord: Data
     var systemBUID: String?
@@ -23,10 +32,19 @@ package struct NetworkMuxDevice: Sendable {
         guard let udid = udid ?? (plist["UDID"] as? String) else { throw NetworkMux.Error.missingUDID }
         self.id = id
         self.udid = udid
-        self.address = address
+        self.route = .address(address)
         self.pairRecord = pairRecord
         self.systemBUID = plist["SystemBUID"] as? String
         self.pairRecordURL = pairRecordURL
+    }
+
+    package init(id: Int, udid: String, tunnel: any DeviceTunnel) throws {
+        let record = TunnelLockdown.pairRecord(udid: udid)
+        self.id = id
+        self.udid = udid
+        self.route = .tunnel(tunnel)
+        self.pairRecord = try PropertyListSerialization.data(fromPropertyList: record, format: .xml, options: 0)
+        self.systemBUID = record["SystemBUID"] as? String
     }
 }
 
@@ -37,6 +55,8 @@ package struct NetworkMuxDevice: Sendable {
 /// configured devices as network devices and serves their pair records; libimobiledevice
 /// then connects to lockdown (and every service it starts) on the device directly.
 /// `Connect` requests are proxied over TCP too, for clients that go through usbmuxd.
+/// Devices behind a ``DeviceTunnel`` have no address clients can use, so they're always listed
+/// as USB devices, which makes every connection to them such a request.
 ///
 /// This is the same job netmuxd does, without mDNS discovery: the device address is given.
 package final class NetworkMux: Sendable {
@@ -47,6 +67,7 @@ package final class NetworkMux: Sendable {
         case invalidPairingFile
         case missingUDID
         case unsupportedAddress(String)
+        case noLockdown
 
         package var errorDescription: String? {
             switch self {
@@ -56,6 +77,8 @@ package final class NetworkMux: Sendable {
                 "The pairing file has no UDID key. Pass the device's UDID with --udid."
             case .unsupportedAddress(let address):
                 "Unsupported device address: \(address)"
+            case .noLockdown:
+                "The device doesn't offer its lockdown service."
             }
         }
     }
@@ -129,7 +152,7 @@ package final class NetworkMux: Sendable {
 
     private enum Next {
         case `continue`
-        case proxy(to: SocketAddress, port: Int)
+        case proxy(to: NetworkMuxDevice, port: Int)
     }
 
     private func handle(_ client: ClientChannel) async throws {
@@ -144,31 +167,35 @@ package final class NetworkMux: Sendable {
                     for reply in replies {
                         try await outbound.write(reply.byteBuffer)
                     }
-                    guard case .proxy(let address, let port) = next else { continue }
+                    guard case .proxy(let device, let port) = next else { continue }
 
-                    let device: NIOAsyncChannel<ByteBuffer, ByteBuffer>
+                    let connection: (channel: ClientChannel, lockdown: TunnelLockdown?)
                     do {
-                        let target = try address.withPort(port)
-                        device = try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
-                            .connectTimeout(.seconds(10))
-                            .connect(to: target) { channel in
-                                channel.eventLoop.makeCompletedFuture {
-                                    try NIOAsyncChannel<ByteBuffer, ByteBuffer>(wrappingChannelSynchronously: channel)
-                                }
-                            }
+                        connection = try await connect(to: device, port: port)
                     } catch {
-                        log("connect to \(address) port \(port) failed: \(error)")
+                        log("connect to \(device.udid) port \(port) failed: \(error)")
                         try await outbound.write(UsbmuxPacket.result(.connectionRefused, tag: packet.tag).byteBuffer)
                         continue
                     }
                     try await outbound.write(UsbmuxPacket.result(.ok, tag: packet.tag).byteBuffer)
-                    log("proxying to \(address) port \(port)")
+                    log("proxying to \(device.udid) port \(port)")
 
-                    // From here on the client socket is a raw pipe to the device.
-                    try await device.executeThenClose { deviceInbound, deviceOutbound in
-                        if buffer.readableBytes > 0 {
-                            try await deviceOutbound.write(buffer)
+                    // From here on the client socket is a raw pipe to the device, except that
+                    // some of lockdown's work is done here for devices behind a tunnel.
+                    var lockdown = connection.lockdown
+                    try await connection.channel.executeThenClose { deviceInbound, deviceOutbound in
+                        func pass(_ chunk: ByteBuffer) async throws {
+                            guard let actions = try lockdown?.receive(chunk.readableBytesView) else {
+                                return try await deviceOutbound.write(chunk)
+                            }
+                            for action in actions {
+                                switch action {
+                                case .forward(let data): try await deviceOutbound.write(ByteBuffer(bytes: data))
+                                case .reply(let data): try await outbound.write(ByteBuffer(bytes: data))
+                                }
+                            }
                         }
+                        if buffer.readableBytes > 0 { try await pass(buffer) }
                         try await withThrowingTaskGroup(of: Void.self) { group in
                             group.addTask {
                                 for try await chunk in deviceInbound {
@@ -177,15 +204,43 @@ package final class NetworkMux: Sendable {
                                 // the device hung up: end the client session too
                                 clientChannel.close(promise: nil)
                             }
-                            while let chunk = try await iterator.next() {
-                                try await deviceOutbound.write(chunk)
-                            }
+                            while let chunk = try await iterator.next() { try await pass(chunk) }
                             group.cancelAll()
                         }
                     }
                     return
                 }
             }
+        }
+    }
+
+    private func connect(
+        to device: NetworkMuxDevice, port: Int
+    ) async throws -> (channel: ClientChannel, lockdown: TunnelLockdown?) {
+        let bootstrap = ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton).connectTimeout(.seconds(10))
+        @Sendable func wrap(_ channel: any Channel) -> EventLoopFuture<ClientChannel> {
+            channel.eventLoop.makeCompletedFuture {
+                try ClientChannel(wrappingChannelSynchronously: channel)
+            }
+        }
+        switch device.route {
+        case .address(let address):
+            let target = try address.withPort(port)
+            return (try await bootstrap.connect(to: target, channelInitializer: wrap), nil)
+        case .tunnel(let tunnel):
+            let isLockdown = port == Int(SockaddrLayout.lockdownPort)
+            let services = try await tunnel.services()
+            let target: DeviceTunnelService
+            if isLockdown {
+                guard let lockdown = services[[String: DeviceTunnelService].lockdown] else { throw Error.noLockdown }
+                target = lockdown
+            } else {
+                target = services.values.first { $0.port == port } ?? DeviceTunnelService(port: port, xpc: true)
+            }
+            let socket = try await tunnel.connect(to: target.port, checkIn: !target.xpc)
+            // NIO closes the socket from here on, also when this fails.
+            let channel = try await bootstrap.withConnectedSocket(socket, channelInitializer: wrap)
+            return (channel, isLockdown ? TunnelLockdown(services: services) : nil)
         }
     }
 
@@ -247,10 +302,11 @@ package final class NetworkMux: Sendable {
     private func savePairRecord(_ request: [String: Any], tag: UInt32) throws -> UsbmuxPacket {
         guard let udid = request["PairRecordID"] as? String,
               let data = request["PairRecordData"] as? Data,
-              let existing = device(udid: udid)
+              let existing = device(udid: udid),
+              case .address(let address) = existing.route
         else { return try .result(.badDevice, tag: tag) }
         let updated = try NetworkMuxDevice(
-            id: existing.id, address: existing.address, pairRecord: data,
+            id: existing.id, address: address, pairRecord: data,
             pairRecordURL: existing.pairRecordURL, udid: existing.udid
         )
         devices.withLockedValue { devices in
@@ -271,7 +327,7 @@ package final class NetworkMux: Sendable {
         else { return ([try .result(.badDevice, tag: tag)], .continue) }
         // libusbmuxd sends htons(port) as an integer
         let port = Int(UInt16(bigEndian: UInt16(truncatingIfNeeded: rawPort)))
-        return ([], .proxy(to: device.address, port: port))
+        return ([], .proxy(to: device, port: port))
     }
 
     func attachedMessage(for device: NetworkMuxDevice) -> [String: Any] {
@@ -283,13 +339,13 @@ package final class NetworkMux: Sendable {
             "DeviceID": device.id,
             "SerialNumber": device.udid,
         ]
-        switch advertisement {
-        case .network:
+        switch (advertisement, device.route) {
+        case (.network, .address(let address)):
             properties["ConnectionType"] = "Network"
-            properties["NetworkAddress"] = Data(sockaddrLayout.encode(device.address) ?? [])
+            properties["NetworkAddress"] = Data(sockaddrLayout.encode(address) ?? [])
             properties["EscapedFullServiceName"] = "\(device.udid)._apple-mobdev2._tcp.local."
             properties["InterfaceIndex"] = 0
-        case .usb:
+        case (.usb, _), (_, .tunnel):
             properties["ConnectionType"] = "USB"
             properties["ConnectionSpeed"] = 480_000_000
             properties["LocationID"] = device.id

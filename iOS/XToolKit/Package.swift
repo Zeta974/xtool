@@ -86,6 +86,7 @@ let package = Package(
                 "XKit",
                 "XUtils",
                 "SwiftyMobileDevice",
+                .target(name: "DeviceLink", condition: .when(platforms: [.iOS])),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
@@ -110,6 +111,12 @@ let package = Package(
             path: "Vendor/xtool-core/Sources/ProtoCodable"
         ),
         .target(name: "Superutils", path: "Vendor/xtool-core/Sources/Superutils"),
+        // Pairing without a cable: see iOS/DeviceLink.
+        .binaryTarget(
+            name: "DeviceLink",
+            url: "https://github.com/Zeta974/xtool/releases/download/devicelink-1.0.0/DeviceLink.xcframework.zip",
+            checksum: "3da351818352bface2228c65787797dfc137771d240e17cfaea65435cab2741a"
+        ),
         .binaryTarget(
             name: "plist",
             url: "https://github.com/xtool-org/xtool-libs/releases/download/1.0.0/plist.xcframework.zip",

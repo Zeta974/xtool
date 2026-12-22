@@ -118,7 +118,7 @@ struct InstallView: View {
                     Label(hint, systemImage: "hand.tap")
                 }
             } footer: {
-                Text("Keep xtool open and the other device unlocked.")
+                Text("Keep xtool open and the device unlocked.")
             }
         case .installed(let bundleID):
             Section {

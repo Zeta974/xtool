@@ -5,6 +5,10 @@ import Foundation
 struct PairedDevice: Hashable, Sendable, Identifiable {
     var udid: String
     var lastAddress: String?
+    /// The name it had when it was paired, if known.
+    var name: String?
+    /// The iPhone this app runs on.
+    var isThisDevice = false
     var id: String { udid }
 }
 
@@ -16,6 +20,18 @@ struct FoundDevice: Hashable, Sendable {
     /// Nil when it's there but wouldn't say, e.g. because its pairing file is no longer valid.
     var name: String?
     var problem: String?
+}
+
+/// How pairing from a device's settings is going.
+enum DevicePairingEvent: Hashable, Sendable {
+    case waiting(name: String)
+    case code(String)
+    /// That try failed, but the device can try again.
+    case failed(String)
+    case paired(PairedDevice)
+
+    /// What devices list this app as.
+    static let hostName = "xtool"
 }
 
 struct CrashLog: Hashable, Sendable, Identifiable {
@@ -35,6 +51,8 @@ struct DeviceClient: Sendable {
     var isAvailable: Bool
     var paired: @Sendable () -> [PairedDevice]
     var importPairing: @Sendable (_ file: Data) throws -> PairedDevice
+    /// Waits for a device to pair with this app from its Developer Mode settings (iOS 27).
+    var pair: @Sendable () -> AsyncThrowingStream<DevicePairingEvent, any Error>
     var forget: @Sendable (_ udid: String) throws -> Void
     var setAddress: @Sendable (_ address: String, _ udid: String) throws -> Void
     /// Looks for the paired devices on the network. Takes a few seconds.
@@ -66,6 +84,7 @@ extension DeviceClient {
         isAvailable: false,
         paired: { [] },
         importPairing: { _ in throw SigningUnavailable() },
+        pair: { AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } },
         forget: { _ in throw SigningUnavailable() },
         setAddress: { _, _ in throw SigningUnavailable() },
         find: { throw SigningUnavailable() },

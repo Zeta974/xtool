@@ -17,7 +17,7 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
   compiler, run in-process). v1 has the Build tab, steps and log ready, but the engine isn't
   linked yet, so Build & Run says so. **Parity** compares two
   builds (from Files or GitHub releases) file by file, like `compare-app.py` in xtool-android-port.
-- **Install** an `.ipa` on another iPhone over Wi-Fi: from Files, the share sheet or a GitHub
+- **Install** an `.ipa` on another iPhone over Wi-Fi, or on this one (iOS 27, below): from Files, the share sheet or a GitHub
   release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
   installs it like `xtool install`, with XKit.
 - **Shared certificate**: a free team can only have one tool's certificate, so the app and xtool
@@ -26,20 +26,34 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
 - **Local anisette**: the Mac-style device token that Apple's sign-in wants is made in the app
   (`Vendor/AppleADI`), with no server. Settings › Apple ID › Device token can use your own
   `xtool-adi serve --host 0.0.0.0` instead (by address, or found on the Wi-Fi), or public servers.
-- **Debug**: the other device's live console, its crash logs, and the last build's log.
+- **Debug**: a paired device's live console, its crash logs, and the last build's log.
 - **Settings**: Apple ID and team, paired devices, and the team's certificates, app IDs, devices
   and profiles.
 - **Search**: your projects, code in them (signed in) and repos on GitHub.
 
-Not in v1: the compiler engine itself, installing on the same iPhone, local git clones.
+Not in v1: the compiler engine itself, local git clones.
 Those rows show "Later" in Settings.
 
 ## Adding a device
 
-iOS only pairs over USB, so pair the target iPhone once with a computer or an Android phone:
+**iOS 27 and later, without a cable**: in Settings › Devices, tap **Pair without a cable**. On the
+device to pair, open Settings › Privacy & Security › Developer Mode, tap **xtool** and type the code
+the app shows. Both devices must be on the same Wi-Fi.
+
+**This iPhone itself** (iOS 27) pairs the same way:
+
+1. Open Settings › Privacy & Security › Developer Mode and leave it open.
+2. In xtool, tap **Pair without a cable**, and switch back to Settings within 30 seconds.
+3. Tap **xtool**, and type the code from the notification.
+4. Turn on [LocalDevVPN](https://apps.apple.com/app/id6755608044) whenever you install on this
+   iPhone or read its logs: iOS doesn't let apps connect to its services directly.
+
+Changing the device's passcode can undo the pairing; pair it again then.
+
+**iOS 26 and earlier** only pair over USB, once, with a computer or an Android phone:
 `xtool wifi pair -o iphone.plist`. Send the file to the iPhone that runs this app and pick it in
-Settings › Devices. Both devices must be on the same Wi-Fi, and the target unlocked. If it isn't
-found, enter its IP address on the device's page.
+Settings › Devices. The target must be unlocked and on the same Wi-Fi. If it isn't found, enter its
+IP address on the device's page.
 
 ## GitHub app (one-time)
 

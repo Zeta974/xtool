@@ -31,7 +31,24 @@ enum DeviceDiscovery {
         timeout: TimeAmount = .seconds(4),
         until isDone: @Sendable ([Found]) -> Bool = { _ in false }
     ) async throws -> [Found] {
-        let collected = NIOLockedValueBox(Records())
+        try await browse(service, timeout: timeout) { isDone($0.found) }.found
+    }
+
+    /// Where the devices that offer remote pairing (iOS 27's cable-free kind) listen for the
+    /// computers they were paired with.
+    static func remotePairingEndpoints(timeout: TimeAmount = .seconds(3)) async throws -> [Endpoint] {
+        try await browse("_remotepairing._tcp.local", timeout: timeout) { _ in false }.endpoints
+    }
+
+    struct Endpoint: Sendable, Hashable {
+        var ipAddress: String
+        var port: Int
+    }
+
+    private static func browse(
+        _ service: String, timeout: TimeAmount, until isDone: @Sendable (Records) -> Bool
+    ) async throws -> Records {
+        let collected = NIOLockedValueBox(Records(service: service))
         let channel = try await DatagramBootstrap(group: MultiThreadedEventLoopGroup.singleton)
             .channelOption(.socketOption(.so_reuseaddr), value: 1)
             .channelOption(.socketOption(.so_broadcast), value: 1)
@@ -68,18 +85,20 @@ enum DeviceDiscovery {
             round += 1
             // Give stragglers a moment even when we're done.
             if NIODeadline.now() - start > .milliseconds(750),
-               isDone(collected.withLockedValue { $0.found }) {
+               isDone(collected.withLockedValue { $0 }) {
                 break
             }
         }
-        return collected.withLockedValue { $0.found }
+        return collected.withLockedValue { $0 }
     }
 
     // MARK: - Records
 
     struct Records: Sendable {
+        var service = DeviceDiscovery.service
         /// instance name -> SRV target host
         var targets: [String: String] = [:]
+        var ports: [String: Int] = [:]
         var instances: Set<String> = []
         var ipv4: [String: String] = [:]
         var ipv6: [String: String] = [:]
@@ -92,11 +111,22 @@ enum DeviceDiscovery {
 
         var found: [Found] {
             instances.compactMap { instance in
-                guard let mac = DeviceDiscovery.macAddress(fromInstance: instance) else { return nil }
-                let host = targets[instance]
-                guard let ip = host.flatMap({ ipv4[$0] ?? ipv6[$0] }) ?? sources[instance] else { return nil }
+                guard let mac = DeviceDiscovery.macAddress(fromInstance: instance),
+                      let ip = address(of: instance)
+                else { return nil }
                 return Found(macAddress: mac, ipAddress: ip)
             }
+        }
+
+        var endpoints: [Endpoint] {
+            instances.compactMap { instance in
+                guard let ip = address(of: instance), let port = ports[instance] else { return nil }
+                return Endpoint(ipAddress: ip, port: port)
+            }
+        }
+
+        private func address(of instance: String) -> String? {
+            targets[instance].flatMap { ipv4[$0] ?? ipv6[$0] } ?? sources[instance]
         }
 
         mutating func add(_ message: DNSMessage, from source: SocketAddress) {
@@ -105,9 +135,10 @@ enum DeviceDiscovery {
                 case .ptr(let instance) where record.name.caseInsensitiveCompare(service) == .orderedSame:
                     instances.insert(instance)
                     if let ip = source.ipAddress { sources[instance] = sources[instance] ?? ip }
-                case .srv(let target) where record.name.lowercased().hasSuffix(service.lowercased()):
+                case .srv(let target, let port) where record.name.lowercased().hasSuffix(service.lowercased()):
                     instances.insert(record.name)
                     targets[record.name] = target
+                    ports[record.name] = port
                     if let ip = source.ipAddress { sources[record.name] = sources[record.name] ?? ip }
                 case .a(let ip):
                     ipv4[record.name.lowercased()] = ip
@@ -170,7 +201,7 @@ struct DNSMessage {
         case a(String)
         case aaaa(String)
         case ptr(String)
-        case srv(target: String)
+        case srv(target: String, port: Int)
         case other
     }
 
@@ -229,8 +260,9 @@ struct DNSMessage {
             case .ptr:
                 data = reader.name().map(RecordData.ptr) ?? .other
             case .srv where length > 6:
+                let port = Int(bytes[start + 4]) << 8 | Int(bytes[start + 5])
                 reader.offset = start + 6
-                data = reader.name().map { .srv(target: $0) } ?? .other
+                data = reader.name().map { .srv(target: $0, port: port) } ?? .other
             default:
                 data = .other
             }

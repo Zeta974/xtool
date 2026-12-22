@@ -1,0 +1,112 @@
+#if canImport(DeviceLink)
+import Foundation
+
+/// Finds devices paired from their own settings, by opening a tunnel to each: only the right
+/// device accepts a pairing file, and they don't say who they are otherwise.
+struct RemoteDeviceLocator {
+    struct Results: Sendable {
+        var tunnels: [String: RemoteDeviceTunnel] = [:]
+        var locations: [WiFiDeviceServer.Location] = []
+    }
+
+    var entries: [RemotePairings.Entry]
+    /// Tunnels to keep if they still work: something may be using them.
+    var current: [String: RemoteDeviceTunnel]
+
+    func locate() async -> Results {
+        var results = Results()
+        guard !entries.isEmpty else { return results }
+
+        // 1. Where they were before
+        await withTaskGroup(of: (RemotePairings.Entry, Attempt).self) { group in
+            for entry in entries {
+                group.addTask { (entry, await reconnect(entry)) }
+            }
+            for await (entry, attempt) in group { results.add(attempt, for: entry) }
+        }
+
+        // 2. Whatever offers remote pairing on this Wi-Fi
+        let missing = entries.filter { entry in !results.locations.contains { $0.udid == entry.udid } }
+        guard !missing.isEmpty else { return results }
+        var endpoints = Set((try? await DeviceDiscovery.remotePairingEndpoints()) ?? [])
+        if endpoints.isEmpty {
+            let open = await LocalNetwork.scan(port: RemotePairings.port)
+            endpoints = Set(open.map { .init(ipAddress: $0, port: RemotePairings.port) })
+        }
+        await withTaskGroup(of: (RemotePairings.Entry, Attempt).self) { group in
+            for entry in missing {
+                group.addTask { [endpoints] in
+                    for endpoint in endpoints {
+                        let attempt = await connect(entry, to: endpoint, method: "Bonjour")
+                        if case .connected = attempt { return (entry, attempt) }
+                    }
+                    return (entry, .notThere)
+                }
+            }
+            for await (entry, attempt) in group { results.add(attempt, for: entry) }
+        }
+        return results
+    }
+
+    enum Attempt: Sendable {
+        case connected(RemoteDeviceTunnel, method: String)
+        case problem(String, address: String, method: String)
+        case notThere
+    }
+
+    private func reconnect(_ entry: RemotePairings.Entry) async -> Attempt {
+        if let tunnel = current[entry.udid], (try? await tunnel.services()) != nil {
+            return .connected(tunnel, method: "last address")
+        }
+        if entry.isThisDevice { return await connectToThisDevice(entry) }
+        guard let address = entry.lastAddress else { return .notThere }
+        let attempt = await connect(entry, to: .init(ipAddress: address, port: RemotePairings.port), method: "last address")
+        // Another device may have this address by now, so keep looking when it refuses.
+        if case .connected = attempt { return attempt }
+        return .notThere
+    }
+
+    private func connectToThisDevice(_ entry: RemotePairings.Entry) async -> Attempt {
+        let method = "loopback VPN"
+        var addresses = [RemotePairings.loopbackVPNAddress]
+        if let own = entry.lastAddress, !addresses.contains(own) { addresses.insert(own, at: 0) }
+        for address in addresses {
+            guard await LocalNetwork.isOpen(address, port: RemotePairings.port, timeout: .seconds(3)) else { continue }
+            return await connect(entry, to: .init(ipAddress: address, port: RemotePairings.port), method: method)
+        }
+        return .problem(
+            "Turn on LocalDevVPN, so this device can reach itself.",
+            address: RemotePairings.loopbackVPNAddress, method: method
+        )
+    }
+
+    private func connect(
+        _ entry: RemotePairings.Entry, to endpoint: DeviceDiscovery.Endpoint, method: String
+    ) async -> Attempt {
+        do {
+            let tunnel = try await RemoteDeviceTunnel(
+                address: endpoint.ipAddress, port: endpoint.port,
+                pairing: Data(contentsOf: entry.url), timeout: 15
+            )
+            return .connected(tunnel, method: method)
+        } catch {
+            return .problem(error.localizedDescription, address: endpoint.ipAddress, method: method)
+        }
+    }
+}
+
+extension RemoteDeviceLocator.Results {
+    fileprivate mutating func add(_ attempt: RemoteDeviceLocator.Attempt, for entry: RemotePairings.Entry) {
+        switch attempt {
+        case .connected(let tunnel, let method):
+            tunnels[entry.udid] = tunnel
+            locations.append(.init(udid: entry.udid, address: tunnel.address, method: method))
+            RemotePairings.remember(address: tunnel.address, for: entry)
+        case .problem(let problem, let address, let method):
+            locations.append(.init(udid: entry.udid, address: address, method: method, problem: problem))
+        case .notThere:
+            break
+        }
+    }
+}
+#endif

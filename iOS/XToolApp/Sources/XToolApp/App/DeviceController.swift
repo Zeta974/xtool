@@ -34,12 +34,21 @@ final class DeviceController {
     var selected: PairedDevice? { paired.first { $0.udid == selectedUDID } }
 
     func name(of udid: String) -> String {
-        found[udid]?.name ?? names[udid] ?? String(localized: "iPhone …\(String(udid.suffix(4)))")
+        found[udid]?.name ?? names[udid] ?? paired.first { $0.udid == udid }?.name
+            ?? String(localized: "iPhone …\(String(udid.suffix(4)))")
     }
 
     func reload() {
         paired = client.paired()
         if selected == nil { selectedUDID = paired.first?.udid }
+    }
+
+    /// Uses a device that was just paired from its settings.
+    func didPair(_ device: PairedDevice) {
+        found[device.udid] = nil
+        error = nil
+        reload()
+        selectedUDID = device.udid
     }
 
     /// Reads a pairing file the person picked, e.g. from Files or AirDrop.
@@ -99,7 +108,8 @@ final class DeviceController {
     /// Makes sure the selected device was found, looking for it when needed.
     func prepareSelected() async throws -> String {
         guard let selected else { throw DeviceError.noDevice }
-        if found[selected.udid] == nil { await search() }
+        // Look again after a problem too: it may be gone, like LocalDevVPN being off.
+        if found[selected.udid].map({ $0.problem != nil }) ?? true { await search() }
         guard let device = found[selected.udid] else { throw DeviceError.notFound(name(of: selected.udid)) }
         if let problem = device.problem { throw DeviceError.refused(name(of: selected.udid), problem) }
         return selected.udid
