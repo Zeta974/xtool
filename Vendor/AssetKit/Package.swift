@@ -16,6 +16,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/tayloraswift/swift-png", from: "4.5.0"),
+        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
     ],
     targets: [
         .target(
@@ -34,6 +35,7 @@ let package = Package(
             name: "AssetKit",
             dependencies: [
                 .product(name: "PNG", package: "swift-png"),
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 "CLZFSE",
                 "CDeflate",
             ]

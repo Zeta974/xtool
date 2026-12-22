@@ -1,0 +1,171 @@
+apiVersion: ssu/v1
+nlu:
+  shortcuts:
+    bundleIdentifier: app.convoy.ios
+    intents:
+    - metadata:
+        name: StartTripIntent_0
+        title: Start Trip
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }Start a trip in ${+applicationName}'
+          - '{${+prefix} }Start ${TripEntity} in ${+applicationName}'
+          - '{${+prefix} }Start my ${+applicationName} trip'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Démarre un trajet dans ${+applicationName}'
+          - '{${+prefix} }Démarre ${TripEntity} dans ${+applicationName}'
+          - '{${+prefix} }Démarre mon trajet ${+applicationName}'
+    - metadata:
+        name: EndTripIntent_1
+        title: End Trip
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }End my ${+applicationName} trip'
+          - '{${+prefix} }End the trip in ${+applicationName}'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Termine mon trajet ${+applicationName}'
+          - '{${+prefix} }Termine le trajet dans ${+applicationName}'
+    - metadata:
+        name: AddExpenseIntent_2
+        title: Add Expense
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }Add an expense in ${+applicationName}'
+          - '{${+prefix} }Add a ${ShortcutExpenseKind} in ${+applicationName}'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Ajoute une dépense dans ${+applicationName}'
+          - '{${+prefix} }Ajoute un ${ShortcutExpenseKind} dans ${+applicationName}'
+    - metadata:
+        name: TripCostIntent_3
+        title: Get Trip Cost
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }How much is my ${+applicationName} trip'
+          - '{${+prefix} }Trip cost in ${+applicationName}'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Combien coûte mon trajet ${+applicationName}'
+          - '{${+prefix} }Coût du trajet dans ${+applicationName}'
+    - metadata:
+        name: BalanceIntent_4
+        title: Get My Balance
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }What do I owe in ${+applicationName}'
+          - '{${+prefix} }My ${+applicationName} balance'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Combien je dois dans ${+applicationName}'
+          - '{${+prefix} }Mon solde ${+applicationName}'
+    - metadata:
+        name: OpenInWazeIntent_5
+        title: Open Trip in Waze
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }Open my ${+applicationName} trip in Waze'
+          - '{${+prefix} }Directions to my ${+applicationName} trip'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Ouvre mon trajet ${+applicationName} dans Waze'
+          - '{${+prefix} }Itinéraire de mon trajet ${+applicationName}'
+    - metadata:
+        name: NewTripIntent_6
+        title: Plan Trip
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }Plan a trip in ${+applicationName}'
+          - '{${+prefix} }New ${+applicationName} trip'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Prépare un trajet dans ${+applicationName}'
+          - '{${+prefix} }Nouveau trajet ${+applicationName}'
+    - metadata:
+        name: InviteLinkIntent_7
+        title: Get Invite Link
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }Get my ${+applicationName} invite link'
+          - '{${+prefix} }Share my ${+applicationName} trip'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Lien d’invitation ${+applicationName}'
+          - '{${+prefix} }Partage mon trajet ${+applicationName}'
+    - metadata:
+        name: +negative
+      corpuses:
+        training:
+        - locale: en
+          utterances:
+          - '{${+prefix} }${+standardAppShortcutNegatives}'
+        - locale: fr
+          utterances:
+          - '{${+prefix} }${+standardAppShortcutNegatives}'
+variables:
+- name: +applicationName
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+    - Convoy
+  - locale: fr
+    synomyms:
+    - Convoy
+- name: ShortcutExpenseKind
+  type: ssu/parameter
+  definitions:
+  - locale: en
+    synomyms:
+    - Toll
+    - Parking
+    - Other
+  - locale: fr
+    synomyms:
+    - Péage
+    - Parking
+    - Autre
+- name: TripEntity
+  type: ssu/parameter
+  definitions:
+  - locale: en
+    synomyms:
+    - Trip
+  - locale: fr
+    synomyms:
+    - Trajet
+- name: +prefix
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+      $ref: ssu://Resources/prefix/en.yaml
+  - locale: fr
+    synomyms:
+      $ref: ssu://Resources/prefix/fr.yaml
+- name: +standardAppShortcutNegatives
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+      $ref: ssu://Resources/standardAppShortcutNegatives/en.yaml
+  - locale: fr
+    synomyms:
+      $ref: ssu://Resources/standardAppShortcutNegatives/fr.yaml

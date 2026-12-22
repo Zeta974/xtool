@@ -3,11 +3,11 @@ import CLZFSE
 
 /// LZFSE encoder, vendored from Apple's reference implementation.
 /// See `Sources/CLZFSE/UPSTREAM.md`.
-enum LZFSE {
+public enum LZFSE {
     /// Encode `input` to a self-framed LZFSE stream (`bvxn` / `bvx2`, or
     /// the `bvx-` uncompressed-block fallback for incompressible / tiny
     /// input). Used for MLEC chunk payloads and DWAR-framed SVG bodies.
-    static func encode(_ input: [UInt8]) -> [UInt8] {
+    public static func encode(_ input: [UInt8]) -> [UInt8] {
         // Upstream `lzfse_encode_buffer` writes the worst-case-bounded output
         // (raw passthrough is the worst case) into `dst`, returning the
         // written length or 0 on failure. Scratch=nil lets the encoder malloc
