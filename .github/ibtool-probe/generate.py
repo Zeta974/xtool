@@ -475,3 +475,49 @@ for seed in range(8, 12):
         ('top', 'top'), ('leading', 'leading'), ('width', 'width'), ('height', 'height'), ('bottom', 'top'), ('centerX', 'centerX'))]
     random.Random(seed).shuffle(rows)
     write('G%02d-others' % seed, views, constraints(*rows))
+# A nested view's own safe area guide, used by its own constraints
+OWN = view(A, '<subviews>\n%s</subviews>\n<viewLayoutGuide key="safeArea" id="%s"/>\n<color key="backgroundColor" '
+              'systemColor="systemRedColor"/>\n<constraints>\n%s\n</constraints>\n' % (
+                  view(A1, y=0), GA, constraints((A1, 'top', to(GA, 'top')), (A1, 'leading', to(A, 'leading')))))
+write('H00-ownGuide', OWN)
+write('H01-ownGuideLabel', [OWN, label()])
+write('H02-ownGuideOuter', [OWN, view(B, y=720)], constraints((GA, 'bottom', to(B, 'top')), (GUIDE, 'top', to(B, 'bottom'))).replace('id="n0', 'id="m0'))
+write('H03-marginMultiplier', [view(A), view(B)], constraints(
+    (A, 'leading', to(ROOT, 'leadingMargin', ' multiplier="2" constant="3"')), (B, 'trailingMargin', to(A, 'trailing', ' multiplier="0.5"'))))
+write('H04-stackMargins', STACK % ('', label()), constraints(
+    ('STK-00-001', 'leadingMargin', to(ROOT, 'leading')), ('STK-00-001', 'top', to(ROOT, 'topMargin', ' constant="-8"'))))
+# UIKit's encoder with a deep tree: which view holds each constraint, and in what order
+rows = [(x, a, to(y, b)) for x in (ROOT, GUIDE, A, GA, A1, GC, E, D, B, F) for y in (ROOT, GUIDE, A, GA, A1, GC, E, D, B, F)
+        if x != y and {x, y} not in ({ROOT, GUIDE}, {A, GA}, {A1, GC}) for a, b in PAIRS[:4]]
+random.Random(6).shuffle(rows)
+write('O06-treeLabel', TREE + [label()], constraints(*rows))
+write('O07-treeLabelFew', TREE + [label()], constraints(*rows[:25]))
+write('O08-treeFew', TREE, constraints(*rows[:25]))
+write('O09-declaredInside', [view(A, '<subviews>\n%s</subviews>\n<color key="backgroundColor" systemColor="systemRedColor"/>\n<constraints>\n%s\n'
+                                     '</constraints>\n' % (
+                                         view(A1, y=0) + view(D, y=20), constraints((A1, 'top', to(D, 'top')), (D, 'leading', to(A1, 'leading')),
+                                                                                    (A1, 'leading', to(A, 'leading'))))), label()],
+      constraints((A1, 'centerX', to(D, 'centerX')), (A, 'top', to(ROOT, 'top')), (D, 'bottom', to(A, 'bottom'))).replace('id="n0', 'id="m0'))
+write('O10-identifier', [view(A)], constraints(
+    (A, 'top', to(ROOT, 'top', ' constant="8" priority="500" identifier="Mine"')),
+    (A, 'leading', to(ROOT, 'leading', ' constant="8" priority="500" symbolic="YES" identifier="Mine"')),
+    (A, 'bottom', to(ROOT, 'bottom', ' relation="lessThanOrEqual" multiplier="0.3" constant="-8.1" priority="501"'))))
+# When is an image view opaque?
+for i, (name, inner, changes) in enumerate([
+    ('tint', '<color key="tintColor" systemColor="systemBlueColor"/>\n', {}), ('clearsNo', '', dict(clearsContextBeforeDrawing='NO')),
+    ('insets', '', dict(insetsLayoutMarginsFromSafeArea='NO')), ('opaque', '', dict(opaque='YES')), ('constraint', SELF, {}),
+    ('compression', '', dict(horizontalCompressionResistancePriority='200')), ('interaction', '', dict(userInteractionEnabled='YES')),
+    ('tag', '', dict(tag='7')), ('alphaHidden', '', dict(alpha='0.7', hidden='YES')),
+    ('tintBackground', TINT, {}), ('clips', '', dict(clipsSubviews='YES', contentMode='center')),
+]):
+    write('IO%02d-%s' % (i, name), image(inner=inner, **changes))
+    write('IP%02d-%s' % (i, name), image(image='LaunchLogo', catalog=None, inner=inner, **changes))
+write('IP20-original', image(image=None, catalog=None, inner='<imageReference key="image" image="LaunchLogo" renderingMode="original"/>\n'))
+write('IP21-templateSystem', image(image=None, catalog=None, inner='<imageReference key="image" image="star" catalog="system" '
+                                                                      'renderingMode="template"/>\n'))
+# How UILabel rounds the minimum font size
+for i, (size, scale) in enumerate([('17', '0.75'), ('17', '0.61'), ('17', '0.6'), ('17', '0.33'), ('20', '0.52'), ('13', '0.9'), ('17', '0.68'),
+                                   ('17', '0.7'), ('15', '0.35'), ('16.5', '0.5')]):
+    write('LM%02d' % i, label(font=font('type="system" pointSize="%s"' % size), adjustsFontSizeToFit=None, minimumScaleFactor=scale))
+for i, size in enumerate(['9.3', '10.25', '11.9', '8.75']):
+    write('LN%02d' % i, label(adjustsFontSizeToFit=None, minimumFontSize=size))
