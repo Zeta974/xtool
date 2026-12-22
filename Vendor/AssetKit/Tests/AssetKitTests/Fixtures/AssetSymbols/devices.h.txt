@@ -1,0 +1,78 @@
+#import <Foundation/Foundation.h>
+
+#if __has_attribute(swift_private)
+#define AC_SWIFT_PRIVATE __attribute__((swift_private))
+#else
+#define AC_SWIFT_PRIVATE
+#endif
+
+/// The resource bundle ID.
+static NSString * const ACBundleID AC_SWIFT_PRIVATE = @"com.example.Hello";
+
+/// The "all-idioms-y" asset catalog color resource.
+static NSString * const ACColorNameAllIdiomsY AC_SWIFT_PRIVATE = @"all-idioms-y";
+
+/// The "both-y" asset catalog color resource.
+static NSString * const ACColorNameBothY AC_SWIFT_PRIVATE = @"both-y";
+
+/// The "brand" asset catalog color resource.
+static NSString * const ACColorNameBrand AC_SWIFT_PRIVATE = @"brand";
+
+/// The "car-y" asset catalog color resource.
+static NSString * const ACColorNameCarY AC_SWIFT_PRIVATE = @"car-y";
+
+/// The "Pad/class-y" asset catalog color resource.
+static NSString * const ACColorNamePadClassY AC_SWIFT_PRIVATE = @"Pad/class-y";
+
+/// The "Pad/ipad-y" asset catalog color resource.
+static NSString * const ACColorNamePadIpadY AC_SWIFT_PRIVATE = @"Pad/ipad-y";
+
+/// The "ipad-y" asset catalog color resource.
+static NSString * const ACColorNameIpadY AC_SWIFT_PRIVATE = @"ipad-y";
+
+/// The "iphone-mac-y" asset catalog color resource.
+static NSString * const ACColorNameIphoneMacY AC_SWIFT_PRIVATE = @"iphone-mac-y";
+
+/// The "iphone-y" asset catalog color resource.
+static NSString * const ACColorNameIphoneY AC_SWIFT_PRIVATE = @"iphone-y";
+
+/// The "red" asset catalog color resource.
+static NSString * const ACColorNameRed AC_SWIFT_PRIVATE = @"red";
+
+/// The "universal-ipad-y" asset catalog color resource.
+static NSString * const ACColorNameUniversalIpadY AC_SWIFT_PRIVATE = @"universal-ipad-y";
+
+/// The "Space/Class" asset catalog image resource.
+static NSString * const ACImageNameSpaceClass AC_SWIFT_PRIVATE = @"Space/Class";
+
+/// The "all-idioms-x" asset catalog image resource.
+static NSString * const ACImageNameAllIdiomsX AC_SWIFT_PRIVATE = @"all-idioms-x";
+
+/// The "both-x" asset catalog image resource.
+static NSString * const ACImageNameBothX AC_SWIFT_PRIVATE = @"both-x";
+
+/// The "car-x" asset catalog image resource.
+static NSString * const ACImageNameCarX AC_SWIFT_PRIVATE = @"car-x";
+
+/// The "Pad/class-x" asset catalog image resource.
+static NSString * const ACImageNamePadClassX AC_SWIFT_PRIVATE = @"Pad/class-x";
+
+/// The "Pad/ipad-x" asset catalog image resource.
+static NSString * const ACImageNamePadIpadX AC_SWIFT_PRIVATE = @"Pad/ipad-x";
+
+/// The "ipad-x" asset catalog image resource.
+static NSString * const ACImageNameIpadX AC_SWIFT_PRIVATE = @"ipad-x";
+
+/// The "iphone-mac-x" asset catalog image resource.
+static NSString * const ACImageNameIphoneMacX AC_SWIFT_PRIVATE = @"iphone-mac-x";
+
+/// The "iphone-x" asset catalog image resource.
+static NSString * const ACImageNameIphoneX AC_SWIFT_PRIVATE = @"iphone-x";
+
+/// The "logo" asset catalog image resource.
+static NSString * const ACImageNameLogo AC_SWIFT_PRIVATE = @"logo";
+
+/// The "universal-ipad-x" asset catalog image resource.
+static NSString * const ACImageNameUniversalIpadX AC_SWIFT_PRIVATE = @"universal-ipad-x";
+
+#undef AC_SWIFT_PRIVATE

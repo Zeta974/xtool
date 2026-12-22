@@ -103,7 +103,7 @@ struct CatalogLoader: Sendable {
         )
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, at directory: URL, decoder: JSONDecoder) throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, at directory: URL, decoder: JSONDecoder) throws -> T {
         let contentsURL = directory.appendingPathComponent("Contents.json")
         guard FileManager.default.fileExists(atPath: contentsURL.path) else {
             throw XCAssetCompilerError.missingContentsJSON(path: directory.path)
@@ -121,7 +121,7 @@ struct CatalogLoader: Sendable {
         }
     }
 
-    private func walk(
+    func walk(
         _ root: URL,
         namespace: String,
         fileManager fm: FileManager,

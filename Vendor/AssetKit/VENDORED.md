@@ -30,6 +30,12 @@ reference: `Assets.car` entries byte-identical for sRGB, gray and transparent ic
 Loose PNGs are written by `AppleIconPNG` (CgBI + iDOT, through the `CDeflate` shim over
 zlib) and downscaled by `PNGResizer` like Xcode; gray bitmaps are stored as `GA8 `.
 
+Local change (xtool): `AssetSymbolGenerator` writes the files Xcode generates for a target's
+assets (`GeneratedAssetSymbols.swift`, `.h` and `-Index.plist`; `Image(.logo)`). The naming
+rules and texts come from actool's answers to the AssetNamesProbe fixture's
+`scripts/xcode-extra.py`: byte-identical for all of its catalogs, except that actool
+shuffles assets with one name in different folders in the header.
+
 Ported by hand from upstream `main` (21b630e): other idioms' entries and other platforms'
 asset folders skipped, color entries without a color dropped, entries thinned for the
 target devices. Not taken: errors located at the asset (bc6ad60; xtool's
