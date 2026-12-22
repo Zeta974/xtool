@@ -20,6 +20,7 @@ struct GrandSlamAppTokensRequest: GrandSlamOperationRequest {
     }
 
     static let operation = "apptokens"
+    static let isForXcode = true
 
     let username: String
     let apps: [AppTokenKey]

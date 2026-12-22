@@ -5,6 +5,9 @@ struct Rendition: Sendable {
         case bitmap(BitmapBody)
         case color(ColorBody)
         case preservedSource(PreservedSourceBody)
+        case data(DataBody)
+        case multiSized(MultiSizedBody)
+        case glyph(GlyphBody)
     }
 
     var name: String
@@ -15,6 +18,8 @@ struct Rendition: Sendable {
     var body: Body
     /// The image set's "Render As" setting. Only images use it.
     var templateMode: TemplateRenderingMode = .automatic
+    /// Set for the renditions of a symbol set.
+    var symbol: SymbolKey?
 }
 
 struct BitmapBody: Sendable {
@@ -34,6 +39,9 @@ struct BitmapBody: Sendable {
     var width: UInt32
     var height: UInt32
     var pixelsBGRA: [UInt8]
+    /// Set for the 16-bit copy of a wide-color image: premultiplied half-float RGBA in
+    /// extended sRGB, stored instead of `pixelsBGRA` (which then only tells opacity).
+    var widePixels: [UInt8]?
     var colorSpaceID: UInt8
     var kind: Kind
     /// True iff this bitmap was rasterised from a vector source (SVG, PDF)
@@ -43,13 +51,31 @@ struct BitmapBody: Sendable {
     /// classification (e.g. when re-rasterising via the preserved vector
     /// source at a non-intrinsic size). PNG / appicon bitmaps leave it false.
     var derivedFromVector: Bool = false
+    /// For a bitmap derived from a vector source: whether that source is kept
+    /// as the image's vector representation (always for SVG; for PDF only with
+    /// "Preserve Vector Data"). actool adds 0x100 to the flags when it is.
+    var preservesVectorRepresentation: Bool = true
     /// App icon sizes are told apart by the key's dimension2 slot (the "icon index"):
     /// 1...6 for 20, 29, 40, 60, 76 and 83.5 points, 8 for the 1024-point store icon.
     /// Matches an actool-built catalog; unused for other kinds.
     var iconIndex: UInt16 = 1
+    /// Slices of a resizable image (see `Slicing`); nil for a one-part image.
+    var slicing: Slicing?
+    /// Alignment insets, in pixels.
+    var alignment = AlignmentInsets()
     /// The source filename (e.g. "icon@2x.png"). Stored in the CSI header's
     /// 128-char name field; actool uses the filename here, not the asset name.
     var renditionName: String
+}
+
+/// A data set's file (NSDataAsset), stored as is.
+struct DataBody: Sendable {
+    var data: Data
+    /// The type set in Xcode's inspector, if any. NSDataAsset.typeIdentifier.
+    var typeIdentifier: String?
+    /// The source filename. actool stores it in the CSI name field, except
+    /// that a file with a type set is named "CoreStructuredImage".
+    var filename: String
 }
 
 struct ColorBody: Sendable {
@@ -76,6 +102,9 @@ struct PreservedSourceBody: Sendable {
     enum Format: Sendable {
         case svg
         case jpeg(width: UInt32, height: UInt32)
+        /// The PDF is the image's vector representation ("Preserve Vector
+        /// Data") or only the source its bitmaps were drawn from.
+        case pdf(preservesVectorRepresentation: Bool)
     }
 
     var format: Format
@@ -87,4 +116,37 @@ struct PreservedSourceBody: Sendable {
     /// CSI header's 128-char name field; actool uses the filename here, not
     /// the asset name.
     var renditionName: String
+}
+
+/// A single-size app icon's multi-sized image (CoreUI "MultiSized Image",
+/// body tag SISM): the sizes its icon renditions come in.
+struct MultiSizedBody: Sendable {
+    struct Size: Sendable, Equatable {
+        var width: UInt32
+        var height: UInt32
+        /// The icon renditions' key dimension2 (icon index).
+        var index: UInt16
+    }
+    var sizes: [Size]
+}
+
+extension BitmapBody {
+    var isOpaque: Bool {
+        stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
+    }
+
+    /// The pixels as gray and alpha bytes when every one of them is gray, which is how
+    /// actool stores such images ('GA8 '); nil for an image with any color. The gray value
+    /// is the sRGB one, unconverted.
+    var grayPixels: [UInt8]? {
+        guard colorSpaceID == Gamut.sRGB.colorSpaceID else { return nil }
+        var out = [UInt8](repeating: 0, count: pixelsBGRA.count / 2)
+        for i in 0..<pixelsBGRA.count / 4 {
+            let gray = pixelsBGRA[i * 4]
+            guard gray == pixelsBGRA[i * 4 + 1], gray == pixelsBGRA[i * 4 + 2] else { return nil }
+            out[i * 2] = gray
+            out[i * 2 + 1] = pixelsBGRA[i * 4 + 3]
+        }
+        return out
+    }
 }

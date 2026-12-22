@@ -62,9 +62,15 @@ private enum RawADIProviderDependencyKey: DependencyKey {
     static let testValue: RawADIProvider = UnimplementedRawADIProvider()
     static let liveValue: RawADIProvider = {
         #if os(macOS) || os(Linux) || os(Android)
-        // XTL_ANISETTE=local: make anisette on this machine, no server (see LocalADIProvider)
-        if ProcessInfo.processInfo.environment["XTL_ANISETTE"] == "local" {
-            return LocalADIProvider()
+        @Dependency(\.keyValueStorage) var storage
+        let environment = ProcessInfo.processInfo.environment
+        let lastProviderID = (try? storage.string(forKey: ADIDataProvider.providerIDKey)) ?? nil
+        if LocalADIProvider.isSelected(
+            environment: environment,
+            lastProviderID: lastProviderID,
+            hasHelper: (try? LocalADIProvider.helperURL()) != nil
+        ) {
+            return LocalADIProvider(environment: environment, lastProviderID: lastProviderID)
         }
         #endif
         return OmnisetteADIProvider()
@@ -101,8 +107,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
     @Dependency(\.httpClient) var httpClient
 
     private let lookupManager = GrandSlamLookupManager()
-    private let localUserUID: UUID
-    private let localUserID: String
+    private let _localUserUID: LockIsolated<UUID>
 
     private let _clientInfo = LockIsolated<ClientInfoWithUserAgent?>(nil)
 
@@ -110,28 +115,29 @@ public struct ADIDataProvider: AnisetteDataProvider {
         @Dependency(\.keyValueStorage) var storage
         @Dependency(\.rawADIProvider) var rawProvider
 
-        if let localUserUIDString = try? storage.string(forKey: Self.localUserUIDKey),
-           let localUserUID = UUID(uuidString: localUserUIDString) {
-            self.localUserUID = localUserUID
-        } else {
-            let localUserUID = UUID()
-            try? storage.setString(localUserUID.uuidString, forKey: Self.localUserUIDKey)
-            self.localUserUID = localUserUID
-        }
-        // localUserID = SHA256(local user UID), unless the provider has its own
-        self.localUserID = rawProvider.localUserID(for: localUserUID)
-            ?? SHA256.hash(data: Data(localUserUID.uuidString.utf8))
-                .map { String(format: "%02X", $0) }
-                .joined()
-
+        let stored = (try? storage.string(forKey: Self.localUserUIDKey)).flatMap(UUID.init(uuidString:))
+        self._localUserUID = LockIsolated(stored ?? UUID())
         if (try? storage.string(forKey: Self.providerIDKey)) != rawProvider.providerID {
-            self.resetProvisioning()
+            self.startNewDevice()
             try? storage.setString(rawProvider.providerID, forKey: Self.providerIDKey)
+        } else if stored == nil {
+            try? storage.setString(localUserUID.uuidString, forKey: Self.localUserUIDKey)
         }
     }
 
+    private var localUserUID: UUID { _localUserUID.value }
+
+    /// SHA256(local user UID), unless the provider has its own
+    private var localUserID: String {
+        let localUserUID = localUserUID
+        return rawProvider.localUserID(for: localUserUID)
+            ?? SHA256.hash(data: Data(localUserUID.uuidString.utf8))
+                .map { String(format: "%02X", $0) }
+                .joined()
+    }
+
     private static let localUserUIDKey = "XTLLocalUserUID"
-    private static let providerIDKey = "XTLADIProviderID"
+    static let providerIDKey = "XTLADIProviderID"
     private static let provisioningKey = "XTLProvisioningInfo"
     private static let routingInfoKey = "XTLRoutingInfo"
 
@@ -180,6 +186,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
 
     private func sendRequest<Request: Encodable, Response: Decodable>(
         endpoint: GrandSlamEndpoint,
+        step: String,
         request: Request
     ) async throws -> Response {
         let endpointURL = try await lookupManager.fetchURL(forEndpoint: endpoint)
@@ -201,7 +208,9 @@ public struct ADIDataProvider: AnisetteDataProvider {
 
         let (_, response) = try await self.httpClient.makeRequest(request, body: body, ephemeral: true)
 
-        return try GrandSlamOperationDecoder<Response>.decode(data: response)
+        return try GrandSlamOperationError.withContext("\(step), \(rawProvider.providerID)") {
+            try GrandSlamOperationDecoder<Response>.decode(data: response)
+        }
     }
 
     private func endProvisioning(
@@ -210,6 +219,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
     ) async throws -> (routingInfo: UInt64, provisioningInfo: Data) {
         let resp: EndProvisioningResponse = try await sendRequest(
             endpoint: .lookup(\.midFinishProvisioning),
+            step: "finish provisioning",
             request: EndProvisioningRequest(cpim: cpim.base64EncodedString())
         )
 
@@ -228,6 +238,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
     private func provision() async throws -> (routingInfo: UInt64, provisioningInfo: Data) {
         let resp: StartProvisioningResponse = try await sendRequest(
             endpoint: .lookup(\.midStartProvisioning),
+            step: "start provisioning",
             request: StartProvisioningRequest()
         )
         guard let spim = Data(base64Encoded: resp.spim) else { throw ADIError.badStartResponse }
@@ -256,7 +267,17 @@ public struct ADIDataProvider: AnisetteDataProvider {
         )
     }
 
-    public func resetProvisioning() {
+    public func resetProvisioning() async {
+        startNewDevice()
+    }
+
+    /// Forgets this device and starts a new one, device ID included: otherwise Apple sees the same
+    /// device come back as another machine, e.g. a Mac that is now a Windows PC. That is a likely
+    /// cause of refused logins (-29004, "environment mismatch"), though not a confirmed one.
+    private func startNewDevice() {
+        let localUserUID = UUID()
+        _localUserUID.setValue(localUserUID)
+        try? storage.setString(localUserUID.uuidString, forKey: Self.localUserUIDKey)
         try? storage.setData(nil, forKey: Self.provisioningKey)
         try? storage.setString(nil, forKey: Self.routingInfoKey)
     }

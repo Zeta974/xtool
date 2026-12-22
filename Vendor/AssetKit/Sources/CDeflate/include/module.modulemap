@@ -1,0 +1,4 @@
+module CDeflate {
+    header "cdeflate.h"
+    export *
+}

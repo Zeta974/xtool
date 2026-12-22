@@ -88,8 +88,11 @@ jobs:
       - name: Generate the Xcode project (XcodeGen)
         working-directory: ${{ matrix.fixture.dir }}
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
-          xcodegen generate
+          # The release build: Homebrew has no bottle for Intel Macs, so it takes 8 minutes to compile.
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Build for iPhone with Xcode
         working-directory: ${{ matrix.fixture.dir }}

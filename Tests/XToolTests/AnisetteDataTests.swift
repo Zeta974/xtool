@@ -1,3 +1,4 @@
+import Dependencies
 import Foundation
 import Testing
 @testable import XKit
@@ -24,4 +25,77 @@ struct AnisetteDataTests {
         )
         #expect(data.dictionary["X-Apple-I-Client-Time"] == expected)
     }
+
+    #if !os(iOS)
+    @Test(arguments: [
+        (["XTL_ANISETTE": "local"], nil, true),
+        (["XTL_ANISETTE": "local"], "mac-omnisette", true),
+        (["XTL_ANISETTE": "server"], "mac-local", false),
+        (["XTL_ANISETTE_URL": "http://127.0.0.1:6969"], "mac-local", false),
+        ([:], "mac-local", true),
+        ([:], "windows-local", true),
+        ([:], "mac-omnisette", false),
+    ] as [([String: String], String?, Bool)])
+    func localAnisetteIsRemembered(environment: [String: String], last: String?, expected: Bool) {
+        #expect(LocalADIProvider.isSelected(
+            environment: environment, lastProviderID: last, hasHelper: true
+        ) == expected)
+    }
+
+    @Test(arguments: [
+        (["XTL_ADI_PLATFORM": "windows"], "mac-local", "windows-local"),
+        (["XTL_ADI_PLATFORM": "mac"], "windows-local", "mac-local"),
+        ([:], "windows-local", "windows-local"),
+        ([:], "mac-local", "mac-local"),
+        ([:], nil, "mac-local"),
+    ] as [([String: String], String?, String)])
+    func localPlatformIsRemembered(environment: [String: String], last: String?, expected: String) {
+        #expect(LocalADIProvider(environment: environment, lastProviderID: last).providerID == expected)
+    }
+
+    /// One device ID must not come back as another machine.
+    @Test func anotherMachineGetsAnotherDeviceID() async throws {
+        let storage = MemoryKeyValueStorage()
+        func provider(windows: Bool) -> ADIDataProvider {
+            withDependencies {
+                $0.keyValueStorage = storage
+                $0.rawADIProvider = LocalADIProvider(windows: windows)
+            } operation: {
+                ADIDataProvider()
+            }
+        }
+        let mac = provider(windows: false)
+        let macID = try await mac.deviceInfo().deviceID
+        #expect(try await provider(windows: false).deviceInfo().deviceID == macID)
+
+        let windowsID = try await provider(windows: true).deviceInfo().deviceID
+        #expect(windowsID != macID)
+
+        let reset = provider(windows: true)
+        await reset.resetProvisioning()
+        let resetID = try await reset.deviceInfo().deviceID
+        #expect(resetID != windowsID)
+        #expect(try await provider(windows: true).deviceInfo().deviceID == resetID)
+    }
+
+    @Test func windowsIdentitySkipsTheMacServer() {
+        #expect(!LocalADIProvider(windows: true).usesServer)
+        #expect(LocalADIProvider(windows: false).usesServer)
+    }
+
+    /// Apple gives the Xcode token to a Windows login only if that request names a Mac.
+    @Test func onlyXcodeRequestsNameAMac() async throws {
+        let windows = try await LocalADIProvider(windows: true).clientInfo()
+        let device = DeviceInfo(
+            deviceID: "device", clientInfo: windows.clientInfo, akdUserAgent: windows.akdUserAgent
+        )
+        #expect(device.forXcode.clientInfo == DeviceInfo.macClientInfo)
+        #expect(device.forXcode.deviceID == "device")
+        #expect(device.forXcode.forXcode.clientInfo == DeviceInfo.macClientInfo)
+        #expect(GrandSlamAppTokensRequest.isForXcode)
+        #expect(!GrandSlamAuthInitRequest.isForXcode)
+        #expect(!GrandSlamAuthCompleteRequest.isForXcode)
+        #expect(!GrandSlamValidateRequest.isForXcode)
+    }
+    #endif
 }

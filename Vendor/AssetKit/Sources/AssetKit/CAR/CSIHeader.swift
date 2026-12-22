@@ -15,6 +15,15 @@ enum CSIHeader {
     /// bytes B,G,R,A. The pixel encoding is in BGRA byte order in memory.
     static let pixelFormatARGB: UInt32 = 0x41524742
 
+    /// `pixelFormat` = 'RGBW': half-float RGBA in extended sRGB.
+    static let pixelFormatRGBW: UInt32 = 0x5247_4257
+    static let colorSpaceExtendedSRGB: UInt32 = 4
+    /// `pixelFormat` = 'GA8 ' (trailing space): a gray and an alpha byte per pixel.
+    static let pixelFormatGA8: UInt32 = 0x4741_3820
+
+    /// `colorSpace` of a 'GA8 ' bitmap ("gray gamma 22" in assetutil).
+    static let colorSpaceGray: UInt32 = 2
+
     /// `pixelFormat` = 'JPEG' as an LE multi-char constant. Produces file
     /// bytes G,E,P,J. Reused for preserved-source JPG renditions; CoreUI
     /// dispatches on this constant to invoke its JPEG decoder on the
@@ -27,6 +36,13 @@ enum CSIHeader {
     /// renderer on the DWAR-wrapped body.
     static let pixelFormatSVG: UInt32 = 0x53564720
 
+    /// `pixelFormat` = 'PDF ' (trailing space) as an LE multi-char constant.
+    static let pixelFormatPDF: UInt32 = 0x50444620
+
+    /// `pixelFormat` = 'DATA' as an LE multi-char constant (file bytes A,T,A,D),
+    /// for data set renditions.
+    static let pixelFormatDATA: UInt32 = 0x44415441
+
     /// Layout types observed in the reference. The names are derived from
     /// CoreUI symbol names where known.
     enum Layout: UInt16 {
@@ -35,6 +51,10 @@ enum CSIHeader {
         /// pixelFormat selects the decoder, not the layout).
         case bitmapIcon = 12
         case namedColor = 1009
+        /// Data set files (NSDataAsset).
+        case data = 1000
+        /// A symbol's outline.
+        case glyph = 1017
         /// Used by preserved-source SVG renditions in CoreUI 970. JPG keeps
         /// `bitmapIcon` because JPEG sits inside CoreUI's bitmap-asset
         /// category; SVG promotes to its own layout because vector
@@ -56,6 +76,28 @@ enum CSIHeader {
         bitmapCount: UInt32,
         renditionLength: UInt32
     ) -> Data {
+        encode(
+            renditionFlags: renditionFlags, width: width, height: height, scaleFactor: scaleFactor,
+            pixelFormat: pixelFormat, colorSpace: colorSpace, layoutValue: layout.rawValue, name: name,
+            tvlLength: tvlLength, bitmapCount: bitmapCount, renditionLength: renditionLength
+        )
+    }
+
+    /// Same, with a raw CoreUI layout value (resizable images use 20...31).
+    // swiftlint:disable:next function_parameter_count
+    static func encode(
+        renditionFlags: UInt32,
+        width: UInt32,
+        height: UInt32,
+        scaleFactor: UInt32,
+        pixelFormat: UInt32,
+        colorSpace: UInt32,
+        layoutValue: UInt16,
+        name: String,
+        tvlLength: UInt32,
+        bitmapCount: UInt32,
+        renditionLength: UInt32
+    ) -> Data {
         var w = ByteWriter()
         w.writeLE(tag)
         w.writeLE(UInt32(1))                    // version
@@ -66,7 +108,7 @@ enum CSIHeader {
         w.writeLE(pixelFormat)
         w.writeLE(colorSpace)
         w.writeLE(UInt32(0))                    // modtime (matches reference; was wall-clock)
-        w.writeLE(layout.rawValue)
+        w.writeLE(layoutValue)
         w.writeLE(UInt16(0))                    // zero
         w.writePadded(name, length: 128)
         w.writeLE(tvlLength)
