@@ -416,3 +416,27 @@ write('E17-emptyStack', STACK % ('', ''))
 write('E18-customColors', view(inner='<color key="backgroundColor" red="0.2" green="0.4" blue="0.6" alpha="0.35" colorSpace="custom" '
                                      'customColorSpace="displayP3"/>\n'))
 print(written, 'storyboards')
+# Color conversions, one view per color: the primaries and grays give the matrix and the curves.
+RGB = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1), (0.02, 0.02, 0.02), (0.04, 0.04, 0.04), (0.05, 0.05, 0.05), (0.1, 0.1, 0.1),
+       (0.2, 0.2, 0.2), (0.35, 0.35, 0.35), (0.5, 0.5, 0.5), (0.75, 0.75, 0.75), (0.9, 0.9, 0.9), (0.5, 0, 0), (0, 0.5, 0), (0, 0, 0.5),
+       (1, 1, 0), (0, 1, 1), (1, 0, 1), (0.2, 0.4, 0.6), (0.9, 0.3, 0.1), (0.05, 0.95, 0.45), (1, 0.2, 0.3), (0.01, 0.5, 0.99),
+       (0.93725490196078431, 0.93725490196078431, 0.95686274509803926), (0.12156862745098039, 0.12941176470588237, 0.14117647058823529)]
+
+
+def swatches(colors):
+    return [view('S%02d-00-001' % i, '<color key="backgroundColor" %s/>\n' % c) for i, c in enumerate(colors)]
+
+
+write('X00-p3', swatches(['red="%r" green="%r" blue="%r" alpha="1" colorSpace="custom" customColorSpace="displayP3"' % c for c in RGB]))
+write('X01-calibratedRGB', swatches(['red="%r" green="%r" blue="%r" alpha="1" colorSpace="calibratedRGB"' % c for c in RGB]))
+write('X02-calibratedWhite', swatches(['white="%r" alpha="1" colorSpace="calibratedWhite"' % (i / 32) for i in range(33)]))
+write('X03-deviceRGB', swatches(['red="%r" green="%r" blue="%r" alpha="1" colorSpace="deviceRGB"' % c for c in RGB[18:]]
+                                + ['white="0.4" alpha="1" colorSpace="deviceWhite"', 'white="0.4" alpha="0.5" colorSpace="calibratedWhite"']))
+write('X04-adobeRGB', swatches(['red="%r" green="%r" blue="%r" alpha="1" colorSpace="custom" customColorSpace="adobeRGB1998"' % c for c in RGB]))
+write('X05-genericRGB', swatches(['red="%r" green="%r" blue="%r" alpha="1" colorSpace="custom" customColorSpace="genericRGB"' % c for c in RGB]))
+write('X06-calibratedLabel', [label()] + swatches(['red="%r" green="%r" blue="%r" alpha="0.5" colorSpace="calibratedRGB"' % c for c in RGB]))
+# topLeft: UIKit left it out for an image view
+write('Y00-topLeft', view(contentMode='topLeft'))
+write('Y01-topLeftLabel', label(contentMode='topLeft'))
+write('Y02-topLeftView', [label(), view('AAA-00-001', contentMode='topLeft')])
+write('Y03-topLeftStack', [STACK % (' contentMode="topLeft"', label())] if 'contentMode' not in STACK else label())
