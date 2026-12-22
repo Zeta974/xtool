@@ -2,10 +2,10 @@ import Foundation
 
 /// Compiles an iOS storyboard to a `.storyboardc` folder the way Xcode 26's `ibtool` does.
 ///
-/// Covers what Xcode encodes itself (its "local nib encoder"): view controllers whose views
-/// hold plain views with colors, autoresizing masks, Auto Layout constraints and the safe
-/// area. Xcode hands labels, image views and other UIKit controls to UIKit in a simulator
-/// instead; those throw `StoryboardError.unsupported` until xtool reproduces that encoding.
+/// Covers one view controller whose views are plain views, labels, image views and stack views,
+/// with colors, Auto Layout constraints and the safe area. Xcode encodes nibs of plain views
+/// itself (its "local nib encoder") and hands the others to UIKit in a simulator; `ViewNib`
+/// reproduces both. Anything else throws `StoryboardError.unsupported`.
 struct StoryboardCompiler {
     typealias Element = CoreDataModel.Element
 
@@ -124,29 +124,48 @@ extension CoreDataModel.Element {
 
 // MARK: - Archiving helpers
 
-/// Builds nib objects the way Xcode's local nib encoder does: strings and colors are
-/// shared by value.
+/// Builds nib objects the way Xcode's encoders do: equal strings, numbers, colors, fonts and
+/// images are shared.
 final class NibObjectFactory {
     typealias Object = NibArchive.Object
     typealias Value = NibArchive.Value
 
-    private var strings: [String: Object] = [:]
-    private var colors: [String: Object] = [:]
+    /// Whether UIKit archives the nib in a simulator, rather than Xcode's local nib encoder.
+    private let usesUIKit: Bool
+    private var sharedObjects: [String: Object] = [:]
+
+    init(usesUIKit: Bool = false) {
+        self.usesUIKit = usesUIKit
+    }
+
+    func shared(_ key: String, _ make: () -> Object) -> Value {
+        if let existing = sharedObjects[key] { return .object(existing) }
+        let object = make()
+        sharedObjects[key] = object
+        return .object(object)
+    }
 
     func string(_ value: String) -> Value {
-        if let existing = strings[value] { return .object(existing) }
-        let object = Object("NSString", [("NS.bytes", .data(Data(value.utf8)))])
-        strings[value] = object
-        return .object(object)
+        shared("string \(value)") { Object("NSString", [("NS.bytes", .data(Data(value.utf8)))]) }
+    }
+
+    func number(_ value: Double) -> Value {
+        shared("double \(value)") { Object("NSNumber", [("NS.dblval", .double(value))]) }
+    }
+
+    func number(integer value: Int64) -> Value {
+        shared("integer \(value)") { Object("NSNumber", [("NS.intval", .integer(value))]) }
+    }
+
+    /// `entries`: keys and values, alternating.
+    func dictionary(_ entries: [Value], mutable: Bool = false) -> Value {
+        .object(Object(mutable ? "NSMutableDictionary" : "NSDictionary",
+                       [("NSInlinedValue", .bool(true))] + entries.map { ("UINibEncoderEmptyKey", $0) }))
     }
 
     func array(_ items: [Value], mutable: Bool = false) -> Value {
         .object(Object(mutable ? "NSMutableArray" : "NSArray",
                        [("NSInlinedValue", .bool(true))] + items.map { ("UINibEncoderEmptyKey", $0) }))
-    }
-
-    func emptyDictionary() -> Value {
-        .object(Object("NSDictionary", [("NSInlinedValue", .bool(true))]))
     }
 
     func proxy(_ identifier: String) -> Value {
@@ -160,11 +179,9 @@ final class NibObjectFactory {
     }
 
     func color(_ color: ColorValue) -> Value {
-        let key = "\(color)"
-        if let existing = colors[key] { return .object(existing) }
-        let object = Object("UIColor", color.nibValues(string: string))
-        colors[key] = object
-        return .object(object)
+        shared("color \(color)") {
+            Object("UIColor", (usesUIKit ? color.uiKitValue : color).nibValues(string: string))
+        }
     }
 
     /// `CGRect`, `CGPoint` and `CGSize` values: a 7 (double) tag byte, then the fields.
@@ -186,7 +203,7 @@ struct ViewControllerNib {
         let firstResponder = factory.proxy("IBFirstResponder")
         let placeholder = factory.proxy("UIStoryboardPlaceholder")
         let controller = NibArchive.Value.object(NibArchive.Object("UIClassSwapper", [
-            ("UIExternalObjectsTableForViewLoading", factory.emptyDictionary()),
+            ("UIExternalObjectsTableForViewLoading", factory.dictionary([])),
             ("UINibName", factory.string(nibName)),
             ("UIClassName", factory.string(className)),
             ("UIOriginalClassName", factory.string(className)),
