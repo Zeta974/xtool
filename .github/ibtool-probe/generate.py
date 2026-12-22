@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Writes the label, image view and stack view probe storyboards (one feature each) to storyboards/."""
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DOCUMENT = '''<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="SCN-00-001">
+            <objects>
+                <viewController id="VC0-00-001" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="VW0-00-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+%s
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+%s                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+%s
+    </resources>
+</document>
+'''
+SYSTEM_FONT = '<fontDescription key="fontDescription" type="system" pointSize="17"/>'
+BLUE = 'red="0.1" green="0.2" blue="0.3" alpha="1" colorSpace="custom" customColorSpace="sRGB"'
+written = 0
+
+
+def write(name, views, constraints=''):
+    """`views`: the XML of the root view's subviews."""
+    global written
+    text = ''.join(views) if isinstance(views, list) else views
+    images = []
+    for image, system in sorted(set(re.findall(r'(?:image|highlightedImage)="([^"]+)"( catalog="system")?', text))):
+        images.append('        <image name="%s"%s width="%s" height="%s"/>'
+                      % (image, system, *(('128', '122') if system else ('200', '200'))))
+    for color in sorted(set(re.findall(r'<color key="\w+" name="([^"]+)"', text))):
+        images.append('        <namedColor name="%s">\n            <color red="0.25" green="0.5" blue="0.75" '
+                      'alpha="1" colorSpace="custom" customColorSpace="sRGB"/>\n        </namedColor>' % color)
+    for color in sorted(set(re.findall(r'systemColor="([^"]+)"', text)) | {'systemBackgroundColor'}):
+        images.append('        <systemColor name="%s">\n            <color white="1" alpha="1" colorSpace="custom" '
+                      'customColorSpace="genericGamma22GrayColorSpace"/>\n        </systemColor>' % color)
+    if constraints:
+        constraints = '<constraints>\n%s\n</constraints>\n' % constraints
+    path = os.path.join(HERE, 'storyboards', name + '.storyboard')
+    with open(path, 'w') as file:
+        file.write(DOCUMENT % (text, constraints, '\n'.join(images)))
+    written += 1
+
+
+def attributes(defaults, changes):
+    """Changes an attribute with its value; removes it with None."""
+    merged = dict(defaults, **changes)
+    return ''.join(' %s="%s"' % (k, v) for k, v in merged.items() if v is not None)
+
+
+def label(id='LBL-00-001', font=SYSTEM_FONT, inner='', color='<nil key="textColor"/>',
+          highlighted='<nil key="highlightedColor"/>', y=100, **changes):
+    defaults = dict(opaque='NO', userInteractionEnabled='NO', contentMode='left', horizontalHuggingPriority='251',
+                    verticalHuggingPriority='251', text='Hello', textAlignment='natural',
+                    lineBreakMode='tailTruncation', baselineAdjustment='alignBaselines', adjustsFontSizeToFit='NO',
+                    translatesAutoresizingMaskIntoConstraints='NO')
+    return ('<label%s id="%s">\n<rect key="frame" x="20" y="%d" width="42" height="21"/>\n%s%s\n%s\n%s\n</label>\n'
+            % (attributes(defaults, changes), id, y, inner, font, color, highlighted))
+
+
+def image(id='IMG-00-001', inner='', **changes):
+    defaults = dict(clipsSubviews='YES', userInteractionEnabled='NO', contentMode='scaleAspectFit',
+                    horizontalHuggingPriority='251', verticalHuggingPriority='251', image='star.fill', catalog='system',
+                    translatesAutoresizingMaskIntoConstraints='NO')
+    return ('<imageView%s id="%s">\n<rect key="frame" x="96" y="326" width="200" height="200"/>\n%s</imageView>\n'
+            % (attributes(defaults, changes), id, inner))
+
+
+def view(id='SUB-00-001', inner='<color key="backgroundColor" systemColor="systemRedColor"/>\n', y=600, **changes):
+    defaults = dict(contentMode='scaleToFill', translatesAutoresizingMaskIntoConstraints='NO')
+    return ('<view%s id="%s">\n<rect key="frame" x="20" y="%d" width="100" height="100"/>\n%s</view>\n'
+            % (attributes(defaults, changes), id, y, inner))
+
+
+def font(text):
+    return '<fontDescription key="fontDescription" %s/>' % text
+
+
+# Fonts
+for i, weight in enumerate(['ultraLight', 'thin', 'light', 'regular', 'medium', 'semibold', 'bold', 'heavy', 'black']):
+    write('LF%02d-%s' % (i, weight), label(font=font('type="system" weight="%s" pointSize="20"' % weight)))
+write('LF10-boldSystem', label(font=font('type="boldSystem" pointSize="17"')))
+write('LF11-italicSystem', label(font=font('type="italicSystem" pointSize="17"')))
+write('LF12-fraction', label(font=font('type="system" pointSize="12.5"')))
+write('LF13-large', label(font=font('type="system" pointSize="48"')))
+for i, style in enumerate(['Title0', 'Title1', 'Title2', 'Title3', 'Headline', 'Subhead', 'Body', 'Callout', 'Footnote',
+                           'Caption1', 'Caption2']):
+    write('LS%02d-%s' % (i, style), label(font=font('style="UICTFontTextStyle%s"' % style)))
+for i, (name, family) in enumerate([('HelveticaNeue', 'Helvetica Neue'), ('HelveticaNeue-Bold', 'Helvetica Neue'),
+                                    ('HelveticaNeue-Italic', 'Helvetica Neue'), ('Georgia', 'Georgia'),
+                                    ('Georgia-BoldItalic', 'Georgia'), ('Menlo-Regular', 'Menlo'),
+                                    ('AvenirNext-DemiBold', 'Avenir Next'), ('AvenirNext-Heavy', 'Avenir Next'),
+                                    ('Futura-CondensedExtraBold', 'Futura'), ('MyBrand-Regular', 'My Brand'),
+                                    ('MyBrand-Bold', 'My Brand')]):
+    write('LC%02d-%s' % (i, name), label(font=font('name="%s" family="%s" pointSize="17"' % (name, family))))
+
+# Label attributes
+for i, (name, changes) in enumerate([
+    ('left', dict(textAlignment='left')), ('justified', dict(textAlignment='justified')),
+    ('clip', dict(lineBreakMode='clip')), ('charWrap', dict(lineBreakMode='characterWrap')),
+    ('headTruncation', dict(lineBreakMode='headTruncation')),
+    ('middleTruncation', dict(lineBreakMode='middleTruncation')),
+    ('lines0', dict(numberOfLines='0')), ('lines0-wrap', dict(numberOfLines='0', lineBreakMode='wordWrap')),
+    ('alignCenters', dict(baselineAdjustment='alignCenters')), ('alignNone', dict(baselineAdjustment='none')),
+    ('fit-scale', dict(adjustsFontSizeToFit=None, minimumScaleFactor='0.5')),
+    ('fit-size', dict(adjustsFontSizeToFit=None, minimumFontSize='9')), ('fit', dict(adjustsFontSizeToFit=None)),
+    ('fit-spacing', dict(adjustsLetterSpacingToFitWidth='YES')),
+    ('maxWidth', dict(preferredMaxLayoutWidth='100')), ('emptyText', dict(text='')), ('noText', dict(text=None)),
+    ('unicode', dict(text='Ça va &amp; 日本 🎉')), ('disabled', dict(enabled='NO')), ('alpha', dict(alpha='0.5')),
+    ('hidden', dict(hidden='YES')), ('tag', dict(tag='7')), ('opaque', dict(opaque=None)),
+    ('interaction', dict(userInteractionEnabled=None)), ('contentCenter', dict(contentMode='center')),
+    ('contentFill', dict(contentMode='scaleToFill')),
+    ('hugging', dict(horizontalHuggingPriority='252', verticalHuggingPriority=None)),
+    ('noHugging', dict(horizontalHuggingPriority=None, verticalHuggingPriority=None)),
+    ('compression', dict(horizontalCompressionResistancePriority='749')),
+    ('compressionV', dict(horizontalCompressionResistancePriority='1000', verticalCompressionResistancePriority='700')),
+    ('clips', dict(clipsSubviews='YES')), ('rtl', dict(semanticContentAttribute='forceRightToLeft')),
+    ('contentSize', dict(adjustsFontForContentSizeCategory='YES')),
+    ('translates', dict(translatesAutoresizingMaskIntoConstraints=None, fixedFrame='YES')),
+    ('ambiguous', dict(ambiguous='YES', misplaced='YES')),
+]):
+    write('LA%02d-%s' % (i, name), label(**changes))
+write('LB00-multiline', label(text=None, inner='<string key="text">First\nSecond line</string>\n'))
+write('LB01-mask', label(inner='<autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMaxX="YES" '
+                               'flexibleMinY="YES" flexibleMaxY="YES"/>\n'))
+write('LB02-background', label(inner='<color key="backgroundColor" systemColor="systemBlueColor"/>\n'))
+write('LB03-highlighted', label(highlighted='<color key="highlightedColor" systemColor="systemBlueColor"/>'))
+write('LB04-shadow', label(highlighted='<nil key="highlightedColor"/>\n<color key="shadowColor" '
+                                       'systemColor="systemGrayColor"/>\n<size key="shadowOffset" width="1" height="2"/>'))
+write('LB05-tint', label(inner='<color key="tintColor" systemColor="systemBlueColor"/>\n'))
+write('LB06-darkText', label(color='<color key="textColor" cocoaTouchSystemColor="darkTextColor"/>'))
+write('LB07-white', label(color='<color key="textColor" white="1" alpha="1" colorSpace="custom" '
+                                'customColorSpace="genericGamma22GrayColorSpace"/>'))
+write('LB08-p3', label(color='<color key="textColor" red="1" green="0.2" blue="0.3" alpha="1" colorSpace="custom" '
+                             'customColorSpace="displayP3"/>'))
+write('LB09-named', label(color='<color key="textColor" name="Brand"/>'))
+write('LB10-gray', label(color='<color key="textColor" white="0.333" alpha="0.75" colorSpace="custom" '
+                               'customColorSpace="genericGamma22GrayColorSpace"/>'))
+write('LB11-calibrated', label(color='<color key="textColor" red="0.2" green="0.4" blue="0.6" alpha="1" '
+                                     'colorSpace="calibratedRGB"/>'))
+
+# Several views: sharing of fonts, colors and strings; order; nesting
+RED = '<color key="textColor" systemColor="systemRedColor"/>'
+write('M00-sameLabels', [label('AAA-00-001', color=RED), label('BBB-00-001', color=RED, y=140)])
+write('M01-sameStyle', [label('AAA-00-001', font=font('style="UICTFontTextStyleBody"')),
+                        label('BBB-00-001', font=font('style="UICTFontTextStyleBody"'), y=140, text='World')])
+write('M02-sizes', [label('AAA-00-001'), label('BBB-00-001', font=font('type="system" pointSize="18"'), y=140),
+                    label('CCC-00-001', font=font('type="boldSystem" pointSize="17"'), y=180)])
+write('M03-sameImages', [image('AAA-00-001'), image('BBB-00-001'), image('CCC-00-001', image='LaunchLogo', catalog=None),
+                         image('DDD-00-001', image='LaunchLogo', catalog=None)])
+write('M04-nested', view(inner='<subviews>\n%s</subviews>\n<viewLayoutGuide key="safeArea" id="SAG-00-002"/>\n'
+                               '<color key="backgroundColor" systemColor="systemRedColor"/>\n' % label()))
+CONSTRAINT = '<constraint firstItem="%s" firstAttribute="%s" secondItem="%s" secondAttribute="%s"%s id="%s"/>'
+
+
+def edges(a, b, root='VW0-00-001'):
+    return '\n'.join([
+        CONSTRAINT % (a, 'top', 'SAG-00-001', 'top', ' constant="20"', 'c01-00-001'),
+        CONSTRAINT % (a, 'centerX', root, 'centerX', '', 'c02-00-001'),
+        CONSTRAINT % (b, 'top', a, 'bottom', ' constant="8"', 'c03-00-001'),
+        CONSTRAINT % (b, 'leading', 'SAG-00-001', 'leading', ' constant="16"', 'c04-00-001'),
+        CONSTRAINT % ('SAG-00-001', 'trailing', b, 'trailing', ' constant="16"', 'c05-00-001')])
+
+
+# The document order differs from the order of the ids: which one orders the constraints?
+write('M05-labelOrder', [label('ZZZ-00-001'), label('AAA-00-001', y=140)], edges('ZZZ-00-001', 'AAA-00-001'))
+write('M06-viewOrder', [view('ZZZ-00-001'), view('AAA-00-001', y=720)], edges('ZZZ-00-001', 'AAA-00-001'))
+write('M07-viewOrderCase', [view('b0Z-00-001'), view('Aaa-00-001', y=720)], edges('b0Z-00-001', 'Aaa-00-001'))
+COLORS = ['systemRedColor', 'systemGreenColor', 'systemBlueColor', 'systemOrangeColor', 'systemYellowColor',
+          'systemPinkColor', 'systemPurpleColor', 'systemTealColor', 'systemIndigoColor', 'systemBrownColor',
+          'systemMintColor', 'systemCyanColor', 'systemGrayColor', 'systemGray2Color', 'systemGray3Color',
+          'systemGray4Color', 'systemGray5Color', 'systemGray6Color', 'labelColor', 'secondaryLabelColor',
+          'tertiaryLabelColor', 'quaternaryLabelColor', 'systemFillColor', 'secondarySystemFillColor',
+          'tertiarySystemFillColor', 'quaternarySystemFillColor', 'placeholderTextColor', 'systemBackgroundColor',
+          'secondarySystemBackgroundColor', 'tertiarySystemBackgroundColor', 'systemGroupedBackgroundColor',
+          'secondarySystemGroupedBackgroundColor', 'tertiarySystemGroupedBackgroundColor', 'separatorColor',
+          'opaqueSeparatorColor', 'linkColor', 'darkTextColor', 'lightTextColor', 'tintColor']
+BACKGROUND = '<color key="backgroundColor" systemColor="%s"/>\n'
+views = [view('C%02d-00-001' % i, BACKGROUND % c) for i, c in enumerate(COLORS)]
+write('M08-systemColors', [label()] + views)
+write('M09-systemColorsViews', views)
+write('M10-customColors', [label()] + [view('C%02d-00-001' % i, '<color key="backgroundColor" %s/>\n' % c) for i, c in enumerate([
+    BLUE, 'white="0.5" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"',
+    'white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"',
+    'white="1" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"',
+    'red="1" green="0.0" blue="0.0" alpha="1" colorSpace="custom" customColorSpace="displayP3"',
+    'red="0.123456" green="0.654321" blue="0.999" alpha="0.5" colorSpace="custom" customColorSpace="sRGB"',
+    'red="0.0" green="0.0" blue="0.0" alpha="1" colorSpace="custom" customColorSpace="sRGB"', 'name="Brand"'])])
+
+# Image views
+for i, mode in enumerate(['redraw', 'scaleAspectFill', 'center', 'top', 'bottom', 'left', 'right', 'topLeft', 'topRight',
+                          'bottomLeft', 'bottomRight']):
+    write('IM%02d-%s' % (i, mode), image(contentMode=mode))
+for i, (name, changes) in enumerate([
+    ('noImage', dict(image=None, catalog=None)), ('noClip', dict(clipsSubviews=None)), ('notOpaque', dict(opaque='NO')),
+    ('interaction', dict(userInteractionEnabled=None)), ('alpha', dict(alpha='0.5')), ('hidden', dict(hidden='YES')),
+    ('highlighted', dict(highlighted='YES')), ('highlightedImage', dict(highlightedImage='LaunchLogo')),
+    ('assetHighlighted', dict(image='LaunchLogo', catalog=None, highlightedImage='LaunchLogo2')),
+    ('margins', dict(insetsLayoutMarginsFromSafeArea='NO')), ('sizeCategory',
+                                                             dict(adjustsImageSizeForAccessibilityContentSizeCategory='YES')),
+    ('mirror', dict(image='LaunchLogo', catalog=None, semanticContentAttribute='playback')),
+    ('extension', dict(image='logo.png', catalog=None)),
+]):
+    write('IA%02d-%s' % (i, name), image(**changes))
+CONFIGURATION = '<preferredSymbolConfiguration key="preferredSymbolConfiguration" %s/>\n'
+for i, config in enumerate(['scale="large"', 'scale="small" weight="light"', 'weight="black"',
+                            'configurationType="pointSize" pointSize="30"',
+                            'configurationType="pointSize" pointSize="30" scale="medium" weight="ultraLight"',
+                            'configurationType="pointSize" pointSize="30" weight="regular" renderingMode="hierarchical"',
+                            'configurationType="font" scale="default" weight="semibold"', 'scale="default"']):
+    write('IC%02d' % i, image(inner=CONFIGURATION % config))
+write('IC10-style', image(inner='<preferredSymbolConfiguration key="preferredSymbolConfiguration" configurationType="font">\n'
+                                '<fontDescription key="font" style="UICTFontTextStyleTitle1"/>\n'
+                                '</preferredSymbolConfiguration>\n'))
+write('IC11-asset', image(image='LaunchLogo', catalog=None, inner=CONFIGURATION % 'scale="large"'))
+write('IB00-background', image(inner='<color key="backgroundColor" systemColor="systemBlueColor"/>\n'))
+write('IB01-clearBackground', image(inner='<color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" '
+                                          'customColorSpace="genericGamma22GrayColorSpace"/>\n'))
+write('IB02-reference', image(image=None, catalog=None, inner='<imageReference key="image" image="star" catalog="system" '
+                                                              'symbolScale="large" renderingMode="template"/>\n'))
+
+# Plain views with attributes: do these stay with Xcode's own encoder? And next to a label?
+for i, (name, changes) in enumerate([
+    ('alpha', dict(alpha='0.5')), ('hidden', dict(hidden='YES')), ('clips', dict(clipsSubviews='YES')), ('tag', dict(tag='7')),
+    ('contentMode', dict(contentMode='center')), ('interaction', dict(userInteractionEnabled='NO')),
+    ('hugging', dict(horizontalHuggingPriority='251')), ('compression', dict(verticalCompressionResistancePriority='749')),
+    ('rtl', dict(semanticContentAttribute='forceLeftToRight')), ('clearsNo', dict(clearsContextBeforeDrawing='NO')),
+    ('margins', dict(insetsLayoutMarginsFromSafeArea='NO')), ('autoresizesNo', dict(autoresizesSubviews='NO')),
+]):
+    write('VA%02d-%s' % (i, name), view(**changes))
+    write('VB%02d-%s' % (i, name), [label(), view(**changes)])
+write('VA20-tint', view(inner='<color key="tintColor" systemColor="systemBlueColor"/>\n'))
+write('VB20-tint', [label(), view(inner='<color key="tintColor" systemColor="systemBlueColor"/>\n')])
+
+# Stack views, next in line on launch screens
+STACK = ('<stackView opaque="NO" contentMode="scaleToFill"%s translatesAutoresizingMaskIntoConstraints="NO" id="STK-00-001">\n'
+         '<rect key="frame" x="20" y="100" width="200" height="200"/>\n<subviews>\n%s</subviews>\n</stackView>\n')
+write('K00-plain', STACK % ('', label()))
+write('K01-vertical', STACK % (' axis="vertical" distribution="fillEqually" alignment="center" spacing="12"',
+                               label('AAA-00-001') + label('BBB-00-001')))
+write('K02-views', STACK % (' axis="vertical" alignment="top" spacing="8"', view('AAA-00-001') + view('BBB-00-001')))
+print(written, 'storyboards')
