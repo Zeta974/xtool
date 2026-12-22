@@ -24,4 +24,20 @@ struct AnisetteDataTests {
         )
         #expect(data.dictionary["X-Apple-I-Client-Time"] == expected)
     }
+
+    #if !os(iOS)
+    @Test(arguments: [
+        (["XTL_ANISETTE": "local"], nil, true),
+        (["XTL_ANISETTE": "local"], "mac-omnisette", true),
+        (["XTL_ANISETTE": "server"], "mac-local", false),
+        (["XTL_ANISETTE_URL": "http://127.0.0.1:6969"], "mac-local", false),
+        ([:], "mac-local", true),
+        ([:], "mac-omnisette", false),
+    ] as [([String: String], String?, Bool)])
+    func localAnisetteIsRemembered(environment: [String: String], last: String?, expected: Bool) {
+        #expect(LocalADIProvider.isSelected(
+            environment: environment, lastProviderID: last, hasHelper: true
+        ) == expected)
+    }
+    #endif
 }
