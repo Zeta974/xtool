@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="SCN-00-001">
+            <objects>
+                <viewController id="VC0-00-001" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="VW0-00-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="H00-00-001">
+<rect key="frame" x="155" y="145" width="20" height="20"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="N00-00-001">
+<rect key="frame" x="99" y="172" width="30" height="30"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="J01-00-001">
+<rect key="frame" x="202" y="463" width="50" height="20"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="N01-00-001">
+<rect key="frame" x="34" y="86" width="30" height="30"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="H02-00-001">
+<rect key="frame" x="270" y="64" width="20" height="20"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="N02-00-001">
+<rect key="frame" x="11" y="79" width="30" height="30"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="H03-00-001">
+<rect key="frame" x="97" y="247" width="20" height="300"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="J04-00-001">
+<rect key="frame" x="167" y="451" width="50" height="52"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="K05-00-001">
+<rect key="frame" x="150" y="511" width="20" height="20"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="D06-00-001">
+<rect key="frame" x="234" y="670" width="93" height="300"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="C07-00-001">
+<rect key="frame" x="282" y="85" width="93" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="J08-00-001">
+<rect key="frame" x="117" y="525" width="93" height="20"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="H09-00-001">
+<rect key="frame" x="35" y="576" width="20" height="300"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="K10-00-001">
+<rect key="frame" x="55" y="297" width="200" height="20"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="C11-00-001">
+<rect key="frame" x="8" y="701" width="20" height="52"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="B12-00-001">
+<rect key="frame" x="107" y="53" width="200" height="300"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="H13-00-001">
+<rect key="frame" x="203" y="429" width="20" height="52"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+<constraints>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="D06-00-001" secondAttribute="width" id="n00-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="D06-00-001" secondAttribute="top" id="n01-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="C11-00-001" secondAttribute="top" id="n02-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="D06-00-001" secondAttribute="leading" id="n03-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="C07-00-001" secondAttribute="leading" id="n04-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="J08-00-001" secondAttribute="leading" id="n05-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="J08-00-001" secondAttribute="height" id="n06-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="H03-00-001" secondAttribute="width" id="n07-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="H09-00-001" secondAttribute="height" id="n08-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="H03-00-001" secondAttribute="leading" id="n09-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="K10-00-001" secondAttribute="top" id="n10-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="J08-00-001" secondAttribute="top" id="n11-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="K10-00-001" secondAttribute="width" id="n12-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="H02-00-001" secondAttribute="width" id="n13-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="H00-00-001" secondAttribute="top" id="n14-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="H00-00-001" secondAttribute="leading" id="n15-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="J01-00-001" secondAttribute="width" id="n16-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="H13-00-001" secondAttribute="top" id="n17-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="D06-00-001" secondAttribute="top" id="n18-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="B12-00-001" secondAttribute="top" id="n19-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="K10-00-001" secondAttribute="top" id="n20-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="C11-00-001" secondAttribute="height" id="n21-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="H09-00-001" secondAttribute="leading" id="n22-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="D06-00-001" secondAttribute="height" id="n23-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="H13-00-001" secondAttribute="top" id="n24-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="B12-00-001" secondAttribute="centerX" id="n25-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="SAG-00-001" secondAttribute="height" id="n26-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="H03-00-001" secondAttribute="centerX" id="n27-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="B12-00-001" secondAttribute="top" id="n28-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="H00-00-001" secondAttribute="top" id="n29-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="C11-00-001" secondAttribute="centerX" id="n30-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="B12-00-001" secondAttribute="leading" id="n31-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="B12-00-001" secondAttribute="height" id="n32-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="H02-00-001" secondAttribute="top" id="n33-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="C07-00-001" secondAttribute="top" id="n34-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="B12-00-001" secondAttribute="width" id="n35-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="K10-00-001" secondAttribute="centerX" id="n36-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="H09-00-001" secondAttribute="width" id="n37-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="C07-00-001" secondAttribute="centerX" id="n38-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="H13-00-001" secondAttribute="height" id="n39-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="H02-00-001" secondAttribute="leading" id="n40-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="K05-00-001" secondAttribute="top" id="n41-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="K10-00-001" secondAttribute="leading" id="n42-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="H02-00-001" secondAttribute="height" id="n43-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="C11-00-001" secondAttribute="top" id="n44-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="C07-00-001" secondAttribute="width" id="n45-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="J01-00-001" secondAttribute="leading" id="n46-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="SAG-00-001" secondAttribute="top" id="n47-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="C11-00-001" secondAttribute="leading" id="n48-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="H09-00-001" secondAttribute="top" id="n49-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="J01-00-001" secondAttribute="top" id="n50-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="H09-00-001" secondAttribute="centerX" id="n51-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="H13-00-001" secondAttribute="leading" id="n52-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="J01-00-001" secondAttribute="height" id="n53-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="H02-00-001" secondAttribute="top" id="n54-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="C07-00-001" secondAttribute="height" id="n55-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="H00-00-001" secondAttribute="width" id="n56-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="H03-00-001" secondAttribute="top" id="n57-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="K05-00-001" secondAttribute="width" id="n58-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="K05-00-001" secondAttribute="height" id="n59-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="K05-00-001" secondAttribute="top" id="n60-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="K10-00-001" secondAttribute="height" id="n61-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="H13-00-001" secondAttribute="centerX" id="n62-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="K05-00-001" secondAttribute="leading" id="n63-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="J08-00-001" secondAttribute="width" id="n64-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="SAG-00-001" secondAttribute="top" id="n65-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="H13-00-001" secondAttribute="width" id="n66-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="K05-00-001" secondAttribute="centerX" id="n67-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="D06-00-001" secondAttribute="centerX" id="n68-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="J08-00-001" secondAttribute="top" id="n69-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="C11-00-001" secondAttribute="width" id="n70-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="width" secondItem="SAG-00-001" secondAttribute="width" id="n71-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="C07-00-001" secondAttribute="top" id="n72-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="bottom" secondItem="H03-00-001" secondAttribute="top" id="n73-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="J01-00-001" secondAttribute="top" id="n74-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="leading" secondItem="SAG-00-001" secondAttribute="leading" id="n75-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="J08-00-001" secondAttribute="centerX" id="n76-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="top" secondItem="H09-00-001" secondAttribute="top" id="n77-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="H03-00-001" secondAttribute="height" id="n78-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="J01-00-001" secondAttribute="centerX" id="n79-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="SAG-00-001" secondAttribute="centerX" id="n80-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="H00-00-001" secondAttribute="centerX" id="n81-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="centerX" secondItem="H02-00-001" secondAttribute="centerX" id="n82-00-001"/>
+<constraint firstItem="J04-00-001" firstAttribute="height" secondItem="H00-00-001" secondAttribute="height" id="n83-00-001"/>
+</constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+        <systemColor name="systemBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+        <systemColor name="systemRedColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+    </resources>
+</document>
