@@ -63,12 +63,14 @@ private enum RawADIProviderDependencyKey: DependencyKey {
     static let liveValue: RawADIProvider = {
         #if os(macOS) || os(Linux) || os(Android)
         @Dependency(\.keyValueStorage) var storage
+        let environment = ProcessInfo.processInfo.environment
+        let lastProviderID = (try? storage.string(forKey: ADIDataProvider.providerIDKey)) ?? nil
         if LocalADIProvider.isSelected(
-            environment: ProcessInfo.processInfo.environment,
-            lastProviderID: (try? storage.string(forKey: ADIDataProvider.providerIDKey)) ?? nil,
+            environment: environment,
+            lastProviderID: lastProviderID,
             hasHelper: (try? LocalADIProvider.helperURL()) != nil
         ) {
-            return LocalADIProvider()
+            return LocalADIProvider(environment: environment, lastProviderID: lastProviderID)
         }
         #endif
         return OmnisetteADIProvider()
