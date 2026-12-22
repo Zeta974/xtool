@@ -3,6 +3,8 @@
     <device id="retina6_12" orientation="portrait" appearance="light"/>
     <dependencies>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
         <capability name="Safe area layout guides" minToolsVersion="9.0"/>
         <capability name="System colors in document resources" minToolsVersion="11.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
@@ -14,8 +16,23 @@
                     <view key="view" contentMode="scaleToFill" id="VW0-00-001">
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="AAA-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="BBB-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+
+                        </subviews>
                         <viewLayoutGuide key="safeArea" id="SAG-00-001"/>
-                        <color key="backgroundColor" cocoaTouchSystemColor="yellowColor"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+<constraints>
+<constraint firstItem="BBB-00-001" firstAttribute="top" secondItem="AAA-00-001" secondAttribute="bottom" constant="8" symbolic="YES" id="n00-00-001"/>
+<constraint firstItem="VW0-00-001" firstAttribute="bottom" secondItem="BBB-00-001" secondAttribute="bottom" constant="20" symbolic="YES" id="n01-00-001"/>
+</constraints>
                     </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
@@ -25,6 +42,9 @@
     </scenes>
     <resources>
         <systemColor name="systemBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+        <systemColor name="systemRedColor">
             <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
         </systemColor>
     </resources>

@@ -263,4 +263,81 @@ write('K00-plain', STACK % ('', label()))
 write('K01-vertical', STACK % (' axis="vertical" distribution="fillEqually" alignment="center" spacing="12"',
                                label('AAA-00-001') + label('BBB-00-001')))
 write('K02-views', STACK % (' axis="vertical" alignment="top" spacing="8"', view('AAA-00-001') + view('BBB-00-001')))
+# What orders a view's constraints: the kind of item, the document, the second item, the constant?
+def constraints(*rows):
+    return '\n'.join('<constraint firstItem="%s" firstAttribute="%s"%s id="n%02d-00-001"/>' % (
+        first, attribute, rest, i) for i, (first, attribute, rest) in enumerate(rows))
+
+
+def to(item, attribute, more=''):
+    return ' secondItem="%s" secondAttribute="%s"%s' % (item, attribute, more)
+
+
+ROOT, GUIDE, A, B, A1, GA = 'VW0-00-001', 'SAG-00-001', 'AAA-00-001', 'BBB-00-001', 'CCC-00-001', 'SAG-00-002'
+NEST = [view(A, '<subviews>\n%s</subviews>\n<viewLayoutGuide key="safeArea" id="%s"/>\n'
+                '<color key="backgroundColor" systemColor="systemRedColor"/>\n' % (view(A1, y=0), GA)), view(B, y=720)]
+write('N00-items', NEST, constraints(
+    (B, 'top', to(ROOT, 'top')), (A1, 'top', to(ROOT, 'top')), (ROOT, 'top', to(B, 'top')), (GA, 'top', to(ROOT, 'top')),
+    (GUIDE, 'top', to(B, 'bottom')), (A, 'top', to(ROOT, 'top'))))
+write('N01-itemsReversed', NEST, constraints(
+    (A, 'top', to(ROOT, 'top')), (GUIDE, 'top', to(B, 'bottom')), (GA, 'top', to(ROOT, 'top')), (ROOT, 'top', to(B, 'top')),
+    (A1, 'top', to(ROOT, 'top')), (B, 'top', to(ROOT, 'top'))))
+write('N02-itemsAttributes', NEST, constraints(
+    (B, 'centerX', to(ROOT, 'centerX')), (A, 'height', to(B, 'height')), (ROOT, 'bottom', to(B, 'bottom')),
+    (ROOT, 'trailing', to(A, 'trailing')), (GUIDE, 'bottom', to(A1, 'bottom')), (A1, 'leading', to(B, 'leading')),
+    (A, 'centerY', to(ROOT, 'centerY')), (A1, 'width', to(ROOT, 'width'))))
+SECOND = [(A, 'top', to(ROOT, 'top')), (A, 'top', to(GUIDE, 'top')), (A, 'top', to(B, 'bottom')), (A, 'top', to(B, 'top')),
+          (A, 'top', to(ROOT, 'centerY'))]
+write('N03-second', NEST, constraints(*SECOND))
+write('N04-secondReversed', NEST, constraints(*reversed(SECOND)))
+write('N03B-secondNested', NEST, constraints((B, 'top', to(ROOT, 'top')), (B, 'top', to(A1, 'top')), (B, 'top', to(A, 'top')),
+                                             (B, 'top', to(GA, 'top')), (B, 'top', to(GUIDE, 'top'))))
+REST = [(A, 'top', to(ROOT, 'top', more)) for more in [
+    ' constant="8"', '', ' constant="-3"', ' relation="greaterThanOrEqual"', ' relation="lessThanOrEqual"',
+    ' multiplier="2"', ' priority="500"', ' priority="750" constant="8"', ' relation="greaterThanOrEqual" constant="20"']]
+write('N05-rest', NEST, constraints(*REST))
+write('N06-restReversed', NEST, constraints(*reversed(REST)))
+write('N07-self', [view(A, '<color key="backgroundColor" systemColor="systemRedColor"/>\n<constraints>\n%s\n</constraints>\n'
+                        % constraints(*[(A, a, m) for a, m in [
+                            ('width', ' constant="80"'), ('width', ' relation="lessThanOrEqual" constant="90"'),
+                            ('height', ' secondItem="%s" secondAttribute="width" multiplier="16:9"' % A),
+                            ('height', ' constant="50" priority="250"')]]))])
+ALL = ['left', 'right', 'top', 'bottom', 'leading', 'trailing', 'width', 'height', 'centerX', 'centerY', 'baseline',
+       'firstBaseline', 'leftMargin', 'rightMargin', 'topMargin', 'bottomMargin', 'leadingMargin', 'trailingMargin',
+       'centerXWithinMargins', 'centerYWithinMargins']
+write('N08-attributes', [label(A), label(B, y=140)], constraints(*[(A, a, to(B, a)) for a in ALL]))
+write('N09-attributesViews', NEST, constraints(*[(A, a, to(B, a)) for a in ALL]))
+write('N10-margins', [view(A), view(B)], constraints(
+    (A, 'leading', to(ROOT, 'leadingMargin')), (ROOT, 'trailingMargin', to(A, 'trailing')),
+    (A, 'top', to(GUIDE, 'top', ' constant="8" symbolic="YES"')), (B, 'top', to(A, 'bottom', ' placeholder="YES"')),
+    (B, 'leading', to(A, 'leading', ' identifier="Mine"'))))
+write('N11-standard', [view(A), view(B)], constraints(
+    (B, 'top', to(A, 'bottom', ' constant="8" symbolic="YES"')), (ROOT, 'bottom', to(B, 'bottom', ' constant="20" symbolic="YES"'))))
+write('N12-unused', [view(A), view(B, translatesAutoresizingMaskIntoConstraints=None)],
+      constraints((A, 'top', to(ROOT, 'top')), (B, 'top', to(ROOT, 'top'))))
+write('N13-stack', STACK % (' axis="vertical"', view(A) + view(B)), constraints(
+    (B, 'top', to(ROOT, 'top')), ('STK-00-001', 'top', to(ROOT, 'top')), (A, 'top', to(ROOT, 'top'))))
+write('N14-nestedConstraints', [view(A, '<subviews>\n%s</subviews>\n<color key="backgroundColor" systemColor="systemRedColor"/>\n'
+                                       '<constraints>\n%s\n</constraints>\n' % (
+                                           view(A1, y=0) + label('LBL-00-001'), constraints(
+                                               ('LBL-00-001', 'centerX', to(A, 'centerX')), (A1, 'top', to(A, 'top')),
+                                               (A, 'bottom', to(A1, 'bottom')), ('LBL-00-001', 'top', to(A1, 'bottom'))))),
+                                view(B)])
+write('N15-clear', view(inner='<color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" '
+                              'customColorSpace="genericGamma22GrayColorSpace"/>\n'))
+for i, (name, changes) in enumerate([
+    ('trailing', ' alignment="trailing" axis="vertical"'), ('bottom', ' alignment="bottom"'), ('firstBaseline', ' alignment="firstBaseline"'),
+    ('lastBaseline', ' alignment="lastBaseline"'), ('fillProportionally', ' distribution="fillProportionally"'),
+    ('equalSpacing', ' distribution="equalSpacing"'), ('equalCentering', ' distribution="equalCentering"'),
+    ('baselineRelative', ' baselineRelativeArrangement="YES"'), ('marginsRelative', ' layoutMarginsRelativeArrangement="YES"'),
+    ('hidden', ' hidden="YES" userInteractionEnabled="NO"'),
+]):
+    write('K1%d-%s' % (i, name), STACK % (changes, label()))
+write('K20-background', (STACK % ('', label())).replace(
+    '</stackView>', '<color key="backgroundColor" systemColor="systemRedColor"/>\n</stackView>'))
+# Every font of iOS: which traits does UIKit give it? (Names iOS doesn't have come out without the 0x80000000 option.)
+with open(os.path.join(HERE, 'fonts.txt')) as names:
+    fonts = names.read().split()
+write('FT-allFonts', [label('F%03d-00-001' % i, font=font('name="%s" family="x" pointSize="17"' % name), text=name)
+                      for i, name in enumerate(fonts)])
 print(written, 'storyboards')

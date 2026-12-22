@@ -11,7 +11,7 @@ mkdir -p "$out/compiled"
 while IFS= read -r -d '' sb; do
   name=$(basename "$sb" .storyboard)
   runs="1"
-  case "$name" in P*|LaunchScreen|Splash) runs="1 2" ;; esac
+  case "$name" in P2*|M0*|LaunchScreen|Splash|Brand) runs="1 2" ;; esac
   for run in $runs; do
     mkdir -p "$out/compiled/$run"
     # ibtool sometimes fails for no reason of the storyboard's; try up to 3 times.
