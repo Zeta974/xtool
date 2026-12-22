@@ -3,8 +3,9 @@ public enum AssetFolderKind: Sendable, Hashable {
     case imageSet
     case colorSet
     case dataSet
+    case symbolSet
     case appIconSet
-    /// An asset type actool compiles for iOS that AssetKit doesn't yet (like "symbolset").
+    /// An asset type actool compiles for iOS that AssetKit doesn't yet (like "spriteatlas").
     case unsupported
     /// An asset type for another platform, which actool doesn't compile into an iOS app.
     case otherPlatform
@@ -17,8 +18,9 @@ public enum AssetFolderKind: Sendable, Hashable {
         case "imageset": self = .imageSet
         case "colorset": self = .colorSet
         case "dataset": self = .dataSet
+        case "symbolset": self = .symbolSet
         case "appiconset": self = .appIconSet
-        case "symbolset", "spriteatlas", "textureset", "cubetextureset", "mipmapset", "arresourcegroup",
+        case "spriteatlas", "textureset", "cubetextureset", "mipmapset", "arresourcegroup",
              "launchimage", "stickerpack":
             self = .unsupported
         // tvOS image stacks and brand assets, visionOS icons, watchOS complications.
