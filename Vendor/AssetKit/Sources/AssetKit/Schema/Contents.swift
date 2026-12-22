@@ -150,6 +150,51 @@ struct DataSetContents: Codable, Sendable {
     var info: CatalogContents.Info
 }
 
+/// A `.symbolset` (custom SF Symbol): one template, or one per layout direction.
+struct SymbolSetContents: Codable, Sendable {
+    struct Symbol: Codable, Sendable {
+        var idiom: Idiom
+        var filename: String?
+        var languageDirection: String?
+
+        enum CodingKeys: String, CodingKey {
+            case idiom, filename
+            case languageDirection = "language-direction"
+        }
+
+        /// CoreUI's number for the layout direction; 0 for either.
+        var direction: UInt16 {
+            switch languageDirection {
+            case "right-to-left": 4
+            case "left-to-right": 5
+            default: 0
+            }
+        }
+    }
+
+    struct Properties: Codable, Sendable {
+        var symbolRenderingIntent: String?
+
+        enum CodingKeys: String, CodingKey {
+            case symbolRenderingIntent = "symbol-rendering-intent"
+        }
+    }
+
+    var symbols: [Symbol]
+    var info: CatalogContents.Info
+    var properties: Properties?
+
+    /// Xcode's "Render As" setting, as CoreUI stores it.
+    var renderingMode: UInt32 {
+        switch properties?.symbolRenderingIntent {
+        case "template": 1
+        case "multicolor": 2
+        case "hierarchical": 3
+        default: 0
+        }
+    }
+}
+
 struct ImageSetContents: Codable, Sendable {
     struct Image: Codable, Sendable {
         var idiom: Idiom

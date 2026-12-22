@@ -116,6 +116,14 @@ import Testing
         ["symbols": [["idiom": "universal", "filename": "star.svg"]], "info": ["author": "xcode", "version": 1]],
         to: catalog.appendingPathComponent("Star.symbolset/Contents.json")
     )
+    // Not a symbol template.
+    try Data("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".utf8)
+        .write(to: catalog.appendingPathComponent("Star.symbolset/star.svg"))
+    // Its file is missing.
+    try writeJSON(
+        ["symbols": [["idiom": "universal", "filename": "moon.svg"]], "info": ["author": "xcode", "version": 1]],
+        to: catalog.appendingPathComponent("Moon.symbolset/Contents.json")
+    )
 
     let warnings = WarningLog()
     let output = try await AssetCatalogBuilder(
@@ -132,6 +140,7 @@ import Testing
     #expect(!messages.contains { $0.contains("Config.dataset") })
     #expect(messages.contains { $0.contains("Logo.imageset") })
     #expect(messages.contains { $0.contains("Star.symbolset") })
+    #expect(messages.contains { $0.contains("moon.svg") && $0.contains("Moon.symbolset") })
 
     #if os(macOS)
     // Ask Apple's own tooling to read the catalog back.

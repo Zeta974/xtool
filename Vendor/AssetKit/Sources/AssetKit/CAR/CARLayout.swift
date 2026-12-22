@@ -33,7 +33,7 @@ struct CARLayout {
             // therefore equivalent to classifying off any of them.
             return AssetFacts(
                 name: name,
-                kind: Self.facetKind(for: assetRenditions[0]),
+                kind: Self.facetKind(for: assetRenditions),
                 renditions: assetRenditions
             )
         }
@@ -41,7 +41,11 @@ struct CARLayout {
         self.usedAppearances = Set(renditions.map(\.appearance)).union([AppearanceKeys.any])
     }
 
-    private static func facetKind(for rendition: Rendition) -> FacetKeys.Kind {
+    private static func facetKind(for renditions: [Rendition]) -> FacetKeys.Kind {
+        guard renditions[0].symbol == nil else {
+            return .symbol(hasBitmaps: renditions.contains { if case .bitmap = $0.body { true } else { false } })
+        }
+        let rendition = renditions[0]
         switch rendition.body {
         case .bitmap(let body):
             switch body.kind {
@@ -57,6 +61,7 @@ struct CARLayout {
         // Data sets too: actool gives them the image facet and BITMAPKEYS row.
         case .data: return .image
         case .multiSized: return .appIcon
+        case .glyph: return .symbol(hasBitmaps: false)
         }
     }
 }
