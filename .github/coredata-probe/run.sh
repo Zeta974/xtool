@@ -6,15 +6,22 @@ here=$(cd "$(dirname "$0")" && pwd)
 out=$GITHUB_WORKSPACE/out
 mkdir -p "$out/compiled"
 sdk=$(xcrun --sdk macosx --show-sdk-path)
+iphoneos=$(xcrun --sdk iphoneos --show-sdk-path)
+mkdir -p "$out/generated"
+python3 "$here/generate.py" "$here/models" "$out/generated"
+# The lookup tables Core Data builds for lists of keys (part of the .omo).
+clang -fno-objc-arc -framework CoreData -framework Foundation "$here/known-keys.m" -o "$out/known-keys"
+"$out/known-keys" "$out/generated/keysets.json" > "$out/known-keys.json" 2> "$out/known-keys.txt" || true
 models=()
-while IFS= read -r -d '' m; do models+=("$m"); done < <(find "$here/models" "$GITHUB_WORKSPACE/Tests/XToolTests/Fixtures" \
+while IFS= read -r -d '' m; do models+=("$m"); done < <(find "$here/models" "$out/generated/models" "$GITHUB_WORKSPACE/Tests/XToolTests/Fixtures" \
   -name '*.xcdatamodeld' -not -path '*/CoreDataProbe-Xcode/*' -print0 2>/dev/null)
 compiled=()
 for m in "${models[@]}"; do
   name=$(basename "$(dirname "$m")")-$(basename "$m" .xcdatamodeld)
   mkdir -p "$out/compiled/$name"
-  xcrun momc --sdkroot "$(xcrun --sdk iphoneos --show-sdk-path)" --iphoneos-deployment-target 18.0 \
-    --module Probe "$m" "$out/compiled/$name/" 2>&1 | tee -a "$out/momc.log"
+  echo "== $name" >> "$out/momc.log"
+  xcrun momc --sdkroot "$iphoneos" --iphoneos-deployment-target 18.0 \
+    --module Probe "$m" "$out/compiled/$name/" >> "$out/momc.log" 2>&1 || echo "FAILED $name" | tee -a "$out/momc.log"
   compiled+=("$out/compiled/$name/$(basename "$m" .xcdatamodeld).momd")
 done
 # Is the .omo deterministic? Compile one model again and compare.
