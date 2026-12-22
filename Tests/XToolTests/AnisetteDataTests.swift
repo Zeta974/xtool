@@ -52,6 +52,11 @@ struct AnisetteDataTests {
         #expect(LocalADIProvider(environment: environment, lastProviderID: last).providerID == expected)
     }
 
+    @Test func windowsIdentitySkipsTheMacServer() {
+        #expect(!LocalADIProvider(windows: true).usesServer)
+        #expect(LocalADIProvider(windows: false).usesServer)
+    }
+
     /// Apple gives the Xcode token to a Windows login only if that request names a Mac.
     @Test func onlyXcodeRequestsNameAMac() async throws {
         let windows = try await LocalADIProvider(windows: true).clientInfo()
