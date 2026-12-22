@@ -156,6 +156,31 @@ enum CSIWriter {
         return header + tvl + envelope
     }
 
+    /// A symbol's outline: layout 1017 at scale 100, the glyph's metrics in the TVL and its
+    /// SVG as the body, compressed when that makes it smaller. Matches actool (Xcode 26.6,
+    /// SymbolProbe reference) byte for byte.
+    static func glyph(body: GlyphBody) -> Data {
+        let tvl = CSITVL.encode([.sliceScale, .bitmapFlag, .glyphMetrics(body), .glyphLayers(body)])
+        let compressed = LZFSE.encode([UInt8](body.svg))
+        let envelope = compressed.count < body.svg.count
+            ? DWAREnvelope.encode(flags: 1, payload: compressed)
+            : DWAREnvelope.encode(flags: 0, payload: [UInt8](body.svg))
+        let header = CSIHeader.encode(
+            renditionFlags: 0x04,
+            width: 0,
+            height: 0,
+            scaleFactor: 100,
+            pixelFormat: CSIHeader.pixelFormatSVG,
+            colorSpace: 0,
+            layout: .glyph,
+            name: body.renditionName,
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(envelope.count)
+        )
+        return header + tvl + envelope
+    }
+
     /// Multi-sized image of a single-size app icon, like actool (Xcode 26.3,
     /// Convoy reference): an empty header with layout 1010, TVL 1004 (0, 0)
     /// and 1006, then "SISM", version 1, the count and each width, height and

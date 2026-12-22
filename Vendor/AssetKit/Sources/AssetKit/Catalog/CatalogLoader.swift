@@ -5,6 +5,7 @@ struct LoadedCatalog: Sendable {
     var imageSets: [LoadedImageSet]
     var colorSets: [LoadedColorSet]
     var dataSets: [LoadedDataSet] = []
+    var symbolSets: [LoadedSymbolSet] = []
     var appIcon: LoadedAppIcon?
 }
 
@@ -58,6 +59,7 @@ struct CatalogLoader: Sendable {
         var colorSets: [LoadedColorSet] = []
         var appIcons: [LoadedAppIcon] = []
         var dataSets: [LoadedDataSet] = []
+        var symbolSets: [LoadedSymbolSet] = []
 
         try walk(url, namespace: "", relativePath: "", fileManager: fm, decoder: decoder) { entry, kind, namespace, path in
             let name = namespace + entry.deletingPathExtension().lastPathComponent
@@ -79,6 +81,10 @@ struct CatalogLoader: Sendable {
             case .dataSet:
                 let contents = try decode(DataSetContents.self, at: entry, decoder: decoder)
                 dataSets.append(LoadedDataSet(name: name, directory: entry, contents: contents))
+            case .symbolSet:
+                let contents = try decode(SymbolSetContents.self, at: entry, decoder: decoder)
+                guard contents.symbols.contains(where: { $0.filename != nil }) else { return }
+                symbolSets.append(LoadedSymbolSet(name: name, directory: entry, contents: contents))
             case .appIconSet:
                 guard namespace.isEmpty else { throw XCAssetCompilerError.appIconSetInNamespace(name) }
                 let contents = try decode(AppIconContents.self, at: entry, decoder: decoder)
@@ -97,6 +103,7 @@ struct CatalogLoader: Sendable {
             imageSets: imageSets,
             colorSets: colorSets,
             dataSets: dataSets,
+            symbolSets: symbolSets,
             appIcon: appIcons.first
         )
     }

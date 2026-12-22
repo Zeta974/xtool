@@ -122,7 +122,7 @@ struct CatalogLoaderTests {
             "\(stack)/Front.solidimagestacklayer/Content.imageset",
             #"{ "images": [{ "idiom": "vision", "scale": "2x" }], \#(info) }"#
         )
-        try write(catalog, "Rocket.symbolset", #"{ "symbols": [], \#(info) }"#)
+        try write(catalog, "Rocket.spriteatlas", #"{ \#(info) }"#)
         // actool treats a folder whose extension isn't an asset type as a group.
         try write(catalog, "Icons.v2", "{ \(info) }")
         try write(catalog, "Icons.v2/Star.imageset", #"{ "images": [\#(image(idiom: "universal"))], \#(info) }"#)

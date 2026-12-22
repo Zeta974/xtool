@@ -70,8 +70,12 @@ private enum RawADIProviderDependencyKey: DependencyKey {
     static let testValue: RawADIProvider = UnimplementedRawADIProvider()
     static let liveValue: RawADIProvider = {
         #if os(macOS) || os(Linux) || os(Android)
-        // XTL_ANISETTE=local: make anisette on this machine, no server (see LocalADIProvider)
-        if ProcessInfo.processInfo.environment["XTL_ANISETTE"] == "local" {
+        @Dependency(\.keyValueStorage) var storage
+        if LocalADIProvider.isSelected(
+            environment: ProcessInfo.processInfo.environment,
+            lastProviderID: (try? storage.string(forKey: ADIDataProvider.providerIDKey)) ?? nil,
+            hasHelper: (try? LocalADIProvider.helperURL()) != nil
+        ) {
             return LocalADIProvider()
         }
         #endif
@@ -139,7 +143,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
     }
 
     private static let localUserUIDKey = "XTLLocalUserUID"
-    private static let providerIDKey = "XTLADIProviderID"
+    static let providerIDKey = "XTLADIProviderID"
     private static let provisioningKey = "XTLProvisioningInfo"
     private static let routingInfoKey = "XTLRoutingInfo"
 
