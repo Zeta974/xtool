@@ -78,7 +78,8 @@ struct FontValue: Hashable {
         nominalSize = size
         let weight = attributes.string("weight")
         switch attributes.string("type") {
-        case "boldSystem", "system" where weight == "bold":
+        case "boldSystem",
+             "system" where weight == "bold":
             (kind, name, traits) = (.boldSystem, ".SFUI-Bold", 2)
         case "italicSystem":
             (kind, name, traits) = (.italicSystem, ".SFUI-RegularItalic", 1)
