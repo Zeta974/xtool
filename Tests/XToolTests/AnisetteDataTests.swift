@@ -53,7 +53,7 @@ struct AnisetteDataTests {
         #expect(LocalADIProvider(environment: environment, lastProviderID: last).providerID == expected)
     }
 
-    /// Apple refuses a device ID that comes back as another machine (-29004).
+    /// One device ID must not come back as another machine.
     @Test func anotherMachineGetsAnotherDeviceID() async throws {
         let storage = MemoryKeyValueStorage()
         func provider(windows: Bool) -> ADIDataProvider {

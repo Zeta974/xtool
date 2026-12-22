@@ -267,9 +267,9 @@ public struct ADIDataProvider: AnisetteDataProvider {
         )
     }
 
-    /// Forgets this device and starts a new one. The device ID has to change too: Apple ties it to
-    /// the machine it was provisioned as, and refuses the login (-29004, "environment mismatch")
-    /// when the same ID comes back as another machine, e.g. a Mac that is now a Windows PC.
+    /// Forgets this device and starts a new one, device ID included: otherwise Apple sees the same
+    /// device come back as another machine, e.g. a Mac that is now a Windows PC. That is a likely
+    /// cause of refused logins (-29004, "environment mismatch"), though not a confirmed one.
     public func resetProvisioning() {
         let localUserUID = UUID()
         _localUserUID.setValue(localUserUID)
