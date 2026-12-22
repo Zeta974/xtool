@@ -27,6 +27,8 @@ enum FacetKeys {
         case appIcon
         case image
         case color
+        /// Points at the symbol's bitmaps when it has some, else at its outlines.
+        case symbol(hasBitmaps: Bool)
 
         func pairs(identifier: UInt16) -> [(UInt16, UInt16)] {
             switch self {
@@ -41,6 +43,14 @@ enum FacetKeys {
                     (UInt16(AttributeID.element.rawValue), RenditionKey.Element.bitmap.rawValue),
                     (UInt16(AttributeID.part.rawValue), RenditionKey.Part.image.rawValue),
                     (UInt16(AttributeID.identifier.rawValue), identifier),
+                ]
+            case .symbol(let hasBitmaps):
+                let part: RenditionKey.Part = hasBitmaps ? .image : .glyph
+                return [
+                    (UInt16(AttributeID.element.rawValue), RenditionKey.Element.bitmap.rawValue),
+                    (UInt16(AttributeID.part.rawValue), part.rawValue),
+                    (UInt16(AttributeID.identifier.rawValue), identifier),
+                    (UInt16(AttributeID.deploymentTarget.rawValue), SymbolKey.deploymentTarget),
                 ]
             case .color:
                 return [

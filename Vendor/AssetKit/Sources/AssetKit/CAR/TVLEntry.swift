@@ -50,8 +50,35 @@ enum TVLEntry {
     /// to a 16-byte stride.
     case bytesPerRow(width: UInt32, bytesPerPixel: Int)
 
+    /// Type 1018: a symbol outline's flags (3, plus 4 when iOS can interpolate it), point
+    /// size, baseline, cap line, template version, insets, and the bitmap sizes.
+    case glyphMetrics(GlyphBody)
+
+    /// Type 1019: 1, the symbol's rendering mode, and which layer kinds it has.
+    case glyphLayers(GlyphBody)
+
     func encode(into w: inout ByteWriter) {
         switch self {
+        case .glyphMetrics(let glyph):
+            w.writeLE(UInt32(1018))
+            w.writeLE(UInt32(40 + 8 * glyph.bitmapSizes.count))
+            w.writeLE(UInt32(glyph.isInterpolatable ? 7 : 3))
+            w.writeLE(UInt32(17))
+            let insets = [glyph.insets.left, glyph.insets.vertical, glyph.insets.right, glyph.insets.vertical]
+            for value in [glyph.baseline, glyph.capline, glyph.templateVersion] + insets {
+                w.writeLE(value.bitPattern)
+            }
+            w.writeLE(UInt32(glyph.bitmapSizes.count))
+            for (index, size) in glyph.bitmapSizes.enumerated() {
+                w.writeLE(UInt32(index))
+                w.writeLE(size)
+            }
+        case .glyphLayers(let glyph):
+            w.writeLE(UInt32(1019))
+            w.writeLE(UInt32(12))
+            w.writeLE(UInt32(1))
+            w.writeLE(glyph.renderingMode)
+            w.writeLE(glyph.layerFlags)
         case .bitmapDescriptor(let width, let height):
             w.writeLE(UInt32(1001))
             w.writeLE(UInt32(20))

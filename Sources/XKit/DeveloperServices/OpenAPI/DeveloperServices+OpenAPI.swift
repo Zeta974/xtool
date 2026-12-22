@@ -129,7 +129,7 @@ public struct DeveloperAPIXcodeAuthMiddleware: ClientMiddleware {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         var request = request
 
-        let anisetteData = try await anisetteDataProvider.fetchAnisetteData()
+        let anisetteData = try await anisetteDataProvider.fetchAnisetteData().forXcode
 
         // General
         request.headerFields[.acceptLanguage] = Locale.preferredLanguages.joined(separator: ", ")

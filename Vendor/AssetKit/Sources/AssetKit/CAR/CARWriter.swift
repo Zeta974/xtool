@@ -14,6 +14,7 @@ struct CARWriter: Sendable {
 
     func write() throws -> Data {
         let layout = CARLayout(renditions: renditions)
+        let attributes = keyFormat(for: renditions)
         var bom = BOMWriter()
 
         // Canonical vars-table order, established by the call sequence
@@ -26,7 +27,7 @@ struct CARWriter: Sendable {
 
         let renditionEntries: [BOMTree.Entry] = renditions.map { rendition in
             BOMTree.Entry(
-                key: RenditionKey(rendition: rendition).encode(),
+                key: RenditionKey(rendition: rendition).encode(attributes: attributes),
                 value: csiData(for: rendition)
             )
         }
@@ -48,7 +49,7 @@ struct CARWriter: Sendable {
         )
         bom.setVariable("APPEARANCEKEYS", blockID: appearanceTreeID)
 
-        let kfmtBlockID = bom.addBlock(KeyFormatBlock.data())
+        let kfmtBlockID = bom.addBlock(KeyFormatBlock.data(attributes: attributes))
         bom.setVariable("KEYFORMAT", blockID: kfmtBlockID)
 
         let extendedMetadataBlockID = bom.addBlock(ExtendedMetadata.data(deploymentTarget: deploymentTarget))
@@ -58,7 +59,8 @@ struct CARWriter: Sendable {
             layout.assets.compactMap { asset in
                 guard let descriptor = BitmapKeys.descriptor(
                     forAsset: asset.name,
-                    renditions: asset.renditions
+                    renditions: asset.renditions,
+                    attributes: attributes
                 ) else { return nil }
                 return (asset.name, descriptor)
             }
@@ -88,6 +90,8 @@ struct CARWriter: Sendable {
             return CSIWriter.color(name: rendition.name, body: body)
         case .data(let body):
             return CSIWriter.data(body: body)
+        case .glyph(let body):
+            return CSIWriter.glyph(body: body)
         case .multiSized(let body):
             return CSIWriter.multiSized(name: rendition.name, body: body)
         case .preservedSource(let body):
