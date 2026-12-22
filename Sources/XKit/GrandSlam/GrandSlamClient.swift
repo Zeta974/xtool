@@ -33,6 +33,10 @@ struct GrandSlamClient: Sendable {
         var httpRequest = HTTPRequest(method: content.httpMethod, url: url)
         httpRequest.headerFields[.contentType] = "text/x-xml-plist"
         httpRequest.headerFields[.init(DeviceInfo.clientInfoKey)!] = anisetteData.deviceInfo.clientInfo
+        // Apple's own client sends these as headers too, not only in the body. Without the machine
+        // ID, the login answers HTTP 503 to a current Mac (`<macOS;...>`).
+        httpRequest.headerFields[.init(AnisetteData.machineIDKey)!] = anisetteData.machineID
+        httpRequest.headerFields[.init(DeviceInfo.deviceIDKey)!] = anisetteData.deviceInfo.deviceID
         let body: Data? = switch content {
         case .get:
             nil
