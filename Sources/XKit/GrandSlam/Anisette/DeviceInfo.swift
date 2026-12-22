@@ -19,11 +19,16 @@ public struct DeviceInfo: Codable, Sendable {
         ]
     }
 
-    /// The Mac client info to send. Since December 2026 Apple's login answers HTTP 503 to every
-    /// request whose client info says `<macOS;...>` (any version, any anisette), while the older
-    /// `<Mac OS X;...>` form is still served.
-    static let macClientInfo = "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
-    static let macUserAgent = "akd/1.0"
+    /// The Mac to present, a current one: the one iloader sends since December 2026, after Apple
+    /// began refusing the outdated ones anisette servers report. `<Mac OS X;...>` is deliberate,
+    /// Apple's login answers HTTP 503 to `<macOS;...>` more readily.
+    static let macClientInfo =
+        "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+    static let macUserAgent = "akd/1.0 CFNetwork/3896.200.61 Darwin/27.2.0"
+
+    static func isMac(clientInfo: String) -> Bool {
+        clientInfo.contains("<macOS;") || clientInfo.contains("<Mac OS X;")
+    }
 
     /// This device as Xcode's services accept it. Logging in works as a Windows PC, but Apple
     /// gives the Xcode token (com.apple.gs.xcode.auth) only to a request that names a Mac

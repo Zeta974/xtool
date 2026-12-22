@@ -40,6 +40,10 @@ struct LocalADIProvider: RawADIProvider {
 
     var providerID: String { windows ? Self.windowsProviderID : Self.macProviderID }
 
+    /// `xtool-adi serve` answers as a Mac, so the Windows identity always uses the helper, even
+    /// with `XTL_ANISETTE_URL` set.
+    var usesServer: Bool { !windows }
+
     /// Whether to use local anisette. Without a choice in `environment`, keeps the provider of the
     /// last login: another one is a different device to Apple, so switching logs the user out, and
     /// the public servers' anisette can be refused at login (-29004, "environment mismatch").
@@ -83,7 +87,7 @@ struct LocalADIProvider: RawADIProvider {
         .map { OmnisetteADIProvider(servers: [$0]) }
 
     func startProvisioning(spim: Data, userID: UUID) async throws -> (RawADIProvisioningSession, Data) {
-        if let server = Self.server {
+        if usesServer, let server = Self.server {
             return try await server.startProvisioning(spim: spim, userID: userID)
         }
         let helper = try HelperProcess(arguments: ["provision", Self.hardwareID(for: userID)], windows: windows)
@@ -97,7 +101,7 @@ struct LocalADIProvider: RawADIProvider {
         routingInfo: inout UInt64,
         provisioningInfo: Data
     ) async throws -> (machineID: Data, otp: Data) {
-        if let server = Self.server {
+        if usesServer, let server = Self.server {
             // keep our routing info: the server doesn't know it and answers a placeholder
             var placeholder = routingInfo
             return try await server.requestOTP(
