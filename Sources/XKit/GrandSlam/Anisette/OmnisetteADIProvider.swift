@@ -101,7 +101,7 @@ struct OmnisetteADIProvider: RawADIProvider {
         }
         let clientInfo = try Self.decoder.decode(ClientInfo.self, from: body)
         // Apple now answers 503 to `<macOS;...>` client info: send the form it still serves.
-        let info = clientInfo.clientInfo.contains("<macOS;") ? ClientInfoWithUserAgent.macClientInfo : clientInfo.clientInfo
+        let info = clientInfo.clientInfo.contains("<macOS;") ? DeviceInfo.macClientInfo : clientInfo.clientInfo
         return ClientInfoWithUserAgent(
             clientInfo: info,
             akdUserAgent: clientInfo.userAgent,

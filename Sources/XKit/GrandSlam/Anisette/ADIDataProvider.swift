@@ -32,11 +32,6 @@ extension RawADIProvider {
 public struct ClientInfoWithUserAgent: Sendable {
     public let clientInfo: String
     public let akdUserAgent: String
-
-    /// The Mac client info to send. Since December 2026 Apple's login answers HTTP 503 to every
-    /// request whose client info says `<macOS;...>` (any version, any anisette), while the older
-    /// `<Mac OS X;...>` form is still served.
-    static let macClientInfo = "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
 }
 
 /// The provider refused the stored provisioning: provisioning again may help.
@@ -71,12 +66,14 @@ private enum RawADIProviderDependencyKey: DependencyKey {
     static let liveValue: RawADIProvider = {
         #if os(macOS) || os(Linux) || os(Android)
         @Dependency(\.keyValueStorage) var storage
+        let environment = ProcessInfo.processInfo.environment
+        let lastProviderID = (try? storage.string(forKey: ADIDataProvider.providerIDKey)) ?? nil
         if LocalADIProvider.isSelected(
-            environment: ProcessInfo.processInfo.environment,
-            lastProviderID: (try? storage.string(forKey: ADIDataProvider.providerIDKey)) ?? nil,
+            environment: environment,
+            lastProviderID: lastProviderID,
             hasHelper: (try? LocalADIProvider.helperURL()) != nil
         ) {
-            return LocalADIProvider()
+            return LocalADIProvider(environment: environment, lastProviderID: lastProviderID)
         }
         #endif
         return OmnisetteADIProvider()
@@ -192,6 +189,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
 
     private func sendRequest<Request: Encodable, Response: Decodable>(
         endpoint: GrandSlamEndpoint,
+        step: String,
         request: Request
     ) async throws -> Response {
         let endpointURL = try await lookupManager.fetchURL(forEndpoint: endpoint)
@@ -213,7 +211,9 @@ public struct ADIDataProvider: AnisetteDataProvider {
 
         let (_, response) = try await self.httpClient.makeRequest(request, body: body, ephemeral: true)
 
-        return try GrandSlamOperationDecoder<Response>.decode(data: response)
+        return try GrandSlamOperationError.withContext("\(step), \(rawProvider.providerID)") {
+            try GrandSlamOperationDecoder<Response>.decode(data: response)
+        }
     }
 
     private func endProvisioning(
@@ -222,6 +222,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
     ) async throws -> (routingInfo: UInt64, provisioningInfo: Data) {
         let resp: EndProvisioningResponse = try await sendRequest(
             endpoint: .lookup(\.midFinishProvisioning),
+            step: "finish provisioning",
             request: EndProvisioningRequest(cpim: cpim.base64EncodedString())
         )
 
@@ -240,6 +241,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
     private func provision() async throws -> (routingInfo: UInt64, provisioningInfo: Data) {
         let resp: StartProvisioningResponse = try await sendRequest(
             endpoint: .lookup(\.midStartProvisioning),
+            step: "start provisioning",
             request: StartProvisioningRequest()
         )
         guard let spim = Data(base64Encoded: resp.spim) else { throw ADIError.badStartResponse }

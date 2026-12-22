@@ -43,7 +43,13 @@ protocol GrandSlamRequest: Sendable {
     associatedtype Decoder: GrandSlamDataDecoder
 
     static var endpoint: GrandSlamEndpoint { get }
+    /// Whether Apple expects this request from Xcode on a Mac: see ``DeviceInfo/forXcode``.
+    static var isForXcode: Bool { get }
 
     func configure(request: inout HTTPRequest, anisetteData: AnisetteData)
     func content(anisetteData: AnisetteData) -> GrandSlamRequestContent
+}
+
+extension GrandSlamRequest {
+    static var isForXcode: Bool { false }
 }

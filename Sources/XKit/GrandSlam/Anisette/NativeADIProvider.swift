@@ -15,7 +15,9 @@ enum ADIHardwareID {
 
 extension ClientInfoWithUserAgent {
     /// The identity apple-auth's Mac preset uses, which its ADI was validated with.
-    static let localMac = ClientInfoWithUserAgent(clientInfo: macClientInfo, akdUserAgent: "akd/1.0")
+    static let localMac = ClientInfoWithUserAgent(
+        clientInfo: DeviceInfo.macClientInfo, akdUserAgent: DeviceInfo.macUserAgent
+    )
 
     /// On macOS, X-Apple-I-MD-LU is the base64 of the device ID (X-Mme-Device-Id).
     static func macLocalUserID(for uid: UUID) -> String {

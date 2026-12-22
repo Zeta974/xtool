@@ -47,7 +47,7 @@ struct AppleDeveloperDownload {
 
     private func request(_ method: HTTPRequest.Method, _ url: URL) async throws -> HTTPRequest {
         @Dependency(\.anisetteDataProvider) var anisetteProvider
-        let anisette = try await anisetteProvider.fetchAnisetteData()
+        let anisette = try await anisetteProvider.fetchAnisetteData().forXcode
         var request = HTTPRequest(method: method, url: url)
         request.headerFields[.userAgent] = "Xcode"
         request.headerFields[.accept] = "application/json, text/plain, */*"
