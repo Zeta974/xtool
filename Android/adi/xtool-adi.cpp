@@ -126,7 +126,7 @@ int headers(const HardwareId& hardware) {
 // The client keeps adi.pb; the server holds no state and never talks to Apple.
 
 const char* const mac_client_info =
-    "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"; // Apple 503s <macOS;...>
+    "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"; // as in DeviceInfo.swift
 
 std::array<std::uint8_t, 20> sha1(const void* data, std::size_t size) {
     std::array<std::uint8_t, 20> digest{};
@@ -355,7 +355,7 @@ void handle(int fd) {
             provisioning_session(connection, request);
         } else if (path == "/v3/client_info") {
             connection.respond(200, std::string(R"({"result":"GetClientInfo","client_info":")") +
-                                        mac_client_info + R"(","user_agent":"akd/1.0"})");
+                                        mac_client_info + R"(","user_agent":"akd/1.0 CFNetwork/3896.200.61 Darwin/27.2.0"})");
         } else if (path == "/v3/get_headers") {
             get_headers(connection, body);
         } else if (path == "/" || path == "/health") {
