@@ -46,6 +46,8 @@ struct InstallView: View {
             A free team can only have a certificate made by one tool at a time. Going on revokes these, \
             and apps signed with them stop opening:
             \(install.certificatesToRevoke.map(\.name).joined(separator: "\n"))
+
+            If xtool on another device made it, cancel and share it instead: see Settings › Signing.
             """)
         }
         .interactiveDismissDisabled(install.isWorking)

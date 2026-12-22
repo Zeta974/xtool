@@ -10,6 +10,8 @@ struct DSCertificatesCommand: AsyncParsableCommand {
         abstract: "Interact with certificates",
         subcommands: [
             DSCertificatesListCommand.self,
+            DSCertificatesExportCommand.self,
+            DSCertificatesImportCommand.self,
         ],
         defaultSubcommand: DSCertificatesListCommand.self
     )

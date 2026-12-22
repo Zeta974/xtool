@@ -1,5 +1,6 @@
 import Dependencies
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings › Signing and profiles: what the team has in Apple's developer portal.
 struct SigningView: View {
@@ -8,12 +9,17 @@ struct SigningView: View {
     @State private var overview: SigningOverview?
     @State private var error: String?
     @State private var isLoading = false
+    @State private var isPickingCertificate = false
+    @State private var isImporting = false
+    @State private var importError: String?
+    @State private var didImport = false
 
     var body: some View {
         List {
             if let error {
                 ErrorRow(message: error) { await load() }
             }
+            if controller.account != nil { sharingSection }
             if let overview {
                 section("Certificates", overview.certificates)
                 section("App IDs", overview.appIDs)
@@ -38,6 +44,55 @@ struct SigningView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: controller.account) { await load() }
         .refreshable { await load() }
+        .fileImporter(isPresented: $isPickingCertificate, allowedContentTypes: Self.certificateTypes) { result in
+            switch result {
+            case .success(let url): Task { await importCertificate(url) }
+            case .failure(let error): importError = error.userMessage
+            }
+        }
+    }
+
+    private static let certificateTypes: [UTType] = [
+        UTType(filenameExtension: "pem"), .x509Certificate, .text, .data,
+    ].compactMap { $0 }
+
+    private var sharingSection: some View {
+        Section {
+            Button("Use a certificate from another xtool", systemImage: "square.and.arrow.down") {
+                isPickingCertificate = true
+            }
+            .disabled(isImporting)
+            if isImporting {
+                ProgressView()
+            } else if let importError {
+                Label(importError, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            } else if didImport {
+                Label("This app now signs with that certificate.", systemImage: "checkmark.circle")
+                    .foregroundStyle(.green)
+            }
+        } footer: {
+            Text("""
+            A free team can only have one tool's certificate. If this app and xtool on another device each make \
+            their own, they revoke each other's and apps stop opening. To share one, run \
+            “xtool ds certificates export xtool-certificate.pem” there and pick that file here. It includes \
+            the private key, so delete it afterwards.
+            """)
+        }
+    }
+
+    private func importCertificate(_ url: URL) async {
+        guard let account = controller.account else { return }
+        isImporting = true
+        importError = nil
+        didImport = false
+        defer { isImporting = false }
+        do {
+            let data = try url.readingSecurityScoped { try Data(contentsOf: $0) }
+            try await client.importCertificate(data, account)
+            didImport = true
+        } catch {
+            importError = error.userMessage
+        }
     }
 
     private func section(_ title: LocalizedStringKey, _ assets: [SigningAsset]) -> some View {

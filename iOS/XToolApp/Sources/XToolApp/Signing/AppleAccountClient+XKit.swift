@@ -65,6 +65,9 @@ extension AppleAccountClient {
                 }
             )
         },
+        importCertificate: { file, account in
+            try await SigningIdentityFile(auth: account.authData()).import(file)
+        },
         resetDevice: {
             @Dependency(\.anisetteDataProvider) var anisette
             await anisette.resetProvisioning()

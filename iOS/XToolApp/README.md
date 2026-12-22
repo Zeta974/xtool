@@ -20,6 +20,9 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
 - **Install** an `.ipa` on another iPhone over Wi-Fi: from Files, the share sheet or a GitHub
   release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
   installs it like `xtool install`, with XKit.
+- **Shared certificate**: a free team can only have one tool's certificate, so the app and xtool
+  elsewhere revoke each other's unless they share it. Run `xtool ds certificates export <file>`
+  there, then pick the file in Settings > Signing.
 - **Local anisette**: the Mac-style device token that Apple's sign-in wants is made in the app
   (`Vendor/AppleADI`), with no server. Settings › Apple ID › Device token can use your own
   `xtool-adi serve --host 0.0.0.0` instead (by address, or found on the Wi-Fi), or public servers.
