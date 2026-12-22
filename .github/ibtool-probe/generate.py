@@ -440,3 +440,38 @@ write('Y00-topLeft', view(contentMode='topLeft'))
 write('Y01-topLeftLabel', label(contentMode='topLeft'))
 write('Y02-topLeftView', [label(), view('AAA-00-001', contentMode='topLeft')])
 write('Y03-topLeftStack', [STACK % (' contentMode="topLeft"', label())] if 'contentMode' not in STACK else label())
+
+
+# Which view's constraints come first? It goes by their place on screen: views all over it, in random document order.
+def places(seed, count=14, grid=None):
+    rng = random.Random(seed)
+    ids = ['%s%02d-00-001' % (rng.choice('ABCDEFGHJK'), i) for i in range(count)]
+    pick = (lambda limit: rng.choice(grid)) if grid else (lambda limit: rng.randrange(0, limit))
+    views, rows = [], []
+    for i, name in enumerate(ids):
+        views.append(frame(view(name, y=0), pick(300), pick(800), rng.choice([20, 50, 93, 200]), rng.choice([20, 52, 100, 300])))
+        rows.append((name, 'top', to(ROOT, 'top')))
+    rows.append((GUIDE, 'bottom', to(ids[0], 'bottom')))
+    nested = [view(name + 'n', y=0).replace(name + 'n', 'N%02d-00-001' % i) for i, name in enumerate(ids[:3])]
+    for i, inner in enumerate(nested):
+        views[i] = views[i].replace('<color', '<subviews>\n%s</subviews>\n<color' % frame(inner, pick(100), pick(200), 30, 30), 1)
+        rows.append(('N%02d-00-001' % i, 'top', to(ROOT, 'top')))
+    rng.shuffle(rows)
+    return ids, views, rows
+
+
+def frame(text, x, y, width, height):
+    return re.sub(r'<rect key="frame"[^>]*/>', '<rect key="frame" x="%d" y="%d" width="%d" height="%d"/>' % (x, y, width, height), text, count=1)
+
+
+for seed in range(4):
+    write('G0%d-places' % seed, places(seed)[1], constraints(*places(seed)[2]))
+for seed in range(4, 8):
+    ids, views, rows = places(seed, grid=[0, 10, 11, 14, 20, 59])
+    write('G0%d-placesClose' % seed, views, constraints(*rows))
+for seed in range(8, 12):
+    ids, views, _ = places(seed)
+    rows = [(ids[4], a, to(other, b)) for other in ids[5:] + ids[:4] + [GUIDE] for a, b in (
+        ('top', 'top'), ('leading', 'leading'), ('width', 'width'), ('height', 'height'), ('bottom', 'top'), ('centerX', 'centerX'))]
+    random.Random(seed).shuffle(rows)
+    write('G%02d-others' % seed, views, constraints(*rows))
