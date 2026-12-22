@@ -19,6 +19,9 @@ public enum XCAssetCompilerError: Error, Sendable, Equatable {
     case unsupportedAppIconSource(asset: String, filename: String)
     case svgDimensionsMissing(asset: String, filename: String)
     case svgRasterizationFailed(asset: String, filename: String, underlying: String)
+    case pdfDimensionsMissing(asset: String, filename: String)
+    case pdfRasterizationFailed(asset: String, filename: String, underlying: String)
+    case unsuitableSymbol(asset: String, filename: String, reason: String)
 }
 
 extension XCAssetCompilerError: CustomStringConvertible {
@@ -60,6 +63,12 @@ extension XCAssetCompilerError: CustomStringConvertible {
             return "SVG asset '\(asset)' file '\(filename)' has no usable width/height or viewBox; cannot determine intrinsic size"
         case .svgRasterizationFailed(let asset, let filename, let underlying):
             return "Failed to rasterise SVG asset '\(asset)' file '\(filename)': \(underlying)"
+        case .pdfDimensionsMissing(let asset, let filename):
+            return "PDF asset '\(asset)' file '\(filename)' has no readable MediaBox; cannot determine its page size"
+        case .pdfRasterizationFailed(let asset, let filename, let underlying):
+            return "Failed to rasterise PDF asset '\(asset)' file '\(filename)': \(underlying)"
+        case .unsuitableSymbol(let asset, let filename, let reason):
+            return "Can't use '\(filename)' for the symbol '\(asset)': \(reason)"
         }
     }
 }

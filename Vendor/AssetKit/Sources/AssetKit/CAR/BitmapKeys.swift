@@ -51,14 +51,14 @@ enum BitmapKeys {
     /// `renditions` is the per-asset slice -- only the renditions whose
     /// `name` equals this asset's name. Caller is responsible for the
     /// grouping; this function does not re-filter.
-    static func descriptor(forAsset name: String, renditions: [Rendition]) -> Data? {
+    static func descriptor(forAsset name: String, renditions: [Rendition], attributes: [AttributeID] = v1KeyFormat) -> Data? {
         let hasBitmapOrPreservedSource = renditions.contains { rendition in
             switch rendition.body {
-            case .bitmap, .preservedSource: return true
+            case .bitmap, .preservedSource, .data, .multiSized, .glyph: return true
             case .color: return false
             }
         }
         guard hasBitmapOrPreservedSource else { return nil }
-        return descriptor(keys: renditions.map(RenditionKey.init(rendition:)))
+        return descriptor(keys: renditions.map(RenditionKey.init(rendition:)), attributes: attributes)
     }
 }

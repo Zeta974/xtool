@@ -17,6 +17,11 @@ struct RenditionKey: Hashable, Sendable {
     var identifier: UInt16
     var element: UInt16
     var part: UInt16
+    // Only in the keys of a catalog with symbols (see `keyFormat(for:)`).
+    var glyphWeight: UInt16 = 0
+    var glyphSize: UInt16 = 0
+    var deploymentTarget: UInt16 = 0
+    var layoutDirection: UInt16 = 0
 
     /// CoreUI element IDs that v1 emits. Values dumped from reference
     /// `Assets.car` produced by actool (Xcode 26 / CoreUI 970).
@@ -30,6 +35,8 @@ struct RenditionKey: Hashable, Sendable {
     enum Part: UInt16 {
         /// Used by SpringBoard's icon-render pipeline (`.appiconset`).
         case appIcon = 220
+        /// A single-size app icon's multi-sized image.
+        case multiSizedImage = 218
         /// Used by UIImage(named:) for generic `.imageset` assets.
         case image = 181
         /// Slot for preserved-source vector renditions (SVG). Reference
@@ -38,9 +45,20 @@ struct RenditionKey: Hashable, Sendable {
         /// (which `UIImage(named:)` actually returns) live under `image`.
         case vectorSource = 42
         case color = 217
+        /// A symbol's outlines.
+        case glyph = 59
     }
 
     init(rendition: Rendition) {
+        defer {
+            if let symbol = rendition.symbol {
+                glyphWeight = symbol.weight.rawValue
+                glyphSize = symbol.size.rawValue
+                dimension2 = symbol.bitmapIndex
+                deploymentTarget = SymbolKey.deploymentTarget
+                layoutDirection = symbol.direction
+            }
+        }
         self.appearance = rendition.appearance
         self.localization = 0
         self.scale = rendition.scale?.rawValueByte ?? 0
@@ -63,6 +81,22 @@ struct RenditionKey: Hashable, Sendable {
                 self.dimension2 = 0
                 self.scale = Self.bitmapScale(rendition.scale)
             }
+        case .data:
+            // Same category as an image set's files, at scale 1.
+            self.element = Element.bitmap.rawValue
+            self.part = Part.image.rawValue
+            self.scale = 1
+            self.dimension2 = 0
+        case .glyph:
+            self.element = Element.bitmap.rawValue
+            self.part = Part.glyph.rawValue
+            self.scale = 1
+            self.dimension2 = 0
+        case .multiSized:
+            self.element = Element.bitmap.rawValue
+            self.part = Part.multiSizedImage.rawValue
+            self.scale = 1
+            self.dimension2 = 0
         case .color:
             self.element = Element.bitmap.rawValue
             self.part = Part.color.rawValue
@@ -77,6 +111,12 @@ struct RenditionKey: Hashable, Sendable {
                 // part; bitmap variants rasterised from the SVG (when the
                 // compiler emits them) would use Part.image instead.
                 self.part = Part.vectorSource.rawValue
+            case .pdf(let preserved):
+                // actool (Xcode 26.6): a preserved PDF is the image's vector
+                // representation at scale 1; otherwise the PDF sits with the
+                // image's files at scale 0, where bitmap lookups never land.
+                self.part = preserved ? Part.vectorSource.rawValue : Part.image.rawValue
+                self.scale = preserved ? 1 : 0
             case .jpeg:
                 // JPEG sits in the generic-image lookup category — CoreUI
                 // decodes the JPG body itself at runtime and returns the
@@ -130,21 +170,16 @@ struct RenditionKey: Hashable, Sendable {
         case .identifier: return identifier
         case .element: return element
         case .part: return part
+        case .glyphWeight: return glyphWeight
+        case .glyphSize: return glyphSize
+        case .deploymentTarget: return deploymentTarget
+        case .layoutDirection: return layoutDirection
         }
     }
 
-    func encode() -> Data {
+    func encode(attributes: [AttributeID] = v1KeyFormat) -> Data {
         var w = ByteWriter()
-        w.writeLE(appearance)
-        w.writeLE(localization)
-        w.writeLE(scale)
-        w.writeLE(idiom)
-        w.writeLE(subtype)
-        w.writeLE(dimension2)
-        w.writeLE(displayGamut)
-        w.writeLE(identifier)
-        w.writeLE(element)
-        w.writeLE(part)
+        for attribute in attributes { w.writeLE(value(for: attribute)) }
         return w.data
     }
 

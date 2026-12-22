@@ -49,7 +49,7 @@ public struct AnisetteData {
     static let oneTimePasswordKey = "X-Apple-I-MD"
     public let oneTimePassword: String
 
-    public let deviceInfo: DeviceInfo
+    public var deviceInfo: DeviceInfo
 
     public var dictionary: [String: String] {
         // GSA doesn't like "en_US@rg=..."; it has to be just "en_US".
@@ -69,6 +69,13 @@ public struct AnisetteData {
             Self.oneTimePasswordKey: oneTimePassword,
         ]
         .merging(deviceInfo.dictionary) { _, b in b }
+    }
+
+    /// The same anisette for requests to Xcode's services: see ``DeviceInfo/forXcode``.
+    public var forXcode: AnisetteData {
+        var copy = self
+        copy.deviceInfo = deviceInfo.forXcode
+        return copy
     }
 
 }

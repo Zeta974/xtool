@@ -9,13 +9,17 @@ import PNG
 ///
 /// Lives in `Tests/.../Helpers/` so multiple test files can inject the
 /// same shared fake without depending on `rsvg-convert` being installed.
-final class StubSVGRasterizer: SVGRasterizer, @unchecked Sendable {
+final class StubSVGRasterizer: SVGRasterizer, PDFRasterizer, @unchecked Sendable {
     private let lock = NSLock()
     private var _calls: [(width: UInt32, height: UInt32)] = []
 
     var callsRecorded: [(width: UInt32, height: UInt32)] {
         lock.lock(); defer { lock.unlock() }
         return _calls
+    }
+
+    func rasterize(pdfData: Data, pixelWidth: UInt32, pixelHeight: UInt32) throws -> Data {
+        try rasterize(svgData: pdfData, pixelWidth: pixelWidth, pixelHeight: pixelHeight)
     }
 
     func rasterize(svgData: Data, pixelWidth: UInt32, pixelHeight: UInt32) throws -> Data {
