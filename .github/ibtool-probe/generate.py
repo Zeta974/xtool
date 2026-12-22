@@ -521,3 +521,8 @@ for i, (size, scale) in enumerate([('17', '0.75'), ('17', '0.61'), ('17', '0.6')
     write('LM%02d' % i, label(font=font('type="system" pointSize="%s"' % size), adjustsFontSizeToFit=None, minimumScaleFactor=scale))
 for i, size in enumerate(['9.3', '10.25', '11.9', '8.75']):
     write('LN%02d' % i, label(adjustsFontSizeToFit=None, minimumFontSize=size))
+# Constraints that tie on everything else go by their ids: with or without case, digits and dashes?
+write('J00-idOrder', [view(A), view('bbb-00-001', y=600), view('BBC-00-001', y=600)], ''.join(
+    '<constraint firstItem="%s" firstAttribute="top" secondItem="%s" secondAttribute="top" constant="%d" id="%s"/>\n' % (item, ROOT, i + 1, name)
+    for i, (item, name) in enumerate([(A, n) for n in ('bcD-e1-xyz', 'Bcd-E1-xyz', 'BCd-e1-xYz', 'aaa-00-001', 'Zaa-00-001', '0aa-00-001', '10a-00-001', '9aa-00-001',
+                                                       'a0a-00-001', 'aZa-00-001', 'aza-00-001')] + [('bbb-00-001', 'qqq-00-001'), ('BBC-00-001', 'qqr-00-001')])))
