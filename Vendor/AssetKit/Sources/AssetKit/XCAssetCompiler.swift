@@ -105,6 +105,9 @@ public struct XCAssetCompiler: Sendable {
         for dataSet in loaded.dataSets {
             renditions.append(contentsOf: try DataRenderer.renditions(for: dataSet))
         }
+        for symbolSet in loaded.symbolSets {
+            renditions.append(contentsOf: try SymbolRenderer.renditions(for: symbolSet))
+        }
 
         var appIconBundle: AppIconBundle?
         if let appIcon = loaded.appIcon {

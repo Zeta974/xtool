@@ -8,9 +8,9 @@ import XUtils
 ///
 /// Supported: image sets (PNG, JPEG, SVG, PDF; 1x/2x/3x; light/dark; sRGB/P3;
 /// slices), color sets (including colors that point at a system color such as
-/// systemTealColor), data sets (NSDataAsset), one app icon set (single-size or
-/// per-size), and `provides-namespace` folders.
-/// Anything AssetKit can't compile (symbol sets, ...) is skipped with a warning
+/// systemTealColor), data sets (NSDataAsset), symbol sets (custom SF Symbols), one
+/// app icon set (single-size or per-size), and `provides-namespace` folders.
+/// Anything AssetKit can't compile (sprite atlases, ...) is skipped with a warning
 /// instead of failing the build. So are PDF images when poppler's `pdftocairo`,
 /// which draws their bitmaps, isn't installed.
 struct AssetCatalogBuilder: Sendable {
@@ -118,10 +118,12 @@ struct AssetCatalogBuilder: Sendable {
             case .colorSet where !exists(target, path: childPath):
                 try stageColorSet(child, to: target)
             case .dataSet where !exists(target, path: childPath):
-                try stageDataSet(child, to: target)
+                try stageFiles(of: "data", in: child, to: target, path: childPath)
+            case .symbolSet where !exists(target, path: childPath):
+                try stageFiles(of: "symbols", in: child, to: target, path: childPath)
             case .appIconSet:
                 appIcons.append(child)
-            case .otherPlatform, .imageSet, .colorSet, .dataSet:
+            case .otherPlatform, .imageSet, .colorSet, .dataSet, .symbolSet:
                 break
             case .unsupported:
                 warn("skipping \(childPath): .\(child.pathExtension) assets aren't supported by xtool yet")
@@ -133,6 +135,12 @@ struct AssetCatalogBuilder: Sendable {
         guard FileManager.default.fileExists(atPath: target.path) else { return false }
         warn("skipping \(path): an asset with the same name was already added")
         return true
+    }
+
+    private func isPresent(_ filename: String, in set: URL, path: String) -> Bool {
+        if FileManager.default.fileExists(atPath: set.appendingPathComponent(filename).path) { return true }
+        warn("skipping '\(filename)' of \(path): the file doesn't exist")
+        return false
     }
 
     private func stageImageSet(_ source: URL, to target: URL, path: String) throws {
@@ -152,7 +160,7 @@ struct AssetCatalogBuilder: Sendable {
                 missingPDFRasterizer = true
                 return false
             }
-            return true
+            return isPresent(filename, in: source, path: path)
         }
         if missingPDFRasterizer {
             warn("""
@@ -179,13 +187,17 @@ struct AssetCatalogBuilder: Sendable {
         try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
     }
 
-    private func stageDataSet(_ source: URL, to target: URL) throws {
+    /// A data or symbol set: its entries for iOS devices, with their files.
+    private func stageFiles(of key: String, in source: URL, to target: URL, path: String) throws {
         var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
-        let data = contents["data"] as? [[String: Any]] ?? []
-        let kept = data.filter { entry in
-            entry["filename"] is String && Self.supportedIdioms.contains(entry["idiom"] as? String ?? "universal")
+        let entries = contents[key] as? [[String: Any]] ?? []
+        let kept = entries.filter { entry in
+            guard let filename = entry["filename"] as? String,
+                  Self.supportedIdioms.contains(entry["idiom"] as? String ?? "universal") else { return false }
+            return isPresent(filename, in: source, path: path)
         }
-        contents["data"] = kept
+        guard !kept.isEmpty else { return }
+        contents[key] = kept
         try copyFiles(of: kept, from: source, to: target)
         try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
     }
@@ -251,7 +263,7 @@ struct AssetCatalogBuilder: Sendable {
         )) ?? []
         return children.sorted { $0.path < $1.path }.flatMap { child -> [URL] in
             switch AssetFolderKind(extension: child.pathExtension) {
-            case .imageSet, .colorSet, .appIconSet, .dataSet: [child]
+            case .imageSet, .colorSet, .appIconSet, .dataSet, .symbolSet: [child]
             case .group: (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
                 ? assetSets(in: child) : []
             case .unsupported, .otherPlatform: []

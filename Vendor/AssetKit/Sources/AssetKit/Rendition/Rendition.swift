@@ -7,6 +7,7 @@ struct Rendition: Sendable {
         case preservedSource(PreservedSourceBody)
         case data(DataBody)
         case multiSized(MultiSizedBody)
+        case glyph(GlyphBody)
     }
 
     var name: String
@@ -17,6 +18,8 @@ struct Rendition: Sendable {
     var body: Body
     /// The image set's "Render As" setting. Only images use it.
     var templateMode: TemplateRenderingMode = .automatic
+    /// Set for the renditions of a symbol set.
+    var symbol: SymbolKey?
 }
 
 struct BitmapBody: Sendable {

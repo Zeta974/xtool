@@ -53,6 +53,8 @@ enum CSIHeader {
         case namedColor = 1009
         /// Data set files (NSDataAsset).
         case data = 1000
+        /// A symbol's outline.
+        case glyph = 1017
         /// Used by preserved-source SVG renditions in CoreUI 970. JPG keeps
         /// `bitmapIcon` because JPEG sits inside CoreUI's bitmap-asset
         /// category; SVG promotes to its own layout because vector
