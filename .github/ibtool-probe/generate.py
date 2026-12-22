@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes the label, image view and stack view probe storyboards (one feature each) to storyboards/."""
 import os
+import random
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -340,4 +341,78 @@ with open(os.path.join(HERE, 'fonts.txt')) as names:
     fonts = names.read().split()
 write('FT-allFonts', [label('F%03d-00-001' % i, font=font('name="%s" family="x" pointSize="17"' % name), text=name)
                       for i, name in enumerate(fonts)])
+# The full order of constraints: every pair of items of a three-level tree, many attribute pairs, at once.
+D, E, F, GC = 'DDD-00-001', 'EEE-00-001', 'FFF-00-001', 'SAG-00-003'
+
+
+def container(id, children, guide, y=600):
+    return view(id, '<subviews>\n%s</subviews>\n%s<color key="backgroundColor" systemColor="systemRedColor"/>\n' % (
+        ''.join(children), '<viewLayoutGuide key="safeArea" id="%s"/>\n' % guide if guide else ''), y=y)
+
+
+TREE = [container(A, [container(A1, [view(E, y=0)], GC, y=0), view(D, y=0)], GA), view(B, y=720), view(F, y=720)]
+PAIRS = [('top', 'top'), ('top', 'bottom'), ('bottom', 'top'), ('leading', 'leading'), ('leading', 'trailing'),
+         ('centerY', 'centerY'), ('centerX', 'centerX'), ('width', 'width'), ('height', 'height'), ('width', 'height'),
+         ('top', 'centerY'), ('centerY', 'top')]
+rows = [(x, a, to(y, b)) for x in (ROOT, GUIDE, A, GA, A1, GC, E, D, B, F) for y in (ROOT, GUIDE, A, GA, A1, GC, E, D, B, F)
+        if x != y and {x, y} not in ({ROOT, GUIDE}, {A, GA}, {A1, GC}) for a, b in PAIRS]
+write('O00-everyPair', TREE, constraints(*rows))
+random.Random(1).shuffle(rows)
+write('O01-everyPairShuffled', TREE, constraints(*rows))
+rows = [(x, a, to(y, a, more)) for x, y in ((A, ROOT), (A, B), (A, GUIDE), (B, A), (ROOT, A), (GUIDE, A), (E, ROOT), (D, B))
+        for a in ('top', 'leading') for more in (
+            '', ' constant="5"', ' relation="greaterThanOrEqual"', ' relation="lessThanOrEqual"', ' priority="500"',
+            ' priority="750"', ' multiplier="2"', ' identifier="Mine"', ' constant="8" symbolic="YES"')]
+random.Random(2).shuffle(rows)
+write('O02-rest', TREE, constraints(*rows))
+rows = [(x, a, to(y, b)) for x, y in ((A, ROOT), (ROOT, B), (E, ROOT), (E, B), (A, B), (A, GUIDE), (GUIDE, B)) for a in ALL for b in ALL
+        if (a == b or (a, b) in [('leading', 'leadingMargin'), ('leadingMargin', 'leading'), ('trailing', 'trailingMargin'),
+                                 ('top', 'topMargin'), ('bottomMargin', 'bottom'), ('baseline', 'firstBaseline'),
+                                 ('firstBaseline', 'bottom'), ('leading', 'centerX'), ('left', 'right'), ('trailing', 'leading')])
+        and not (GUIDE in (x, y) and ('Margin' in a + b or 'aseline' in a + b))]
+random.Random(3).shuffle(rows)
+write('O03-everyAttribute', TREE, constraints(*rows))
+write('O04-marginConstants', TREE, constraints(*[
+    (x, a, to(y, b, ' constant="3"')) for x, y in ((A, ROOT), (ROOT, B), (E, B), (E, D), (A, B)) for a, b in [
+        (m, n) for e in ('leading', 'trailing', 'top', 'bottom', 'left', 'right') for m, n in (
+            (e, e + 'Margin'), (e + 'Margin', e), (e + 'Margin', e + 'Margin'))] + [
+        ('centerXWithinMargins', 'centerX'), ('centerY', 'centerYWithinMargins')]]))
+write('O05-siblingStack', [STACK % (' axis="vertical"', view(A) + view(B)), view(F)], constraints(
+    *[(x, 'top', to(y, 'top')) for x in ('STK-00-001', A, B, F, ROOT) for y in ('STK-00-001', A, B, F, ROOT) if x != y]))
+
+# Everything at once, for the order of the keys; and labels with nothing said about them
+EVERY = dict(hidden='YES', tag='7', userInteractionEnabled='NO', alpha='0.7', contentMode='center', clipsSubviews='YES',
+             clearsContextBeforeDrawing='NO', horizontalHuggingPriority='100', horizontalCompressionResistancePriority='200',
+             insetsLayoutMarginsFromSafeArea='NO', semanticContentAttribute='forceRightToLeft', opaque='YES')
+TINT = '<color key="tintColor" systemColor="systemBlueColor"/>\n<color key="backgroundColor" systemColor="systemRedColor"/>\n'
+SELF = '<constraints>\n<constraint firstAttribute="width" constant="80" id="w00-00-001"/>\n</constraints>\n'
+write('E00-view', view(inner=TINT + SELF, autoresizesSubviews='NO', **EVERY))
+write('E01-label', label(
+    inner=TINT + SELF, numberOfLines='3', lineBreakMode='clip', baselineAdjustment='alignCenters', adjustsFontSizeToFit=None,
+    minimumScaleFactor='0.7', adjustsLetterSpacingToFitWidth='YES', preferredMaxLayoutWidth='100.3', enabled='NO',
+    adjustsFontForContentSizeCategory='YES', color=RED,
+    highlighted='<color key="highlightedColor" systemColor="systemBlueColor"/>\n<color key="shadowColor" '
+                'systemColor="systemGrayColor"/>', **EVERY))
+write('E02-image', image(image='LaunchLogo', catalog=None, highlightedImage='LaunchLogo2', highlighted='YES',
+                         adjustsImageSizeForAccessibilityContentSizeCategory='YES', inner=TINT + SELF, **EVERY))
+write('E03-imageSymbol', image(inner=TINT + SELF + CONFIGURATION % 'configurationType="pointSize" pointSize="40.5" scale="large" weight="thin"',
+                               highlighted='YES', adjustsImageSizeForAccessibilityContentSizeCategory='YES', **EVERY))
+write('E04-stack', STACK % (attributes(EVERY, {'opaque': None}), label()))
+write('E05-bareLabel', '<label id="LBL-00-001">\n<rect key="frame" x="20" y="100" width="42" height="21"/>\n%s\n</label>\n' % SYSTEM_FONT)
+write('E06-noFont', label(font=''))
+write('E07-styleScale', label(font=font('style="UICTFontTextStyleBody"'), adjustsFontSizeToFit=None, minimumScaleFactor='0.5'))
+write('E08-styleSize', label(font=font('style="UICTFontTextStyleTitle1"'), adjustsFontSizeToFit=None, minimumFontSize='9'))
+write('E09-scaleNoFit', label(minimumScaleFactor='0.5'))
+write('E10-scaleAndSize', label(adjustsFontSizeToFit=None, minimumScaleFactor='0.5', minimumFontSize='9'))
+write('E11-noMaxWidth', label(preferredMaxLayoutWidth='0.0', minimumScaleFactor='0.0'))
+write('E12-original', image(image=None, catalog=None, inner='<imageReference key="image" image="star" catalog="system" '
+                                                            'renderingMode="original"/>\n'))
+write('E13-assetReference', image(image=None, catalog=None, inner='<imageReference key="image" image="LaunchLogo" '
+                                                                  'renderingMode="template"/>\n'))
+write('E14-referenceWeight', image(image=None, catalog=None, inner='<imageReference key="image" image="star" catalog="system" '
+                                                                   'symbolScale="small" weight="bold" pointSize="30"/>\n'))
+write('E16-nestedStack', STACK % (' axis="vertical"', label() + (STACK % ('', view() + image())).replace('STK-00-001', 'STL-00-001')))
+write('E17-emptyStack', STACK % ('', ''))
+write('E18-customColors', view(inner='<color key="backgroundColor" red="0.2" green="0.4" blue="0.6" alpha="0.35" colorSpace="custom" '
+                                     'customColorSpace="displayP3"/>\n'))
 print(written, 'storyboards')
