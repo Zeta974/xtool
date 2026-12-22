@@ -6,7 +6,8 @@ import Crypto
 /// (Android/adi/xtool-adi.cpp) runs apple-auth's native implementation of Apple's Mac ADI.
 /// xtool still does the provisioning HTTP exchange with Apple itself (ADIDataProvider).
 ///
-/// Opt in with `XTL_ANISETTE=local`. `XTL_ADI_HELPER` overrides the helper's path.
+/// Chosen with `XTL_ANISETTE=local` and remembered from then on; `XTL_ANISETTE=server` goes back
+/// to anisette servers. Android starts with it. `XTL_ADI_HELPER` overrides the helper's path.
 /// With `XTL_ANISETTE_URL` also set, the ADI work goes to that `xtool-adi serve` instead of a
 /// helper process. Both make the same identity from the same adi.pb, so switching between them
 /// keeps the login.
@@ -23,9 +24,29 @@ struct LocalADIProvider: RawADIProvider {
     /// `<Mac OS X;...>` form is still served.
     static let macClientInfo = "<iMac20,1> <Mac OS X;10.15.7;19H2026> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
 
-        static let windows = ProcessInfo.processInfo.environment["XTL_ADI_PLATFORM"] == "windows"
+    static let windows = ProcessInfo.processInfo.environment["XTL_ADI_PLATFORM"] == "windows"
 
-    var providerID: String { Self.windows ? "windows-local" : "mac-local" }
+    private static let macProviderID = "mac-local"
+
+    var providerID: String { Self.windows ? "windows-local" : Self.macProviderID }
+
+    /// Whether to use local anisette. Without a choice in `environment`, keeps the provider of the
+    /// last login: another one is a different device to Apple, so switching logs the user out, and
+    /// the public servers' anisette can be refused at login (-29004, "environment mismatch").
+    static func isSelected(
+        environment: [String: String],
+        lastProviderID: String?,
+        hasHelper: Bool
+    ) -> Bool {
+        if let choice = environment["XTL_ANISETTE"], !choice.isEmpty { return choice == "local" }
+        if environment["XTL_ANISETTE_URL"] != nil { return false }
+        if let lastProviderID { return lastProviderID == macProviderID }
+        #if os(Android)
+        return hasHelper
+        #else
+        return false
+        #endif
+    }
 
     func localUserID(for uid: UUID) -> String? {
         // On macOS, X-Apple-I-MD-LU is the base64 of the device ID (X-Mme-Device-Id); Windows
@@ -112,7 +133,7 @@ struct LocalADIProvider: RawADIProvider {
         }
         throw HelperError(message: """
         the xtool-adi helper was not found. Update xtool (xtool-update), \
-        or unset XTL_ANISETTE to use anisette servers.
+        or set XTL_ANISETTE=server to use anisette servers.
         """)
     }
 }
