@@ -77,4 +77,13 @@ struct ExtendedSRGBConverter: Sendable {
         // A fraction of 2048 carries into the exponent.
         return sign | UInt16((exponent + 14) << 10 + Int(fraction))
     }
+
+    /// The value of a finite half-precision float.
+    static func value(halfBits bits: UInt16) -> Float {
+        let exponent = Int(bits >> 10 & 0x1F), fraction = Float(bits & 0x3FF)
+        let magnitude = exponent == 0
+            ? fraction * 0x1p-24
+            : Float(sign: .plus, exponent: exponent - 15, significand: 1 + fraction / 1024)
+        return bits & 0x8000 == 0 ? magnitude : -magnitude
+    }
 }

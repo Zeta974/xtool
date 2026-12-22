@@ -36,6 +36,11 @@ rules and texts come from actool's answers to the AssetNamesProbe fixture's
 `scripts/xcode-extra.py`: byte-identical for all of its catalogs, except that actool
 shuffles assets with one name in different folders in the header.
 
+Local change (xtool): images are compressed with `Deepmap2` like Xcode's, no longer with
+LZFSE (app icons still are, as in Xcode). The file layout was read with carfile-go's
+decoder (MIT, https://github.com/devcxm/carfile-go); 62 of Convoy's 64 images come out with
+Xcode's bytes. Not worked out: the order of the colors in a palette.
+
 Ported by hand from upstream `main` (21b630e): other idioms' entries and other platforms'
 asset folders skipped, color entries without a color dropped, entries thinned for the
 target devices. Not taken: errors located at the asset (bc6ad60; xtool's
