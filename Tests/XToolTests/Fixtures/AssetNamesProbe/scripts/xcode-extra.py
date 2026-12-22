@@ -133,6 +133,56 @@ for target in ('11.0', '13.0', '16.4', '17.0', '26.0'):
 actool('extensions-default', [main])
 actool('extensions-no', [main], options=['--generate-swift-asset-symbol-extensions', 'NO'])
 
+# Assets some devices don't get ("thinnable"), and sets without anything for the devices.
+thin = catalog('thin', ['logo', 'Space/Class'], ['brand'], ['Space', 'Pad'])
+IDIOMS = {'iphone': ['iphone'], 'ipad': ['ipad'], 'both': ['iphone', 'ipad'], 'universal-ipad': ['universal', 'ipad'],
+          'mac': ['mac'], 'iphone-mac': ['iphone', 'mac'], 'tv': ['tv'], 'watch': ['watch'], 'vision': ['vision'],
+          'car': ['car'], 'all-idioms': ['iphone', 'ipad', 'mac', 'tv', 'watch', 'vision', 'car'], 'none': []}
+def thinned(root, folder, idioms):
+    for name, values in idioms.items():
+        path = os.path.join(root, folder, name + '-x.imageset')
+        write(os.path.join(path, 'Contents.json'),
+              {"images": [{"filename": "image.png", "idiom": i} for i in values], **INFO})
+        with open(os.path.join(path, 'image.png'), 'wb') as f:
+            f.write(IMAGE)
+        write(os.path.join(root, folder, name + '-y.colorset', 'Contents.json'),
+              {"colors": [{**COLOR["colors"][0], "idiom": i} for i in values], **INFO})
+thinned(thin, '', IDIOMS)
+thinned(thin, 'Pad', {'ipad': ['ipad'], 'class': ['ipad']})
+write(os.path.join(thin, 'nofile.imageset', 'Contents.json'), {"images": [{"idiom": "universal", "scale": "1x"}], **INFO})
+write(os.path.join(thin, 'nocolor.colorset', 'Contents.json'), {"colors": [{"idiom": "universal"}], **INFO})
+write(os.path.join(thin, 'red.colorset', 'Contents.json'), {"colors": [{**COLOR["colors"][0], "idiom": "ipad"}], **INFO})
+DEVICES = {'iphone': [], 'both': ['--target-device', 'ipad']}
+for device, options in DEVICES.items():
+    actool('thin-' + device, [thin], options=EXTENSIONS + options)
+actool('thin-ios17', [thin], '17.0', options=EXTENSIONS + DEVICES['both'])
+actool('thin-plain', [thin], options=['--generate-swift-asset-symbol-extensions', 'NO', *DEVICES['both']])
+
+# More names: suffixes, letters without case, other digits, names the frameworks have, inside a namespace.
+more = '''AImageColor FooImageImage FooColorImage Foo-Image-1 image-color logoIMAGE LOGOImage LOGOImages fooImageBar
+日本Logo 日本語1 1日本 日本-語 日本A Aア a日B ÀB Ωmega éB ÉB1 ٣a b٣ Ⅷ aⅧb c½d ʰa AΩ ΩΑ A日 日a allCases rawValue
+hashValue some-all All-Color zero random shared current empty main system'''.split()
+nested = ['red', 'label', 'primary', 'all', 'add', 'Class', 'Type', 'hash', 'imageTypes']
+actool('more', [catalog('more', more + ['Space/' + n for n in nested], more + ['Space/' + n for n in nested], ['Space'])],
+       options=EXTENSIONS)
+actool('more-spaces', [catalog('more-spaces', [n + '/x' for n in more], [], more)])
+
+# Other kinds of assets, and one name for two of them.
+kinds = catalog('kinds', ['ring-symbol', 'Dup/x', 'ABC'], [], ['Dup', 'ABC'])
+catalog('kinds', ['ABC/y'], [], [])
+subprocess.run(['cp', '-R', os.path.join(probe, 'Probe/Assets.xcassets/ring-symbol.symbolset'), kinds], check=True)
+subprocess.run(['cp', '-R', os.path.join(probe, 'Probe/Assets.xcassets/ring-symbol.symbolset'),
+                os.path.join(kinds, 'Dup', 'aSymbol.symbolset')], check=True)
+write(os.path.join(kinds, 'AppIcon.appiconset', 'Contents.json'),
+      {"images": [{"idiom": "universal", "platform": "ios", "size": "1024x1024"}], **INFO})
+write(os.path.join(kinds, 'Launch.launchimage', 'Contents.json'), {"images": [], **INFO})
+write(os.path.join(kinds, 'Sprites.spriteatlas', 'Contents.json'), INFO)
+write(os.path.join(kinds, 'Sprites.spriteatlas', 'hero.imageset', 'Contents.json'),
+      {"images": [{"filename": "image.png", "idiom": "universal"}], **INFO})
+with open(os.path.join(kinds, 'Sprites.spriteatlas', 'hero.imageset', 'image.png'), 'wb') as f:
+    f.write(IMAGE)
+actool('kinds', [kinds], options=EXTENSIONS)
+
 # The spelling of the options, from Xcode's own command line.
 SETTING = 'ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOL_'
 def xcodebuild(name, *settings):
