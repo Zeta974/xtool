@@ -1,0 +1,39 @@
+# Small app to compare the Swift names xtool and Xcode give assets (Image(.logo),
+# Color(.brand)): names with separators, digits, keywords, suffixes, clashes and namespaces.
+# The app also gets the Color.brand style extensions; NamesKit, a framework that isn't in
+# the app, shows the file Xcode makes by default.
+# Built with real Xcode by xcode-reference.yml, and by xtool from this folder.
+# scripts/make-assets.py regenerates Probe/Assets.xcassets.
+name: AssetNamesProbe
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "26.6"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  AssetNamesProbe:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Hello # shared by all test apps: free teams get few App IDs
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+  NamesKit:
+    type: framework
+    platform: iOS
+    sources: [Kit, Probe/Assets.xcassets]
+schemes:
+  AssetNamesProbe:
+    build:
+      targets:
+        AssetNamesProbe: all
+        NamesKit: all

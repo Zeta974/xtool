@@ -471,6 +471,41 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(classicManifest.contains(#".library(name: "Classic", targets: ["Classic"])"#))
 }
 
+@Test func generatesNamesForAssets() throws {
+    let root = try makeTemporaryDirectory()
+    let probe = fixtures.appendingPathComponent("AssetNamesProbe")
+    for name in ["project.yml", "Probe", "Kit"] {
+        try FileManager.default.copyItem(at: probe.appendingPathComponent(name), to: root.appendingPathComponent(name))
+    }
+    try Data().write(to: root.appendingPathComponent("Probe/Legacy.m"))
+    let graph = try XcodeBuildGraph(contentsOf: root.appendingPathComponent("project.yml"), configuration: "Debug")
+    let output = root.appendingPathComponent("xtool/.xtool-xcode")
+    let warnings = WarningLog()
+    let planner = XcodeProjectPlanner(graph: graph, outputDirectory: output, warn: warnings.append)
+    let app = try #require(graph.target(named: "AssetNamesProbe"))
+    _ = try planner.generate(appTarget: app)
+    #expect(!warnings.messages.contains { $0.contains("Swift names") })
+
+    let generated = output.appendingPathComponent("Sources/AssetNamesProbe/AssetSymbolsGenerated/GeneratedAssetSymbols.swift")
+    let source = try String(contentsOf: generated, encoding: .utf8)
+    #expect(source.contains("static let logo = ImageResource(name: \"logo\", bundle: resourceBundle)"))
+    // The target sets GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS.
+    #expect(source.contains("static var brand: SwiftUI.Color { .init(.brand) }"))
+    // The assets are in the app, not in a package's bundle.
+    #expect(!source.contains("Bundle.module"))
+
+    let headers = output.appendingPathComponent("Support/Clang/AssetNamesProbe-asset-symbols")
+    let header = try String(contentsOf: headers.appendingPathComponent("GeneratedAssetSymbols.h"), encoding: .utf8)
+    #expect(header.contains("ACBundleID AC_SWIFT_PRIVATE = @\"com.example.Hello\";"))
+    let module = try planner.module(for: app)
+    #expect(planner.clangFlags(for: module, group: module.clangGroups[0]).contains("-I\(headers.path)"))
+
+    // A framework gets the names without the extensions, which are off by default.
+    let kit = try planner.module(for: #require(graph.target(named: "NamesKit")))
+    #expect(planner.assetSymbols(of: kit)?.generatesExtensions == false)
+    #expect(planner.assetSymbolsHeaderDirectory(for: kit) == nil)
+}
+
 @Test func headerMapsFindHeadersByName() throws {
     let headers = (0..<40).map { URL(fileURLWithPath: "/project/Dir\($0 % 3)/Header\($0).h") }
         + [URL(fileURLWithPath: "/other/Header1.h")]
