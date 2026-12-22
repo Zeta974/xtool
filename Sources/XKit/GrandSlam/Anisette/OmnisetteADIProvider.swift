@@ -100,12 +100,8 @@ struct OmnisetteADIProvider: RawADIProvider {
             try await client.makeRequest(HTTPRequest(url: url.appendingPathComponent("v3/client_info"))).body
         }
         let clientInfo = try Self.decoder.decode(ClientInfo.self, from: body)
-        #if os(macOS) || os(Linux) || os(Android)
         // Apple now answers 503 to `<macOS;...>` client info: send the form it still serves.
-        let info = clientInfo.clientInfo.contains("<macOS;") ? LocalADIProvider.macClientInfo : clientInfo.clientInfo
-        #else
-        let info = clientInfo.clientInfo
-        #endif
+        let info = clientInfo.clientInfo.contains("<macOS;") ? DeviceInfo.macClientInfo : clientInfo.clientInfo
         return ClientInfoWithUserAgent(
             clientInfo: info,
             akdUserAgent: clientInfo.userAgent,

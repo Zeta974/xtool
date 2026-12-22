@@ -25,7 +25,8 @@ struct GrandSlamClient: Sendable {
     }
 
     func send<R: GrandSlamRequest>(_ request: R) async throws -> R.Decoder.Value {
-        let anisetteData = try await anisetteDataProvider.fetchAnisetteData()
+        var anisetteData = try await anisetteDataProvider.fetchAnisetteData()
+        if R.isForXcode { anisetteData = anisetteData.forXcode }
         let url = try await lookupManager.fetchURL(forEndpoint: R.endpoint)
 
         let content = request.content(anisetteData: anisetteData)
