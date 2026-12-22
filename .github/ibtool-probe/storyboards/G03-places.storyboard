@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="SCN-00-001">
+            <objects>
+                <viewController id="VC0-00-001" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="VW0-00-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="D00-00-001">
+<rect key="frame" x="119" y="196" width="200" height="300"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="N00-00-001">
+<rect key="frame" x="11" y="88" width="30" height="30"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="K01-00-001">
+<rect key="frame" x="203" y="654" width="50" height="52"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="N01-00-001">
+<rect key="frame" x="8" y="105" width="30" height="30"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="J02-00-001">
+<rect key="frame" x="77" y="535" width="200" height="20"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="N02-00-001">
+<rect key="frame" x="19" y="5" width="30" height="30"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="C03-00-001">
+<rect key="frame" x="32" y="163" width="20" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="F04-00-001">
+<rect key="frame" x="15" y="275" width="200" height="300"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="K05-00-001">
+<rect key="frame" x="218" y="404" width="200" height="52"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="H06-00-001">
+<rect key="frame" x="187" y="99" width="20" height="52"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="K07-00-001">
+<rect key="frame" x="253" y="222" width="93" height="300"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="B08-00-001">
+<rect key="frame" x="154" y="431" width="200" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="K09-00-001">
+<rect key="frame" x="273" y="599" width="200" height="52"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="A10-00-001">
+<rect key="frame" x="172" y="698" width="20" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="H11-00-001">
+<rect key="frame" x="83" y="715" width="93" height="20"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="E12-00-001">
+<rect key="frame" x="108" y="648" width="93" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="J13-00-001">
+<rect key="frame" x="63" y="64" width="200" height="300"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+<constraints>
+<constraint firstItem="K07-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n00-00-001"/>
+<constraint firstItem="C03-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n01-00-001"/>
+<constraint firstItem="A10-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n02-00-001"/>
+<constraint firstItem="SAG-00-001" firstAttribute="bottom" secondItem="D00-00-001" secondAttribute="bottom" id="n03-00-001"/>
+<constraint firstItem="B08-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n04-00-001"/>
+<constraint firstItem="J02-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n05-00-001"/>
+<constraint firstItem="F04-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n06-00-001"/>
+<constraint firstItem="K05-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n07-00-001"/>
+<constraint firstItem="H06-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n08-00-001"/>
+<constraint firstItem="E12-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n09-00-001"/>
+<constraint firstItem="H11-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n10-00-001"/>
+<constraint firstItem="N02-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n11-00-001"/>
+<constraint firstItem="D00-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n12-00-001"/>
+<constraint firstItem="K01-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n13-00-001"/>
+<constraint firstItem="N00-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n14-00-001"/>
+<constraint firstItem="N01-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n15-00-001"/>
+<constraint firstItem="J13-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n16-00-001"/>
+<constraint firstItem="K09-00-001" firstAttribute="top" secondItem="VW0-00-001" secondAttribute="top" id="n17-00-001"/>
+</constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+        <systemColor name="systemBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+        <systemColor name="systemRedColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+    </resources>
+</document>
