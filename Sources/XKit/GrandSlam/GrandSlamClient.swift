@@ -20,6 +20,10 @@ struct GrandSlamClient: Sendable {
 
     init() {}
 
+    private func step(of request: any GrandSlamRequest.Type) -> String {
+        (request as? any GrandSlamOperationRequest.Type)?.operation ?? "\(request)"
+    }
+
     func send<R: GrandSlamRequest>(_ request: R) async throws -> R.Decoder.Value {
         let anisetteData = try await anisetteDataProvider.fetchAnisetteData()
         let url = try await lookupManager.fetchURL(forEndpoint: R.endpoint)
@@ -48,7 +52,11 @@ struct GrandSlamClient: Sendable {
         while true {
             do {
                 let resp = try await httpClient.makeRequest(httpRequest, body: body, ephemeral: true)
-                return try R.Decoder.decode(data: resp.body)
+                return try GrandSlamOperationError.withContext(
+                    "\(step(of: R.self)), \(anisetteDataProvider.providerID ?? "unknown anisette")"
+                ) {
+                    try R.Decoder.decode(data: resp.body)
+                }
             } catch let error as HTTPResponseError where error.status.code == 503 && delay <= .seconds(40) {
                 try await Task.sleep(for: delay)
                 delay *= 2
