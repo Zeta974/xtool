@@ -37,10 +37,6 @@ struct StoryboardCompiler {
         var segues: [InterfaceConnections.Segue] { connections.segues.filter { $0.kind != "relationship" } }
     }
 
-    init(contentsOf url: URL, module: String? = nil) throws {
-        try self.init(document: InterfaceDocument(contentsOf: url, module: module))
-    }
-
     init(document: InterfaceDocument) throws {
         self.document = document
         guard document.kind == .storyboard else { throw StoryboardError.invalid("not a storyboard") }
@@ -282,26 +278,5 @@ struct StoryboardCompiler {
             }))
         }
         return BinaryPlistWriter.data(dictionary(entries))
-    }
-}
-
-extension StoryboardCompiler {
-    /// Compiles `source` (`<Name>.storyboard`) into `<Name>.storyboardc` inside `directory`,
-    /// like `ibtool --compile` followed by `ibtool --link`.
-    @discardableResult
-    static func compileStoryboard(at source: URL, into directory: URL, module: String? = nil) throws -> URL {
-        let files = try StoryboardCompiler(contentsOf: source, module: module).compile()
-        let output = directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".storyboardc")
-        try write(files, to: output)
-        return output
-    }
-
-    static func write(_ files: [String: Data], to output: URL) throws {
-        let fileManager = FileManager.default
-        try? fileManager.removeItem(at: output)
-        try fileManager.createDirectory(at: output, withIntermediateDirectories: true)
-        for (name, data) in files {
-            try data.write(to: output.appendingPathComponent(name))
-        }
     }
 }

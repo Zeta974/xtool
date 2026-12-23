@@ -7,6 +7,8 @@ import XUtils
 ///
 /// - Asset catalogs (`.xcassets`) become `Assets.car` (plus app icon files and Info.plist keys).
 /// - String catalogs (`.xcstrings`) become `<lang>.lproj/<Table>.strings(dict)`.
+/// - Core Data models (`.xcdatamodeld`) become `.momd` folders.
+/// - Storyboards and XIBs become `.storyboardc` folders and `.nib` files.
 ///
 /// Catalogs are picked up from the product's root (the `resources` in xtool.yml) and from
 /// SwiftPM resource bundles (`<Package>_<Target>.bundle`). Catalogs of the product's own
@@ -57,15 +59,19 @@ struct ResourceCompiler: Sendable {
             }
         }
 
-        // Storyboards: `.storyboard` → `.storyboardc`, like ibtool. The planner only lets
-        // through storyboards that xtool compiles like Xcode.
-        for storyboard in Self.find(in: productDir, extensions: ["storyboard"]) {
-            do {
-                try StoryboardCompiler.compileStoryboard(at: storyboard, into: storyboard.deletingLastPathComponent())
-            } catch {
-                warn("could not compile storyboard \(storyboard.lastPathComponent) for \(product.product): \(error)")
+        // Storyboards and XIBs: `.storyboard` → `.storyboardc` and `.xib` → `.nib`, like ibtool. The
+        // planner only lets through those that xtool compiles like Xcode.
+        for directory in bundles + [productDir] {
+            for source in Self.find(in: directory, extensions: ["storyboard", "xib"]) {
+                do {
+                    try InterfaceDocument.compile(
+                        source, into: source.deletingLastPathComponent(), module: module(ofResourcesIn: directory)
+                    )
+                } catch {
+                    warn("could not compile \(source.lastPathComponent) for \(product.product): \(error)")
+                }
+                try? fileManager.removeItem(at: source)
             }
-            try? fileManager.removeItem(at: storyboard)
         }
 
         var infoPlistAdditions: [String: any Sendable] = [:]

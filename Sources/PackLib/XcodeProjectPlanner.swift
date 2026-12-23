@@ -512,10 +512,10 @@ public struct XcodeProjectPlanner: Sendable {
         return count
     }
 
-    /// Why xtool can't compile a storyboard like Xcode, or nil if it can.
-    func storyboardProblem(_ url: URL) -> String? {
+    /// Why xtool can't compile a storyboard or XIB like Xcode, or nil if it can.
+    func interfaceProblem(_ url: URL) -> String? {
         do {
-            _ = try StoryboardCompiler(contentsOf: url).compile()
+            _ = try InterfaceDocument.compile(url)
             return nil
         } catch {
             return "\(error)"
@@ -852,8 +852,7 @@ extension XcodeProjectPlanner {
             if !families.isEmpty { plist["UIDeviceFamily"] = families }
         }
 
-        // xtool compiles a subset of storyboards (launch screens built from views, colors and
-        // constraints). A launch screen storyboard that isn't there would show a black screen,
+        // xtool refuses storyboards with something it can't compile like Xcode. A launch screen storyboard that isn't there would show a black screen,
         // so for the others fall back to a plain launch screen.
         for key in ["UILaunchStoryboardName", "UIMainStoryboardFile", "UILaunchStoryboardName~ipad",
                     "UIMainStoryboardFile~ipad", "UILaunchStoryboardName~iphone", "UIMainStoryboardFile~iphone"] {
@@ -861,7 +860,7 @@ extension XcodeProjectPlanner {
             if !name.isEmpty {
                 let storyboards = module.target.resources.map(\.source).filter { $0.lastPathComponent == "\(name).storyboard" }
                 guard storyboards.isEmpty else {
-                    let problems = storyboards.compactMap(storyboardProblem)
+                    let problems = storyboards.compactMap(interfaceProblem)
                     if problems.isEmpty { continue }
                     warn("""
                     '\(module.target.name)' uses the storyboard '\(name)' (\(key)), which xtool can't compile yet \
@@ -965,14 +964,14 @@ extension XcodeProjectPlanner {
         for resource in module.target.resources {
             let ext = resource.source.pathExtension.lowercased()
             switch ext {
-            case "storyboard":
-                // A storyboard that a Run Script phase writes is checked when it's compiled.
+            case "storyboard", "xib":
+                // What a Run Script phase writes is checked when it's compiled.
                 if !generated.contains(resource.source.standardizedFileURL.path),
-                   let problem = storyboardProblem(resource.source) {
-                    warn("Skipping storyboard \(resource.source.lastPathComponent) of '\(module.target.name)': \(problem).")
+                   let problem = interfaceProblem(resource.source) {
+                    warn("Skipping \(ext == "xib" ? "XIB" : "storyboard") \(resource.source.lastPathComponent) of '\(module.target.name)': \(problem).")
                     continue
                 }
-            case "xib", "xcmappingmodel", "mlmodel", "mlpackage",
+            case "xcmappingmodel", "mlmodel", "mlpackage",
                  "intentdefinition", "rcproject", "metal":
                 skipped[ext, default: []].append(resource.source.lastPathComponent)
                 continue
@@ -1004,7 +1003,6 @@ extension XcodeProjectPlanner {
         }
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
-            case "xib": "XIBs aren't compiled yet"
             case "xcmappingmodel": "Core Data mapping models aren't compiled yet"
             case "metal": "Metal shaders need Apple's Metal compiler"
             default: "xtool can't compile .\(ext) files yet"

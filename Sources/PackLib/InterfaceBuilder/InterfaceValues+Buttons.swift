@@ -15,10 +15,11 @@ extension InterfaceValues {
     func button(_ reader: ElementReader) throws -> Values {
         var values: Values = []
         // ibtool ignores configurations with a style it doesn't know.
-        let configuration = reader.child("buttonConfiguration", key: "configuration")
-            .flatMap { Self.buttonStyles[$0.attributes["style"] ?? "plain"] == nil ? nil : $0 }
+        let configurationElement = reader.child("buttonConfiguration", key: "configuration")
+        let configuration = configurationElement.flatMap { Self.buttonStyles[$0.attributes["style"] ?? "plain"] == nil ? nil : $0
+        }
         let states = reader.all("state")
-        if configuration == nil { try values += statefulContent(states) }
+        if configurationElement == nil { try values += statefulContent(states) }
         let lineBreakMode = try reader.value("lineBreakMode", in: Self.lineBreakModes, default: 5)
         if lineBreakMode != 5 { values.append(("UILineBreakMode", .integer(Int64(lineBreakMode)))) }
         if try reader.bool("reversesTitleShadowWhenHighlighted", default: false) {

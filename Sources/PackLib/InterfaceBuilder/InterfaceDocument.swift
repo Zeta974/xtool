@@ -57,6 +57,40 @@ struct InterfaceDocument {
     }
 }
 
+extension InterfaceDocument {
+    /// The compiled files of a `.storyboard` or `.xib`, by path next to it.
+    @discardableResult
+    static func compile(_ source: URL, module: String? = nil) throws -> [String: Data] {
+        let document = try InterfaceDocument(contentsOf: source, module: module)
+        let name = source.deletingPathExtension().lastPathComponent
+        switch document.kind {
+        case .storyboard:
+            let files = try StoryboardCompiler(document: document).compile()
+            return Dictionary(uniqueKeysWithValues: files.map { ("\(name).storyboardc/\($0.key)", $0.value) })
+        case .xib:
+            return ["\(name).nib": try XIBCompiler(document: document).compile()]
+        }
+    }
+
+    /// Compiles `source` into `<Name>.storyboardc` or `<Name>.nib` inside `directory`.
+    static func compile(_ source: URL, into directory: URL, module: String? = nil) throws {
+        let files = try compile(source, module: module)
+        // Scenes that are gone now.
+        let name = source.deletingPathExtension().lastPathComponent
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("\(name).storyboardc"))
+        try write(files, to: directory)
+    }
+
+    /// Writes files by their paths inside `directory`.
+    static func write(_ files: [String: Data], to directory: URL) throws {
+        for (path, data) in files {
+            let url = directory.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
+    }
+}
+
 /// Named colors defined in the document's `<resources>`.
 struct Resources {
     var namedColors: [String: CoreDataModel.Element] = [:]
