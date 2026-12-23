@@ -207,24 +207,25 @@ for count in (3, 6, 12, 20, 32, 64, 128, 250):
     png(os.path.join(root, 'T.imageset', 't.png'), 256, 256, lambda x, y: colors[(x // 5 + y // 3 * 7) % count])
     catalog(f'ties-{count}', {'T.imageset': {"images": [{"idiom": "universal", "filename": "t.png"}]}})
 
-# How images are divided over several atlases: random shapes, the same shape many times, and long
-# ones.
+# How images are divided over several atlases, at each scale: random shapes, the same shape many
+# times, and long ones.
 def shapes(count, low, high, thin=False):
     side = lambda: round(math.exp(pick.uniform(math.log(low), math.log(high))))
     return [(side(), max(1, side() // 8) if thin else side()) for _ in range(count)]
 
 
-groups = {f'random-{high}-{number}': shapes(60, low, high) for low, high in ((3, 30), (3, 60), (10, 60), (30, 60), (5, 90),
-                                                                         (30, 120), (60, 130)) for number in range(3)}
+groups = {f'random-{low}-{high}-{number}': shapes(60, low, high) for number in range(3)
+          for low, high in ((3, 30), (3, 60), (10, 60), (30, 60), (5, 90), (30, 120), (60, 130))}
 groups |= {f'thin-{number}': shapes(60, 8, 200, thin=True) for number in range(3)}
 groups |= {f'same-{w}x{h}': [(w, h)] * count for w, h, count in (
     (10, 10, 400), (16, 16, 160), (20, 20, 100), (31, 31, 50), (32, 32, 50), (33, 33, 50), (45, 45, 30), (64, 64, 20),
     (90, 90, 8), (96, 96, 8), (100, 20, 30), (20, 100, 30), (12, 80, 40))}
 groups |= {f'pair-{w}x{h}': [(w, h), (12, 10)] for w, h in (
-    (131, 131), (133, 133), (134, 134), (135, 135), (136, 136), (200, 90), (300, 20), (20, 300), (1000, 5), (600, 30),
+    *((side, side) for side in (131, 133, 134, 135, 136, 180, 186, 189, 190, 191, 192, 210, 225, 231, 232, 233, 234, 240)),
+    (200, 90), (300, 20), (20, 300), (1000, 5), (600, 30),
     (18000, 1), (3, 3), (1, 1))}
 for name, sizes in groups.items():
-    catalog('group-' + name, {f'S{w}x{h}n{n}.imageset': images({}, pixels=(w, h)) for n, (w, h) in enumerate(sizes)})
+    catalog('group-' + name, {f'S{w}x{h}n{n}.imageset': images(*scales, pixels=(w, h)) for n, (w, h) in enumerate(sizes)})
 
 # Which images share an atlas
 kinds = {'plain': {}, 'dark': DARK, 'pad': {"idiom": "ipad"}, 'phone': {"idiom": "iphone"}, 'french': {"locale": "fr"},
