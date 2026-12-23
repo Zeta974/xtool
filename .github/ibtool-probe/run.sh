@@ -8,7 +8,7 @@ mkdir -p "$out/compiled" "$out/log"
 # 1. Compile every document as Xcode does (some twice: is the output deterministic?), and print
 #    the partial Info.plist and messages. PROBE names the folders; the results of `storyboards`,
 #    `controls`, `screens` and `localized` are already known. `base` stands for those of all three with
-#    texts, as the documents in a Base.lproj, whose texts can be translated.
+#    texts, as the documents in a Base.lproj, whose texts can be translated (run at 4f42f2b).
 compile() {
   document=$1 out=$2
   name=$(basename "${document%.*}")
@@ -39,7 +39,7 @@ compile() {
   done > "$out/log/$name.txt"
 }
 export -f compile
-for folder in ${PROBE:-base}; do
+for folder in ${PROBE:-rest}; do
   if [ "$folder" = base ]; then
     base=${RUNNER_TEMP:-/tmp}/base/Base.lproj
     mkdir -p "$base"
@@ -80,4 +80,13 @@ done
 python3 -c 'import random; r=random.Random(7); print("\n".join("UIKey%s%d" % ("".join(r.choice("ABCDEFGHabcdefgh") for _ in range(r.randrange(0, 30))), i) for i in range(700)))' \
   > "$out/synthetic-keys.txt"
 "$out/setorder" "$out/synthetic-keys.txt" > "$out/synthetic.setorder.txt" 2>&1
+# 3. Measure text in a simulator, where ibtool lays out text views.
+if xcrun --sdk iphonesimulator clang -fobjc-arc -target "$(uname -m)-apple-ios18.0-simulator" -framework UIKit -framework Foundation "$here/widths.m" -o "$out/widths"; then
+  device=$(xcrun simctl list devices available | grep -m 1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')
+  xcrun simctl boot "$device"
+  perl -e 'alarm 600; exec @ARGV' xcrun simctl bootstatus "$device" -b > /dev/null
+  perl -e 'alarm 600; exec @ARGV' xcrun simctl spawn "$device" "$out/widths" > "$out/widths.txt" 2> "$out/widths.log"
+  xcrun simctl shutdown "$device"
+  wc -l "$out/widths.txt"
+fi
 ls -la "$out"
