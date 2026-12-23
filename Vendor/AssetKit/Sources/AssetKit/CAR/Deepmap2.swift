@@ -107,11 +107,9 @@ enum Deepmap2 {
         let count = pixels.count / 4
         // Every reference is far smaller than a piece; how larger ones are cut isn't known.
         guard count * (separateAlpha ? 2 : 1) <= pieceLimit else { return nil }
-        // actool lists the colors in the order of some hash table, which isn't worked out.
-        var indices: [UInt32: UInt8] = [:]
-        var colors: [UInt8] = []
-        var alpha: [UInt8] = [], indexed: [UInt8] = []
-        indexed.reserveCapacity(count)
+        var alpha: [UInt8] = [], colorOfPixel: [UInt32] = []
+        var colors: Set<UInt32> = []
+        colorOfPixel.reserveCapacity(count)
         for pixel in 0..<count {
             let bytes = pixels[pixel * 4..<pixel * 4 + 4]
             var color = bytes.reversed().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
@@ -119,24 +117,26 @@ enum Deepmap2 {
                 alpha.append(UInt8(color >> 24))
                 color &= 0xFF_FFFF
             }
-            if let index = indices[color] {
-                indexed.append(index)
-            } else {
-                guard indices.count < 256 else { return nil }
-                let index = UInt8(indices.count)
-                indices[color] = index
-                colors += (0..<4).map { UInt8(color >> ($0 * 8) & 0xFF) }
-                indexed.append(index)
-            }
+            if colors.insert(color).inserted, colors.count > 256 { return nil }
+            colorOfPixel.append(color)
         }
+        // actool lists the colors by hash: their bytes xored together. How it orders several
+        // colors with one hash isn't worked out; by value is right for every image with few colors.
+        let sorted = colors.sorted { (hash($0), $0) < (hash($1), $1) }
+        let indices = Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, UInt8($0)) })
+        let indexed = colorOfPixel.map { indices[$0]! }
         guard let compressed = compress(alpha + indexed) else { return nil }
         var w = ByteWriter()
         w.writeLE(UInt16(indices.count))
         w.writeLE(UInt16(separateAlpha ? 3 : 4))
-        w.write(colors)
+        for color in sorted { w.writeLE(color) }
         w.writeLE(UInt32(compressed.count))
         w.write(compressed)
         return Form(method: 4, rows: height, content: [UInt8](w.data))
+    }
+
+    private static func hash(_ color: UInt32) -> UInt8 {
+        UInt8(truncatingIfNeeded: color ^ color >> 8 ^ color >> 16 ^ color >> 24)
     }
 
     private static func pieces(
