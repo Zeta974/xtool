@@ -4,6 +4,8 @@
 #   key-*    the attributes listed in the key format for one feature at a time, and combined
 #   atlas-*  how small images are packed together
 #   large-*  how images over 4 MB are cut
+#   ties-*   the order of palette colors whose bytes have the same xor
+#   again-*  whether actool gives the same file twice
 # The workflow leaves *.car and *.png out of extra.zip, so results are renamed to *.compiled.
 # Usage: xcode-extra.py <CatalogKeysProbe folder> <output folder>
 import concurrent.futures, itertools, json, os, random, string, struct, subprocess, sys, zlib
@@ -194,6 +196,16 @@ for name, channels, pixel in (('gray', 1, lambda x, y: ((x + y) & 255,)),
     root = os.path.join(out, 'large-' + name + '.xcassets')
     png(os.path.join(root, 'L.imageset', 'l.png'), 1500, 1200, pixel, channels)
     catalog('large-' + name, {'L.imageset': {"images": [{"idiom": "universal", "filename": "l.png"}]}})
+
+# Palettes: blue is red xor green, so every color has the same hash
+for count in (3, 6, 12, 20, 32, 64, 128, 250):
+    colors = [(r, g, r ^ g, 255) for r, g in pick.sample([(r, g) for r in range(256) for g in range(256)], count)]
+    root = os.path.join(out, f'ties-{count}.xcassets')
+    png(os.path.join(root, 'T.imageset', 't.png'), 256, 256, lambda x, y: colors[(x // 5 + y // 3 * 7) % count])
+    catalog(f'ties-{count}', {'T.imageset': {"images": [{"idiom": "universal", "filename": "t.png"}]}})
+
+for number in (1, 2):
+    catalog(f'again-{number}', {f'Asset{n}.colorset': PLAIN for n in range(60)})
 
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     list(pool.map(lambda job: actool(*job), jobs))
