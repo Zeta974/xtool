@@ -245,20 +245,32 @@ struct OptimizedModelWriter {
             records.append(try collect(index, starts: starts, searchKeys: searchKeys))
         }
         // The predicates of fetch requests come last in the data.
-        var allRequests = try requestNames.map { try fetchRequest(requests[$0]!, flags: 326) }
-        for entity in entities {
-            for property in entity.properties where property.property.kind == .fetchedProperty
-                && entities[property.owner].name == entity.name {
+        fetchRequests = try requestNames.map { try fetchRequest(requests[$0]!, flags: 326) } + fetchedPropertyRequests()
+        return try file(
+            records: records, starts: starts, requestCount: requestNames.count,
+            configurations: configurations.map { ($0.name, try $0.members?.map(index(ofEntity:)) ?? Array(entities.indices)) }
+        )
+    }
+
+    private mutating func fetchedPropertyRequests() throws -> [FetchRequestRecord] {
+        var records: [FetchRequestRecord] = []
+        for (index, entity) in entities.enumerated() {
+            for property in entity.properties where property.property.kind == .fetchedProperty && property.owner == index {
                 guard let request = property.property.fetchRequest else {
                     throw CoreDataModelCompiler.ModelError(
                         description: "fetched property '\(property.name)' has no fetch request"
                     )
                 }
-                allRequests.append(try fetchRequest(request, flags: 70))
+                records.append(try fetchRequest(request, flags: 70))
             }
         }
-        fetchRequests = allRequests
+        return records
+    }
 
+    /// Puts the collected blocks together. `requestCount` leaves out the requests of fetched properties.
+    private mutating func file(
+        records: [EntityRecord], starts: [Int], requestCount: Int, configurations: [(name: Int, members: [Int])]
+    ) throws -> Data {
         var file = OptimizedModelData()
         file.raw(Data("momv2$srsraori55717101jhus-[6910aathnnhi86786714[-;uadmiraenv143".utf8))
         let header = file.count
@@ -301,12 +313,12 @@ struct OptimizedModelWriter {
         let isConstrained = entities.contains { !$0.entity.uniquenessConstraints.isEmpty }
         file.int(isConstrained ? 15 : 7)
         file.int(entities.count)
-        file.int(requestNames.count)
-        for index in requestNames.indices { file.long(Int64(index)) }
+        file.int(requestCount)
+        for index in 0..<requestCount { file.long(Int64(index)) }
         file.int(configurations.count)
         for configuration in configurations {
             file.int(configuration.name)
-            file.array(try configuration.members?.map { try index(ofEntity: $0) } ?? Array(entities.indices))
+            file.array(configuration.members)
         }
         for value: Int64 in [0, 0, 1, 1] { file.long(value) }
         for _ in entities { file.long(0) }
@@ -318,7 +330,7 @@ struct OptimizedModelWriter {
             modelStart, entitiesStart, entities.count, propertiesStart, properties.count,
         ] + counts + [
             tablesStart, tables.count, dataStart, data.values.count, utf16Start, utf16.values.count,
-            asciiStart, ascii.values.count, requestsStart, fetchRequests.count, requestNames.count,
+            asciiStart, ascii.values.count, requestsStart, fetchRequests.count, requestCount,
             indexes.count, indexes.reduce(0) { $0 + $1.elements.count },
         ]
         file.replaceInts(values, at: header)
@@ -564,8 +576,11 @@ struct OptimizedModelWriter {
         return value.map { [.int(1), $0] } ?? [.int(0)]
     }
 
-    // MARK: - Writing
+}
 
+// MARK: - Writing
+
+extension OptimizedModelWriter {
     private func write(_ record: PropertyRecord, to file: inout OptimizedModelData) {
         let start = file.count
         for value in [
@@ -581,17 +596,7 @@ struct OptimizedModelWriter {
         if hasExtras {
             file.int(record.renamingIdentifier == nil ? 0 : 1)
             file.int(record.renamingIdentifier ?? 0)
-        }
-        if hasExtras, record.limits == nil {
-            for _ in 0..<4 { file.int(0) }
-        }
-        if let limits = record.limits {
-            for limit in [limits.minimum, limits.maximum] {
-                switch limit {
-                case .integer(let value): file.long(value)
-                case .double(let value): file.long(Int64(bitPattern: value.bitPattern))
-                }
-            }
+            write(record.limits, to: &file)
         }
         file.int(record.userInfo)
         file.int(record.position)
@@ -604,6 +609,19 @@ struct OptimizedModelWriter {
         }
         file.align(4)
         file.replaceInts([file.count - start], at: start)
+    }
+
+    private func write(_ limits: (minimum: Limit, maximum: Limit)?, to file: inout OptimizedModelData) {
+        guard let limits else {
+            for _ in 0..<4 { file.int(0) }
+            return
+        }
+        for limit in [limits.minimum, limits.maximum] {
+            switch limit {
+            case .integer(let value): file.long(value)
+            case .double(let value): file.long(Int64(bitPattern: value.bitPattern))
+            }
+        }
     }
 
     private func flags(of index: Int) -> Int {
@@ -626,7 +644,10 @@ struct OptimizedModelWriter {
     private func ranges(of entity: Entity) -> [(location: Int, length: Int)] {
         let counts = Property.Group.allCases.map { group in entity.properties.filter { $0.group == group }.count }
         func range(_ groups: ClosedRange<Property.Group>) -> (location: Int, length: Int) {
-            (counts[..<groups.lowerBound.rawValue].reduce(0, +), counts[groups.lowerBound.rawValue...groups.upperBound.rawValue].reduce(0, +))
+            (
+                counts[..<groups.lowerBound.rawValue].reduce(0, +),
+                counts[groups.lowerBound.rawValue...groups.upperBound.rawValue].reduce(0, +)
+            )
         }
         func range(_ group: Property.Group) -> (location: Int, length: Int) { range(group...group) }
         return [

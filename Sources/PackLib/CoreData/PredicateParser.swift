@@ -383,23 +383,28 @@ struct PredicateParser {
             position += 1
             return Expression(value: builder.variable(value: name(variable)))
         case .word(let word, let isEscaped):
-            if !isEscaped, let expression = try keyword(word) { return expression }
-            if next == .symbol("("), tokens.dropFirst(position + 1).first == .symbol(")"), word == "now" {
-                position += 2
-                return Expression(value: builder.function("now", []))
-            }
-            if skip(":") {
-                try expect("(")
-                let argument = try expression()
-                // Functions with several arguments have other names than `name:`.
-                try expect(")")
-                return Expression(value: builder.function(word + ":", [argument.value]))
-            }
-            guard next != .symbol("(") else { throw unsupported }
-            return keyPath(word)
+            return try name(word, isEscaped: isEscaped)
         case .symbol:
             throw unsupported
         }
+    }
+
+    /// What starts with a word: a keyword, a function call or a key.
+    private mutating func name(_ word: String, isEscaped: Bool) throws -> Expression {
+        if !isEscaped, let expression = try keyword(word) { return expression }
+        if next == .symbol("("), tokens.dropFirst(position + 1).first == .symbol(")"), word == "now" {
+            position += 2
+            return Expression(value: builder.function("now", []))
+        }
+        if skip(":") {
+            try expect("(")
+            let argument = try expression()
+            // Functions with several arguments have other names than `name:`.
+            try expect(")")
+            return Expression(value: builder.function(word + ":", [argument.value]))
+        }
+        guard next != .symbol("(") else { throw unsupported }
+        return keyPath(word)
     }
 
     private mutating func keyword(_ word: String) throws -> Expression? {

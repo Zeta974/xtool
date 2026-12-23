@@ -158,7 +158,7 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
                     expressionNumber += 1
                     let name = "expression\(expressionNumber)"
                     let type = Self.attributeTypes[element.attributes["expressionType"] ?? ""]?.code ?? 0
-                    fields = [("NSPropertyName", .string(name)), ("NSIndexedProperty", .object(ArchiveObject("NSExpressionDescription", [
+                    let property = ArchiveObject("NSExpressionDescription", [
                         ("_P", .inline(.integer(247))),
                         ("NSIsOptional", .inline(.bool(true))),
                         ("NSIsReadOnly", .inline(.bool(true))),
@@ -167,7 +167,8 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
                         ("NSRenamingIdentifier", .string(name)),
                         ("NSExpression", try derivation(expression)),
                         ("NSExpressionType", .inline(int32(type))),
-                    ])))]
+                    ])
+                    fields = [("NSPropertyName", .string(name)), ("NSIndexedProperty", .object(property))]
                 }
                 fields += [
                     ("NSFetchIndexElementType", .inline(int32(element.attributes["type"] == "RTree" ? 1 : 0))),
