@@ -41,7 +41,7 @@ struct InstallCommand: AsyncParsableCommand {
         } else {
             let signing = try await SigningTeam.resolve(try AuthToken.saved(), requested: teamOptions.team)
             await signing.warnAboutPaidEntitlements(in: URL(fileURLWithPath: path))
-            identity = .developerServices(try signing.token.authData())
+            identity = .developerServices(signing.token.authData())
         }
 
         let client = try await connectionOptions.client()
