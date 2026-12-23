@@ -44,6 +44,9 @@ struct CodesignTool: EmulatedTool {
             isDirectory: true,
         )
         let path = URL(fileURLWithPath: options.path, relativeTo: directory).standardizedFileURL
+        // Frameworks can hold a static library (CocoaPods' Pods_<target>.framework). They're only
+        // linked, never embedded, and the signer reads Mach-O executables.
+        if Self.isStaticLibraryBundle(path) { return }
         let entitlements: Data?
         if let entitlementsPath = options.entitlements {
             let data = try Data(contentsOf: URL(fileURLWithPath: entitlementsPath, relativeTo: directory))
@@ -65,6 +68,17 @@ struct CodesignTool: EmulatedTool {
             deep: false,
             progress: { _ in }
         )
+    }
+
+    static func isStaticLibraryBundle(_ bundle: URL) -> Bool {
+        let info = bundle.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: info),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let name = plist["CFBundleExecutable"] as? String,
+              let file = try? FileHandle(forReadingFrom: bundle.appendingPathComponent(name))
+        else { return false }
+        defer { try? file.close() }
+        return (try? file.read(upToCount: 8)) == Data("!<arch>\n".utf8)
     }
 
     private struct Options: ParsableArguments {

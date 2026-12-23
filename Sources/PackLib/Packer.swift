@@ -167,18 +167,8 @@ public struct Packer: Sendable {
         }
     }
 
-    public func pack() async throws -> URL {
-        let assetCache = AssetCatalogCache(
-            directory: URL(fileURLWithPath: "xtool/.xtool-assets", isDirectory: true).absoluteURL
-        )
-        let resourceCompilers = plan.allProducts.map { ResourceCompiler(product: $0, assetCache: assetCache) }
-        let metalOutput = try TemporaryDirectory(name: "metal-output")
-        try await buildAndCompileResources(with: resourceCompilers, metalOutput: metalOutput.url)
-
-        let output = try TemporaryDirectory(name: "\(plan.app.product).app")
-
-        let outputURL = output.url
-
+    /// Where SwiftPM leaves what it builds.
+    public var binDirectory: URL {
         let binPath: String
         switch buildSettings.buildSystem {
         case .swiftPM:
@@ -187,13 +177,28 @@ public struct Packer: Sendable {
             let platformName = buildSettings.triple.contains("simulator") ? "iphonesimulator" : "iphoneos"
             binPath = "out/Products/\(buildSettings.configuration.swiftBuildValue)-\(platformName)"
         }
-        let binDir = URL(
+        return URL(
             fileURLWithPath: ".build/\(binPath)",
             isDirectory: true
         )
+    }
+
+    public func pack() async throws -> URL {
+        let assetCache = AssetCatalogCache(
+            directory: URL(fileURLWithPath: "xtool/.xtool-assets", isDirectory: true).absoluteURL
+        )
+        let resourceCompilers = (plan.frameworks + plan.allProducts).map { ResourceCompiler(product: $0, assetCache: assetCache) }
+        let metalOutput = try TemporaryDirectory(name: "metal-output")
+        try await buildAndCompileResources(with: resourceCompilers, metalOutput: metalOutput.url)
+
+        let output = try TemporaryDirectory(name: "\(plan.app.product).app")
+
+        let outputURL = output.url
+
+        let binDir = binDirectory
 
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for product in plan.allProducts {
+            for product in plan.allProducts + plan.frameworks {
                 try pack(
                     product: product,
                     binDir: binDir,
@@ -334,7 +339,9 @@ public struct Packer: Sendable {
             }
         }
         group.addTask {
-            try await packFile(srcName: product.targetName, dstName: product.product)
+            // A framework's binary is its dynamic library product.
+            let binary = product.type == .framework ? "lib\(product.product).dylib" : product.targetName
+            try await packFile(srcName: binary, dstName: product.product)
         }
         group.addTask {
             let info = Packer.bundleInfoPlist(
@@ -377,7 +384,7 @@ public struct Packer: Sendable {
         if product.type == .application {
             info["UIRequiredDeviceCapabilities"] = ["arm64"]
             info["LSRequiresIPhoneOS"] = true
-        } else if info["UIRequiredDeviceCapabilities"] == nil {
+        } else if product.type == .appExtension && info["UIRequiredDeviceCapabilities"] == nil {
             info["UIRequiredDeviceCapabilities"] = ["arm64"]
         }
         info["CFBundleSupportedPlatforms"] = cfBundleSupportedPlatforms(for: triple)
@@ -502,6 +509,7 @@ extension Plan.Product {
             ]),
         ]
         """
+        case .framework: "[]"
         }
     }
 }

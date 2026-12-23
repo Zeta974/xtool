@@ -260,6 +260,7 @@ struct PackOperation {
         let bundle = try await packer.pack()
         if let runScripts, var context = scriptContext {
             context.appBundle = bundle.absoluteURL
+            context.compiledModulesDirectory = packer.binDirectory.absoluteURL
             try await runScripts.0.run(.afterCompile, context: context)
         }
 
@@ -291,8 +292,8 @@ struct PackOperation {
 }
 
 extension PackOperation {
-    /// The running xtool executable, which build scripts reach through the `xcrun` and
-    /// `PlistBuddy` stand-ins.
+    /// The running xtool executable, which build scripts reach through the `xcrun`,
+    /// `PlistBuddy` and `ditto` stand-ins.
     static func xtoolExecutable() -> URL? {
         if let url = Bundle.main.executableURL, FileManager.default.isExecutableFile(atPath: url.path) {
             return url
