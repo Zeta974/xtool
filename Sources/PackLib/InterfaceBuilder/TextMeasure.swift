@@ -43,9 +43,12 @@ enum TextMeasure {
         ("Menlo", 1.16406), ("AvenirNext", 1.366),
     ]
 
+    /// Helvetica stands in for fonts the simulator doesn't have.
+    private static func drawnName(_ font: FontValue) -> String { font.kind == .missing ? "Helvetica" : font.name }
+
     static func lineHeight(of font: FontValue) -> Double {
         if case .textStyle = font.kind, let height = styleHeights[font.nominalSize] { return height }
-        let family = familyHeights.first { font.name.hasPrefix($0.prefix) }
+        let family = familyHeights.first { drawnName(font).hasPrefix($0.prefix) }
         return font.nominalSize * (family?.height ?? 1.193359375)
     }
 
@@ -158,7 +161,7 @@ enum TextMeasure {
             design = Self.interpolate(Self.designs, at: size)
             tracking = Self.interpolate(Self.trackings, at: size)
             // The styles of a family have widths of their own, but are closer to it than to the system font.
-            other = SystemFontMetrics.otherFonts.first { font.name.hasPrefix($0.family) }
+            other = SystemFontMetrics.otherFonts.first { TextMeasure.drawnName(font).hasPrefix($0.family) }
         }
 
         func width(of character: Character, before next: Character?) -> Double {

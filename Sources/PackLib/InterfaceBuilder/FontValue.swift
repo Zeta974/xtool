@@ -11,6 +11,8 @@ struct FontValue: Hashable {
         case italicSystem
         case textStyle(String)
         case named
+        /// A font the simulator doesn't have, such as one of the app.
+        case missing
     }
 
     var kind: Kind
@@ -65,10 +67,8 @@ struct FontValue: Hashable {
             }
             self = .system(weight, size: size)
         case nil:
-            guard let name = element.attributes["name"], let traits = SystemFonts.traits[name] else {
-                throw StoryboardError.unsupported("the font \(element.attributes["name"] ?? "none"), which isn't part of iOS")
-            }
-            self = FontValue(kind: .named, name: name, pointSize: size, traits: traits, archivedSize: size, nominalSize: size)
+            guard let name = element.attributes["name"] else { throw StoryboardError.unsupported("a font without a name") }
+            self = .named(name, size: size)
         case let name?: throw StoryboardError.unsupported("the font \(name)")
         }
     }
@@ -100,6 +100,14 @@ struct FontValue: Hashable {
         self.traits = traits
         self.archivedSize = archivedSize
         self.nominalSize = nominalSize
+    }
+
+    private static func named(_ name: String, size: Double) -> FontValue {
+        let name = SystemFonts.replacements[name] ?? name
+        // UIKit knows nothing about a font it doesn't have, not even whether it's bold.
+        let traits = SystemFonts.traits[name]
+        return FontValue(kind: traits == nil ? .missing : .named, name: name, pointSize: size, traits: traits ?? 0,
+                         archivedSize: size, nominalSize: size)
     }
 
     private static func system(_ weight: (suffix: String, usage: String, traits: Int), size: Double) -> FontValue {
@@ -141,10 +149,7 @@ struct FontValue: Hashable {
         case nil:
             guard let fontName = attributes.string("name") else { throw StoryboardError.unsupported("a font without a name") }
             _ = attributes.string("family")
-            guard let fontTraits = SystemFonts.traits[fontName] else {
-                throw StoryboardError.unsupported("the font \(fontName), which isn't part of iOS")
-            }
-            (kind, name, traits) = (.named, fontName, fontTraits)
+            self = .named(fontName, size: size)
         case let type?:
             throw StoryboardError.unsupported("font type \(type)")
         }
@@ -162,12 +167,15 @@ extension NibObjectFactory {
                 values.append(("UIFontDescriptor", fontDescriptor(font)))
             }
             var isSystem = true
-            if case .named = font.kind { isSystem = false }
+            if [.named, .missing].contains(font.kind) { isSystem = false }
+            values.append(("UIFontPointSize", .double(font.pointSize ?? 0)))
+            if font.kind != .missing {
+                values += [
+                    ("UIFontTextStyleForScaling", .nil), ("UIFontPointSizeForScaling", .double(0)),
+                    ("UIFontMaximumPointSizeAfterScaling", .double(0)),
+                ]
+            }
             values += [
-                ("UIFontPointSize", .double(font.pointSize ?? 0)),
-                ("UIFontTextStyleForScaling", .nil),
-                ("UIFontPointSizeForScaling", .double(0)),
-                ("UIFontMaximumPointSizeAfterScaling", .double(0)),
                 ("UIFontTraits", .integer(Int64(font.traits))),
                 ("UISystemFont", .bool(isSystem)),
                 ("NSName", string(font.name)),
@@ -196,8 +204,8 @@ extension NibObjectFactory {
             entries = [string("NSCTFontTraitsAttribute"),
                        dictionary([string("NSCTFontSymbolicTrait"), number(integer: 1)]),
                        usage, string("CTFontObliqueUsage")]
-        case .named, .textStyle:
-            options = 0x8000_0000
+        case .named, .textStyle, .missing:
+            options = font.kind == .missing ? 0 : 0x8000_0000
             entries = [string("NSFontNameAttribute"), string(font.name)]
         }
         entries += [string("NSFontSizeAttribute"), number(font.pointSize ?? font.archivedSize)]

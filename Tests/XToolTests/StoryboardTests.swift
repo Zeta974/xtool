@@ -28,11 +28,8 @@ private func paths(_ name: String) -> (source: URL, reference: URL) {
 
 /// Storyboards xtool refuses rather than write something else than Xcode, and why.
 private let refused: [String: String] = [
-    "FT-allFonts": "fonts that aren't part of iOS",
     "IC05": "rendering modes of symbol configurations",
     "IC10-style": "symbol configurations with a font",
-    "LC09-MyBrand-Regular": "fonts of the app",
-    "LC10-MyBrand-Bold": "fonts of the app",
     "X04-adobeRGB": "Adobe RGB colors",
 ]
 
