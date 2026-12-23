@@ -24,6 +24,9 @@ on:
       runner:
         description: Mac runner (macos-26 is Apple silicon; macos-26-intel often starts sooner when arm64 Macs are short)
         default: macos-26-intel
+      fixture:
+        description: Build only this fixture, e.g. ColorProbe (empty for all without a reference)
+        default: ""
       rebuild:
         description: Build again even if a fixture already has a reference
         type: boolean
@@ -47,11 +50,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REBUILD: ${{ inputs.rebuild || false }}
+          ONLY: ${{ inputs.fixture }}
         run: |
           list=()
           for project in Tests/XToolTests/Fixtures/*/project.yml; do
             dir=$(dirname "$project")
             name=$(basename "$dir")
+            [ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || continue
             tree=$(git rev-parse "HEAD:$dir")
             tag="xcode-ref-$(echo "$name" | tr '[:upper:]' '[:lower:]')-${tree:0:12}-xcode$XCODE"
             if [ "$REBUILD" != "true" ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
