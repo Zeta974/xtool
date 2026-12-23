@@ -110,6 +110,17 @@ extension GitHubAPI {
         try await get("repos/\(link.owner)/\(link.name)")
     }
 
+    func repo(_ fullName: String) async throws -> GitHubRepo {
+        try await get("repos/\(fullName)")
+    }
+
+    /// The languages of a repo's default branch, the most used one first, with their share of the code.
+    func languages(_ repo: String) async throws -> [(name: String, share: Double)] {
+        let bytes: [String: Int] = try await get("repos/\(repo)/languages")
+        let total = Double(max(bytes.values.reduce(0, +), 1))
+        return bytes.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { ($0.key, Double($0.value) / total) }
+    }
+
     func searchRepos(_ text: String) async throws -> [GitHubRepo] {
         let result: GitHubRepoSearch = try await get("search/repositories", query: [
             URLQueryItem(name: "q", value: text),
@@ -143,7 +154,7 @@ extension GitHubAPI {
     func commits(_ repo: String, branch: String) async throws -> [GitHubCommitSummary] {
         try await get("repos/\(repo)/commits", query: [
             URLQueryItem(name: "sha", value: branch),
-            URLQueryItem(name: "per_page", value: "30"),
+            URLQueryItem(name: "per_page", value: "50"),
         ])
     }
 

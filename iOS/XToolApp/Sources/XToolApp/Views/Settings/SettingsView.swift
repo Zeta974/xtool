@@ -18,7 +18,7 @@ struct SettingsView: View {
                         LabeledContent {
                             Text(accountName)
                         } label: {
-                            Label("GitHub", systemImage: "person.crop.square")
+                            Label("GitHub", plain: .markGithub)
                         }
                     }
                     NavigationLink {
@@ -27,7 +27,7 @@ struct SettingsView: View {
                         LabeledContent {
                             Text(signerName)
                         } label: {
-                            Label("Signing accounts", systemImage: "person.badge.key")
+                            Label("Signing accounts", plain: .key)
                         }
                     }
                 }
@@ -39,7 +39,7 @@ struct SettingsView: View {
                         LabeledContent {
                             Text(devices.paired.isEmpty ? "" : "\(devices.paired.count)")
                         } label: {
-                            Label("Devices", systemImage: "iphone")
+                            Label("Devices", plain: .deviceMobile)
                         }
                     }
                 }
@@ -51,7 +51,7 @@ struct SettingsView: View {
                         LabeledContent {
                             Text(sdkStatus)
                         } label: {
-                            Label("SDK", systemImage: "shippingbox")
+                            Label { Text("SDK") } icon: { XcodeIcon() }
                         }
                     }
                     NavigationLink {
@@ -60,7 +60,7 @@ struct SettingsView: View {
                         LabeledContent {
                             Text(account.account?.team?.name ?? "")
                         } label: {
-                            Label("Signing and profiles", systemImage: "lock")
+                            Label("Signing and profiles", plain: .shieldLock)
                         }
                     }
                     Button {
@@ -70,24 +70,27 @@ struct SettingsView: View {
                         LabeledContent {
                             Text(cacheCleared ? String(localized: "Cleared") : (URLCache.shared.currentDiskUsage).byteCount)
                         } label: {
-                            Label("Clear downloaded data", systemImage: "internaldrive")
+                            Label("Clear downloaded data", plain: .trash)
                         }
                     }
+                    .foregroundStyle(Color.primary)
                 }
 
                 Section("App") {
                     Picker(selection: $appearance) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                     } label: {
-                        Label("Look", systemImage: "circle.lefthalf.filled")
+                        Label("Look", plain: .paintbrush)
                     }
                     Link(destination: URL(string: "https://github.com/xtool-org/xtool")!) {
-                        Label("xtool on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
+                        Label("xtool on GitHub", plain: .markGithub)
                     }
+                    .foregroundStyle(Color.primary)
                     LabeledContent("Version", value: version)
                 }
             }
             .navigationTitle("Settings")
+            .toolbarTitleDisplayMode(.inlineLarge)
         }
     }
 

@@ -41,6 +41,14 @@ together with the `.mobileprovision` files made for it. The app takes the profil
 profile doesn't cover its own, and loses entitlements that the profile doesn't have. In a terminal:
 `xtool install App.ipa --certificate cert.p12 --profile App.mobileprovision`.
 
+## Look
+
+Icons are GitHub's Octicons in their bold version, colors are GitHub's own (`Look/Primer.swift`, from
+@primer/primitives) and languages have their GitHub colors. Xcode's icon is loaded from the App Store.
+`Scripts/github-look.py` makes `Octicons.swift` and `LanguageColors.swift`; add an icon's name there to
+use another one. Filters and views are chosen with the buttons in `Look/Chips.swift`, which scroll
+sideways, instead of segmented controls.
+
 ## Certificate and pairing file at the first start
 
 `xtool dev` gives this app the certificate it signed it with and the pairing file of the iPhone, so that

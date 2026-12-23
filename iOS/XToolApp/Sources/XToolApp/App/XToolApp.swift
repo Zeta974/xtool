@@ -69,21 +69,27 @@ struct RootView: View {
         @Bindable var model = model
         @Bindable var install = model.install
         TabView(selection: $model.tab) {
-            Tab("Projects", systemImage: "folder", value: AppTab.projects) {
+            Tab(value: AppTab.projects) {
                 ProjectsView()
+            } label: {
+                Label("Projects", octicon: .repo, size: 22)
             }
-            Tab("Build", systemImage: "hammer", value: AppTab.build) {
+            Tab(value: AppTab.build) {
                 BuildView()
+            } label: {
+                Label("Build", octicon: .tools, size: 22)
             }
             .badge(model.build.isRunning ? 1 : 0)
-            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+            Tab(value: AppTab.settings) {
                 SettingsView()
+            } label: {
+                Label("Settings", octicon: .gear, size: 22)
             }
             Tab(value: AppTab.search, role: .search) {
                 SearchView()
             }
         }
-        .tint(.accentColor)
+        .tint(Primer.accent)
         .sheet(isPresented: $install.isPresented) {
             InstallView()
         }

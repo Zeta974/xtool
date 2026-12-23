@@ -12,7 +12,7 @@ struct SDKView: View {
         Form {
             if !controller.isAvailable {
                 Section {
-                    Label(SigningUnavailable.message, systemImage: "info.circle").font(.footnote)
+                    Label(verbatim: SigningUnavailable.message, octicon: .info).font(.footnote)
                 }
             } else {
                 installed
@@ -24,7 +24,7 @@ struct SDKView: View {
             }
             if let error = controller.error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
                 }
             }
         }

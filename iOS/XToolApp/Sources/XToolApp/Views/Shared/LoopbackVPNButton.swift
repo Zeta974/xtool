@@ -8,7 +8,7 @@ struct LoopbackVPNButton: View {
     @State private var isWorking = false
 
     var body: some View {
-        Button("Turn on LocalDevVPN", systemImage: "network") {
+        Button("Turn on LocalDevVPN", octicon: .shieldLock) {
             isWorking = true
             Task {
                 if await LoopbackVPN.turnOn() { await onReturn() } else { isMissing = true }

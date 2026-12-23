@@ -29,9 +29,9 @@ struct CertificatesSection: View {
                     Button("Remove", role: .destructive) { controller.remove(certificate) }
                 }
             }
-            Button("Add a certificate and profile", systemImage: "plus") { isPicking = true }
+            Button("Add a certificate and profile", octicon: .plus) { isPicking = true }
             if let error {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
             }
         } header: {
             Text("Without an Apple ID")
@@ -71,11 +71,11 @@ struct CertificatesSection: View {
                 Text(isExpired
                     ? "Expired \(certificate.expiresAt.relative)" : "Expires \(certificate.expiresAt.relative)")
                     .font(.caption)
-                    .foregroundStyle(isExpired ? Color.orange : .secondary)
+                    .foregroundStyle(isExpired ? Primer.attention : .secondary)
             }
             Spacer()
             if certificate.id == controller.selectedID {
-                Image(systemName: "checkmark").fontWeight(.semibold)
+                Image(octicon: .check).fontWeight(.semibold)
             }
         }
         .contentShape(.rect)

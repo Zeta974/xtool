@@ -36,11 +36,11 @@ struct SigningView: View {
         .overlay {
             if controller.account == nil {
                 ContentUnavailableView {
-                    Label("Not signed in", systemImage: "person.badge.key")
+                    Label("Not signed in", octicon: .key, size: 44)
                 } description: {
                     Text("Sign in with your Apple ID to see its certificates, app IDs, devices and profiles.")
                 } actions: {
-                    NavigationLink("Sign in") { AppleAccountView() }.buttonStyle(.borderedProminent)
+                    NavigationLink("Sign in") { AppleAccountView() }.primaryButton()
                 }
             } else if isLoading, overview == nil {
                 ProgressView()
@@ -80,17 +80,17 @@ struct SigningView: View {
 
     private var sharingSection: some View {
         Section {
-            Button("Import a certificate (.p12)", systemImage: "square.and.arrow.down") {
+            Button("Import a certificate (.p12)", octicon: .download) {
                 isPickingCertificate = true
             }
             .disabled(isImporting)
             if isImporting {
                 ProgressView()
             } else if let importError {
-                Label(importError, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(verbatim: importError, octicon: .alert).foregroundStyle(Primer.attention)
             } else if didImport {
-                Label("This app now signs with that certificate.", systemImage: "checkmark.circle")
-                    .foregroundStyle(.green)
+                Label("This app now signs with that certificate.", octicon: .checkCircle)
+                    .foregroundStyle(Primer.success)
             }
         } footer: {
             Text("""
@@ -147,7 +147,7 @@ struct SigningView: View {
                     if let date = asset.expiresAt {
                         Text(date < .now ? "Expired \(date.relative)" : "Expires \(date.relative)")
                             .font(.caption)
-                            .foregroundStyle(date < .now ? Color.orange : .secondary)
+                            .foregroundStyle(date < .now ? Primer.attention : .secondary)
                     }
                 }
             }

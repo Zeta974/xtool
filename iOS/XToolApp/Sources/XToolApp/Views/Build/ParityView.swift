@@ -11,8 +11,8 @@ struct ParityView: View {
     var body: some View {
         List {
             Section {
-                row(.xcode, title: "Xcode build", systemImage: "hammer.circle")
-                row(.xtool, title: "xtool build", systemImage: "wrench.and.screwdriver")
+                row(.xcode, title: "Xcode build") { XcodeIcon() }
+                row(.xtool, title: "xtool build") { IconTile(octicon: .terminal, color: Primer.neutralEmphasis) }
             } footer: {
                 Text("Each is an .ipa, or a .zip of the .app, from Files or a GitHub release of one of your projects.")
             }
@@ -34,7 +34,7 @@ struct ParityView: View {
 
             if let error = parity.error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
                 }
             }
             if let report = parity.report {
@@ -64,7 +64,9 @@ struct ParityView: View {
         .zip, UTType("com.apple.itunes.ipa"), UTType(filenameExtension: "ipa"),
     ].compactMap { $0 }
 
-    private func row(_ side: ParityController.Side, title: LocalizedStringKey, systemImage: String) -> some View {
+    private func row(
+        _ side: ParityController.Side, title: LocalizedStringKey, @ViewBuilder icon: () -> some View
+    ) -> some View {
         HStack {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
@@ -77,15 +79,15 @@ struct ParityView: View {
                     }
                 }
             } icon: {
-                Image(systemName: systemImage)
+                icon()
             }
             Spacer()
             Menu(parity.inputs[side] == nil ? "Choose" : "Change") {
-                Button("From Files", systemImage: "folder") {
+                Button("From Files", octicon: .fileDirectory) {
                     lastFileSide = side
                     pickingFileFor = side
                 }
-                Button("From a GitHub release", systemImage: "shippingbox") { pickingReleaseFor = side }
+                Button("From a GitHub release", octicon: .package) { pickingReleaseFor = side }
             }
             .disabled(parity.isWorking)
         }
@@ -113,10 +115,10 @@ private struct ReportSections: View {
                     Spacer()
                     StatusChip(
                         text: report.isIdentical ? "1:1" : "\(report.differenceCount) differences",
-                        color: report.isIdentical ? .green : .orange
+                        color: report.isIdentical ? Primer.success : Primer.attention
                     )
                 }
-                ProgressView(value: share).tint(report.isIdentical ? .green : .orange)
+                ProgressView(value: share).tint(report.isIdentical ? Primer.success : Primer.attention)
                 Text("\(report.matchingFiles) of \(report.totalFiles) files match in \(report.appName)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -141,8 +143,11 @@ private struct ReportSections: View {
 
         Section("No differences in") {
             ForEach(report.groups.filter(\.differences.isEmpty)) { group in
-                Label(group.name, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.primary, .green)
+                Label {
+                    Text(group.name)
+                } icon: {
+                    Image(octicon: .checkCircleFill).foregroundStyle(Primer.success)
+                }
             }
             ForEach(report.notes, id: \.self) { note in
                 Text(note).font(.footnote).foregroundStyle(.secondary)
@@ -195,11 +200,11 @@ private struct ReleasePicker: View {
             }
             .overlay {
                 if store.projects.isEmpty {
-                    ContentUnavailableView("Add a project first", systemImage: "folder")
+                    EmptyState("Add a project first", octicon: .fileDirectory)
                 } else if isLoading {
                     ProgressView()
                 } else if releasesWithApps.isEmpty, error == nil {
-                    ContentUnavailableView("No apps in its releases", systemImage: "shippingbox")
+                    EmptyState("No apps in its releases", octicon: .package)
                 }
             }
             .navigationTitle("GitHub release")

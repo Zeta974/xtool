@@ -32,12 +32,12 @@ struct DevicesView: View {
 
             if let error = controller.error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
                 }
             }
 
             Section {
-                Button("Pair without a cable", systemImage: "wifi") { isPairing = true }
+                Button("Pair without a cable", octicon: .broadcast) { isPairing = true }
                     .disabled(!controller.isAvailable)
             } header: {
                 Text("Add a device")
@@ -46,7 +46,7 @@ struct DevicesView: View {
             }
 
             Section {
-                Button("Add a pairing file", systemImage: "plus") { isImporting = true }
+                Button("Add a pairing file", octicon: .plus) { isImporting = true }
                     .disabled(!controller.isAvailable)
             } footer: {
                 Text("""
@@ -63,7 +63,7 @@ struct DevicesView: View {
             if controller.isSearching {
                 ProgressView()
             } else {
-                Button("Look again", systemImage: "arrow.clockwise") { Task { await controller.search() } }
+                Button("Look again", octicon: .sync) { Task { await controller.search() } }
                     .disabled(controller.paired.isEmpty)
             }
         }
@@ -95,7 +95,7 @@ struct DeviceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "iphone").font(.title2).foregroundStyle(.secondary)
+            Image(octicon: .deviceMobile, size: 24).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.name(of: device.udid))
                 Text(status).font(.caption).foregroundStyle(.secondary)
@@ -103,7 +103,7 @@ struct DeviceRow: View {
             Spacer()
             if controller.found[device.udid] != nil {
                 Circle()
-                    .fill(controller.found[device.udid]?.problem == nil ? Color.green : .orange)
+                    .fill(controller.found[device.udid]?.problem == nil ? Primer.success : Primer.attention)
                     .frame(width: 8, height: 8)
                     .accessibilityHidden(true)
             }
@@ -143,7 +143,7 @@ private struct DeviceView: View {
                     LabeledContent("Address", value: found.address)
                     LabeledContent("Found by", value: found.method)
                     if let problem = found.problem {
-                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(verbatim: problem, octicon: .alert).foregroundStyle(Primer.attention)
                     }
                     if found.needsVPN {
                         LoopbackVPNButton { await controller.search() }

@@ -14,7 +14,7 @@ struct InstallView: View {
             Form {
                 Section("App") {
                     if install.source != nil {
-                        Label(install.appName, systemImage: "app.badge")
+                        Label(verbatim: install.appName, octicon: .package)
                     }
                     Button(install.source == nil ? "Choose an .ipa file" : "Choose another file") {
                         isPickingFile = true
@@ -133,24 +133,24 @@ struct InstallView: View {
                 }
                 .padding(.vertical, 4)
                 if let hint = install.hint {
-                    Label(hint, systemImage: "hand.tap")
+                    Label(verbatim: hint, octicon: .info)
                 }
             } footer: {
                 Text("Keep xtool open and the device unlocked.")
             }
         case .installed(let bundleID):
             Section {
-                Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Installed", octicon: .checkCircleFill).foregroundStyle(Primer.success)
                 LabeledContent("Bundle ID", value: bundleID)
                 if !install.leftOut.isEmpty {
                     Label(
                         "Signed without these, which the profiles don't have: \(install.leftOut.joined(separator: ", "))",
-                        systemImage: "exclamationmark.triangle"
+                        octicon: .alert
                     )
                     .font(.footnote)
                 }
                 if let warning = install.warning {
-                    Label(warning, systemImage: "exclamationmark.triangle").font(.footnote)
+                    Label(verbatim: warning, octicon: .alert).font(.footnote)
                 }
             } footer: {
                 Text("""
@@ -160,8 +160,8 @@ struct InstallView: View {
             }
         case .failed(let message):
             Section {
-                Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                Label(verbatim: message, octicon: .alert)
+                    .foregroundStyle(Primer.attention)
                     .textSelection(.enabled)
             }
         }
@@ -182,7 +182,7 @@ struct InstallView: View {
                 } label: {
                     Text("Sign and install").frame(maxWidth: .infinity).fontWeight(.semibold)
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .disabled(install.source == nil || account.signer?.isReady != true || devices.selected == nil)
             }
         }

@@ -1,41 +1,6 @@
 import Dependencies
 import SwiftUI
 
-/// The Debug pane: the last build's log, the device's live console, or its crash logs.
-struct DebugView: View {
-    enum Source: String, CaseIterable, Identifiable {
-        case build, console, crashes
-        var id: Self { self }
-
-        var title: LocalizedStringKey {
-            switch self {
-            case .build: "Build log"
-            case .console: "Console"
-            case .crashes: "Crash logs"
-            }
-        }
-    }
-
-    @AppStorage("debug.source") private var source: Source = .console
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker("Source", selection: $source) {
-                ForEach(Source.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.top, 8)
-
-            switch source {
-            case .build: LogView()
-            case .console: ConsoleView()
-            case .crashes: CrashLogsView()
-            }
-        }
-    }
-}
-
 /// Which device to read from, for the console and crash logs.
 private struct DevicePicker: View {
     @Environment(DeviceController.self) private var devices
@@ -53,16 +18,17 @@ private struct DevicePicker: View {
 private struct NoDeviceView: View {
     var body: some View {
         ContentUnavailableView {
-            Label("No device", systemImage: "iphone.slash")
+            Label("No device", octicon: .deviceMobile, size: 44)
         } description: {
             Text("Pair this iPhone or another device to see its console and crash logs here.")
         } actions: {
-            NavigationLink("Add a device") { DevicesView() }.buttonStyle(.borderedProminent)
+            NavigationLink("Add a device") { DevicesView() }.primaryButton()
         }
     }
 }
 
-private struct ConsoleView: View {
+/// What the device logs, live
+struct ConsoleView: View {
     @Environment(ConsoleController.self) private var console
     @Environment(DeviceController.self) private var devices
     @State private var query = ""
@@ -93,9 +59,9 @@ private struct ConsoleView: View {
                 Button {
                     if console.isRunning { console.stop() } else { console.start(devices: devices) }
                 } label: {
-                    Image(systemName: console.isRunning ? "stop.fill" : "play.fill").frame(width: 20)
+                    Image(octicon: console.isRunning ? .squareFill : .play).frame(width: 20)
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .accessibilityLabel(console.isRunning ? "Stop" : "Start")
             }
             HStack {
@@ -103,12 +69,12 @@ private struct ConsoleView: View {
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Toggle("Follow", systemImage: "arrow.down.to.line", isOn: $follows)
+                Toggle(isOn: $follows) { Label("Follow", octicon: .moveToBottom) }
                     .toggleStyle(.button)
                     .labelStyle(.iconOnly)
-                Button("Clear", systemImage: "trash") { console.clear() }
+                Button("Clear", octicon: .trash) { console.clear() }
                     .labelStyle(.iconOnly)
-                ShareLink(item: console.text) { Image(systemName: "square.and.arrow.up") }
+                ShareLink(item: console.text) { Image(octicon: .share) }
                     .accessibilityLabel("Share console")
                     .disabled(console.lines.isEmpty)
             }
@@ -122,11 +88,11 @@ private struct ConsoleView: View {
             DevicePicker().pickerStyle(.inline)
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "iphone")
+                Image(octicon: .deviceMobile)
                 Text(devices.selected.map { devices.name(of: $0.udid) } ?? String(localized: "Choose a device"))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                Image(octicon: .chevronDown, size: 13)
             }
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
             .contentShape(.rect)
@@ -186,7 +152,7 @@ private struct ConsoleView: View {
     }
 }
 
-private struct CrashLogsView: View {
+struct CrashLogsView: View {
     @Environment(DeviceController.self) private var devices
     @Dependency(\.devices) private var client
     @State private var logs: [CrashLog] = []
@@ -227,7 +193,7 @@ private struct CrashLogsView: View {
                 if isLoading, logs.isEmpty {
                     ProgressView()
                 } else if hasLoaded, shown.isEmpty, error == nil {
-                    ContentUnavailableView("No crash logs", systemImage: "checkmark.seal")
+                    EmptyState("No crash logs", octicon: .verified)
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer, prompt: "App or file name")

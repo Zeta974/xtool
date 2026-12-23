@@ -111,16 +111,16 @@ struct SignInView: View {
                                 .font(.system(size: 40, weight: .bold, design: .monospaced))
                                 .textSelection(.enabled)
                             HStack {
-                                Button(copied ? "Copied" : "Copy code", systemImage: "doc.on.doc") {
+                                Button(copied ? "Copied" : "Copy code", octicon: .copy) {
                                     UIPasteboard.general.string = code.userCode
                                     copied = true
                                 }
                                 .buttonStyle(.bordered)
-                                Button("Open GitHub", systemImage: "safari") {
+                                Button("Open GitHub", octicon: .linkExternal) {
                                     UIPasteboard.general.string = code.userCode
                                     openURL(code.verificationURI)
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .primaryButton()
                             }
                             HStack(spacing: 8) {
                                 ProgressView()
@@ -130,7 +130,7 @@ struct SignInView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                     } else if let error {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
                         Button("Try again") { attempt += 1 }
                     } else {
                         HStack { ProgressView(); Text("Asking GitHub for a code…") }

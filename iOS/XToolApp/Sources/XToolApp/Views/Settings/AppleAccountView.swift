@@ -69,21 +69,21 @@ struct AppleAccountView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(account.appleID)
                                 if account.isExpired {
-                                    Text("Sign-in expired").font(.caption).foregroundStyle(.orange)
+                                    Text("Sign-in expired").font(.caption).foregroundStyle(Primer.attention)
                                 } else if let team = account.team {
                                     Text("\(team.name) · \(team.kind)").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
                             if account.id == controller.selectedID {
-                                Image(systemName: "checkmark").fontWeight(.semibold)
+                                Image(octicon: .check).fontWeight(.semibold)
                             }
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(account.id == controller.selectedID ? .isSelected : [])
-                    Button("Details", systemImage: "info.circle") {
+                    Button("Details", octicon: .info) {
                         controller.error = nil
                         shown = account.id
                     }
@@ -91,7 +91,7 @@ struct AppleAccountView: View {
                         .buttonStyle(.borderless)
                 }
             }
-            Button("Add an Apple ID", systemImage: "plus") {
+            Button("Add an Apple ID", octicon: .plus) {
                 controller.error = nil
                 isAdding = true
             }
@@ -176,7 +176,7 @@ private struct AppleAccountDetails: View {
                         }
                         Spacer()
                         if team.id == account.team?.id {
-                            Image(systemName: "checkmark").fontWeight(.semibold)
+                            Image(octicon: .check).fontWeight(.semibold)
                         }
                     }
                     .contentShape(.rect)
@@ -272,7 +272,7 @@ private struct ErrorSection: View {
     var body: some View {
         if let message {
             Section {
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(verbatim: message, octicon: .alert).foregroundStyle(Primer.attention)
             }
         }
     }

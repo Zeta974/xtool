@@ -22,17 +22,16 @@ struct LogView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Picker("Show", selection: $filter) {
-                    Text("All").tag(Filter.all)
-                    Text("Errors").tag(Filter.errors)
-                    Text("Warnings").tag(Filter.warnings)
+            HStack(spacing: 0) {
+                ChipBar {
+                    ChipMenu(title: "Show", selection: $filter, options: [
+                        ChipOption(.all, String(localized: "All lines")),
+                        ChipOption(.errors, String(localized: "Errors")),
+                        ChipOption(.warnings, String(localized: "Warnings")),
+                    ], octicon: .filter, neutral: .all)
                 }
-                .pickerStyle(.segmented)
-                shareMenu
+                shareMenu.padding(.trailing)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
 
             ScrollView([.vertical, .horizontal]) {
                 LazyVStack(alignment: .leading, spacing: 1) {
@@ -63,7 +62,7 @@ struct LogView: View {
 
     private var shareMenu: some View {
         ShareLink(item: build.log) {
-            Image(systemName: "square.and.arrow.up")
+            Image(octicon: .share)
         }
         .disabled(build.log.isEmpty)
         .accessibilityLabel("Share log")

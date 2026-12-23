@@ -1,47 +1,40 @@
 import SwiftUI
 
 struct BuildView: View {
-    enum Pane: Hashable { case build, debug, parity }
+    enum Pane: Hashable { case build, console, log, crashes, parity }
 
     @Environment(InstallController.self) private var install
-    @State private var section: Pane = .build
+    @State private var pane: Pane = .build
 
     var body: some View {
         NavigationStack {
             Group {
-                switch section {
-                case .build: BuildRunView(showLog: { section = .debug })
-                case .debug: DebugView()
+                switch pane {
+                case .build: BuildRunView(showLog: { pane = .log })
+                case .console: ConsoleView()
+                case .log: LogView()
+                case .crashes: CrashLogsView()
                 case .parity: ParityView()
                 }
             }
-            .navigationTitle(title)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Install an app", systemImage: "square.and.arrow.down.on.square") {
-                        install.present()
-                    }
+            .safeAreaBar(edge: .top) {
+                ChipBar {
+                    ChipPicker(selection: $pane, options: [
+                        ChipOption(.build, String(localized: "Build"), .tools),
+                        ChipOption(.console, String(localized: "Console"), .terminal),
+                        ChipOption(.log, String(localized: "Build log"), .log),
+                        ChipOption(.crashes, String(localized: "Crash logs"), .alert),
+                        ChipOption(.parity, String(localized: "Parity"), .gitCompare),
+                    ])
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Picker("View", selection: $section) {
-                        Text("Build").tag(Pane.build)
-                        Text("Debug").tag(Pane.debug)
-                        Text("Parity").tag(Pane.parity)
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                }
-                // The picker has its own glass: without this, iOS draws a second one around it.
-                .sharedBackgroundVisibility(.hidden)
             }
-        }
-    }
-
-    private var title: LocalizedStringKey {
-        switch section {
-        case .build: "Build"
-        case .debug: "Debug"
-        case .parity: "Parity"
+            .navigationTitle("Build")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Install an app", octicon: .download) { install.present() }
+                }
+            }
         }
     }
 }
@@ -61,10 +54,15 @@ private struct BuildRunView: View {
             if let project = build.project {
                 Section {
                     HStack(spacing: 12) {
-                        ProjectBadge(name: project.name, size: 32)
+                        Avatar(owner: project.owner, size: 38, isRound: false)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(project.name).font(.headline)
-                            Text(project.branch).font(.footnote).foregroundStyle(.secondary)
+                            HStack(spacing: 4) {
+                                Image(octicon: .gitBranch, size: 13)
+                                Text(project.branch).lineLimit(1).truncationMode(.middle)
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         }
                         Spacer()
                         projectMenu
@@ -79,7 +77,7 @@ private struct BuildRunView: View {
                     Section {
                         Label(
                             "This version of the app comes without the compilers, so it can't build.",
-                            systemImage: "hammer.circle"
+                            octicon: .tools
                         )
                         .font(.footnote)
                     }
@@ -88,7 +86,7 @@ private struct BuildRunView: View {
                         NavigationLink {
                             SDKView()
                         } label: {
-                            Label("Get the iOS SDK", systemImage: "square.and.arrow.down")
+                            Label { Text("Get the iOS SDK") } icon: { XcodeIcon() }
                         }
                     } footer: {
                         Text("Building needs Apple's iOS SDK, which comes with Xcode.")
@@ -107,7 +105,7 @@ private struct BuildRunView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
                             ProgressView(value: build.progress)
-                                .tint(build.succeeded == false ? .red : .accentColor)
+                                .tint(build.succeeded == false ? Primer.danger : Primer.success)
                             Text(statusLine)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
@@ -137,14 +135,14 @@ private struct BuildRunView: View {
 
                 if let app = build.app, !build.isRunning {
                     Section {
-                        Button("Install again", systemImage: "square.and.arrow.down.on.square") { installApp(app) }
+                        Button("Install again", octicon: .download) { installApp(app) }
                     }
                 }
 
                 if let error = build.error {
                     Section {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                        Label(verbatim: error, octicon: .alert)
+                            .foregroundStyle(Primer.attention)
                             .textSelection(.enabled)
                     }
                 }
@@ -153,11 +151,11 @@ private struct BuildRunView: View {
         .overlay {
             if build.project == nil {
                 ContentUnavailableView {
-                    Label("Pick a project", systemImage: "hammer")
+                    Label("Pick a project", octicon: .tools, size: 44)
                 } description: {
                     Text("Open a project and tap Build, or choose one here.")
                 } actions: {
-                    projectMenu.buttonStyle(.borderedProminent)
+                    projectMenu.primaryButton()
                     Button("Install an .ipa") { install.present() }
                 }
             }
@@ -216,11 +214,11 @@ private struct BuildRunView: View {
                 Button {
                     start()
                 } label: {
-                    Label("Build & Run", systemImage: "play.fill")
+                    Label("Build & Run", octicon: .play)
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .disabled(!build.canBuild || sdk.installed == nil)
             }
         }
@@ -237,8 +235,8 @@ private struct StepIcon: View {
         Group {
             switch state {
             case .running: ProgressView().controlSize(.small)
-            case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+            case .done: Image(octicon: .checkCircleFill).foregroundStyle(Primer.success)
+            case .failed: Image(octicon: .xCircleFill).foregroundStyle(Primer.danger)
             }
         }
         .frame(width: 22, height: 22)

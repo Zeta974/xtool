@@ -29,21 +29,21 @@ extension Outcome {
 
     var color: Color {
         switch self {
-        case .queued, .skipped, .cancelled: .secondary
-        case .running: .blue
-        case .success: .green
-        case .failure: .red
+        case .queued, .skipped, .cancelled: Primer.muted
+        case .running: Primer.attention
+        case .success: Primer.success
+        case .failure: Primer.danger
         }
     }
 
-    var symbol: String {
+    var octicon: Octicon {
         switch self {
-        case .queued: "circle.dotted"
-        case .running: "circle.dashed"
-        case .success: "checkmark.circle.fill"
-        case .failure: "xmark.circle.fill"
-        case .cancelled: "stop.circle"
-        case .skipped: "minus.circle"
+        case .queued: .clock
+        case .running: .dotFill
+        case .success: .checkCircleFill
+        case .failure: .xCircleFill
+        case .cancelled: .stop
+        case .skipped: .skip
         }
     }
 }
@@ -57,35 +57,11 @@ struct OutcomeIcon: View {
             if outcome == .running {
                 ProgressView().controlSize(.small)
             } else {
-                Image(systemName: outcome.symbol)
+                Image(octicon: outcome.octicon, size: 17)
                     .foregroundStyle(outcome.color)
             }
         }
         .frame(width: 22, height: 22)
-    }
-}
-
-/// A rounded square with the project's initials, coloured from its name.
-struct ProjectBadge: View {
-    var name: String
-    var size: CGFloat = 36
-
-    private static let palette: [Color] = [.indigo, .orange, .teal, .pink, .blue, .purple, .green, .brown]
-
-    var body: some View {
-        let hash = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-        let color = Self.palette[hash % Self.palette.count]
-        let letters = name.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " })
-            .prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-        RoundedRectangle(cornerRadius: size / 4, style: .continuous)
-            .fill(color.gradient)
-            .frame(width: size, height: size)
-            .overlay {
-                Text(letters.isEmpty ? "?" : letters)
-                    .font(.system(size: size * 0.4, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-            .accessibilityHidden(true)
     }
 }
 
@@ -96,8 +72,8 @@ struct ErrorRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(message, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+            Label(verbatim: message, octicon: .alert)
+                .foregroundStyle(Primer.attention)
             if let retry {
                 Button("Try again") { Task { await retry() } }
                     .buttonStyle(.bordered)

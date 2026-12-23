@@ -85,9 +85,9 @@ struct AnisetteView: View {
             case nil: EmptyView()
             case .checking: Text("Connecting…")
             case .searching: Text("Looking for xtool-adi on this Wi-Fi…")
-            case .connected: Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            case .connected: Label("Connected", octicon: .checkCircleFill).foregroundStyle(Primer.success)
             case .nothingFound: Text("No server found. Check that it runs with --host 0.0.0.0 on the same Wi-Fi.")
-            case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            case .failed(let message): Label(verbatim: message, octicon: .alert).foregroundStyle(Primer.attention)
             }
         }
     }
