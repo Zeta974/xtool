@@ -39,3 +39,16 @@ index 974c7137..a35fdc42 100644
  #endif
  
  #if canImport(System)
+diff --git a/Sources/SWBTaskExecution/TaskActions/InfoPlistProcessorTaskAction.swift b/Sources/SWBTaskExecution/TaskActions/InfoPlistProcessorTaskAction.swift
+--- a/Sources/SWBTaskExecution/TaskActions/InfoPlistProcessorTaskAction.swift
++++ b/Sources/SWBTaskExecution/TaskActions/InfoPlistProcessorTaskAction.swift
+@@ -844,7 +844,8 @@
+ 
+         if let launchScreenGenerationValue = valueForInfoPlistKeyMacro("UILaunchScreen_Generation") {
+             if launchScreenGenerationValue == .plBool(true) {
+-                content["UILaunchScreen"] = .plDict([:])
++                // Xcode writes the generated launch screen nested: { UILaunchScreen = {}; }.
++                content["UILaunchScreen"] = .plDict(["UILaunchScreen": .plDict([:])])
+             }
+         }
+ 
