@@ -47,9 +47,14 @@ struct InterfaceValues {
         return values
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func object(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         switch node.className {
         case "UICustomObject": return []
+        case "UIProxyObject":
+            // A XIB's placeholder for an object the app provides.
+            let name = reader.string("placeholderIdentifier") ?? ""
+            return [("UIProxiedObjectIdentifier", factory.string(name))]
         case "UIBarButtonItem": return try barButtonItem(node, reader)
         case "UINavigationItem": return try navigationItem(node, reader)
         case "UITabBarItem": return try tabBarItem(reader)
@@ -104,7 +109,7 @@ struct InterfaceValues {
             ? [("UIMultipleTouchEnabled", .bool(true))] : []
         if !factory.usesUIKit { values += multipleTouch }
         let isHidden = try reader.bool("hidden", default: false)
-        if node.className == "UIActivityIndicatorView" ? isHiddenUntilAnimated(node) : isHidden {
+        if try hides(node) ?? isHidden {
             values.append(("UIHidden", .bool(true)))
         }
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
@@ -135,7 +140,8 @@ struct InterfaceValues {
         let isStill = node.className == "UITextView" && node.element.attributes["scrollEnabled"] == "NO"
         if try reader.bool("clipsSubviews", default: false), !isStill { values.append(("UIClipsToBounds", .bool(true))) }
         // These store it with their other colors.
-        if !["UIActivityIndicatorView", "UISwitch"].contains(node.className) {
+        let hasColor = node.className == "UIActivityIndicatorView" && node.element.child("color", key: "color") != nil
+        if hasColor || !["UIActivityIndicatorView", "UISwitch"].contains(node.className) {
             let key = node.className == "UISegmentedControl" ? "UISegmentedControlTintColor" : "UITintColor"
             try values += color(reader, "tintColor", as: key)
         }
@@ -225,14 +231,17 @@ struct InterfaceValues {
         case "UINavigationBar": return try navigationBar(node, reader)
         case "UITabBar": return try tabBar(node, reader)
         case "GLKView":
-            return [
-                ("GLKViewDrawableColorFormatCoderKey", .integer(0)), ("GLKViewDrawableDepthFormatCoderKey", .integer(0)),
-                ("GLKViewDrawableStencilFormatCoderKey", .integer(0)), ("GLKViewDrawableMultisampleCoderKey", .integer(0)),
-                ("GLKViewEnableSetNeedsDisplayCoderKey", .bool(true)),
-            ]
+            return try ([
+                ("Color", ["RGBA8888": 0, "RGB565": 1]), ("Depth", ["16": 1, "24": 2]), ("Stencil", ["8": 1]),
+                ("Multisample", ["4X": 1]),
+            ] as [(String, [String: Int])]).map { kind, names in
+                let suffix = kind == "Multisample" ? "" : "Format"
+                let format = try reader.value("drawable\(kind)\(suffix)", in: names, default: 0)
+                return ("GLKViewDrawable\(kind)\(suffix)CoderKey", .integer(Int64(format)))
+            } + [("GLKViewEnableSetNeedsDisplayCoderKey", .bool(reader.bool("enableSetNeedsDisplay", default: true)))]
         case "UIWindow":
             _ = reader.string("visibleAtLaunch")
-            return [("UIResizesToFullScreen", .bool(true))]
+            return try reader.bool("resizesToFullScreen", default: true) ? [("UIResizesToFullScreen", .bool(true))] : []
         case "MKMapView": return try mapView(reader)
         case "WKWebView": return try webView(reader)
         case let name: throw StoryboardError.unsupported("\(name) views")
@@ -260,9 +269,12 @@ struct InterfaceValues {
             switch (node.element.attributes["style"], node.element.attributes["datePickerMode"]) {
             case ("wheels", let mode) where mode != "countDownTimer": frame.size = CGSize(width: 320, height: 216)
             case ("inline", "time"): frame.size = CGSize(width: 200, height: 52)
+            case ("inline", "date"): frame.size = CGSize(width: 320, height: 325)
+            case ("inline", "dateAndTime"): frame.size = CGSize(width: 320, height: 367)
             default: break
             }
-        case "UISearchBar" where node.element.attributes["showsScopeBar"] == "YES":
+        case "UISearchBar" where node.element.attributes["showsScopeBar"] == "YES"
+            && node.element.child("scopeButtonTitles")?.children.isEmpty == false:
             frame.size.height = node.element.attributes["prompt"] == nil ? 64 : 98
         default: break
         }
@@ -285,10 +297,17 @@ struct InterfaceValues {
         }
     }
 
-    private func isHiddenUntilAnimated(_ node: InterfaceNode) -> Bool {
+    /// Whether a view is hidden that decides on its own.
+    private func hides(_ node: InterfaceNode) throws -> Bool? {
         let attributes = node.element.attributes
-        return node.className == "UIActivityIndicatorView" && attributes["hidesWhenStopped"] == "YES"
-            && attributes["animating"] != "YES"
+        switch node.className {
+        case "UIActivityIndicatorView":
+            if attributes["hidesWhenStopped"] != "YES" { return false }
+            return attributes["animating"] != "YES" ? true : nil
+        case "UIPageControl" where attributes["hidesForSinglePage"] == "YES":
+            return attributes["numberOfPages"].flatMap(Int.init) ?? 0 < 2
+        default: return nil
+        }
     }
 
     private func storesHugging(_ node: InterfaceNode) -> Bool {
@@ -328,9 +347,8 @@ struct InterfaceValues {
             ]
         }
         let sides = ["top", "left", "bottom", "right"]
-        let standard = try reader.geometry("edgeInsets", key: "layoutMargins", sides)
-        let shown = try shownMargins(node).flatMap { try ElementReader($0).geometry("edgeInsets", key: "layoutMargins", sides) }
-        if let margins = shown ?? standard {
+        let margins = try reader.geometry("edgeInsets", key: "layoutMargins", sides)
+        if let margins {
             return [("UIViewLayoutMargins", NibObjectFactory.geometry(margins))]
         }
         switch node.className {
@@ -420,6 +438,7 @@ struct InterfaceValues {
     /// An attribute's text, which can also be a `<string>` element, as something to translate.
     func text(_ reader: ElementReader, _ name: String) -> Value? {
         guard let text = reader.text(name) else { return nil }
+        if reader.isInPieces(name), !factory.isLocalizable { return factory.mutableString(text) }
         return factory.text(text, key: "\(reader.element.attributes["id"] ?? "").\(name)")
     }
 

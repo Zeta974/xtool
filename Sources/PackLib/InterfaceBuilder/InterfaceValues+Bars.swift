@@ -82,7 +82,7 @@ extension InterfaceValues {
         var items = node.links.filter { $0.className == "UITabBarItem" }.map(\.object)
         if let controller = node.controllerOfBar {
             values.append(("UIDelegate", .object(controller.object)))
-            items = (controller.controller?.children ?? []).compactMap { $0.named["tabBarItem"]?.object }
+            items = (controller.controller?.children ?? []).compactMap(\.tabBarItem)
         }
         if !items.isEmpty { values.append(("UIItems", factory.array(items.map { .object($0) }))) }
         try values += color(reader, "barTintColor", as: "UIBarTintColor")
@@ -108,7 +108,7 @@ extension InterfaceValues {
         var values: Values = [("Idiom", .integer(1)), ("OverrideUIStyle", .integer(0))]
         let color = try color(reader, "backgroundColor", as: "Background.Color")
         let shadow = try self.color(reader, "shadowColor", as: "Background.ShadowColor")
-        if color.isEmpty, shadow.isEmpty, reader.element.attributes["key"] == "scrollEdgeAppearance" {
+        if color.isEmpty, shadow.isEmpty {
             values.append(("Background.Style", .integer(1)))
         } else {
             values.append(("Background.Effect", factory.shared("bar effect") {
@@ -125,6 +125,9 @@ extension InterfaceValues {
         }
         let positioning = try reader.value("stackedItemPositioning", in: ["automatic": 0, "fill": 1, "centered": 2], default: 0)
         if positioning != 0 { values.append(("Layout.Positioning", .integer(Int64(positioning)))) }
+        for (key, name) in [("Layout.Width", "stackedItemWidth"), ("Layout.Spacing", "stackedItemSpacing")] {
+            if let size = try reader.number(name), size != 0 { values.append((key, .double(size))) }
+        }
         return values
     }
 
@@ -137,32 +140,37 @@ extension InterfaceValues {
         func buttons(_ values: Values) -> Value { .object(Object("UIBarButtonItemAppearance", values)) }
         let color = try color(reader, "backgroundColor", as: "Background.Color")
         let shadow = try self.color(reader, "shadowColor", as: "Background.ShadowColor")
-        guard shadow.isEmpty || !color.isEmpty else {
-            throw StoryboardError.unsupported("a bar appearance with only a shadow color")
+        func image(_ name: String, as key: String) throws -> Values {
+            guard let element = reader.child("imageReference", key: name) else { return [] }
+            let image = ElementReader(element)
+            let value = try self.image(image, "image")
+            try image.finish()
+            return value.map { [(key, $0)] } ?? []
         }
+        let background = try color + image("backgroundImage", as: "Background.Image")
+        let shadows = try shadow + image("shadowImage", as: "Background.ShadowImage")
         var titles: Values = []
-        func title(_ key: String, _ title: (color: Value?, font: FontValue?), _ largeFont: FontValue?) throws {
-            guard let color = title.color, let font = largeFont ?? title.font else {
-                throw StoryboardError.unsupported("a bar title without a color or a font")
-            }
+        func title(_ key: String, _ title: (color: Value?, font: FontValue?), _ standard: FontValue) {
             titles.append(("Title.\(key)Attributes", .object(Object("NSAttributedString", [
                 ("NSString", factory.string(" ")),
-                ("NSAttributes", textAttributes([("NSColor", color), ("NSFont", factory.font(font))])),
+                ("NSAttributes", textAttributes([
+                    ("NSColor", title.color ?? factory.color(.label)), ("NSFont", factory.font(title.font ?? standard)),
+                ])),
             ]))))
         }
         if let inline = try titleAttributes(reader, "titleTextAttributes") {
-            try title("Inline", inline, nil)
-            try title("InlineWithSubtitle", inline, nil)
+            title("Inline", inline, .barTitle(style: "Headline", size: 17, archivedSize: 14))
+            title("InlineWithSubtitle", inline, .barTitle(style: "ShortEmphasizedSubhead", size: 15, archivedSize: 15))
         }
         if let offset = try offset(reader, "titlePositionAdjustment") { titles.append(("Title.InlineOffset", offset)) }
         if let large = try titleAttributes(reader, "largeTitleTextAttributes") {
-            guard large.font == nil else { throw StoryboardError.unsupported("a font for the large titles of a bar") }
-            try title("Large", large, .boldTitle(0, size: 34))
-            try title("LargeWithSubtitle", large, .boldTitle(2, size: 22))
+            title("Large", large, .largeBarTitle(style: "EmphasizedTitle0", size: 34))
+            title("LargeWithSubtitle", large, .largeBarTitle(style: "EmphasizedTitle2", size: 22))
         }
         return [("Idiom", .integer(1)), ("OverrideUIStyle", .integer(0))]
-            + (color.isEmpty ? [("Background.Style", .integer(3))] : color + [("Background.Visibility", .integer(1))])
-            + shadow + titles + [
+            + (background.isEmpty && shadows.isEmpty
+                ? [("Background.Style", .integer(3))] : background + [("Background.Visibility", .integer(1))])
+            + shadows + titles + [
                 ("PlainButtons", buttons([("DefaultStyle", .integer(0))])),
                 ("DoneButtons", buttons([("DefaultStyle", .integer(2))])),
                 ("BackButtons", buttons([
@@ -321,16 +329,23 @@ extension InterfaceValues {
         ]
     }
 
+    private func webDataDetectors(_ element: Element) throws -> Int64 {
+        let reader = ElementReader(element)
+        var types: Int64 = 0
+        for (index, name) in [
+            "phoneNumber", "link", "address", "calendarEvent", "trackingNumber", "flightNumber", "lookupSuggestion",
+        ].enumerated() where try reader.bool(name, default: false) { types |= 1 << Int64(index) }
+        try reader.finish()
+        return types
+    }
+
     func webView(_ reader: ElementReader) throws -> Values {
         let element = reader.child("wkWebViewConfiguration", key: "configuration")
             ?? Element(name: "wkWebViewConfiguration", attributes: [:], children: [])
         let configuration = ElementReader(element)
         let media = configuration.child("audiovisualMediaTypes", key: "mediaTypesRequiringUserActionForPlayback")
         let needsTap = media.map { $0.attributes["audio"] == "YES" || $0.attributes["video"] == "YES" } ?? false
-        let detectors = configuration.child("dataDetectorTypes", key: "dataDetectorTypes")?.attributes
-        guard detectors == nil || detectors?.filter({ $0.key != "key" }) == ["link": "YES"] else {
-            throw StoryboardError.unsupported("data detectors of web views other than links")
-        }
+        let detectors = try configuration.child("dataDetectorTypes", key: "dataDetectorTypes").map(webDataDetectors) ?? 127
         let preferences = ElementReader(configuration.child("wkPreferences", key: "preferences")
             ?? Element(name: "wkPreferences", attributes: [:], children: []))
         let values: Values = try [
@@ -349,7 +364,7 @@ extension InterfaceValues {
             ("suppressesIncrementalRendering", .bool(configuration.bool("suppressesIncrementalRendering", default: false))),
             ("applicationNameForUserAgent", factory.string(configuration.string("applicationNameForUserAgent") ?? "")),
             ("allowsAirPlayForMediaPlayback", .bool(configuration.bool("allowsAirPlayForMediaPlayback", default: true))),
-            ("drawsBackground", .bool(true)), ("dataDetectorTypes", .integer(detectors == nil ? 127 : 2)),
+            ("drawsBackground", .bool(true)), ("dataDetectorTypes", .integer(detectors)),
             ("allowsInlineMediaPlayback", .bool(configuration.bool("allowsInlineMediaPlayback", default: false))),
             ("allowsInlineMediaPlaybackAfterFullscreen", .bool(false)),
             ("mediaTypesRequiringUserActionForPlayback", .bool(needsTap)), ("selectionGranularity", .integer(0)),

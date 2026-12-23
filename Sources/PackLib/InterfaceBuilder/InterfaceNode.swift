@@ -6,6 +6,8 @@ final class InterfaceNode {
     typealias Object = NibArchive.Object
 
     let element: Element
+    /// The element without what varies for the device that Interface Builder shows.
+    let original: Element
     let id: String
     /// The UIKit class Interface Builder's element stands for.
     let className: String
@@ -50,6 +52,10 @@ final class InterfaceNode {
         var keptAlive: [InterfaceNode] = []
         /// The navigation item UIKit makes for a screen without one.
         var impliedNavigationItem: NibArchive.Object?
+        /// The tab bar item UIKit makes for a screen of a XIB without one.
+        var impliedTabBarItem: NibArchive.Object?
+        /// The screen a split view shows where there's no room for its columns.
+        var compact: InterfaceNode?
 
         init(name: String) { self.name = name }
     }
@@ -60,6 +66,8 @@ final class InterfaceNode {
         else { return nil }
         return parent
     }
+
+    var tabBarItem: Object? { named["tabBarItem"]?.object ?? controller?.impliedTabBarItem }
 
     /// The bar of the navigation controller whose first screen this is.
     var navigationBar: InterfaceNode? {
@@ -80,8 +88,12 @@ final class InterfaceNode {
     /// The frame, if it isn't the one in the document.
     var frame: CGRect?
 
-    init(element: Element, id: String, className: String, customClass: String?, parent: InterfaceNode?, isSwapped: Bool = false) {
+    init(
+        element: Element, original: Element? = nil, id: String, className: String, customClass: String?, parent: InterfaceNode?,
+        isSwapped: Bool = false
+    ) {
         self.element = element
+        self.original = original ?? element
         self.id = id
         self.className = className
         self.customClass = customClass

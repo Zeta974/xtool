@@ -28,7 +28,7 @@ extension InterfaceValues {
         reader.all("layoutGuides")
         object("UIView", node.named["view"]?.object)
         if let title = text(reader, "title") { values.append(("UITitle", title)) }
-        object("UITabBarItem", node.named["tabBarItem"]?.object)
+        object("UITabBarItem", node.tabBarItem)
         object("UINavigationItem", node.named["navigationItem"]?.object ?? node.navigationBar.map {
             navigationItem(of: node, bar: $0.object)
         })
@@ -55,11 +55,11 @@ extension InterfaceValues {
         if let templates = context?.templates, !templates.isEmpty {
             values.append(("UIStoryboardSegueTemplates", factory.array(templates.map { .object($0.object) })))
         }
+        let children = (context?.children ?? []).map { Value.object($0.object) }
+        if !children.isEmpty { values.append(("UIChildViewControllers", factory.array(children, mutable: true))) }
         if let kept = context?.keptAlive, !kept.isEmpty {
             values.append(("UITopLevelObjectsToKeepAliveFromStoryboard", factory.array(kept.map { .object($0.object) })))
         }
-        let children = (context?.children ?? []).map { Value.object($0.object) }
-        if !children.isEmpty { values.append(("UIChildViewControllers", factory.array(children, mutable: true))) }
         try flag("UIDefinesPresentationContext", "definesPresentationContext")
         try flag("UIProvidesPresentationContextTransitionStyle", "providesPresentationContextTransitionStyle")
         let transition = try reader.value("modalTransitionStyle", in: Self.transitions, default: 0)
@@ -71,12 +71,7 @@ extension InterfaceValues {
             values.append(("UIPreferredContentSize", NibObjectFactory.geometry(size)))
         }
         if let edges = reader.child("extendedEdge", key: "edgesForExtendedLayout") {
-            let edgeReader = ElementReader(edges)
-            var value: Int64 = 0
-            for (name, bit) in [("top", 1), ("left", 2), ("bottom", 4), ("right", 8)] as [(String, Int64)]
-            where try edgeReader.bool(name, default: false) { value |= bit }
-            try edgeReader.finish()
-            values.append(("UIKeyEdgesForExtendedLayout", .integer(value)))
+            values.append(("UIKeyEdgesForExtendedLayout", .integer(try rectEdges(edges))))
         }
         if try reader.bool("extendedLayoutIncludesOpaqueBars", default: false) {
             values.append(("UIKeyExtendedLayoutIncludesOpaqueBars", .integer(1)))
@@ -122,6 +117,9 @@ extension InterfaceValues {
             if try reader.value("style", in: ["unspecified": 0, "doubleColumn": 1, "tripleColumn": 2], default: 0) == 2 {
                 values.append(("UISplitViewControllerStyle", .integer(2)))
             }
+            if let compact = node.controller?.compact {
+                values.append(("UISplitViewControllerCompactColumnVC", .object(compact.object)))
+            }
             for name in ["maximumPrimaryColumnWidth", "minimumPrimaryColumnWidth", "preferredPrimaryColumnWidthFraction"] {
                 if let width = try reader.number(name) {
                     values.append(("UISplitViewController" + name.prefix(1).uppercased() + name.dropFirst(), .double(width)))
@@ -131,7 +129,8 @@ extension InterfaceValues {
                 values.append(("UISplitViewControllerPresentsWithGesture", .bool(false)))
             }
             // ibtool leaves these out.
-            _ = (reader.string("preferredDisplayMode"), reader.string("showsSecondaryOnlyButton"))
+            for name in ["preferredDisplayMode", "showsSecondaryOnlyButton", "displayModeButtonVisibility",
+                         "preferredPrimaryColumnWidth"] { _ = reader.string(name) }
             values.append(("UISplitViewControllerPrimaryEdge", .integer(Int64(try reader.value(
                 "primaryEdge", in: ["leading": 0, "trailing": 1], default: 0
             )))))
@@ -145,12 +144,14 @@ extension InterfaceValues {
             }
         case "AVPlayerViewController":
             values.append(("AVShowsPlaybackControls", .bool(try reader.bool("showsPlaybackControls", default: true))))
+            // ibtool leaves this out.
+            _ = reader.string("allowsPictureInPicturePlayback")
             if let gravity = reader.string("videoGravity") { values.append(("AVVideoLayerGravity", factory.string(gravity))) }
         case "GLKViewController":
             values += try [
                 ("GLKViewControllerPreferredFramesPerSecondCoderKey", .integer(reader.integer("preferredFramesPerSecond") ?? 30)),
-                ("GLKViewControllerPauseOnWillResignActiveCoderKey", .bool(true)),
-                ("GLKViewControllerResumeOnDidBecomeActiveCoderKey", .bool(true)),
+                ("GLKViewControllerPauseOnWillResignActiveCoderKey", .bool(reader.bool("pauseOnWillResignActive", default: true))),
+                ("GLKViewControllerResumeOnDidBecomeActiveCoderKey", .bool(reader.bool("resumeOnDidBecomeActive", default: true))),
             ]
         case "UIPageViewController":
             values = [
@@ -215,10 +216,8 @@ extension InterfaceValues {
             var value: Int64 = 0
             for (name, bit) in [("up", 1), ("down", 2), ("left", 4), ("right", 8)] as [(String, Int64)]
             where directions?.attributes[name] == "YES" { value |= bit }
-            _ = (reader.string("popoverAnchorView"), reader.string("popoverAnchorBarButtonItem"))
-            guard reader.child("passthroughViews")?.children.isEmpty ?? true else {
-                throw StoryboardError.unsupported("popovers that let touches through")
-            }
+            // ibtool leaves the views that touches go through to out.
+            _ = (reader.string("popoverAnchorView"), reader.string("popoverAnchorBarButtonItem"), reader.child("passthroughViews"))
             values += [
                 ("UIPermittedArrowDirections", .integer(value)), ("UIPassthroughViews", .nil), ("UIAnchorBarButtonItem", .nil),
                 ("UIAnchorView", .nil),
@@ -227,6 +226,16 @@ extension InterfaceValues {
         }
         if !animates { values.append(("UIAnimates", .bool(false))) }
         return values
+    }
+
+    /// `UIRectEdge`.
+    private func rectEdges(_ element: Element) throws -> Int64 {
+        let reader = ElementReader(element)
+        var value: Int64 = 0
+        for (name, bit) in [("top", 1), ("left", 2), ("bottom", 4), ("right", 8)] as [(String, Int64)]
+        where try reader.bool(name, default: false) { value |= bit }
+        try reader.finish()
+        return value
     }
 
     // MARK: Gesture recognizers
@@ -246,21 +255,27 @@ extension InterfaceValues {
             ("UIGestureRecognizer.allowedTouchTypes", .integer(isEdge ? 11 : 15)),
             ("UIGestureRecognizer.requiresExclusiveTouchType", .bool(true)),
         ]
+        let touches = try node.className.hasSuffix("PanGestureRecognizer")
+            ? 1 : reader.integer("numberOfTouchesRequired") ?? 1
+        func touchValues(_ className: String) -> Values {
+            touches == 1 ? [] : [("\(className).numberOfTouchesRequired", .integer(touches))]
+        }
         func taps(_ standard: Int64) throws -> Value {
             let taps = try reader.integer("numberOfTapsRequired") ?? standard
-            guard try reader.integer("numberOfTouchesRequired") ?? 1 == 1 else {
-                throw StoryboardError.unsupported("gestures with several fingers")
-            }
-            return .object(Object("UITapRecognizer", taps == 1 ? [] : [("UITapRecognizer.numberOfTapsRequired", .integer(taps))]))
+            return .object(Object("UITapRecognizer", (taps == 1 ? [] : [("UITapRecognizer.numberOfTapsRequired", .integer(taps))])
+                + touchValues("UITapRecognizer")))
         }
         switch node.className {
         case "UITapGestureRecognizer":
             values.append(("UITapGestureRecognizer._imp", try taps(1)))
         case "UILongPressGestureRecognizer":
-            guard try reader.number("allowableMovement") ?? 10 == 10, try reader.number("minimumPressDuration") ?? 0.5 == 0.5 else {
-                throw StoryboardError.unsupported("long presses with a movement or duration of their own")
-            }
             values.append(("UILongPressGestureRecognizer._imp", try taps(0)))
+            values += touchValues("UILongPressGestureRecognizer")
+            for (name, standard) in [("minimumPressDuration", 0.5), ("allowableMovement", 10)] {
+                if let value = try reader.number(name), value != standard {
+                    values.append(("UILongPressGestureRecognizer.\(name)", .float(Float(value))))
+                }
+            }
         case "UIPanGestureRecognizer", "UIScreenEdgePanGestureRecognizer":
             if let touches = try reader.integer("minimumNumberOfTouches"), touches != 1 {
                 values.append(("UIPanGestureRecognizer.minimumNumberOfTouches", .integer(touches)))
@@ -268,9 +283,15 @@ extension InterfaceValues {
             if let touches = try reader.integer("maximumNumberOfTouches") {
                 values.append(("UIPanGestureRecognizer.maximumNumberOfTouches", .integer(touches)))
             }
+            // ibtool leaves the document's value out.
+            _ = reader.string("allowedScrollTypesMask")
             values.append(("UIPanGestureRecognizer.allowedScrollTypesMask", .integer(0)))
-            if isEdge { values.append(("UIScreenEdgePanGestureRecognizer.edges", .integer(0))) }
+            if isEdge {
+                let edges = try reader.child("rectEdge", key: "edges").map(rectEdges) ?? 0
+                values.append(("UIScreenEdgePanGestureRecognizer.edges", .integer(edges)))
+            }
         case "UISwipeGestureRecognizer":
+            values += touchValues("UISwipeGestureRecognizer")
             let direction = try reader.value("direction", in: ["right": 1, "left": 2, "up": 4, "down": 8], default: 1)
             if direction != 1 { values.append(("UISwipeGestureRecognizer.direction", .integer(Int64(direction)))) }
         default: break

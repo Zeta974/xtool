@@ -72,7 +72,7 @@ func storyboardCompilesLikeXcode(name: String) throws {
 }
 
 /// Documents of the ibtool probe, and Xcode's output for them: `controls` has storyboards and XIBs with
-/// one feature each, `screens` has combined options and whole screens as apps have them.
+/// one feature each, `screens` has combined options and whole screens as apps have them, `rest` has the rest.
 private struct InterfaceProbe {
     let name: String
     let outputs: [String]
@@ -104,6 +104,7 @@ private struct InterfaceProbe {
 
 private let controls = InterfaceProbe("controls")
 private let screens = InterfaceProbe("screens")
+private let rest = InterfaceProbe("rest")
 
 @Test(arguments: controls.outputs)
 func interfaceCompilesLikeXcode(output: String) throws {
@@ -117,8 +118,20 @@ func screenCompilesLikeXcode(output: String) throws {
     case "AL-textField.storyboardc", "AT-paragraph.storyboardc", "EN-textView.storyboardc":
         // The reference was made on an Intel Mac, where ibtool swaps the numbers of centered and right-aligned.
         withKnownIssue { #expect(differences.isEmpty) }
-    case "EN-alignment.storyboardc":
-        withKnownIssue("order of the settings of several switches") { #expect(differences.isEmpty) }
+    default:
+        #expect(differences.isEmpty)
+    }
+}
+
+/// Styled texts, variations, long texts and rare options.
+@Test(arguments: rest.outputs)
+func rareOptionsCompileLikeXcode(output: String) throws {
+    let differences = try rest.differences(output)
+    switch output {
+    case "RT-label-paragraph.storyboardc", "RT-side-center.storyboardc", "RT-side-right.storyboardc",
+         "RT-view-paragraph.storyboardc":
+        // The numbers of an Intel Mac, see above.
+        withKnownIssue { #expect(differences.isEmpty) }
     default:
         #expect(differences.isEmpty)
     }

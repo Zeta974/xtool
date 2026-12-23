@@ -65,10 +65,10 @@ struct Constraint {
     /// `item`: the view or guide with an id, or the view that holds the constraint for nil.
     init(_ element: Element, item: (String?) throws -> Item) throws {
         guard element.name == "constraint" else { throw StoryboardError.unsupported("<\(element.name)> constraints") }
-        let attributes = element.attributes
+        let attributes = try InterfaceVariation.merged(element).attributes
         for name in attributes.keys {
             guard ["firstItem", "firstAttribute", "secondItem", "secondAttribute", "constant", "multiplier", "priority",
-                   "relation", "id", "symbolic", "identifier"].contains(name)
+                   "relation", "id", "symbolic", "identifier", "installed"].contains(name)
             else { throw StoryboardError.unsupported("constraint attribute \(name)") }
         }
         func layoutAttribute(_ name: String?) throws -> LayoutAttribute {

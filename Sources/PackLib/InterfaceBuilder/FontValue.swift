@@ -6,8 +6,8 @@ struct FontValue: Hashable {
         /// `UIFont.systemFont(ofSize:weight:)`, by its CoreText usage.
         case system(usage: String)
         case boldSystem
-        /// The bold variant of a text style's font at its default size, by its number.
-        case boldTitle(Int)
+        /// The font bars use for a title, at its default size: a variant of a text style's.
+        case barTitle(String)
         case italicSystem
         case textStyle(String)
         case named
@@ -27,6 +27,9 @@ struct FontValue: Hashable {
     /// The font of a label that names none.
     static let labelFont = system(size: 17)
 
+    /// The font of styled text that names none.
+    static let plainText = FontValue(kind: .named, name: "Helvetica", pointSize: 12, traits: 0, archivedSize: 12, nominalSize: 12)
+
     static func system(size: Double) -> FontValue {
         FontValue(kind: .system(usage: "CTFontRegularUsage"), name: ".SFUI-Regular", pointSize: size, traits: 0,
                   archivedSize: size, nominalSize: size)
@@ -36,8 +39,14 @@ struct FontValue: Hashable {
         FontValue(kind: .boldSystem, name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size)
     }
 
-    static func boldTitle(_ number: Int, size: Double) -> FontValue {
-        FontValue(kind: .boldTitle(number), name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size)
+    static func largeBarTitle(style: String, size: Double) -> FontValue {
+        FontValue(kind: .barTitle("UICTFontTextStyle\(style)"), name: ".SFUI-Bold", pointSize: size, traits: 2,
+                  archivedSize: size, nominalSize: size)
+    }
+
+    static func barTitle(style: String, size: Double, archivedSize: Double) -> FontValue {
+        FontValue(kind: .barTitle("UICTFontTextStyle\(style)"), name: ".SFUI-Semibold", pointSize: size, traits: 2,
+                  archivedSize: archivedSize, nominalSize: size)
     }
 
     /// The `<font>` of a piece of styled text.
@@ -169,9 +178,8 @@ extension NibObjectFactory {
             mutable = true
             entries = [usage, string("CTFontEmphasizedUsage"),
                        string("NSCTFontUIUsageOverrideAttribute"), string("CTFontBoldUsage")]
-        case .boldTitle(let number):
-            entries = [string("NSCTFontSizeCategoryAttribute"), self.number(integer: 3), usage,
-                       string("UICTFontTextStyleEmphasizedTitle\(number)")]
+        case .barTitle(let name):
+            entries = [string("NSCTFontSizeCategoryAttribute"), self.number(integer: 3), usage, string(name)]
         case .italicSystem:
             entries = [string("NSCTFontTraitsAttribute"),
                        dictionary([string("NSCTFontSymbolicTrait"), number(integer: 1)]),
@@ -180,7 +188,7 @@ extension NibObjectFactory {
             options = 0x8000_0000
             entries = [string("NSFontNameAttribute"), string(font.name)]
         }
-        entries += [string("NSFontSizeAttribute"), number(font.archivedSize)]
+        entries += [string("NSFontSizeAttribute"), number(font.pointSize ?? font.archivedSize)]
         return .object(Object("UIFontDescriptor", [
             ("UIFontDescriptorAttributes", dictionary(entries, mutable: mutable)),
             ("UIFontDescriptorOptions", .integer(options)),

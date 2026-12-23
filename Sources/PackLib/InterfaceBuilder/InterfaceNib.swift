@@ -67,8 +67,10 @@ final class InterfaceNib {
     }
 
     func add(topLevel node: InterfaceNode) {
-        // Xcode goes by class.
-        topLevel = (topLevel + [node]).sorted { ($0.className, $0.id) < ($1.className, $1.id) }
+        // Xcode goes by class, and has those of a class last to first.
+        topLevel = (topLevel + [node]).enumerated().sorted {
+            ($0.element.className, $1.offset) < ($1.element.className, $0.offset)
+        }.map(\.element)
         register(node)
     }
 
@@ -376,6 +378,8 @@ final class InterfaceNib {
     }
 
     private func keyValuePairs(_ archiver: InterfaceValues) throws -> [Value] {
-        try listedNodes.flatMap { try archiver.keyValuePairs(of: $0) }
+        let pairs = try listedNodes.map { try archiver.keyValuePairs(of: $0) }.filter { !$0.isEmpty }
+        // Xcode's table of the objects grows at the sixth, and lists the first five last from then on.
+        return (pairs.dropFirst(5) + pairs.prefix(5)).flatMap { $0 }
     }
 }

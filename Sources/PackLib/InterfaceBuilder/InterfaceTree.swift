@@ -17,9 +17,10 @@ final class InterfaceTree {
             throw StoryboardError.unsupported("<\(element.name)> objects")
         }
         // A segue's class goes in its template.
-        let isSegue = className.hasSuffix("SegueTemplate")
+        let isSegue = className.hasSuffix("SegueTemplate") || className == "UIProxyObject"
         let node = InterfaceNode(
-            element: element, id: id, className: Self.className(of: element, in: parent) ?? className,
+            element: try InterfaceVariation.merged(element), original: element, id: id,
+            className: Self.className(of: element, in: parent) ?? className,
             customClass: isSegue ? nil : try nib.document.customClassName(of: element), parent: parent,
             isSwapped: isSwapped
         )
@@ -46,7 +47,8 @@ final class InterfaceTree {
             case "subviews":
                 node.subviews += try child.children.map { try self.node($0, parent: node) }
             case "viewLayoutGuide":
-                guard Set(child.attributes.keys).isSubset(of: ["key", "id"]) else {
+                // ibtool leaves the options of the keyboard's guide out.
+                guard Set(child.attributes.keys).isSubset(of: ["key", "id", "followsUndockedKeyboard", "usesBottomSafeArea"]) else {
                     throw StoryboardError.unsupported("options of the layout guide \(key ?? "")")
                 }
                 guard let key, let id = child.attributes["id"], let kind = LayoutGuide.Kind(rawValue: key),
@@ -64,6 +66,9 @@ final class InterfaceTree {
                 for child in context.children {
                     child.controller = InterfaceNode.Controller(name: "")
                     child.controller?.parent = node
+                    if node.className == "UITabBarController", child.named["tabBarItem"] == nil {
+                        child.controller?.impliedTabBarItem = .init("UITabBarItem", [("UIEnabled", .bool(true))])
+                    }
                 }
                 node.controller = context
             case "cells" where node.className == "UITableViewSection":

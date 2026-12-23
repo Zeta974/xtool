@@ -35,8 +35,11 @@ struct StoryboardCompiler {
 
         /// The view controllers inside this container, by relationship.
         var children: [String] {
-            connections.segues.filter { $0.kind == "relationship" }.map(\.destination)
+            connections.segues.filter { $0.kind == "relationship" && !$0.isCompact }.map(\.destination)
         }
+
+        /// What a split view shows where there's no room for its columns.
+        var compact: String? { connections.segues.last { $0.kind == "relationship" && $0.isCompact }?.destination }
 
         /// The segues to other view controllers, which the app performs.
         var segues: [InterfaceConnections.Segue] { connections.segues.filter { $0.kind != "relationship" } }
@@ -91,7 +94,7 @@ struct StoryboardCompiler {
                 throw StoryboardError.invalid("nothing in the document has the id \(queue[next])")
             }
             next += 1
-            for child in scene.children where seen.insert(child).inserted { queue.append(child) }
+            for child in scene.children + [scene.compact].compactMap({ $0 }) where seen.insert(child).inserted { queue.append(child) }
             for segue in scene.segues where segue.kind != "unwind" {
                 ownNib.insert(segue.destination)
                 if seen.insert(segue.destination).inserted { queue.append(segue.destination) }
@@ -142,7 +145,7 @@ struct StoryboardCompiler {
     }
 
     private func controllers(in node: InterfaceNode) -> [InterfaceNode] {
-        [node] + (node.controller?.children ?? []).flatMap(controllers)
+        [node] + ((node.controller?.children ?? []) + [node.controller?.compact].compactMap { $0 }).flatMap(controllers)
     }
 
     /// Builds the nib of a scene's view controller, with those of its view and the objects in it.
@@ -222,6 +225,7 @@ struct StoryboardCompiler {
             guard let child = scenes[id] else { throw StoryboardError.invalid("nothing in the document has the id \(id)") }
             context.children.append(try controllerNode(child, parent: node, in: nib))
         }
+        context.compact = try scene.compact.flatMap { scenes[$0] }.map { try controllerNode($0, parent: nil, in: nib) }
         sortLinks(of: node)
 
         if let view { try add(view, to: context, of: scene, element, in: nib) }
@@ -249,6 +253,7 @@ struct StoryboardCompiler {
     /// Xcode goes through what belongs to a view controller by the names of the properties.
     private func sortLinks(of node: InterfaceNode) {
         var links = node.named.map { ($0.key, [$0.value]) }
+        links.append(("compactColumnViewController", [node.controller?.compact].compactMap { $0 }))
         links.append(("storyboardSegueTemplates", node.controller?.templates ?? []))
         links.append(("toolbarItems", node.links.filter { $0.className == "UIBarButtonItem" }))
         let children = node.controller?.children ?? []

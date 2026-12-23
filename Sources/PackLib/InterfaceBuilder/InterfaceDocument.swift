@@ -156,9 +156,16 @@ final class ElementReader {
         return element.attributes[name]
     }
 
-    /// A text: an attribute or, if it has line breaks, a `<string>` element.
+    /// A text: an attribute or, if it has line breaks, a `<string>` element. ibtool skips those with nothing but spaces.
     func text(_ name: String) -> String? {
-        string(name) ?? child("string", key: name)?.text
+        if let text = string(name) { return text }
+        guard let text = child("string", key: name)?.text, text.contains(where: { !$0.isWhitespace }) else { return nil }
+        return text
+    }
+
+    /// Whether ibtool puts the text of a `<string>` element together from pieces, which makes it a mutable string.
+    func isInPieces(_ name: String) -> Bool {
+        element.attributes[name] == nil && element.child("string", key: name)?.text.utf8.count ?? 0 > 300
     }
 
     func number(_ name: String) throws -> Double? {

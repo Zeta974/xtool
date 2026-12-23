@@ -11,6 +11,7 @@ struct InterfaceConnections {
 
         var destination: String { element.attributes["destination"] ?? "" }
         var kind: String { element.attributes["kind"] ?? "" }
+        var isCompact: Bool { element.attributes["relationship"] == "compactViewController" }
     }
 
     private(set) var connections: [InterfaceNib.Connection] = []

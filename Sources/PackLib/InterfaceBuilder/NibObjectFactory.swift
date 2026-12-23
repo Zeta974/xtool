@@ -28,6 +28,9 @@ final class NibObjectFactory {
         shared("string \(value)") { Object("NSString", [("NS.bytes", .data(Data(value.utf8)))]) }
     }
 
+    /// Mutable strings are never shared.
+    func mutableString(_ value: String) -> Value { .object(Object("NSMutableString", [("NS.bytes", .data(Data(value.utf8)))])) }
+
     /// A text the user sees. UIKit looks `key` up in the document's `.strings` for the user's language.
     /// `isShared`: one object for all such texts with the same value, with the first one's key.
     func text(_ value: String, key: String, isShared: Bool = false) -> Value {

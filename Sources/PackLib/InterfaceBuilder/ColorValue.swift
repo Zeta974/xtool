@@ -26,6 +26,8 @@ struct ColorValue: Hashable, CustomStringConvertible {
     }
 
     static let label = system("labelColor")
+    /// Labels are drawn in it while they are highlighted, unless they say otherwise.
+    static let highlightedText = ColorValue(components: .white(0, alpha: 1), systemName: "blackColor")
     static let clear = ColorValue(components: .white(0, alpha: 0), systemName: "clearColor")
 
     /// One of UIKit's named colors.

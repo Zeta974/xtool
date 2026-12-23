@@ -11,7 +11,6 @@ struct XIBCompiler {
             switch (object.name, object.attributes["placeholderIdentifier"]) {
             case ("placeholder", "IBFilesOwner"): nib.ownerID = object.attributes["id"]
             case ("placeholder", "IBFirstResponder"): nib.firstResponderID = object.attributes["id"]
-            case ("placeholder", _): throw StoryboardError.unsupported("placeholders for objects of the app")
             default: try nib.add(topLevel: object)
             }
         }

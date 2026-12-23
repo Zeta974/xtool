@@ -189,6 +189,8 @@ extension InterfaceValues {
         if let progress = try reader.number("progress"), progress != 0 {
             values.append(("UIProgress", .float(Float(progress))))
         }
+        // ibtool leaves the images out.
+        for name in ["progressImage", "trackImage"] { _ = (reader.string(name), reader.string("\(name)Catalog")) }
         try values += color(reader, "trackTintColor", as: "UIProgressTrackTintColor")
         try values += color(reader, "progressTintColor", as: "UIProgressProgressTintColor")
         return values

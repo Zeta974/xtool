@@ -60,11 +60,21 @@ extension InterfaceValues {
         let attributes = node.element.attributes
         if attributes["scrollEnabled"] == "NO" { return NibObjectFactory.geometry(frame.width, frame.height) }
         if attributes["allowsEditingTextAttributes"] == "YES" { return NibObjectFactory.geometry(frame.width, 30) }
-        let font = try node.element.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .system(size: 17)
-        let text = attributes["text"] ?? node.element.child("string", key: "text")?.text ?? ""
+        var runs: [TextMeasure.Run]
+        var spacing = 0.0
+        if attributes["usesAttributedText"] == "YES", let element = node.element.child("attributedString", key: "attributedText") {
+            let styled = try styledText(element)
+            // Text without a font is drawn in Helvetica.
+            runs = styled.runs.map { .init(text: $0.text, font: $0.font ?? .plainText) }
+            spacing = styled.runs.map(\.lineSpacing).max() ?? 0
+        } else {
+            let font = try node.element.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
+            let text = ElementReader(node.element).text("text") ?? ""
+            runs = [.init(text: text, font: font ?? .system(size: 17))]
+        }
         // 8 points above and below the text, 5 on each side of it.
-        let lines = TextMeasure.lineCount(of: text, size: font.nominalSize, width: frame.width - 10)
-        return NibObjectFactory.geometry(frame.width, (16 + Double(lines) * TextMeasure.lineHeight(of: font)).rounded(.up))
+        let height = 16 + TextMeasure.height(of: runs, width: frame.width - 10, spacing: spacing)
+        return NibObjectFactory.geometry(frame.width, height.rounded(.up))
     }
 
     // MARK: UITableView
@@ -133,27 +143,30 @@ extension InterfaceValues {
         return values
     }
 
-    private func reuseKey(_ prototype: InterfaceNode.Prototype) -> Value {
-        let key = switch prototype.kind {
-        case .cell: prototype.reuseIdentifier
-        case .header: "UICollectionElementKindSectionHeader/\(prototype.reuseIdentifier)"
-        case .footer: "UICollectionElementKindSectionFooter/\(prototype.reuseIdentifier)"
-        }
-        return factory.string(key)
+    /// The prototypes in the order of their dictionary's keys.
+    private func byReuseKey(_ prototypes: [InterfaceNode.Prototype]) -> [(key: String, prototype: InterfaceNode.Prototype)] {
+        prototypes.map { prototype in
+            let key = switch prototype.kind {
+            case .cell: prototype.reuseIdentifier
+            case .header: "UICollectionElementKindSectionHeader/\(prototype.reuseIdentifier)"
+            case .footer: "UICollectionElementKindSectionFooter/\(prototype.reuseIdentifier)"
+            }
+            return (key, prototype)
+        }.sorted { $0.key.utf16.lexicographicallyPrecedes($1.key.utf16) }
     }
 
     private func prototypeNibs(_ prototypes: [InterfaceNode.Prototype]) throws -> Value {
-        factory.dictionary(try prototypes.flatMap { prototype in
+        factory.dictionary(try byReuseKey(prototypes).flatMap { key, prototype in
             let data = Object("NSData", [("NS.bytes", .data(try prototype.nib.archive().encode()))])
-            return [reuseKey(prototype), .object(Object("UINib", [
+            return [factory.string(key), .object(Object("UINib", [
                 ("captureEnclosingNIBBundleOnDecode", .bool(true)), ("archiveData", .object(data)),
             ]))]
         }, mutable: true)
     }
 
     private func prototypeObjects(_ prototypes: [InterfaceNode.Prototype]) throws -> Value {
-        factory.dictionary(try prototypes.flatMap {
-            [reuseKey($0), try nib.externalObjects(of: $0.nib, factory: factory, mutable: true)]
+        factory.dictionary(try byReuseKey(prototypes).flatMap {
+            [factory.string($0), try nib.externalObjects(of: $1.nib, factory: factory, mutable: true)]
         }, mutable: true)
     }
 

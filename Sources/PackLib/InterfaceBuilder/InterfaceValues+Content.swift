@@ -7,8 +7,17 @@ extension InterfaceValues {
     // One branch per archived key, in UILabel's order.
     // swiftlint:disable:next cyclomatic_complexity
     func label(_ attributes: ElementReader) throws -> Values {
+        let lineBreakMode = try attributes.value("lineBreakMode", in: [
+            "wordWrap": 0, "characterWrap": 1, "clip": 2, "headTruncation": 3, "tailTruncation": 4, "middleTruncation": 5,
+        ], default: 4)
+        let styled = try attributes.bool("usesAttributedText", default: false)
+            ? styledLabelText(attributes, lineBreakMode: lineBreakMode) : nil
         var values: Values = []
-        if let text = text(attributes, "text") { values.append(("UIText", text)) }
+        if let styled {
+            values.append(("UIText", factory.string(styled.text)))
+        } else if let text = text(attributes, "text") {
+            values.append(("UIText", text))
+        }
         if try attributes.bool("adjustsFontForContentSizeCategory", default: false) {
             values.append(("UIAdjustsFontForContentSizeCategory", .bool(true)))
         }
@@ -17,17 +26,18 @@ extension InterfaceValues {
         }
         // ibtool leaves these out; styled text only counts with `usesAttributedText`.
         _ = (attributes.string("highlighted"), attributes.child("attributedString", key: "attributedText"))
-        let font = try attributes.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .labelFont
+        let ownFont = try attributes.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
+        let font = (styled == nil ? ownFont : styled?.runs.first?.font) ?? .labelFont
         values.append(("UIFont", factory.font(font)))
-        let textColor = try color(attributes, "textColor", as: "UITextColor")
+        var textColor = try color(attributes, "textColor", as: "UITextColor")
+        if let styled { textColor = styled.runs.first?.color.map { [("UITextColor", $0)] } ?? [] }
         // <nil key="textColor"/> means UIKit's default color, as does no text color at all.
         values += textColor.isEmpty
             ? [("UITextColor", factory.color(.label))]
             : textColor
         let element = attributes.element
         if element.child("color", key: "highlightedColor") ?? element.child("nil", key: "highlightedColor") == nil {
-            let black = ColorValue(components: .white(0, alpha: 1), systemName: "blackColor")
-            values.append(("UIHighlightedColor", factory.color(black)))
+            values.append(("UIHighlightedColor", factory.color(.highlightedText)))
         }
         try values += color(attributes, "highlightedColor", as: "UIHighlightedColor")
         try values += color(attributes, "shadowColor", as: "UIShadowColor")
@@ -38,9 +48,6 @@ extension InterfaceValues {
         if let lines = try attributes.integer("numberOfLines"), lines != 1 {
             values.append(("UINumberOfLines", .integer(lines)))
         }
-        let lineBreakMode = try attributes.value("lineBreakMode", in: [
-            "wordWrap": 0, "characterWrap": 1, "clip": 2, "headTruncation": 3, "tailTruncation": 4, "middleTruncation": 5,
-        ], default: 4)
         let baseline = try attributes.value(
             "baselineAdjustment", in: ["alignBaselines": 0, "alignCenters": 1, "none": 2], default: 1
         )
@@ -63,7 +70,7 @@ extension InterfaceValues {
         let alignment = try attributes.value("textAlignment", in: [
             "left": 0, "center": 1, "right": 2, "justified": 3, "natural": 4,
         ], default: 0)
-        values.append(("UITextAlignment", .integer(Int64(alignment))))
+        values.append(("UITextAlignment", .integer(Int64(styled.map { $0.runs.first?.alignment ?? 4 } ?? alignment))))
         if try !attributes.bool("enabled", default: true) { values.append(("UIEnabled", .bool(false))) }
         if minimumScale != 0 { values.append(("UIMinimumScaleFactor", .float(Float(minimumScale)))) }
         if try attributes.bool("adjustsLetterSpacingToFitWidth", default: false) {
@@ -72,9 +79,36 @@ extension InterfaceValues {
         if let width = try attributes.number("preferredMaxLayoutWidth"), width != 0 {
             values.append(("UIPreferredMaxLayoutWidth", .float(Float(width))))
         }
-        values.append(("UIDisableUpdateTextColorOnTraitCollectionChange", .bool(element.child("nil", key: "textColor") == nil)))
+        if let styled {
+            values.append(("UIAttributedText", attributedString(
+                styled, className: "NSMutableAttributedString", string: factory.mutableString(styled.text)
+            )))
+        }
+        let hasOwnColor = styled == nil && element.child("nil", key: "textColor") == nil
+        values.append(("UIDisableUpdateTextColorOnTraitCollectionChange", .bool(hasOwnColor)))
         attributes.all("nil")
         return values
+    }
+
+    /// The text of a label with `usesAttributedText`.
+    private func styledLabelText(_ reader: ElementReader, lineBreakMode: Int) throws -> StyledText {
+        guard !factory.isLocalizable else { throw StoryboardError.unsupported("styled text to translate") }
+        _ = reader.text("text")
+        guard let element = reader.child("attributedString", key: "attributedText") else {
+            throw StoryboardError.unsupported("styled text without a text")
+        }
+        var styled = try styledText(element, lineBreakMode: lineBreakMode)
+        guard !styled.runs.isEmpty else { throw StoryboardError.unsupported("empty styled text") }
+        guard styled.runs.count > 1 else { return styled }
+        // The label's shadow goes to all parts, here the one that every label has.
+        guard reader.element.child("color", key: "shadowColor") == nil, reader.element.child("size", key: "shadowOffset") == nil else {
+            throw StoryboardError.unsupported("shadows of styled text")
+        }
+        let shadow = factory.shared("label shadow") { Object("NSShadow", [("NSShadowVert", .double(1)), ("NSShadowColor", .nil)]) }
+        for index in styled.runs.indices {
+            styled.runs[index].attributes = (styled.runs[index].attributes + [("NSShadow", shadow)]).sorted { $0.key < $1.key }
+        }
+        return styled
     }
 
     // MARK: UIImageView
@@ -134,6 +168,14 @@ extension InterfaceValues {
 
     // MARK: UIStackView
 
+    static let stackAxes = ["horizontal": 0, "vertical": 1]
+    static let stackDistributions = [
+        "fill": 0, "fillEqually": 1, "fillProportionally": 2, "equalSpacing": 3, "equalCentering": 4,
+    ]
+    static let stackAlignments = [
+        "fill": 0, "leading": 1, "top": 1, "firstBaseline": 2, "center": 3, "trailing": 4, "bottom": 4, "lastBaseline": 5,
+    ]
+
     func stackView(_ attributes: ElementReader, _ node: InterfaceNode) throws -> Values {
         let arranged = node.subviews.map(\.object)
         // ibtool ignores this one, and looks at the margins instead.
@@ -142,16 +184,11 @@ extension InterfaceValues {
         return (arranged.isEmpty ? [] : [
             ("UIStackViewArrangedSubviews", factory.array(arranged.map { .object($0) })),
         ]) + [
-            ("UIStackViewAxis", .integer(Int64(try attributes.value(
-                "axis", in: ["horizontal": 0, "vertical": 1], default: 0
+            ("UIStackViewAxis", .integer(Int64(try attributes.value("axis", in: Self.stackAxes, default: 0)))),
+            ("UIStackViewDistribution", .integer(Int64(try attributes.value(
+                "distribution", in: Self.stackDistributions, default: 0
             )))),
-            ("UIStackViewDistribution", .integer(Int64(try attributes.value("distribution", in: [
-                "fill": 0, "fillEqually": 1, "fillProportionally": 2, "equalSpacing": 3, "equalCentering": 4,
-            ], default: 0)))),
-            ("UIStackViewAlignment", .integer(Int64(try attributes.value("alignment", in: [
-                "fill": 0, "leading": 1, "top": 1, "firstBaseline": 2, "center": 3, "trailing": 4, "bottom": 4,
-                "lastBaseline": 5,
-            ], default: 0)))),
+            ("UIStackViewAlignment", .integer(Int64(try attributes.value("alignment", in: Self.stackAlignments, default: 0)))),
             ("UIStackViewSpacing", .double(try attributes.number("spacing") ?? 0)),
             ("UIStackViewBaselineRelative", .bool(try attributes.bool("baselineRelativeArrangement", default: false))),
             ("UIStackViewLayoutMarginsRelative", .bool(hasMargins)),
