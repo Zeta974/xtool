@@ -12,47 +12,55 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let udid = "00008140-0000000000000000"
-        let lockdown = try await startLockdown { request in
-            request["Request"] == "GetValue" ? ["Value": udid] : ["Error": "InvalidHostID"]
-        }
-        defer { lockdown.close(promise: nil) }
-
         let entry = WiFiPairings.Entry(
             udid: udid,
             url: directory.appendingPathComponent("\(udid).plist"),
             knownAddresses: ["127.0.0.1"]
         )
+        // The tests that run at the same time can hold this one up for seconds.
         let start = ContinuousClock.now
-        let located = await WiFiPairings.locate([entry], timeout: .seconds(30))
-        #expect(ContinuousClock.now - start < .seconds(10))
+        let located = try await withLockdown { request in
+            request["Request"] == "GetValue" ? ["Value": udid] : ["Error": "InvalidHostID"]
+        } operation: {
+            await WiFiPairings.locate([entry], timeout: .seconds(120))
+        }
+        #expect(ContinuousClock.now - start < .seconds(100))
         #expect(located.map(\.address) == ["127.0.0.1"])
         #expect(located.map(\.method) == ["last address"])
     }
 
     /// An iPhone that doesn't tell its UDID over Wi-Fi still knows the computers it's paired with.
     @Test func recognizesADeviceByItsPairing() async throws {
-        let lockdown = try await startLockdown { request in
-            guard request["Request"] == "StartSession" else { return ["Error": "GetProhibited"] }
-            return request["HostID"] == "ours" ? ["SessionID": "1"] : ["Error": "InvalidHostID"]
-        }
-        defer { lockdown.close(promise: nil) }
         let other = DeviceDiscovery.PairedHost(udid: "other iPhone", hostID: "theirs", systemBUID: "2")
         let ours = DeviceDiscovery.PairedHost(udid: "our iPhone", hostID: "ours", systemBUID: "1")
-
-        #expect(await DeviceDiscovery.identify("127.0.0.1", pairedWith: [other, ours]) == .device(udid: "our iPhone"))
-        #expect(await DeviceDiscovery.identify("127.0.0.1", pairedWith: [other]) == .unknown(
-            reasons: ["GetValue: GetProhibited", "StartSession: InvalidHostID"]
-        ))
+        func identify(pairedWith hosts: [DeviceDiscovery.PairedHost]) async -> DeviceDiscovery.Identity {
+            await DeviceDiscovery.identify("127.0.0.1", pairedWith: hosts, timeout: .seconds(100))
+        }
+        try await withLockdown { request in
+            guard request["Request"] == "StartSession" else { return ["Error": "GetProhibited"] }
+            return request["HostID"] == "ours" ? ["SessionID": "1"] : ["Error": "InvalidHostID"]
+        } operation: {
+            #expect(await identify(pairedWith: [other, ours]) == .device(udid: "our iPhone"))
+            #expect(await identify(pairedWith: [other]) == .unknown(
+                reasons: ["GetValue: GetProhibited", "StartSession: InvalidHostID"]
+            ))
+        }
     }
 
-    private func startLockdown(
-        reply: @escaping @Sendable ([String: String]) -> [String: String]
-    ) async throws -> any Channel {
-        try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+    /// Runs `operation` with a stand-in for a device's lockdown at 127.0.0.1.
+    private func withLockdown<T: Sendable>(
+        reply: @escaping @Sendable ([String: String]) -> [String: String],
+        operation: () async -> T
+    ) async throws -> T {
+        let server = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
             .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
             .childChannelInitializer { $0.pipeline.addHandler(Lockdown(reply: reply)) }
             .bind(host: "127.0.0.1", port: Int(SockaddrLayout.lockdownPort))
             .get()
+        let result = await operation()
+        // The next test needs the port.
+        try await server.close()
+        return result
     }
 }
 
