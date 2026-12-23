@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(AccountController.self) private var account
     @Environment(DeviceController.self) private var devices
+    @Environment(SDKController.self) private var sdk
     @AppStorage("appearance") private var appearance: Appearance = .system
     @State private var cacheCleared = false
 
@@ -44,7 +45,15 @@ struct SettingsView: View {
                 }
 
                 Section("Build") {
-                    later("SDKs and toolchains", systemImage: "shippingbox")
+                    NavigationLink {
+                        SDKView()
+                    } label: {
+                        LabeledContent {
+                            Text(sdkStatus)
+                        } label: {
+                            Label("SDK", systemImage: "shippingbox")
+                        }
+                    }
                     NavigationLink {
                         SigningView()
                     } label: {
@@ -87,17 +96,12 @@ struct SettingsView: View {
         return model.isSignedIn ? String(localized: "Signed in") : String(localized: "Not signed in")
     }
 
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    private var sdkStatus: String {
+        if sdk.activity != nil { return String(localized: "Working…") }
+        return sdk.installed.map { $0.xcodeVersion.map { "Xcode \($0)" } ?? "Xcode" } ?? String(localized: "None")
     }
 
-    /// A row for something the app will do in a later version.
-    private func later(_ title: LocalizedStringKey, systemImage: String) -> some View {
-        LabeledContent {
-            Text("Later")
-        } label: {
-            Label(title, systemImage: systemImage)
-        }
-        .foregroundStyle(.secondary)
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
 }

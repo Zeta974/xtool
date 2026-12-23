@@ -177,7 +177,7 @@ private struct TestArchive {
         #expect(try FileManager.default.contentsOfDirectory(atPath: "\(output.path)/\(library)/iphoneos").count == 1)
         #expect(try FileManager.default.contentsOfDirectory(atPath: "\(output.path)/Developer/Platforms") == ["iPhoneOS.platform"])
         #expect(try read("Developer/Platforms/iPhoneOS.platform/Info.plist").contains("ALTERNATE_LINKER"))
-        #expect(try read("xcode-info.plist").contains("2630"))
+        #expect(DeviceSDK.xcodeVersion(of: output) == "26.3")
         #expect(try !read("xcode-info.plist").contains("CFBundleName"))
     }
 }

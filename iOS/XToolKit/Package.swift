@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "XKit", targets: ["XKit"]),
         .library(name: "XWiFi", targets: ["XWiFi"]),
         .library(name: "AppParity", targets: ["AppParity"]),
+        .library(name: "XcodeSDK", targets: ["XcodeSDK"]),
     ],
     dependencies: [
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
@@ -95,6 +96,7 @@ let package = Package(
             ]
         ),
         .target(name: "AppParity", dependencies: ["XKit"]),
+        .target(name: "XcodeSDK"),
 
         // Vendor/SwiftyMobileDevice and Vendor/xtool-core
         .target(

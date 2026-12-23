@@ -25,13 +25,17 @@ struct XToolApp: App {
                 .environment(model.install)
                 .environment(model.console)
                 .environment(model.parity)
+                .environment(model.sdk)
                 .onOpenURL { url in
                     // an .ipa shared to the app, or opened with it in Files
                     if url.isFileURL { model.install.open(url) }
                 }
                 .preferredColorScheme(appearance.colorScheme)
                 .task { await model.refreshAccount() }
+                .task { await model.sdk.start() }
         }
+        // iOS starts the app for this when Xcode is downloaded.
+        .backgroundTask(.urlSession(BackgroundDownload.identifier)) {}
     }
 }
 

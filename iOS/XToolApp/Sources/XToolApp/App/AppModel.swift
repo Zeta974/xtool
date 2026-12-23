@@ -18,6 +18,7 @@ final class AppModel {
     let install = InstallController()
     let console = ConsoleController()
     let parity = ParityController()
+    let sdk = SDKController()
 
     private(set) var user: GitHubUser?
     private(set) var tokenKind: StoredToken.Kind?
