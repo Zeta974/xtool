@@ -7,6 +7,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     os::fd::{FromRawFd, IntoRawFd},
     panic::{AssertUnwindSafe, catch_unwind},
+    path::Path,
     ptr::null_mut,
     sync::OnceLock,
     time::Duration,
@@ -27,6 +28,8 @@ use tokio::{
     runtime::Runtime,
     time::timeout,
 };
+
+mod debug;
 
 /// The Mac iOS shows next to our name. It treats every pairing host as a computer.
 const HOST_MODEL: &str = "Mac17,7";
@@ -103,7 +106,9 @@ impl Host {
 
 pub struct Tunnel {
     adapter: tokio::sync::Mutex<AdapterHandle>,
-    services: RsdHandshake,
+    services: tokio::sync::Mutex<RsdHandshake>,
+    /// Where the device lists its services
+    services_port: u16,
 }
 
 pub enum OpenError {
@@ -174,19 +179,20 @@ impl Tunnel {
             .map_err(|e| format!("The device didn't list its services: {e}"))?;
         Ok(Self {
             adapter: adapter.into(),
-            services,
+            services: services.into(),
+            services_port,
         })
     }
 
-    pub fn description(&self) -> serde_json::Value {
+    pub async fn description(&self) -> serde_json::Value {
+        let services = self.services.lock().await;
         let property = |key: &str| {
-            self.services
+            services
                 .properties
                 .get(key)
                 .and_then(|value| value.as_string())
         };
-        let services: serde_json::Map<_, _> = self
-            .services
+        let list: serde_json::Map<_, _> = services
             .services
             .iter()
             .map(|(name, service)| {
@@ -197,7 +203,7 @@ impl Tunnel {
         json!({
             "udid": property("UniqueDeviceID"),
             "version": property("OSVersion"),
-            "services": services,
+            "services": list,
         })
     }
 
@@ -387,7 +393,7 @@ pub unsafe extern "C" fn xdl_tunnel_open(
     });
     let (was_refused, message) = match result {
         Ok(tunnel) => {
-            unsafe { set(info, tunnel.description().to_string()) };
+            unsafe { set(info, runtime().block_on(tunnel.description()).to_string()) };
             return Box::into_raw(Box::new(tunnel));
         }
         Err(OpenError::Refused(message)) => (true, message),
@@ -441,4 +447,144 @@ pub unsafe extern "C" fn xdl_tunnel_close(tunnel: *mut Tunnel) {
                 .map_err(|e| e.to_string())
         });
     }
+}
+
+// MARK: - C interface: running apps
+
+/// Waits for `body`, but not longer than `limit`.
+fn wait<T>(limit: Duration, body: impl Future<Output = Result<T>>) -> Result<T> {
+    runtime().block_on(async {
+        timeout(limit, body)
+            .await
+            .unwrap_or_else(|_| Err("The device took too long to answer.".into()))
+    })
+}
+
+unsafe fn give_json(result: Result<serde_json::Value>, error: *mut *mut c_char) -> *mut c_char {
+    match result {
+        Ok(value) => give(value.to_string()),
+        Err(message) => {
+            unsafe { set(error, message) };
+            null_mut()
+        }
+    }
+}
+
+unsafe fn give_socket(result: Result<UnixStream>, error: *mut *mut c_char) -> c_int {
+    let socket = result.and_then(|stream| {
+        // It has to leave the runtime there.
+        let _entered = runtime().enter();
+        let stream = stream.into_std().map_err(|e| e.to_string())?;
+        Ok(stream.into_raw_fd())
+    });
+    socket.unwrap_or_else(|message| {
+        unsafe { set(error, message) };
+        -1
+    })
+}
+
+/// # Safety
+/// `tunnel` must come from `xdl_tunnel_open`; `error` be writable or null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xdl_developer_status(
+    tunnel: *const Tunnel,
+    error: *mut *mut c_char,
+) -> *mut c_char {
+    let result = guarded(|| {
+        let tunnel = unsafe { tunnel.as_ref() }.ok_or("Missing argument.")?;
+        wait(CONNECT_TIMEOUT, tunnel.developer_status())
+    });
+    unsafe { give_json(result, error) }
+}
+
+/// # Safety
+/// `tunnel` must come from `xdl_tunnel_open`, `folder` be a C string, and `error` writable or
+/// null. `context` must stay valid, and usable from another thread, until this returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xdl_developer_mount(
+    tunnel: *const Tunnel,
+    folder: *const c_char,
+    on_progress: extern "C" fn(f64, *mut c_void),
+    context: *mut c_void,
+    error: *mut *mut c_char,
+) -> bool {
+    let result = guarded(|| {
+        let tunnel = unsafe { tunnel.as_ref() }.ok_or("Missing argument.")?;
+        let folder = Path::new(unsafe { text(folder) }?);
+        let progress = |fraction| on_progress(fraction, context);
+        wait(Duration::from_secs(300), tunnel.mount(folder, progress))
+    });
+    match result {
+        Ok(()) => true,
+        Err(message) => {
+            unsafe { set(error, message) };
+            false
+        }
+    }
+}
+
+/// # Safety
+/// `tunnel` must come from `xdl_tunnel_open`; `error` be writable or null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xdl_developer_apps(
+    tunnel: *const Tunnel,
+    error: *mut *mut c_char,
+) -> *mut c_char {
+    let result = guarded(|| {
+        let tunnel = unsafe { tunnel.as_ref() }.ok_or("Missing argument.")?;
+        wait(CONNECT_TIMEOUT, tunnel.developer_apps())
+    });
+    unsafe { give_json(result, error) }
+}
+
+/// # Safety
+/// `tunnel` must come from `xdl_tunnel_open`, `bundle_id` be a C string, and `pid` and `error`
+/// writable or null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xdl_app_launch(
+    tunnel: *const Tunnel,
+    bundle_id: *const c_char,
+    stopped: bool,
+    pid: *mut u32,
+    error: *mut *mut c_char,
+) -> c_int {
+    let result = guarded(|| {
+        let tunnel = unsafe { tunnel.as_ref() }.ok_or("Missing argument.")?;
+        let bundle_id = unsafe { text(bundle_id) }?;
+        let (process, output) = wait(Duration::from_secs(30), tunnel.launch(bundle_id, stopped))?;
+        if !pid.is_null() {
+            unsafe { *pid = process };
+        }
+        Ok(output)
+    });
+    unsafe { give_socket(result, error) }
+}
+
+/// # Safety
+/// `tunnel` must come from `xdl_tunnel_open`; `error` be writable or null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xdl_debugger_connect(
+    tunnel: *const Tunnel,
+    error: *mut *mut c_char,
+) -> c_int {
+    let result = guarded(|| {
+        let tunnel = unsafe { tunnel.as_ref() }.ok_or("Missing argument.")?;
+        wait(CONNECT_TIMEOUT, tunnel.debugger())
+    });
+    unsafe { give_socket(result, error) }
+}
+
+/// # Safety
+/// `tunnel` must come from `xdl_tunnel_open`; `error` be writable or null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xdl_metrics_open(
+    tunnel: *const Tunnel,
+    pid: u32,
+    error: *mut *mut c_char,
+) -> c_int {
+    let result = guarded(|| {
+        let tunnel = unsafe { tunnel.as_ref() }.ok_or("Missing argument.")?;
+        wait(CONNECT_TIMEOUT, tunnel.metrics(pid))
+    });
+    unsafe { give_socket(result, error) }
 }
