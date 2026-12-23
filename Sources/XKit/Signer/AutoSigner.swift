@@ -1,5 +1,6 @@
 import Foundation
 import Dependencies
+import XUtils
 
 /// Provisions and codesigns.
 public struct AutoSigner {
@@ -83,7 +84,9 @@ public struct AutoSigner {
         didProvision: @escaping () throws -> Void = {}
     ) async throws -> String {
         status(NSLocalizedString("signer.provisioning", value: "Provisioning", comment: ""))
-        let (identity, provisioningDict) = try await provision(app, progress: progress)
+        let (identity, provisioningDict) = try await StepTimer.measure("Provision") {
+            try await provision(app, progress: progress)
+        }
         guard let mainInfo = provisioningDict[app] else {
             throw Error.errorReading("app bundle ID")
         }
@@ -113,13 +116,15 @@ public struct AutoSigner {
         let entitlements = try provisioningDict.mapValues { try encoder.encode($0.entitlements) }
 
         status(NSLocalizedString("signer.signing", value: "Signing", comment: ""))
-        try await signer.sign(
-            app: app,
-            identity: identity,
-            entitlementMapping: entitlements,
-            deep: true,
-            progress: progress
-        )
+        try await StepTimer.measure("Sign") {
+            try await signer.sign(
+                app: app,
+                identity: identity,
+                entitlementMapping: entitlements,
+                deep: true,
+                progress: progress
+            )
+        }
         progress(1)
 
         return mainInfo.newBundleID

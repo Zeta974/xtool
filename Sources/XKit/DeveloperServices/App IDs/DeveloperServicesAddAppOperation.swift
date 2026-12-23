@@ -35,6 +35,8 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
         }
     }
 
+    private let cache = ProvisioningCache()
+
     public let context: SigningContext
     public let signingInfo: SigningInfo
     public let root: URL
@@ -160,13 +162,8 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
         return appID
     }
 
-    /// Registers the app and creates a profile. Returns the resultant entitlements as well as
-    /// the profile (note that the profile does not necessarily include all of the entitlements
-    /// that the app has).
-    private func addApp(
-        _ app: URL,
-        isFreeTeam: Bool
-    ) async throws -> ProvisioningInfo {
+    /// The bundle ID and entitlements that the app was built with.
+    private func buildInfo(of app: URL) async throws -> (bundleID: String, entitlements: Data?) {
         let infoURL = app.appendingPathComponent("Info.plist")
         guard let data = try? Data(contentsOf: infoURL),
             let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
@@ -174,12 +171,23 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
             let executable = dict["CFBundleExecutable"] as? String else {
             throw Error.invalidApp(app)
         }
-        let executableURL = app.appendingPathComponent(executable)
-
-        var entitlements: Entitlements
         // if the executable doesn't already have entitlements, that's
         // okay. We don't have to throw an error.
-        if let entitlementsData = try? await signer.analyze(executable: executableURL),
+        let entitlements = try? await signer.analyze(executable: app.appendingPathComponent(executable))
+        return (bundleID, entitlements)
+    }
+
+    /// Registers the app and creates a profile. Returns the resultant entitlements as well as
+    /// the profile (note that the profile does not necessarily include all of the entitlements
+    /// that the app has).
+    private func addApp(
+        _ app: URL,
+        isFreeTeam: Bool
+    ) async throws -> ProvisioningInfo {
+        let (bundleID, entitlementsData) = try await buildInfo(of: app)
+
+        var entitlements: Entitlements
+        if let entitlementsData,
             let decodedEntitlements = try? PropertyListDecoder().decode(Entitlements.self, from: entitlementsData) {
             entitlements = decodedEntitlements
 
@@ -236,17 +244,44 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
             signingInfo: signingInfo
         ).perform()
 
-        return ProvisioningInfo(
+        let info = ProvisioningInfo(
             newBundleID: newBundleID,
             entitlements: entitlements,
             mobileprovision: mobileprovision
         )
+        cache.save(info, for: cacheKey(bundleID: bundleID, entitlements: entitlementsData))
+        return info
     }
+
+    private func cacheKey(bundleID: String, entitlements: Data?) -> ProvisioningCache.Key {
+        ProvisioningCache.Key(
+            bundleID: bundleID,
+            entitlements: entitlements,
+            identityID: context.auth.identityID,
+            deviceUDID: context.targetDevice?.udid,
+            certificateSerialNumber: signingInfo.certificate.serialNumber()
+        )
+    }
+
+    /// What an earlier ``perform()`` returned for the same app + its extensions, if it's recent
+    /// enough for all of them.
+    func cachedProvisioning() async -> [URL: ProvisioningInfo]? {
+        var provisioning: [URL: ProvisioningInfo] = [:]
+        for app in appBundles {
+            guard let (bundleID, entitlements) = try? await buildInfo(of: app),
+                  let info = cache.info(for: cacheKey(bundleID: bundleID, entitlements: entitlements))
+            else { return nil }
+            provisioning[app] = info
+        }
+        return provisioning
+    }
+
+    /// The app and its extensions.
+    private var appBundles: [URL] { [root] + root.appExtensions }
 
     /// Registers the app + its extensions, returning the profile and entitlements of each
     public func perform() async throws -> [URL: ProvisioningInfo] {
-        let apps = [root] + root.appExtensions
-
+        let apps = appBundles
         let isFreeTeam = try await context.auth.team()?.isFree == true
 
         return try await withThrowingTaskGroup(
