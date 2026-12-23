@@ -21,12 +21,12 @@ struct ConnectionStepLabel: View {
                     }
                 }
             } icon: {
-                Image(systemName: "antenna.radiowaves.left.and.right.slash")
+                Image(octicon: .deviceMobile)
             }
         case .turnOnMobileData:
-            Label("Connected. Turn mobile data back on.", systemImage: "antenna.radiowaves.left.and.right")
+            Label("Connected. Turn mobile data back on.", octicon: .checkCircle)
         case .switchingMobileData:
-            Label("Switching mobile data with your shortcuts…", systemImage: "square.2.layers.3d")
+            Label("Switching mobile data with your shortcuts…", octicon: .sync)
         }
     }
 }

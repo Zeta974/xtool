@@ -70,12 +70,13 @@ final class DeviceController {
         }
     }
 
-    func forget(_ udid: String) {
+    /// Forgets a device, or only one of its pairings.
+    func forget(_ udid: String, _ pairings: Set<PairedDevice.Pairing> = Set(PairedDevice.Pairing.allCases)) {
         do {
-            try client.forget(udid)
+            try client.forget(udid, pairings)
             found[udid] = nil
-            names[udid] = nil
             reload()
+            if !paired.contains(where: { $0.udid == udid }) { names[udid] = nil }
         } catch {
             self.error = error.userMessage
         }
@@ -160,7 +161,7 @@ final class DeviceController {
             usesShortcuts = await MobileData.turnOff()
         }
         if !usesShortcuts {
-            step = .turnOffMobileData(orHotspot: device.hasPairRecord)
+            step = .turnOffMobileData(orHotspot: device.pairings.contains(.usb))
         }
         let result: Result<Void, any Error>
         do {

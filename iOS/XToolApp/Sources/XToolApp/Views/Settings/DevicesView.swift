@@ -140,7 +140,9 @@ private struct DeviceView: View {
     var udid: String
     @State private var address = ""
 
-    private var hasPairRecord: Bool { controller.paired.contains { $0.udid == udid && $0.hasPairRecord } }
+    private var pairings: Set<PairedDevice.Pairing> {
+        controller.paired.first { $0.udid == udid }?.pairings ?? []
+    }
     private var isThisDevice: Bool { controller.paired.contains { $0.udid == udid && $0.isThisDevice } }
 
     var body: some View {
@@ -165,9 +167,30 @@ private struct DeviceView: View {
                         Button("Connect over mobile data") { Task { await controller.connect(to: udid) } }
                     }
                 }
-                if hasPairRecord, let status = controller.directStatus {
+                if pairings.contains(.usb), let status = controller.directStatus {
                     LabeledContent("Without a VPN", value: status)
                 }
+            }
+            Section {
+                PairingRow(
+                    title: "Without a cable", detail: "Needed for the debugger",
+                    isThere: pairings.contains(.wireless)
+                ) {
+                    controller.forget(udid, [.wireless])
+                }
+                PairingRow(
+                    title: "Over USB", detail: "Lets this iPhone reach itself without a VPN",
+                    isThere: pairings.contains(.usb)
+                ) {
+                    controller.forget(udid, [.usb])
+                }
+            } header: {
+                Text("Pairings")
+            } footer: {
+                Text("""
+                A device can have both, and xtool uses the one that works. Adding one keeps the other. Add the \
+                missing one in Settings › Devices.
+                """)
             }
             Section {
                 TextField("192.168.0.75", text: $address)
@@ -194,5 +217,28 @@ private struct DeviceView: View {
         }
         .navigationTitle(controller.name(of: udid))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Whether a device has one kind of pairing, with a way to remove just that one
+private struct PairingRow: View {
+    var title: LocalizedStringKey
+    var detail: LocalizedStringKey
+    var isThere: Bool
+    var remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(octicon: isThere ? .checkCircleFill : .dash, size: 18)
+                .foregroundStyle(isThere ? Color.primary : Color.secondary)
+                .accessibilityLabel(isThere ? "Paired" : "Not paired")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .swipeActions {
+            if isThere { Button("Remove", role: .destructive, action: remove) }
+        }
     }
 }

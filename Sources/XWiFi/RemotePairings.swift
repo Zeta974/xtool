@@ -64,6 +64,12 @@ struct RemotePairings {
     ) throws -> Entry {
         guard var plist = parse(data) else { throw NetworkMux.Error.invalidPairingFile }
         if let udid { plist[Key.udid] = udid }
+        if let known = plist[Key.udid] as? String, let old = all().first(where: { $0.udid == known }) {
+            // A new file for a device we know doesn't say these itself.
+            if plist[Key.name] == nil { plist[Key.name] = old.name }
+            if plist[Key.isThisDevice] == nil { plist[Key.isThisDevice] = old.isThisDevice }
+            if plist[Key.lastAddress] == nil { plist[Key.lastAddress] = old.lastAddress }
+        }
         if let name { plist[Key.name] = name }
         if let isThisDevice { plist[Key.isThisDevice] = isThisDevice }
         if let address { plist[Key.lastAddress] = address }

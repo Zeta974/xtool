@@ -9,9 +9,16 @@ struct PairedDevice: Hashable, Sendable, Identifiable {
     var name: String?
     /// The iPhone this app runs on.
     var isThisDevice = false
-    /// It was paired over USB. xtool needs that to reach this iPhone without a VPN.
-    var hasPairRecord = false
+    var pairings: Set<Pairing> = []
     var id: String { udid }
+
+    /// The two ways to pair a device. It can have both: they don't replace each other.
+    enum Pairing: Hashable, Sendable, CaseIterable {
+        /// From the device's Developer Mode settings (iOS 27). Debugging needs it.
+        case wireless
+        /// Over USB. xtool needs it to reach this iPhone without a VPN.
+        case usb
+    }
 }
 
 /// Where a paired device answered on the network.
@@ -61,7 +68,8 @@ struct DeviceClient: Sendable {
     var importPairing: @Sendable (_ file: Data) throws -> PairedDevice
     /// Waits for a device to pair with this app from its Developer Mode settings (iOS 27).
     var pair: @Sendable () -> AsyncThrowingStream<DevicePairingEvent, any Error>
-    var forget: @Sendable (_ udid: String) throws -> Void
+    /// Forgets some of a device's pairings, and the device when none is left.
+    var forget: @Sendable (_ udid: String, _ pairings: Set<PairedDevice.Pairing>) throws -> Void
     var setAddress: @Sendable (_ address: String, _ udid: String) throws -> Void
     /// Looks for the paired devices on the network. Takes a few seconds.
     var find: @Sendable () async throws -> [FoundDevice]
@@ -110,7 +118,7 @@ extension DeviceClient {
         paired: { [] },
         importPairing: { _ in throw SigningUnavailable() },
         pair: { AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } },
-        forget: { _ in throw SigningUnavailable() },
+        forget: { _, _ in throw SigningUnavailable() },
         setAddress: { _, _ in throw SigningUnavailable() },
         find: { throw SigningUnavailable() },
         findThisDevice: { _ in throw SigningUnavailable() },

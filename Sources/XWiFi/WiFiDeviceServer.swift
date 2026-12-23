@@ -20,22 +20,21 @@ public actor WiFiDeviceServer {
         public var name: String?
         /// The device this app runs on.
         public var isThisDevice = false
-        /// It was paired over USB, which lets an iPhone reach itself without a VPN.
-        public var hasPairRecord: Bool
+        public var pairings: Set<PairingKind>
         public var id: String { udid }
 
         init(_ entry: WiFiPairings.Entry) {
             udid = entry.udid
             lastAddress = entry.lastAddress
-            hasPairRecord = true
+            pairings = [.usb]
         }
 
-        init(_ entry: RemotePairings.Entry, hasPairRecord: Bool = false) {
+        init(_ entry: RemotePairings.Entry, isPairedOverUSB: Bool = false) {
             udid = entry.udid
             lastAddress = entry.lastAddress
             name = entry.name
             isThisDevice = entry.isThisDevice
-            self.hasPairRecord = hasPairRecord
+            pairings = isPairedOverUSB ? [.wireless, .usb] : [.wireless]
         }
     }
 
@@ -61,6 +60,8 @@ public actor WiFiDeviceServer {
         case unnamedRemotePairing
         case remotePairingUnavailable
         case noDeveloperServices
+        case needsVPN
+        case unreachable(String)
 
         public var errorDescription: String? {
             switch self {
@@ -69,8 +70,11 @@ public actor WiFiDeviceServer {
                 "This file from iOS 27's pairing doesn't say which device it's for. Pair the device with xtool instead."
             case .remotePairingUnavailable: "This build can't pair without a cable."
             case .noDeveloperServices: """
-            Debugging needs a device that was paired from its own Developer Mode settings, which iOS 27 has.
+            Debugging needs a device that was paired from its own Developer Mode settings, which iOS 27 has. \
+            Pair it without a cable too: it keeps the pairing file from USB.
             """
+            case .needsVPN: "LocalDevVPN is off, so this device can't reach itself."
+            case .unreachable(let problem): problem
             }
         }
     }
@@ -92,19 +96,22 @@ public actor WiFiDeviceServer {
     public nonisolated func pairedDevices() -> [PairedDevice] {
         let wifi = WiFiPairings.all()
         let withRecord = Set(wifi.map(\.udid))
-        let remote = RemotePairings.all().map { PairedDevice($0, hasPairRecord: withRecord.contains($0.udid)) }
+        let remote = RemotePairings.all().map { PairedDevice($0, isPairedOverUSB: withRecord.contains($0.udid)) }
         let known = Set(remote.map(\.udid))
         return remote + wifi.filter { !known.contains($0.udid) }.map { PairedDevice($0) }
     }
 
     /// Remembers a pairing file made by `xtool wifi pair`, SideStore's tools or jitterbugpair.
+    /// It replaces the one of the same kind, and leaves the other kind alone.
     /// `udid` is only needed for files that don't name their device.
     @discardableResult
     public nonisolated func importPairing(_ data: Data, udid: String? = nil) throws -> PairedDevice {
-        if RemotePairings.parse(data) != nil {
-            return PairedDevice(try RemotePairings.save(data, udid: udid))
-        }
-        return PairedDevice(try WiFiPairings.save(data, udid: udid))
+        let files = try PairingKind.split(data)
+        var device: PairedDevice?
+        if let file = files[.usb] { device = PairedDevice(try WiFiPairings.save(file, udid: udid)) }
+        if let file = files[.wireless] { device = PairedDevice(try RemotePairings.save(file, udid: udid)) }
+        guard let device else { throw NetworkMux.Error.invalidPairingFile }
+        return pairedDevices().first { $0.udid == device.udid } ?? device
     }
 
     /// The pairing file for a device, in the form other apps read: both kinds of pairing in one file.
@@ -124,13 +131,12 @@ public actor WiFiDeviceServer {
     }
 
     /// Remembers the pairing file that another xtool left in this app for the device it runs on.
-    /// Does nothing if there's one already.
     public nonisolated func importOwnPairing(_ data: Data, udid: String) throws {
-        guard !pairedDevices().contains(where: { $0.udid == udid }) else { return }
-        if RemotePairings.parse(data) != nil {
-            try RemotePairings.save(data, udid: udid, isThisDevice: true)
-        } else {
-            try WiFiPairings.save(data, udid: udid)
+        let files = try PairingKind.split(data)
+        // That xtool just installed this app with it, so it's at least as good as an older one.
+        if let file = files[.usb] { try WiFiPairings.save(file, udid: udid) }
+        if let file = files[.wireless], !RemotePairings.all().contains(where: { $0.udid == udid }) {
+            try RemotePairings.save(file, udid: udid, isThisDevice: true)
         }
     }
 
@@ -153,10 +159,11 @@ public actor WiFiDeviceServer {
         #endif
     }
 
-    public nonisolated func forget(udid: String) throws {
-        try RemotePairings.remove(udid: udid)
-        for entry in WiFiPairings.all() where entry.udid == udid {
-            try WiFiPairings.remove(entry)
+    /// Forgets a device, or only one of its pairings.
+    public nonisolated func forget(udid: String, _ kinds: Set<PairingKind> = Set(PairingKind.allCases)) throws {
+        if kinds.contains(.wireless) { try RemotePairings.remove(udid: udid) }
+        if kinds.contains(.usb) {
+            for entry in WiFiPairings.all() where entry.udid == udid { try WiFiPairings.remove(entry) }
         }
     }
 
@@ -197,7 +204,10 @@ public actor WiFiDeviceServer {
         for (udid, tunnel) in tunnels.sorted(by: { $0.key < $1.key }) where udid != direct?.location.udid {
             devices.append(try NetworkMuxDevice(id: devices.count + 1, udid: udid, tunnel: tunnel))
         }
-        for result in located {
+        // A device that didn't answer the one way may answer the other. This one can't reach itself like that.
+        let missed = Set(remote.filter { !$0.isThisDevice && tunnels[$0.udid] == nil }.map(\.udid))
+        let others = WiFiPairings.all().filter { missed.contains($0.udid) }
+        for result in await others.isEmpty ? located : located + WiFiPairings.locate(others) {
             guard let address = result.address else { continue }
             devices.append(try NetworkMuxDevice(
                 id: devices.count + 1,
@@ -206,6 +216,7 @@ public actor WiFiDeviceServer {
                 pairRecordURL: result.entry.url,
                 udid: result.entry.udid
             ))
+            locations.removeAll { $0.udid == result.entry.udid }
             locations.append(Location(
                 udid: result.entry.udid, address: address, method: result.method ?? "?"
             ))
@@ -224,10 +235,8 @@ public actor WiFiDeviceServer {
         if !skippingDirect, let direct = await findDirectly(records) {
             found = (try direct.device(id: id), direct.location)
         } else if let entry = RemotePairings.all().first(where: { $0.udid == udid && $0.isThisDevice }) {
-            let others = tunnels.filter { $0.key != udid }
-            let location = await openTunnels(to: [entry]).first
+            let location = await openTunnel(to: entry)
             let tunnel = tunnels[udid]
-            tunnels.merge(others) { new, _ in new }
             if let location {
                 found = (try tunnel.map { try NetworkMuxDevice(id: id, udid: udid, tunnel: $0) }, location)
             }
@@ -286,10 +295,17 @@ public actor WiFiDeviceServer {
         try await serve(mux.currentDevices)
     }
 
-    /// For launching and debugging apps on a device that ``findDevices()`` found.
-    public func developerServices(udid: String) throws -> any DeveloperServices {
-        guard let services = tunnels[udid] as? any DeveloperServices else { throw Error.noDeveloperServices }
-        return services
+    /// For launching and debugging apps on a device that ``findDevices()`` found, whichever way
+    /// that was: this always goes through a tunnel.
+    public func developerServices(udid: String) async throws -> any DeveloperServices {
+        if let services = tunnels[udid] as? any DeveloperServices { return services }
+        guard let entry = RemotePairings.all().first(where: { $0.udid == udid }) else {
+            throw Error.noDeveloperServices
+        }
+        let location = await openTunnel(to: entry)
+        if let services = tunnels[udid] as? any DeveloperServices { return services }
+        if location?.needsVPN == true { throw Error.needsVPN }
+        throw Error.unreachable(location?.problem ?? "The device didn't answer its wireless pairing.")
     }
 
     public func stop() {
@@ -316,6 +332,14 @@ public actor WiFiDeviceServer {
     }
 
     // MARK: - Tunnels
+
+    /// Finds one device, and leaves the tunnels to the others.
+    private func openTunnel(to entry: RemotePairings.Entry) async -> Location? {
+        let others = tunnels.filter { $0.key != entry.udid }
+        let location = await openTunnels(to: [entry]).first
+        tunnels.merge(others) { new, _ in new }
+        return location
+    }
 
     /// Finds the devices paired from their own settings, and keeps a tunnel to each.
     private func openTunnels(to entries: [RemotePairings.Entry]) async -> [Location] {

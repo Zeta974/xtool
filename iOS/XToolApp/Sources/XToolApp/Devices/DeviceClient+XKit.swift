@@ -34,7 +34,9 @@ extension DeviceClient {
                 continuation.onTermination = { _ in task.cancel() }
             }
         },
-        forget: { try server.forget(udid: $0) },
+        forget: { udid, pairings in
+            try server.forget(udid: udid, Set(pairings.map { $0 == .usb ? PairingKind.usb : .wireless }))
+        },
         setAddress: { try server.setAddress($0, udid: $1) },
         find: {
             let devices = await describe(try await server.findDevices())
@@ -66,7 +68,7 @@ extension DeviceClient {
         },
         debuggableApps: { udid in
             try await server.resume()
-            let services = try await server.developerServices(udid: udid)
+            let services = try await developerServices(udid)
             try await DebugSession.prepare(services) { _, _ in }
             return try await services.apps()
                 .map { DebugTarget(name: $0.name, bundleID: $0.bundleID) }
@@ -77,7 +79,7 @@ extension DeviceClient {
                 let task = Task {
                     do {
                         try await server.resume()
-                        let services = try await server.developerServices(udid: request.udid)
+                        let services = try await developerServices(request.udid)
                         let session = DebugSession(request: request, services: services) { continuation.yield($0) }
                         // The app's own messages in the device's log; print() comes from the app itself.
                         let relay = try? await SyslogRelay(connection: connect(request.udid))
@@ -135,6 +137,20 @@ extension DeviceClient {
         }
     }
 
+    /// Debugging needs the VPN on this iPhone, even when installing works without it.
+    private static func developerServices(_ udid: String) async throws -> any DeveloperServices {
+        do {
+            return try await server.developerServices(udid: udid)
+        } catch WiFiDeviceServer.Error.needsVPN {
+            guard await LoopbackVPN.turnOn() else { throw DeviceError.noVPN }
+        }
+        // The VPN takes a moment to connect.
+        for _ in 0..<3 {
+            if let services = try? await server.developerServices(udid: udid) { return services }
+        }
+        return try await server.developerServices(udid: udid)
+    }
+
     private static func connect(_ udid: String) async throws -> Connection {
         try await server.resume()
         return try await Connection.connection(
@@ -181,7 +197,8 @@ extension PairedDevice {
     fileprivate init(_ device: WiFiDeviceServer.PairedDevice) {
         self.init(
             udid: device.udid, lastAddress: device.lastAddress,
-            name: device.name, isThisDevice: device.isThisDevice, hasPairRecord: device.hasPairRecord
+            name: device.name, isThisDevice: device.isThisDevice,
+            pairings: Set(device.pairings.map { $0 == .usb ? PairedDevice.Pairing.usb : .wireless })
         )
     }
 }

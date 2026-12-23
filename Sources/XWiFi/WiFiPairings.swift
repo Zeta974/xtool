@@ -59,6 +59,7 @@ package struct WiFiPairings {
 
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("\(udid).plist")
+        if plist["WiFiMACAddress"] == nil { plist["WiFiMACAddress"] = entry(at: url)?.macAddress }
         let out = try PropertyListSerialization.data(fromPropertyList: plist, format: format, options: 0)
         try out.write(to: url, options: .atomic)
         #if !os(Windows)
