@@ -10,3 +10,9 @@ The app gets it ready-made, because compiling SwiftBuild takes long and rarely i
 in `iOS/XToolKit/Package.swift`.
 
 `./build.sh` does the same on a Mac with Xcode.
+
+
+The library also builds on Linux, which is faster for trying changes to `Sources/XToolBuild`:
+`XTL_BUILD_ENGINE=1 swift build --build-system native --product XToolBuild`. `test/main.c` runs a
+build with it, given a compiler library for Linux and an SDK. There, swift-driver looks for
+`lib_InternalSwiftScan.so` instead of `.dylib` in the toolchain's `usr/lib/swift/host`.
