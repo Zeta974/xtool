@@ -3,7 +3,9 @@ import PackLib
 import XPIF
 import Foundation
 import XUtils
+#if canImport(Subprocess)
 import Subprocess
+#endif
 import Dependencies
 
 /// Uses the installed SwiftPM to resolve a package graph and generate its PIF.
@@ -13,6 +15,7 @@ struct SwiftPMPIFDumper: DependencyKey, Sendable {
 
     var disableManifestSandbox = false
 
+    #if canImport(Subprocess)
     func dump(packagePath: URL) async throws -> XPIF.Container {
         var arguments = ["package", "--package-path", packagePath.path]
         if disableManifestSandbox {
@@ -45,6 +48,12 @@ struct SwiftPMPIFDumper: DependencyKey, Sendable {
 
         return try XPIF.Container(data: pif).relocatingPluginTools()
     }
+    #else
+    // SwiftPM compiles and runs each Package.swift, which iOS doesn't allow like this.
+    func dump(packagePath: URL) async throws -> XPIF.Container {
+        throw Console.Error("Projects with Swift packages can't be built on this device yet.")
+    }
+    #endif
 
     // Matches SwiftPM's `warning: '<package>': dependency '<dependency>' is not used by any target`.
     // When resolving Xcode package dependencies, we generate a package with no targets, so SwiftPM

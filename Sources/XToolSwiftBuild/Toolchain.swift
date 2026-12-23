@@ -3,13 +3,24 @@ import PackLib
 import XUtils
 import Dependencies
 import Foundation
+#if canImport(Subprocess)
 import Subprocess
+#endif
 
 public struct Toolchain: Sendable {
     public var toolchainRoot: FilePath
     public var swiftTool: FilePath
     public var swiftVersion: SwiftVersion
     public var runtimeResourcePath: FilePath
+
+    public init(
+        toolchainRoot: FilePath, swiftTool: FilePath, swiftVersion: SwiftVersion, runtimeResourcePath: FilePath
+    ) {
+        self.toolchainRoot = toolchainRoot
+        self.swiftTool = swiftTool
+        self.swiftVersion = swiftVersion
+        self.runtimeResourcePath = runtimeResourcePath
+    }
 }
 
 public struct ToolchainProvider: DependencyKey, Sendable {
@@ -28,6 +39,12 @@ public struct ToolchainProvider: DependencyKey, Sendable {
         liveValue
     }
 
+    #if !canImport(Subprocess)
+    // The app that has the compiler in it says where the rest is.
+    fileprivate static let liveToolchain = Task<Toolchain, Error> {
+        throw Console.Error("No Swift toolchain")
+    }
+    #else
     fileprivate static let liveToolchain = Task<Toolchain, Error> {
         #if os(macOS)
         let swiftTool = FilePath(
@@ -90,6 +107,7 @@ public struct ToolchainProvider: DependencyKey, Sendable {
             runtimeResourcePath: FilePath(runtimeResourcePath),
         )
     }
+    #endif
 }
 
 extension DependencyValues {

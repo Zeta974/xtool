@@ -1,6 +1,6 @@
 #if !os(macOS)
+import Dependencies
 import Foundation
-import Subprocess
 import XEmulatedTools
 import XUtils
 
@@ -47,15 +47,10 @@ struct LinkerTool: EmulatedTool {
             arguments.append("-adhoc_codesign")
         }
 
-        return try await Subprocess.run(
-            .path(FilePath(linker.path)),
-            arguments: Arguments(executablePathOverride: "ld64.lld", remainingValues: arguments),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
-            output: .data(limit: .max),
-            error: .data(limit: .max),
+        return try await d.toolRunner(
+            linker.path, name: "ld64.lld", arguments: arguments,
+            workingDirectory: workingDirectory, environment: environment
         )
-        .emulatedToolResult
     }
 
     /// `-alias <entry point> ___debug_main_executable_dylib_entry_point` when the entry point
@@ -116,15 +111,15 @@ struct LinkerTool: EmulatedTool {
         let source = directory.appendingPathComponent("debug-entry-point.s")
         let object = directory.appendingPathComponent("debug-entry-point.o")
         try Data(trampolineSource(to: target).utf8).write(to: source)
-        let result = try await Subprocess.run(
-            .name("clang"),
+        let result = try await d.toolRunner(
+            "clang",
             arguments: ["-c", "-target", triple, "-x", "assembler", source.path, "-o", object.path],
-            environment: Environment(environment),
-            output: .discarded,
-            error: .string(limit: .max),
+            environment: environment
         )
-        guard result.terminationStatus.isSuccess else {
-            throw TrampolineError(message: result.standardError)
+        guard case .result(.exit(0), _, _) = result else {
+            var message = ""
+            if case .result(_, _, let error) = result { message = String(decoding: error, as: UTF8.self) }
+            throw TrampolineError(message: message)
         }
         return object
     }

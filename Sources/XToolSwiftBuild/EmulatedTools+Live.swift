@@ -1,7 +1,6 @@
 import Dependencies
 import Foundation
 import PackLib
-import Subprocess
 import XEmulatedTools
 import XUtils
 
@@ -12,17 +11,18 @@ extension EmulatedTools {
     static let live = EmulatedTools({
         var tools: [any EmulatedTool] = [
             SwiftCompilerTool(),
-            MetalTool(),
         ]
+        #if canImport(Subprocess)
+        tools.append(MetalTool())
+        #else
+        tools += [MakeDirectoryTool(), TouchTool(), LinkFileTool()]
+        #endif
         #if !os(macOS)
         tools += [
             LSRegisterTool(),
             EmbeddedBinaryValidationTool(),
             ObjcopyTool(mode: .strip),
             ObjcopyTool(mode: .bitcodeStrip),
-            ChmodTool(),
-            // XKit's signer lives in xtool, not in this helper.
-            XToolForwardedTool(name: "codesign"),
             DerqTool(),
             AssetCatalogTool(),
             XCStringsEmulatedTool(),
@@ -33,6 +33,16 @@ extension EmulatedTools {
             AppShortcutStringsTool(),
             LinkerTool(),
         ]
+        #if canImport(Subprocess)
+        tools += [
+            ChmodTool(),
+            // XKit's signer lives in xtool, not in this helper.
+            XToolForwardedTool(name: "codesign"),
+        ]
+        #else
+        // Both leave everything as it is: the app signs what comes out of the build.
+        tools += [IgnoredPermissionsTool(), IgnoredSigningTool()]
+        #endif
         #endif
         return tools
     }())
@@ -50,6 +60,7 @@ extension DependencyValues {
     }
 }
 
+#if canImport(Subprocess)
 /// A tool that xtool emulates (`xtool _emulate <tool>`), for tools that need parts of xtool
 /// this helper doesn't link. xtool passes its path in `XTL_XTOOL_PATH`.
 private struct XToolForwardedTool: EmulatedTool {
@@ -67,17 +78,26 @@ private struct XToolForwardedTool: EmulatedTool {
                 stderr: Data("\(name): XTL_XTOOL_PATH isn't set (xtool-swb runs from xtool)\n".utf8)
             )
         }
-        return try await Subprocess.run(
-            .path(FilePath(xtool)),
-            arguments: Arguments(["_emulate", name] + commandLine.dropFirst()),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
-            output: .data(limit: .max),
-            error: .data(limit: .max),
+        return try await d.toolRunner(
+            xtool, arguments: ["_emulate", name] + commandLine.dropFirst(),
+            workingDirectory: workingDirectory, environment: environment
         )
-        .emulatedToolResult
     }
 }
+#else
+/// `codesign`: without signatures there's nothing to redo when the app signs the result.
+private struct IgnoredSigningTool: EmulatedTool {
+    var name: String { "codesign" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        .success
+    }
+}
+#endif
 
 private struct LSRegisterTool: EmulatedTool {
     var name: String { "lsregister" }
@@ -125,21 +145,14 @@ private struct ObjcopyTool: EmulatedTool {
         environment: [String: String]
     ) async throws -> EmulatedToolResult {
         let remaining = commandLine.dropFirst().filter { $0 != "-no_atom_info" }
-        return try await Subprocess.run(
-            .name("llvm-objcopy"),
-            arguments: Arguments(
-                executablePathOverride: name,
-                remainingValues: remaining,
-            ),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
-            output: .data(limit: .max),
-            error: .data(limit: .max),
+        return try await d.toolRunner(
+            "llvm-objcopy", name: name, arguments: remaining,
+            workingDirectory: workingDirectory, environment: environment
         )
-        .emulatedToolResult
     }
 }
 
+#if canImport(Subprocess)
 /// Apple's Metal compiler and linker, see ``MetalToolchain``.
 private struct MetalTool: EmulatedTool {
     var name: String { "metal" }
@@ -180,43 +193,10 @@ private struct ChmodTool: EmulatedTool {
         if let index = remaining.firstIndex(of: "-RH") {
             remaining[index] = "-R"
         }
-        return try await Subprocess.run(
-            .name("chmod"),
-            arguments: Arguments(remaining),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
-            output: .data(limit: .max),
-            error: .data(limit: .max),
-        )
-        .emulatedToolResult
-    }
-}
-
-extension Environment {
-    init(_ dictionary: [String: String]) {
-        self = .custom([]).updating(
-            Dictionary(uniqueKeysWithValues: dictionary.map {
-                (Environment.Key(stringLiteral: $0.key), $0.value)
-            })
+        return try await d.toolRunner(
+            "chmod", arguments: remaining,
+            workingDirectory: workingDirectory, environment: environment
         )
     }
 }
-
-extension ExecutionResult where Output == DataOutput, Error == DataOutput {
-    var emulatedToolResult: EmulatedToolResult {
-        .result(
-            status: terminationStatus.emulatedToolExitStatus,
-            stdout: standardOutput,
-            stderr: standardError
-        )
-    }
-}
-
-extension TerminationStatus {
-    var emulatedToolExitStatus: EmulatedToolExitStatus {
-        switch self {
-        case .exited(let code): .exit(numericCast(code))
-        case .signaled(let signal): .uncaughtSignal(numericCast(signal))
-        }
-    }
-}
+#endif

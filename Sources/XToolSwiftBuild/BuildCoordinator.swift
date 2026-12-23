@@ -4,7 +4,6 @@ import XCLIUtils
 import XPIF
 import Foundation
 import XUtils
-import Subprocess
 import SwiftBuild
 
 public actor BuildCoordinator {

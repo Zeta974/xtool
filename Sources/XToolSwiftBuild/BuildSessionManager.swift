@@ -247,11 +247,18 @@ private final class PlanningOperationDelegate: SWBPlanningOperationDelegate, SWB
         workingDirectory: String?,
         environment: [String: String]
     ) async throws -> SWBExternalToolResult {
-        return try await d.emulatedTools.execute(
+        let result = try await d.emulatedTools.execute(
             commandLine: commandLine,
             workingDirectory: workingDirectory,
             environment: environment,
-        ).swb
+        )
+        if case .deferred = result, !ToolRunner.canStartPrograms, let tool = commandLine.first {
+            return try await d.toolRunner(
+                tool, arguments: Array(commandLine.dropFirst()),
+                workingDirectory: workingDirectory, environment: environment
+            ).swb
+        }
+        return result.swb
     }
 }
 
