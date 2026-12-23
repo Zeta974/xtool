@@ -60,6 +60,10 @@ public struct DeviceBuild: Codable, Sendable {
         return try await withDependencies {
             $0.packagePIF = packages
             $0.out = CommandOutput { data, _, _ in log(data) }
+            // Control sequences that a terminal would ignore. The app reads them for the steps it shows.
+            $0.buildPhaseHandler = { phase, state in
+                log(Data("\u{1B}]xtool;\(phase.rawValue);\(state.rawValue)\u{07}".utf8))
+            }
             $0.toolRunner = library.runner
             $0.swiftBuildResources = [resources]
             $0.toolchainProvider = ToolchainProvider { toolchain.description(version: version) }
