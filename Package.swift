@@ -435,5 +435,9 @@ let package = Package(
 
 // Only for iOS/BuildEngine: `swift build` would link SwiftBuild once more for everyone else.
 if Context.environment["XTL_BUILD_ENGINE"] == "1" {
+    // The app has some of the same Swift code: only the C functions may be seen outside the library.
+    package.targets.first { $0.name == "XToolBuild" }?.linkerSettings = [
+        .unsafeFlags(["-Xlinker", "-exported_symbol", "-Xlinker", "_xtool_build_*"]),
+    ]
     package.products.append(.library(name: "XToolBuild", type: .dynamic, targets: ["XToolBuild"]))
 }
