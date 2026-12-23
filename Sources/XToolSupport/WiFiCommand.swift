@@ -362,11 +362,16 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
         d.out.print("Networks: \(report.networks.isEmpty ? "none" : report.networks.joined(separator: ", "))")
         let paired = Set(WiFiPairings.all().map(\.udid))
         for device in report.devices {
-            let kind = device.udid.map { paired.contains($0) ? "paired device \($0)" : "iOS device, not paired" }
-            d.out.print("\(device.address): \(kind ?? "another device")")
+            let kind = switch device.identity {
+            case .device(let udid) where paired.contains(udid): "paired device \(udid)"
+            case .device: "iOS device, not paired"
+            case .unknown(let reasons): "iOS device, not recognized (\(reasons.joined(separator: ", ")))"
+            case .noLockdown: "another device"
+            }
+            d.out.print("\(device.address): \(kind)")
             d.out.print("  answered: \(device.answer.ways.map(\.rawValue).sorted().joined(separator: ", "))")
             // Only what iOS devices offer: other devices are none of our business.
-            if device.udid != nil {
+            if device.identity != .noLockdown {
                 d.out.print("  offers: \(device.answer.services.sorted().joined(separator: ", "))")
             }
         }

@@ -17,6 +17,8 @@ package struct WiFiPairings {
         /// Where the device was seen, newest first.
         package var knownAddresses: [String] = []
         package var lastAddress: String? { knownAddresses.first }
+        /// What this computer is called in the pairing.
+        var host: DeviceDiscovery.PairedHost?
     }
 
     /// How many past addresses to keep per device.
@@ -42,7 +44,10 @@ package struct WiFiPairings {
             macAddress: (plist["WiFiMACAddress"] as? String)?.lowercased(),
             knownAddresses: addresses.split(whereSeparator: \.isNewline)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
+                .filter { !$0.isEmpty },
+            host: (plist["HostID"] as? String).map {
+                .init(udid: udid, hostID: $0, systemBUID: plist["SystemBUID"] as? String)
+            }
         )
     }
 
@@ -106,11 +111,12 @@ package struct WiFiPairings {
                 results[index].method = method
             }
         }
+        let hosts = entries.compactMap(\.host)
         func identify(_ ips: [String], method: String) async {
             let new = Array(Set(ips).subtracting(asked))
             asked.formUnion(new)
             let answers = await withTaskGroup(of: (String, String?).self) { group in
-                for ip in new { group.addTask { (ip, await DeviceDiscovery.udid(at: ip)) } }
+                for ip in new { group.addTask { (ip, await DeviceDiscovery.identify(ip, pairedWith: hosts).udid) } }
                 var answers: [(String, String?)] = []
                 for await answer in group { answers.append(answer) }
                 return answers

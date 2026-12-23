@@ -4,18 +4,17 @@ import NIOPosix
 import Testing
 @testable import XWiFi
 
-struct WiFiPairingsTests {
+// They all listen on lockdown's port.
+@Suite(.serialized) struct WiFiPairingsTests {
     /// Some networks block Bonjour, which would take its whole timeout to find nothing.
     @Test func findsADeviceWhereItWasWithoutWaitingForBonjour() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let udid = "00008140-0000000000000000"
-        let lockdown = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
-            .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
-            .childChannelInitializer { $0.pipeline.addHandler(Lockdown(udid: udid)) }
-            .bind(host: "127.0.0.1", port: Int(SockaddrLayout.lockdownPort))
-            .get()
+        let lockdown = try await startLockdown { request in
+            request["Request"] == "GetValue" ? ["Value": udid] : ["Error": "InvalidHostID"]
+        }
         defer { lockdown.close(promise: nil) }
 
         let entry = WiFiPairings.Entry(
@@ -29,22 +28,51 @@ struct WiFiPairingsTests {
         #expect(located.map(\.address) == ["127.0.0.1"])
         #expect(located.map(\.method) == ["last address"])
     }
+
+    /// An iPhone that doesn't tell its UDID over Wi-Fi still knows the computers it's paired with.
+    @Test func recognizesADeviceByItsPairing() async throws {
+        let lockdown = try await startLockdown { request in
+            guard request["Request"] == "StartSession" else { return ["Error": "GetProhibited"] }
+            return request["HostID"] == "ours" ? ["SessionID": "1"] : ["Error": "InvalidHostID"]
+        }
+        defer { lockdown.close(promise: nil) }
+        let other = DeviceDiscovery.PairedHost(udid: "other iPhone", hostID: "theirs", systemBUID: "2")
+        let ours = DeviceDiscovery.PairedHost(udid: "our iPhone", hostID: "ours", systemBUID: "1")
+
+        #expect(await DeviceDiscovery.identify("127.0.0.1", pairedWith: [other, ours]) == .device(udid: "our iPhone"))
+        #expect(await DeviceDiscovery.identify("127.0.0.1", pairedWith: [other]) == .unknown(
+            reasons: ["GetValue: GetProhibited", "StartSession: InvalidHostID"]
+        ))
+    }
+
+    private func startLockdown(
+        reply: @escaping @Sendable ([String: String]) -> [String: String]
+    ) async throws -> any Channel {
+        try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+            .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
+            .childChannelInitializer { $0.pipeline.addHandler(Lockdown(reply: reply)) }
+            .bind(host: "127.0.0.1", port: Int(SockaddrLayout.lockdownPort))
+            .get()
+    }
 }
 
-/// Answers any request with the device's UDID.
+/// Answers each request with what `reply` returns.
 private final class Lockdown: ChannelInboundHandler {
     typealias InboundIn = ByteBuffer
     typealias OutboundOut = ByteBuffer
 
-    private let udid: String
+    private let reply: @Sendable ([String: String]) -> [String: String]
 
-    init(udid: String) {
-        self.udid = udid
+    init(reply: @escaping @Sendable ([String: String]) -> [String: String]) {
+        self.reply = reply
     }
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
-        let answer = ["Request": "GetValue", "Key": "UniqueDeviceID", "Value": udid]
-        guard let body = try? PropertyListSerialization.data(fromPropertyList: answer, format: .xml, options: 0)
+        let bytes = unwrapInboundIn(data).readableBytesView.dropFirst(4)
+        guard let request = try? PropertyListSerialization.propertyList(from: Data(bytes), format: nil),
+              let body = try? PropertyListSerialization.data(
+                fromPropertyList: reply(request as? [String: String] ?? [:]), format: .xml, options: 0
+              )
         else { return }
         var packet = context.channel.allocator.buffer(capacity: body.count + 4)
         packet.writeInteger(UInt32(body.count))

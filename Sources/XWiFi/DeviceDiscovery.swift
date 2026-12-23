@@ -289,19 +289,20 @@ package enum DeviceDiscovery {
 extension DeviceDiscovery {
     package struct Report: Sendable {
         package var networks: [String]
-        package var devices: [(address: String, udid: String?, answer: Responder)]
+        package var devices: [(address: String, identity: Identity, answer: Responder)]
     }
 
     /// Everything on the network that answers Bonjour, to see what gets through.
     package static func report() async throws -> Report {
         let responders = try await browse().responders
-        let udids = await withTaskGroup(of: (String, String?).self) { group in
-            for ip in responders.keys { group.addTask { (ip, await udid(at: ip)) } }
+        let hosts = WiFiPairings.all().compactMap(\.host)
+        let identities = await withTaskGroup(of: (String, Identity).self) { group in
+            for ip in responders.keys { group.addTask { (ip, await identify(ip, pairedWith: hosts)) } }
             return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
         }
         return Report(
             networks: LocalNetwork.subnets().map(\.description),
-            devices: responders.sorted { $0.key < $1.key }.map { ($0.key, udids[$0.key], $0.value) }
+            devices: responders.sorted { $0.key < $1.key }.map { ($0.key, identities[$0.key] ?? .noLockdown, $0.value) }
         )
     }
 }
@@ -432,24 +433,91 @@ struct DNSMessage {
 // MARK: - Identifying a device
 
 extension DeviceDiscovery {
-    /// Asks lockdown at `ipAddress` for the device's UDID. Works without a pairing
-    /// (like `ideviceinfo -s`), so it identifies devices whose Bonjour name carries a
-    /// private Wi-Fi address instead of the one recorded at pairing time.
-    static func udid(at ipAddress: String, timeout: TimeAmount = .seconds(2)) async -> String? {
-        let result = try? await withThrowingTaskGroup(of: String?.self) { group in
-            group.addTask { try await queryUDID(at: ipAddress) }
-            group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(timeout.nanoseconds))
-                return nil
-            }
-            let first = try await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-        return result ?? nil
+    /// This computer, as a device it was paired with knows it.
+    struct PairedHost: Sendable {
+        var udid: String
+        var hostID: String
+        var systemBUID: String?
     }
 
-    private static func queryUDID(at ipAddress: String) async throws -> String? {
+    /// What lockdown at an address says about itself.
+    package enum Identity: Sendable, Equatable {
+        case device(udid: String)
+        /// An iOS device, but not one of ours. `reasons` are lockdown's.
+        case unknown(reasons: [String])
+        /// Nothing there speaks lockdown.
+        case noLockdown
+
+        package var udid: String? {
+            if case .device(let udid) = self { udid } else { nil }
+        }
+    }
+
+    /// Finds out which device is at `ipAddress`, since the Bonjour name of a device with a
+    /// private Wi-Fi address doesn't tell. Asks for its UDID, which not every device gives away
+    /// over Wi-Fi, and whether it knows this computer under the name of one of the pairings.
+    static func identify(
+        _ ipAddress: String, pairedWith hosts: [PairedHost], timeout: TimeAmount = .seconds(2)
+    ) async -> Identity {
+        await withTaskGroup(of: Identity.self) { group in
+            group.addTask {
+                let request = ["Request": "GetValue", "Key": "UniqueDeviceID"]
+                return await ask(ipAddress, request, timeout: timeout) { $0["Value"] as? String }
+            }
+            for host in hosts {
+                group.addTask {
+                    var request = ["Request": "StartSession", "HostID": host.hostID]
+                    request["SystemBUID"] = host.systemBUID
+                    // A host it doesn't know gets an error instead.
+                    return await ask(ipAddress, request, timeout: timeout) { reply in
+                        reply["SessionID"] == nil ? nil : host.udid
+                    }
+                }
+            }
+            var reasons: Set<String> = []
+            var speaksLockdown = false
+            for await identity in group {
+                switch identity {
+                case .device:
+                    group.cancelAll()
+                    return identity
+                case .unknown(let more):
+                    speaksLockdown = true
+                    reasons.formUnion(more)
+                case .noLockdown:
+                    break
+                }
+            }
+            return speaksLockdown ? .unknown(reasons: reasons.sorted()) : .noLockdown
+        }
+    }
+
+    private static func ask(
+        _ ipAddress: String, _ request: [String: String], timeout: TimeAmount,
+        udid: @escaping @Sendable ([String: Any]) -> String?
+    ) async -> Identity {
+        let answer = try? await withThrowingTaskGroup(of: Identity.self) { group in
+            group.addTask {
+                try await query(ipAddress, request) { reply in
+                    if let udid = udid(reply) { return .device(udid: udid) }
+                    return .unknown(reasons: ["\(request["Request"] ?? ""): \(reply["Error"] ?? "no value")"])
+                }
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout.nanoseconds))
+                return .noLockdown
+            }
+            defer { group.cancelAll() }
+            return try await group.next()
+        }
+        return (answer ?? nil) ?? .noLockdown
+    }
+
+    /// Sends one request that lockdown answers without encryption.
+    private static func query(
+        _ ipAddress: String, _ request: [String: String],
+        read: @Sendable ([String: Any]) -> Identity
+    ) async throws -> Identity {
         let address = try SocketAddress(ipAddress: ipAddress, port: Int(SockaddrLayout.lockdownPort))
         let channel = try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
             .connectTimeout(.seconds(2))
@@ -458,7 +526,7 @@ extension DeviceDiscovery {
                     try NIOAsyncChannel<ByteBuffer, ByteBuffer>(wrappingChannelSynchronously: channel)
                 }
             }
-        let request: [String: Any] = ["Label": "xtool", "Request": "GetValue", "Key": "UniqueDeviceID"]
+        let request = request.merging(["Label": "xtool", "ProtocolVersion": "2"]) { $1 }
         let body = try PropertyListSerialization.data(fromPropertyList: request, format: .xml, options: 0)
         return try await channel.executeThenClose { inbound, outbound in
             var packet = ByteBuffer()
@@ -475,9 +543,9 @@ extension DeviceDiscovery {
                       let bytes = received.getBytes(at: received.readerIndex + 4, length: Int(length))
                 else { continue }
                 let reply = try PropertyListSerialization.propertyList(from: Data(bytes), format: nil)
-                return (reply as? [String: Any])?["Value"] as? String
+                return read(reply as? [String: Any] ?? [:])
             }
-            return nil
+            return .unknown(reasons: ["\(request["Request"] ?? ""): closed the connection"])
         }
     }
 }
