@@ -15,23 +15,38 @@ enum CSIWriter {
         templateMode: TemplateRenderingMode = .automatic
     ) -> Data {
         let (pixels, bytesPerPixel, pixelFormat, colorSpace) = storedPixels(of: body)
+        // Images are compressed with deepmap2, app icons (and images too small or too
+        // random for deepmap2) with LZFSE. The row length in the metadata is that of the
+        // bitmap actool started from: one gray byte or four channels per pixel, even
+        // though both are stored as two bytes.
+        let layout: Deepmap2.PixelLayout = body.widePixels != nil ? .wideColor : bytesPerPixel == 2 ? .grayAlpha : .color
+        let payload: Data
+        let describedBytesPerPixel: Int
+        if body.kind == .image, let deepmap = Deepmap2.encode(
+            width: Int(body.width), height: Int(body.height), pixels: pixels, layout: layout
+        ) {
+            payload = MLECBody.wrap(deepmap2: deepmap, isOpaque: body.isOpaque)
+            describedBytesPerPixel = layout == .grayAlpha ? (body.isOpaque ? 1 : 4) : bytesPerPixel
+        } else {
+            // actool writes 1 in the MLEC field after the magic for images and 3
+            // for opaque app icons (see MLECBody). With 3, iOS draws an image's
+            // transparent pixels black.
+            payload = MLECBody.encode(
+                width: body.width,
+                height: body.height,
+                pixels: pixels,
+                bytesPerPixel: bytesPerPixel,
+                pixelMode: body.kind == .appIcon && body.isOpaque ? .opaque : .alpha
+            )
+            describedBytesPerPixel = bytesPerPixel
+        }
         let tvl = CSITVL.encode([
             body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height),
             .alignedRect(width: body.width, height: body.height, insets: body.alignment),
             .sliceScale,
             .bitmapFlag,
-            .bytesPerRow(width: body.width, bytesPerPixel: bytesPerPixel),
+            .bytesPerRow(width: body.width, bytesPerPixel: describedBytesPerPixel),
         ])
-        // actool writes 1 in the MLEC field after the magic for images and 3
-        // for opaque app icons (see MLECBody). With 3, iOS draws an image's
-        // transparent pixels black.
-        let payload = MLECBody.encode(
-            width: body.width,
-            height: body.height,
-            pixels: pixels,
-            bytesPerPixel: bytesPerPixel,
-            pixelMode: body.kind == .appIcon && body.isOpaque ? .opaque : .alpha
-        )
 
         // Bits 3...5: the template rendering mode (see TemplateRenderingMode):
         // 2 << 3 = 0x10 ("automatic") for a default image, 1 << 3 = 0x08 for a
