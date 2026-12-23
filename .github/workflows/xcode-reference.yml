@@ -121,10 +121,11 @@ jobs:
             xcrun --sdk iphoneos assetutil --info "$car" > "out/assetutil-$name.json" || true
           done
           # Intermediate files xtool's generators are checked against: App Intents inputs,
-          # and the Swift classes momc generates for Core Data entities.
+          # the Swift classes momc generates for Core Data entities, and the names actool
+          # gives assets.
           (cd DerivedData/Build/Intermediates.noindex && find . \( -name '*.swiftconstvalues' \
             -o -name '*.appintents' -o -name '*_const_extract_protocols.json' \
-            -o -path '*/CoreDataGenerated/*' \) -print \
+            -o -path '*/CoreDataGenerated/*' -o -name 'GeneratedAssetSymbols*' \) -print \
             | zip -qr@ "$GITHUB_WORKSPACE/out/intermediates.zip") || true
           gzip -c xcodebuild.log > out/xcodebuild.log.gz
           # Apple's own reading of each compiled Core Data model, to check xtool's against.
@@ -132,6 +133,15 @@ jobs:
             name=$(echo "${mom#$app/}" | tr '/ ' '__')
             plutil -convert xml1 -o "out/$name.xml" "$mom" || true
           done
+
+      - name: Extra checks of this fixture
+        continue-on-error: true
+        working-directory: ${{ matrix.fixture.dir }}
+        run: |
+          [ -f scripts/xcode-extra.py ] || exit 0
+          python3 scripts/xcode-extra.py . "$RUNNER_TEMP/extra"
+          (cd "$RUNNER_TEMP/extra" && zip -qr "$GITHUB_WORKSPACE/out/extra.zip" . \
+            -x '*.xcassets/*' '*/build/*' '*.car' '*.png')
 
       - name: Keep it as a release
         env:

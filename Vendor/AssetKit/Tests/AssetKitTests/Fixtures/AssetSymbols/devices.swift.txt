@@ -1,0 +1,934 @@
+import Foundation
+#if canImport(AppKit)
+import AppKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
+#if canImport(SwiftUI)
+import SwiftUI
+#endif
+#if canImport(DeveloperToolsSupport)
+import DeveloperToolsSupport
+#endif
+
+#if SWIFT_PACKAGE
+private let resourceBundle = Foundation.Bundle.module
+#else
+private class ResourceBundleClass {}
+private let resourceBundle = Foundation.Bundle(for: ResourceBundleClass.self)
+#endif
+
+// MARK: - Color Symbols -
+
+@available(iOS 11.0, macOS 10.13, tvOS 11.0, *)
+extension ColorResource {
+
+    /// The "Pad" asset catalog resource namespace.
+    enum Pad {
+
+        /// The "Pad/class-y" asset catalog color resource.
+        @available(watchOS, unavailable)
+        static let classY = ColorResource(thinnableName: "Pad/class-y", bundle: resourceBundle)
+
+        /// The "Pad/ipad-y" asset catalog color resource.
+        @available(watchOS, unavailable)
+        static let ipadY = ColorResource(thinnableName: "Pad/ipad-y", bundle: resourceBundle)
+
+    }
+
+    /// The "all-idioms-y" asset catalog color resource.
+    static let allIdiomsY = ColorResource(name: "all-idioms-y", bundle: resourceBundle)
+
+    /// The "both-y" asset catalog color resource.
+    static let bothY = ColorResource(name: "both-y", bundle: resourceBundle)
+
+    /// The "brand" asset catalog color resource.
+    static let brand = ColorResource(name: "brand", bundle: resourceBundle)
+
+    /// The "car-y" asset catalog color resource.
+    @available(watchOS, unavailable)
+    static let carY = ColorResource(thinnableName: "car-y", bundle: resourceBundle)
+
+    /// The "ipad-y" asset catalog color resource.
+    @available(watchOS, unavailable)
+    static let ipadY = ColorResource(thinnableName: "ipad-y", bundle: resourceBundle)
+
+    /// The "iphone-mac-y" asset catalog color resource.
+    @available(watchOS, unavailable)
+    static let iphoneMacY = ColorResource(thinnableName: "iphone-mac-y", bundle: resourceBundle)
+
+    /// The "iphone-y" asset catalog color resource.
+    @available(watchOS, unavailable)
+    static let iphoneY = ColorResource(thinnableName: "iphone-y", bundle: resourceBundle)
+
+    /// The "red" asset catalog color resource.
+    @available(watchOS, unavailable)
+    static let red = ColorResource(thinnableName: "red", bundle: resourceBundle)
+
+    /// The "universal-ipad-y" asset catalog color resource.
+    static let universalIpadY = ColorResource(name: "universal-ipad-y", bundle: resourceBundle)
+
+}
+
+// MARK: - Image Symbols -
+
+@available(iOS 11.0, macOS 10.7, tvOS 11.0, *)
+extension ImageResource {
+
+    /// The "Pad" asset catalog resource namespace.
+    enum Pad {
+
+        /// The "Pad/class-x" asset catalog image resource.
+        @available(watchOS, unavailable)
+        static let classX = ImageResource(thinnableName: "Pad/class-x", bundle: resourceBundle)
+
+        /// The "Pad/ipad-x" asset catalog image resource.
+        @available(watchOS, unavailable)
+        static let ipadX = ImageResource(thinnableName: "Pad/ipad-x", bundle: resourceBundle)
+
+    }
+
+    /// The "Space" asset catalog resource namespace.
+    enum Space {
+
+        /// The "Space/Class" asset catalog image resource.
+        static let `class` = ImageResource(name: "Space/Class", bundle: resourceBundle)
+
+    }
+
+    /// The "all-idioms-x" asset catalog image resource.
+    static let allIdiomsX = ImageResource(name: "all-idioms-x", bundle: resourceBundle)
+
+    /// The "both-x" asset catalog image resource.
+    static let bothX = ImageResource(name: "both-x", bundle: resourceBundle)
+
+    /// The "car-x" asset catalog image resource.
+    @available(watchOS, unavailable)
+    static let carX = ImageResource(thinnableName: "car-x", bundle: resourceBundle)
+
+    /// The "ipad-x" asset catalog image resource.
+    @available(watchOS, unavailable)
+    static let ipadX = ImageResource(thinnableName: "ipad-x", bundle: resourceBundle)
+
+    /// The "iphone-mac-x" asset catalog image resource.
+    @available(watchOS, unavailable)
+    static let iphoneMacX = ImageResource(thinnableName: "iphone-mac-x", bundle: resourceBundle)
+
+    /// The "iphone-x" asset catalog image resource.
+    @available(watchOS, unavailable)
+    static let iphoneX = ImageResource(thinnableName: "iphone-x", bundle: resourceBundle)
+
+    /// The "logo" asset catalog image resource.
+    static let logo = ImageResource(name: "logo", bundle: resourceBundle)
+
+    /// The "universal-ipad-x" asset catalog image resource.
+    static let universalIpadX = ImageResource(name: "universal-ipad-x", bundle: resourceBundle)
+
+}
+
+// MARK: - Color Symbol Extensions -
+
+#if canImport(AppKit)
+@available(macOS 10.13, *)
+@available(macCatalyst, unavailable)
+extension AppKit.NSColor {
+
+    /// The "Pad" asset catalog resource namespace.
+    enum Pad {
+
+        /// The "Pad/class-y" asset catalog color.
+        static var classY: AppKit.NSColor? {
+#if !targetEnvironment(macCatalyst)
+            .init(thinnableResource: .Pad.classY)
+#else
+            .init()
+#endif
+        }
+
+        /// The "Pad/ipad-y" asset catalog color.
+        static var ipadY: AppKit.NSColor? {
+#if !targetEnvironment(macCatalyst)
+            .init(thinnableResource: .Pad.ipadY)
+#else
+            .init()
+#endif
+        }
+
+    }
+
+    /// The "all-idioms-y" asset catalog color.
+    static var allIdiomsY: AppKit.NSColor {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .allIdiomsY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "both-y" asset catalog color.
+    static var bothY: AppKit.NSColor {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .bothY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "brand" asset catalog color.
+    static var brand: AppKit.NSColor {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .brand)
+#else
+        .init()
+#endif
+    }
+
+    /// The "car-y" asset catalog color.
+    static var carY: AppKit.NSColor? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .carY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "ipad-y" asset catalog color.
+    static var ipadY: AppKit.NSColor? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .ipadY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-mac-y" asset catalog color.
+    static var iphoneMacY: AppKit.NSColor? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .iphoneMacY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-y" asset catalog color.
+    static var iphoneY: AppKit.NSColor? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .iphoneY)
+#else
+        .init()
+#endif
+    }
+
+    #warning("The \"red\" color asset name resolves to a conflicting NSColor symbol \"red\". Try renaming the asset.")
+
+    /// The "universal-ipad-y" asset catalog color.
+    static var universalIpadY: AppKit.NSColor {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .universalIpadY)
+#else
+        .init()
+#endif
+    }
+
+}
+#endif
+
+#if canImport(UIKit)
+@available(iOS 11.0, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension UIKit.UIColor {
+
+    /// The "Pad" asset catalog resource namespace.
+    enum Pad {
+
+        /// The "Pad/class-y" asset catalog color.
+        static var classY: UIKit.UIColor? {
+#if !os(watchOS)
+            .init(thinnableResource: .Pad.classY)
+#else
+            .init()
+#endif
+        }
+
+        /// The "Pad/ipad-y" asset catalog color.
+        static var ipadY: UIKit.UIColor? {
+#if !os(watchOS)
+            .init(thinnableResource: .Pad.ipadY)
+#else
+            .init()
+#endif
+        }
+
+    }
+
+    /// The "all-idioms-y" asset catalog color.
+    static var allIdiomsY: UIKit.UIColor {
+#if !os(watchOS)
+        .init(resource: .allIdiomsY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "both-y" asset catalog color.
+    static var bothY: UIKit.UIColor {
+#if !os(watchOS)
+        .init(resource: .bothY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "brand" asset catalog color.
+    static var brand: UIKit.UIColor {
+#if !os(watchOS)
+        .init(resource: .brand)
+#else
+        .init()
+#endif
+    }
+
+    /// The "car-y" asset catalog color.
+    static var carY: UIKit.UIColor? {
+#if !os(watchOS)
+        .init(thinnableResource: .carY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "ipad-y" asset catalog color.
+    static var ipadY: UIKit.UIColor? {
+#if !os(watchOS)
+        .init(thinnableResource: .ipadY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-mac-y" asset catalog color.
+    static var iphoneMacY: UIKit.UIColor? {
+#if !os(watchOS)
+        .init(thinnableResource: .iphoneMacY)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-y" asset catalog color.
+    static var iphoneY: UIKit.UIColor? {
+#if !os(watchOS)
+        .init(thinnableResource: .iphoneY)
+#else
+        .init()
+#endif
+    }
+
+    #warning("The \"red\" color asset name resolves to a conflicting UIColor symbol \"red\". Try renaming the asset.")
+
+    /// The "universal-ipad-y" asset catalog color.
+    static var universalIpadY: UIKit.UIColor {
+#if !os(watchOS)
+        .init(resource: .universalIpadY)
+#else
+        .init()
+#endif
+    }
+
+}
+#endif
+
+#if canImport(SwiftUI)
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+extension SwiftUI.Color {
+
+    /// The "Pad" asset catalog resource namespace.
+    enum Pad {
+
+        /// The "Pad/class-y" asset catalog color.
+        @available(watchOS, unavailable)
+        static var classY: SwiftUI.Color? { .init(thinnableResource: .Pad.classY) }
+
+        /// The "Pad/ipad-y" asset catalog color.
+        @available(watchOS, unavailable)
+        static var ipadY: SwiftUI.Color? { .init(thinnableResource: .Pad.ipadY) }
+
+    }
+
+    /// The "all-idioms-y" asset catalog color.
+    static var allIdiomsY: SwiftUI.Color { .init(.allIdiomsY) }
+
+    /// The "both-y" asset catalog color.
+    static var bothY: SwiftUI.Color { .init(.bothY) }
+
+    /// The "brand" asset catalog color.
+    static var brand: SwiftUI.Color { .init(.brand) }
+
+    /// The "car-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var carY: SwiftUI.Color? { .init(thinnableResource: .carY) }
+
+    /// The "ipad-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var ipadY: SwiftUI.Color? { .init(thinnableResource: .ipadY) }
+
+    /// The "iphone-mac-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var iphoneMacY: SwiftUI.Color? { .init(thinnableResource: .iphoneMacY) }
+
+    /// The "iphone-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var iphoneY: SwiftUI.Color? { .init(thinnableResource: .iphoneY) }
+
+    #warning("The \"red\" color asset name resolves to a conflicting Color symbol \"red\". Try renaming the asset.")
+
+    /// The "universal-ipad-y" asset catalog color.
+    static var universalIpadY: SwiftUI.Color { .init(.universalIpadY) }
+
+}
+
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+extension SwiftUI.ShapeStyle where Self == SwiftUI.Color {
+
+    /// The "all-idioms-y" asset catalog color.
+    static var allIdiomsY: SwiftUI.Color { .init(.allIdiomsY) }
+
+    /// The "both-y" asset catalog color.
+    static var bothY: SwiftUI.Color { .init(.bothY) }
+
+    /// The "brand" asset catalog color.
+    static var brand: SwiftUI.Color { .init(.brand) }
+
+    /// The "car-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var carY: SwiftUI.Color? { .init(thinnableResource: .carY) }
+
+    /// The "ipad-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var ipadY: SwiftUI.Color? { .init(thinnableResource: .ipadY) }
+
+    /// The "iphone-mac-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var iphoneMacY: SwiftUI.Color? { .init(thinnableResource: .iphoneMacY) }
+
+    /// The "iphone-y" asset catalog color.
+    @available(watchOS, unavailable)
+    static var iphoneY: SwiftUI.Color? { .init(thinnableResource: .iphoneY) }
+
+    /// The "universal-ipad-y" asset catalog color.
+    static var universalIpadY: SwiftUI.Color { .init(.universalIpadY) }
+
+}
+#endif
+
+// MARK: - Image Symbol Extensions -
+
+#if canImport(AppKit)
+@available(macOS 10.7, *)
+@available(macCatalyst, unavailable)
+extension AppKit.NSImage {
+
+    /// The "Pad" asset catalog resource namespace.
+    enum Pad {
+
+        /// The "Pad/class-x" asset catalog image.
+        static var classX: AppKit.NSImage? {
+#if !targetEnvironment(macCatalyst)
+            .init(thinnableResource: .Pad.classX)
+#else
+            .init()
+#endif
+        }
+
+        /// The "Pad/ipad-x" asset catalog image.
+        static var ipadX: AppKit.NSImage? {
+#if !targetEnvironment(macCatalyst)
+            .init(thinnableResource: .Pad.ipadX)
+#else
+            .init()
+#endif
+        }
+
+    }
+
+    /// The "Space" asset catalog resource namespace.
+    enum Space {
+
+        /// The "Space/Class" asset catalog image.
+        static var `class`: AppKit.NSImage {
+#if !targetEnvironment(macCatalyst)
+            .init(resource: .Space.`class`)
+#else
+            .init()
+#endif
+        }
+
+    }
+
+    /// The "all-idioms-x" asset catalog image.
+    static var allIdiomsX: AppKit.NSImage {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .allIdiomsX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "both-x" asset catalog image.
+    static var bothX: AppKit.NSImage {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .bothX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "car-x" asset catalog image.
+    static var carX: AppKit.NSImage? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .carX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "ipad-x" asset catalog image.
+    static var ipadX: AppKit.NSImage? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .ipadX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-mac-x" asset catalog image.
+    static var iphoneMacX: AppKit.NSImage? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .iphoneMacX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-x" asset catalog image.
+    static var iphoneX: AppKit.NSImage? {
+#if !targetEnvironment(macCatalyst)
+        .init(thinnableResource: .iphoneX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "logo" asset catalog image.
+    static var logo: AppKit.NSImage {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .logo)
+#else
+        .init()
+#endif
+    }
+
+    /// The "universal-ipad-x" asset catalog image.
+    static var universalIpadX: AppKit.NSImage {
+#if !targetEnvironment(macCatalyst)
+        .init(resource: .universalIpadX)
+#else
+        .init()
+#endif
+    }
+
+}
+#endif
+
+#if canImport(UIKit)
+@available(iOS 11.0, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension UIKit.UIImage {
+
+    /// The "Pad" asset catalog resource namespace.
+    enum Pad {
+
+        /// The "Pad/class-x" asset catalog image.
+        static var classX: UIKit.UIImage? {
+#if !os(watchOS)
+            .init(thinnableResource: .Pad.classX)
+#else
+            .init()
+#endif
+        }
+
+        /// The "Pad/ipad-x" asset catalog image.
+        static var ipadX: UIKit.UIImage? {
+#if !os(watchOS)
+            .init(thinnableResource: .Pad.ipadX)
+#else
+            .init()
+#endif
+        }
+
+    }
+
+    /// The "Space" asset catalog resource namespace.
+    enum Space {
+
+        /// The "Space/Class" asset catalog image.
+        static var `class`: UIKit.UIImage {
+#if !os(watchOS)
+            .init(resource: .Space.`class`)
+#else
+            .init()
+#endif
+        }
+
+    }
+
+    /// The "all-idioms-x" asset catalog image.
+    static var allIdiomsX: UIKit.UIImage {
+#if !os(watchOS)
+        .init(resource: .allIdiomsX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "both-x" asset catalog image.
+    static var bothX: UIKit.UIImage {
+#if !os(watchOS)
+        .init(resource: .bothX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "car-x" asset catalog image.
+    static var carX: UIKit.UIImage? {
+#if !os(watchOS)
+        .init(thinnableResource: .carX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "ipad-x" asset catalog image.
+    static var ipadX: UIKit.UIImage? {
+#if !os(watchOS)
+        .init(thinnableResource: .ipadX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-mac-x" asset catalog image.
+    static var iphoneMacX: UIKit.UIImage? {
+#if !os(watchOS)
+        .init(thinnableResource: .iphoneMacX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "iphone-x" asset catalog image.
+    static var iphoneX: UIKit.UIImage? {
+#if !os(watchOS)
+        .init(thinnableResource: .iphoneX)
+#else
+        .init()
+#endif
+    }
+
+    /// The "logo" asset catalog image.
+    static var logo: UIKit.UIImage {
+#if !os(watchOS)
+        .init(resource: .logo)
+#else
+        .init()
+#endif
+    }
+
+    /// The "universal-ipad-x" asset catalog image.
+    static var universalIpadX: UIKit.UIImage {
+#if !os(watchOS)
+        .init(resource: .universalIpadX)
+#else
+        .init()
+#endif
+    }
+
+}
+#endif
+
+// MARK: - Thinnable Asset Support -
+
+@available(iOS 11.0, macOS 10.13, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension ColorResource {
+
+    private init?(thinnableName: Swift.String, bundle: Foundation.Bundle) {
+#if canImport(AppKit) && os(macOS)
+        if AppKit.NSColor(named: NSColor.Name(thinnableName), bundle: bundle) != nil {
+            self.init(name: thinnableName, bundle: bundle)
+        } else {
+            return nil
+        }
+#elseif canImport(UIKit) && !os(watchOS)
+        if UIKit.UIColor(named: thinnableName, in: bundle, compatibleWith: nil) != nil {
+            self.init(name: thinnableName, bundle: bundle)
+        } else {
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
+
+}
+
+#if canImport(AppKit)
+@available(macOS 10.13, *)
+@available(macCatalyst, unavailable)
+extension AppKit.NSColor {
+
+    private convenience init?(thinnableResource: ColorResource?) {
+#if !targetEnvironment(macCatalyst)
+        if let resource = thinnableResource {
+            self.init(resource: resource)
+        } else {
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
+
+}
+#endif
+
+#if canImport(UIKit)
+@available(iOS 11.0, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension UIKit.UIColor {
+
+    private convenience init?(thinnableResource: ColorResource?) {
+#if !os(watchOS)
+        if let resource = thinnableResource {
+            self.init(resource: resource)
+        } else {
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
+
+}
+#endif
+
+#if canImport(SwiftUI)
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+extension SwiftUI.Color {
+
+    private init?(thinnableResource: ColorResource?) {
+        if let resource = thinnableResource {
+            self.init(resource)
+        } else {
+            return nil
+        }
+    }
+
+}
+
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+extension SwiftUI.ShapeStyle where Self == SwiftUI.Color {
+
+    private init?(thinnableResource: ColorResource?) {
+        if let resource = thinnableResource {
+            self.init(resource)
+        } else {
+            return nil
+        }
+    }
+
+}
+#endif
+
+@available(iOS 11.0, macOS 10.7, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension ImageResource {
+
+    private init?(thinnableName: Swift.String, bundle: Foundation.Bundle) {
+#if canImport(AppKit) && os(macOS)
+        if bundle.image(forResource: NSImage.Name(thinnableName)) != nil {
+            self.init(name: thinnableName, bundle: bundle)
+        } else {
+            return nil
+        }
+#elseif canImport(UIKit) && !os(watchOS)
+        if UIKit.UIImage(named: thinnableName, in: bundle, compatibleWith: nil) != nil {
+            self.init(name: thinnableName, bundle: bundle)
+        } else {
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
+
+}
+
+#if canImport(AppKit)
+@available(macOS 10.7, *)
+@available(macCatalyst, unavailable)
+extension AppKit.NSImage {
+
+    private convenience init?(thinnableResource: ImageResource?) {
+#if !targetEnvironment(macCatalyst)
+        if let resource = thinnableResource {
+            self.init(resource: resource)
+        } else {
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
+
+}
+#endif
+
+#if canImport(UIKit)
+@available(iOS 11.0, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension UIKit.UIImage {
+
+    private convenience init?(thinnableResource: ImageResource?) {
+#if !os(watchOS)
+        if let resource = thinnableResource {
+            self.init(resource: resource)
+        } else {
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
+
+}
+#endif
+
+// MARK: - Backwards Deployment Support -
+
+/// A color resource.
+struct ColorResource: Swift.Hashable, Swift.Sendable {
+
+    /// An asset catalog color resource name.
+    fileprivate let name: Swift.String
+
+    /// An asset catalog color resource bundle.
+    fileprivate let bundle: Foundation.Bundle
+
+    /// Initialize a `ColorResource` with `name` and `bundle`.
+    init(name: Swift.String, bundle: Foundation.Bundle) {
+        self.name = name
+        self.bundle = bundle
+    }
+
+}
+
+/// An image resource.
+struct ImageResource: Swift.Hashable, Swift.Sendable {
+
+    /// An asset catalog image resource name.
+    fileprivate let name: Swift.String
+
+    /// An asset catalog image resource bundle.
+    fileprivate let bundle: Foundation.Bundle
+
+    /// Initialize an `ImageResource` with `name` and `bundle`.
+    init(name: Swift.String, bundle: Foundation.Bundle) {
+        self.name = name
+        self.bundle = bundle
+    }
+
+}
+
+#if canImport(AppKit)
+@available(macOS 10.13, *)
+@available(macCatalyst, unavailable)
+extension AppKit.NSColor {
+
+    /// Initialize a `NSColor` with a color resource.
+    convenience init(resource: ColorResource) {
+        self.init(named: NSColor.Name(resource.name), bundle: resource.bundle)!
+    }
+
+}
+
+protocol _ACResourceInitProtocol {}
+extension AppKit.NSImage: _ACResourceInitProtocol {}
+
+@available(macOS 10.7, *)
+@available(macCatalyst, unavailable)
+extension _ACResourceInitProtocol {
+
+    /// Initialize a `NSImage` with an image resource.
+    init(resource: ImageResource) {
+        self = resource.bundle.image(forResource: NSImage.Name(resource.name))! as! Self
+    }
+
+}
+#endif
+
+#if canImport(UIKit)
+@available(iOS 11.0, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension UIKit.UIColor {
+
+    /// Initialize a `UIColor` with a color resource.
+    convenience init(resource: ColorResource) {
+#if !os(watchOS)
+        self.init(named: resource.name, in: resource.bundle, compatibleWith: nil)!
+#else
+        self.init()
+#endif
+    }
+
+}
+
+@available(iOS 11.0, tvOS 11.0, *)
+@available(watchOS, unavailable)
+extension UIKit.UIImage {
+
+    /// Initialize a `UIImage` with an image resource.
+    convenience init(resource: ImageResource) {
+#if !os(watchOS)
+        self.init(named: resource.name, in: resource.bundle, compatibleWith: nil)!
+#else
+        self.init()
+#endif
+    }
+
+}
+#endif
+
+#if canImport(SwiftUI)
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+extension SwiftUI.Color {
+
+    /// Initialize a `Color` with a color resource.
+    init(_ resource: ColorResource) {
+        self.init(resource.name, bundle: resource.bundle)
+    }
+
+}
+
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+extension SwiftUI.Image {
+
+    /// Initialize an `Image` with an image resource.
+    init(_ resource: ImageResource) {
+        self.init(resource.name, bundle: resource.bundle)
+    }
+
+}
+#endif

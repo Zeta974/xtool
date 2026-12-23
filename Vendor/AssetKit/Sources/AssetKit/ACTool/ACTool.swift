@@ -85,7 +85,7 @@ public struct ACTool: Sendable {
         report.diagnosticLocation = catalogs.first?.path
 
         if options.generatesAssetSymbols {
-            await generateAssetSymbols(catalogs: catalogs, resolve: resolve, report: &report)
+            generateAssetSymbols(catalogs: catalogs, resolve: resolve, report: &report)
             return
         }
 
@@ -165,58 +165,37 @@ public struct ACTool: Sendable {
         catalogs: [URL],
         resolve: (String) -> URL,
         report: inout ACToolReport
-    ) async {
-        let loaded: [LoadedCatalog]
+    ) {
+        func isNo(_ value: String?) -> Bool { value?.uppercased() == "NO" }
+
+        let generator: AssetSymbolGenerator
         do {
-            var result: [LoadedCatalog] = []
-            for catalog in catalogs {
-                result.append(try await CatalogLoader(targetDevices: options.targetDevices).load(catalog: catalog))
-            }
-            loaded = result
+            generator = try AssetSymbolGenerator(
+                catalogs: catalogs,
+                deploymentTarget: options.minimumDeploymentTarget ?? "17.0",
+                targetDevices: options.targetDevices,
+                bundleIdentifier: options.bundleIdentifier ?? "",
+                generatesExtensions: !isNo(options.generateSwiftAssetSymbolExtensions),
+                frameworks: Set(options.generateAssetSymbolFrameworkSupport
+                    .compactMap(AssetSymbolGenerator.Framework.init(rawValue:))),
+                generatesWarnings: !isNo(options.generateAssetSymbolWarnings),
+                supportsBackwardsDeployment: options.generateAssetSymbolBackwardsDeploymentSupport
+                    .map { $0.uppercased() == "YES" }
+            )
         } catch {
             report.error(String(describing: error))
             return
         }
 
-        func isNo(_ value: String?) -> Bool { value?.uppercased() == "NO" }
-
-        var symbolOptions = AssetSymbolGenerator.Options()
-        symbolOptions.bundleIdentifier = options.bundleIdentifier ?? ""
-        symbolOptions.generatesExtensions = !isNo(options.generateSwiftAssetSymbolExtensions)
-        symbolOptions.emitsWarnings = !isNo(options.generateAssetSymbolWarnings)
-        if !options.generateAssetSymbolFrameworkSupport.isEmpty {
-            symbolOptions.frameworks = options.generateAssetSymbolFrameworkSupport
-                .compactMap(AssetSymbolGenerator.Framework.init(rawValue:))
-        }
-
-        // ColorResource and ImageResource need iOS 17, so for older targets
-        // actool declares them itself. Asking for anything other than YES
-        // explicitly gives up on Swift symbols there instead.
-        let backwards = options.generateAssetSymbolBackwardsDeploymentSupport
-        let needsBackwardsDeployment = options.minimumDeploymentTarget
-            .flatMap { $0.split(separator: ".").first.flatMap { Int($0) } }
-            .map { $0 < 17 } ?? false
-        var swiftSymbols = true
-        if backwards?.uppercased() == "YES" {
-            symbolOptions.backwardsDeployment = true
-        } else if needsBackwardsDeployment {
-            if backwards == nil {
-                symbolOptions.backwardsDeployment = true
-            } else {
-                swiftSymbols = false
-            }
-        }
-
-        let generator = AssetSymbolGenerator(catalogs: loaded, options: symbolOptions)
         var files: [(path: String, contents: () throws -> Data)] = []
         if let path = options.generateSwiftAssetSymbols {
-            files.append((path, { Data((swiftSymbols ? generator.swiftSource() : "").utf8) }))
+            files.append((path, { Data(generator.swiftSource().utf8) }))
         }
         if let path = options.generateObjcAssetSymbols {
-            files.append((path, { Data(generator.objcHeader().utf8) }))
+            files.append((path, { Data(generator.objectiveCHeader().utf8) }))
         }
         if let path = options.generateAssetSymbolIndex {
-            files.append((path, generator.index))
+            files.append((path, generator.symbolIndex))
         }
 
         var outputs: [String] = []

@@ -64,7 +64,7 @@ struct ACToolOptions: ParsableCommand {
         Set(targetDevice.compactMap(TargetDevice.init(rawValue:)))
     }
 
-    // MARK: Asset symbols (not supported yet)
+    // MARK: Asset symbols
 
     @Option(help: .hidden) var bundleIdentifier: String?
     @Option(help: .hidden) var generateSwiftAssetSymbols: String?

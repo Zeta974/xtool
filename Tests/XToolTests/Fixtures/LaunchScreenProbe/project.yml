@@ -2,11 +2,12 @@
 # (LaunchScreen.storyboardc) and Info.plist with Xcode's ibtool. Built with real Xcode by
 # xcode-reference.yml, and by xtool from this folder.
 #
+# Brand.storyboard uses an image and a named color of the asset catalog.
 # LaunchScreen.storyboard is Xcode's template; Splash.storyboard adds a label and an image
 # view centred with Auto Layout constraints, the usual content of a launch screen.
 name: LaunchScreenProbe
 options:
-  bundleIdPrefix: dev.xtool.probe
+  bundleIdPrefix: com.example
   deploymentTarget:
     iOS: "18.0"
   xcodeVersion: "26.6"
@@ -23,5 +24,6 @@ targets:
     sources: [Probe]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.xtool.probe.LaunchScreenProbe
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Hello # shared by all probes: free Apple accounts get few App IDs
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""

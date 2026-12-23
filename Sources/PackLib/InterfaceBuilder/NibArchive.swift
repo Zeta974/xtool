@@ -12,7 +12,7 @@ import Foundation
 /// - The file groups values by object. The key table lists every key once, in the order an
 ///   `NSMutableSet` enumerates them after they were added in value order (`NibKeySetOrder`).
 /// - Classes are listed in order of first use, then the fallback classes some of them name
-///   (`UIColor` → `NSColor`, `UIFont` → `NSFont`).
+///   (`UIColor` → `NSColor`, `UIFont` → `NSFont`), sorted by name.
 struct NibArchive {
     /// An archived object. Objects are shared by identity, as in the encoder.
     final class Object {
@@ -76,11 +76,7 @@ struct NibArchive {
             return classes.count - 1
         }
         let objectClasses = (["NSObject"] + objects.map(\.className)).map(classID)
-        var fallbackOwners: [String] = []
-        for name in classes where Self.classFallbacks[name] != nil { fallbackOwners.append(name) }
-        for name in fallbackOwners {
-            for fallback in Self.classFallbacks[name] ?? [] { _ = classID(fallback) }
-        }
+        for fallback in classes.flatMap({ Self.classFallbacks[$0] ?? [] }).sorted() { _ = classID(fallback) }
 
         // Values grouped by object (a stable sort keeps the encoding order within an object).
         var byScope = Array(repeating: [(key: String, value: Value)](), count: objects.count + 1)
