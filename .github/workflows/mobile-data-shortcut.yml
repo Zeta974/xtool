@@ -13,7 +13,8 @@ on:
 
 jobs:
   sign:
-    runs-on: macos-26
+    # GitHub often has no Apple silicon machine free.
+    runs-on: macos-26-intel
     timeout-minutes: 10
     permissions:
       contents: write
