@@ -26,6 +26,13 @@ struct AnisetteDataTests {
         #expect(data.dictionary["X-Apple-I-Client-Time"] == expected)
     }
 
+    @Test(arguments: [
+        ("en_GB", "en_GB"), ("en_GB@rg=frzzzz", "en_FR"), ("en", "en_US"),
+    ])
+    func localeHasNoOptions(identifier: String, expected: String) {
+        #expect(AnisetteData.localeIdentifier(for: Locale(identifier: identifier)) == expected)
+    }
+
     #if !os(iOS)
     @Test(arguments: [
         (["XTL_ANISETTE": "local"], nil, true),
