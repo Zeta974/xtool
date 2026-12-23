@@ -271,6 +271,11 @@ let package = Package(
         ),
         // apart from XToolTests: only these need SwiftBuild compiled
         .testTarget(
+            name: "XToolBuildTests",
+            dependencies: ["XToolBuild"],
+            swiftSettings: swiftSettings,
+        ),
+        .testTarget(
             name: "XToolSwiftBuildTests",
             dependencies: [
                 "XToolSwiftBuild",

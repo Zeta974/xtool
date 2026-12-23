@@ -64,6 +64,9 @@ struct CompilerLibrary: Sendable {
                 stderr: Data("error: \(name) can't run on this device\n".utf8)
             )
         }
+        if tool.hasPrefix("clang"), let link = LinkCommand(command.arguments) {
+            return try await run(link, tool: tool, command: command)
+        }
         var arguments = command.arguments
         if tool == "swift-frontend", let macros { arguments = macros.adding(to: arguments) }
         try Task.checkCancellation()
@@ -77,6 +80,22 @@ struct CompilerLibrary: Sendable {
         return status == 0
             ? .result(status: .exit(0), stdout: output, stderr: Data())
             : .result(status: .exit(status), stdout: Data(), stderr: output)
+    }
+
+    /// Links with ``LinkerTool`` as other devices do, where Clang starts it as a program.
+    private func run(_ link: LinkCommand, tool: String, command: ToolRunner.Command) async throws -> EmulatedToolResult {
+        var query = command
+        query.arguments = link.query
+        let answer = try await execute(query)
+        guard case .result(.exit(0), let output, _) = answer else { return answer }
+        guard let arguments = LinkCommand.linkerArguments(in: String(decoding: output, as: UTF8.self)) else {
+            return .result(status: .exit(1), stdout: Data(), stderr: output)
+        }
+        return try await LinkerTool().execute(
+            commandLine: [link.linker] + arguments,
+            workingDirectory: command.workingDirectory,
+            environment: command.environment
+        )
     }
 
     private func start(_ commandLine: [String], in directory: String?) throws -> (Int32, Data) {
@@ -110,6 +129,44 @@ struct CompilerLibrary: Sendable {
             done.wait()
             return data
         }
+    }
+}
+
+/// A Clang command that links, with the linker it names.
+struct LinkCommand: Equatable {
+    var linker: String
+    /// Makes Clang print the linker's command instead of running it.
+    var query: [String]
+
+    init?(_ arguments: [String]) {
+        let option = "--ld-path="
+        guard let path = arguments.last(where: { $0.hasPrefix(option) }) else { return nil }
+        linker = String(path.dropFirst(option.count))
+        // Clang would refuse a linker that it can't start.
+        query = ["-###"] + arguments.filter { !$0.hasPrefix(option) && !$0.hasPrefix("-fuse-ld=") }
+    }
+
+    /// Reads the last command that `clang -###` printed: every argument in quotes, with a
+    /// backslash before `"`, `\` and `$`.
+    static func linkerArguments(in output: String) -> [String]? {
+        guard let line = output.split(separator: "\n").last(where: { $0.hasPrefix(" \"") }) else { return nil }
+        var arguments: [String] = []
+        var current: String?
+        var isEscaped = false
+        for character in line {
+            if isEscaped {
+                current?.append(character)
+                isEscaped = false
+            } else if character == "\"" {
+                if let argument = current { arguments.append(argument) }
+                current = current == nil ? "" : nil
+            } else if character == "\\" {
+                isEscaped = true
+            } else {
+                current?.append(character)
+            }
+        }
+        return current == nil && !arguments.isEmpty ? Array(arguments.dropFirst()) : nil
     }
 }
 

@@ -11,12 +11,14 @@ import XUtils
 /// `_NSExtensionMain` from Foundation, and lld can't alias a symbol from another dylib
 /// ("TODO: support aliasing to symbols of kind 3"). This links a trampoline under that
 /// name instead (`b _NSExtensionMain`), which the previews stub executor calls the same way.
-struct LinkerTool: EmulatedTool {
-    var name: String { "ld64.lld" }
+public struct LinkerTool: EmulatedTool {
+    public var name: String { "ld64.lld" }
+
+    public init() {}
 
     static let debugEntryPoint = "___debug_main_executable_dylib_entry_point"
 
-    func execute(
+    public func execute(
         commandLine: [String],
         workingDirectory: String?,
         environment: [String: String]

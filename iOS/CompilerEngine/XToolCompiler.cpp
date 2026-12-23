@@ -132,6 +132,8 @@ int runClang(ArrayRef<const char *> originalArgs) {
   clang::driver::Driver driver(args[0], sys::getDefaultTargetTriple(), diagnostics);
   driver.setTargetAndMode(
       clang::driver::ToolChain::getTargetAndModeFromProgramName(args[0]));
+  // Without a new enough version Clang leaves out options that LLD needs. The last one counts.
+  args.insert(args.begin() + 1, "-mlinker-version=1000");
   if (sys::path::filename(args[0]) == "clang++") args.insert(args.begin() + 1, "--driver-mode=g++");
 
   std::unique_ptr<clang::driver::Compilation> compilation(driver.BuildCompilation(args));
