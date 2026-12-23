@@ -8,6 +8,7 @@
 
 import Foundation
 import Dependencies
+import XUtils
 
 public struct ProvisioningInfo: Sendable {
     public let newBundleID: String
@@ -57,6 +58,7 @@ public struct DeveloperServicesProvisioningOperation: DeveloperServicesOperation
                 progress(3/3)
                 return .init(signingInfo: signingInfo, provisioningDict: cached)
             }
+            StepTimer.note("Not reusing the profile: the certificate was replaced")
             checkedSigningInfo = signingInfo
         }
 

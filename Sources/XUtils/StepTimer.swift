@@ -22,6 +22,12 @@ package enum StepTimer {
         return try await work()
     }
 
+    /// Something that explains why a step took long.
+    package static func note(_ message: @autoclosure () -> String) {
+        guard isEnabled else { return }
+        stderrPrint("[timing] \(message())")
+    }
+
     private static func report(_ step: String, from begin: ContinuousClock.Instant) {
         let end = ContinuousClock.now
         stderrPrint("[timing] \(step): \(format(end - begin)) (\(format(begin - start)) to \(format(end - start)))")

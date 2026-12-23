@@ -64,6 +64,43 @@ struct ProvisioningCacheTests {
         at(25 * Self.hour, storage) { #expect($0.info(for: key) == nil) }
     }
 
+    /// An app and its widget, saved to disk with entitlements read from a binary like Xcode's.
+    @Test func reusesTheProfilesOfAnAppWithExtensions() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let entitlements = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict>
+        <key>application-identifier</key><string>TEAM000000.XTL-TEAM000000.com.example.Hello</string>
+        <key>com.apple.developer.team-identifier</key><string>TEAM000000</string>
+        <key>com.apple.security.application-groups</key><array><string>group.com.example.Hello</string></array>
+        <key>get-task-allow</key><true/>
+        </dict></plist>
+        """.utf8)
+        let app = ProvisioningInfo(
+            newBundleID: "XTL-TEAM000000.com.example.Hello",
+            entitlements: try PropertyListDecoder().decode(Entitlements.self, from: entitlements),
+            mobileprovision: try info().mobileprovision
+        )
+        var widgetKey = key
+        widgetKey.bundleID += ".Widget"
+        try withDependencies {
+            $0.persistentDirectory = directory
+        } operation: {
+            let storage = DirectoryStorage()
+            at(0, storage) {
+                $0.save(app, for: key)
+                $0.save(app, for: widgetKey)
+            }
+            try at(Self.hour, storage) { cache in
+                for key in [key, widgetKey] {
+                    let cached = try #require(cache.info(for: key))
+                    #expect(try cached.entitlements.entitlements().count == app.entitlements.entitlements().count)
+                }
+            }
+        }
+    }
+
     @Test func doesNotReuseAProfileThatExpiresSoon() throws {
         let storage = MemoryKeyValueStorage()
         let info = try info()

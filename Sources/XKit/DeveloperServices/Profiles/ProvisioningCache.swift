@@ -1,6 +1,7 @@
 import Crypto
 import Dependencies
 import Foundation
+import XUtils
 
 /// The profiles of recent installs. Making a profile takes about ten requests to Apple, most
 /// of them one after the other; like Xcode, reuse it while nothing it depends on has changed.
@@ -16,28 +17,41 @@ struct ProvisioningCache: Sendable {
         var deviceUDID: String?
         var certificateSerialNumber: String
 
-        fileprivate var digest: String {
-            var hasher = SHA256()
-            let parts = [
-                Data(bundleID.utf8),
-                entitlements ?? Data(),
-                Data(identityID.utf8),
-                Data((deviceUDID ?? "").utf8),
-                Data(certificateSerialNumber.utf8),
-            ]
-            for part in parts {
-                withUnsafeBytes(of: UInt64(part.count).littleEndian) { hasher.update(bufferPointer: $0) }
-                hasher.update(data: part)
-            }
-            return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        /// Hashes, so that nothing about the account is stored a second time.
+        fileprivate var digests: [String: String] {
+            [
+                "bundle ID": Data(bundleID.utf8),
+                "entitlements": entitlements ?? Data(),
+                "account or team": Data(identityID.utf8),
+                "device": Data((deviceUDID ?? "").utf8),
+                "certificate": Data(certificateSerialNumber.utf8),
+            ].mapValues { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() }
         }
     }
 
     private struct Entry: Codable {
         var date: Date
+        var key: [String: String]
         var newBundleID: String
         var entitlements: Entitlements
         var mobileprovision: Data
+    }
+
+    /// Why a saved profile can't be used.
+    private enum Miss: Error, CustomStringConvertible {
+        case disabled
+        case nothingSaved
+        case changed([String])
+        case expiresSoon(Date)
+
+        var description: String {
+            switch self {
+            case .disabled: "turned off by XTL_PROVISIONING_CACHE=0"
+            case .nothingSaved: "nothing saved in the last day"
+            case .changed(let parts): "changed since: \(parts.joined(separator: ", "))"
+            case .expiresSoon(let date): "the saved one expires at \(date)"
+            }
+        }
     }
 
     /// A free team's profile, and with it the app, stops working after 7 days. Reuse it for a
@@ -56,12 +70,28 @@ struct ProvisioningCache: Sendable {
     }
 
     func info(for key: Key) -> ProvisioningInfo? {
-        guard isEnabled,
-              let entry = Self.lock.withLock({ entries() })[key.digest],
-              let mobileprovision = try? Mobileprovision(data: entry.mobileprovision),
-              let digest = try? mobileprovision.digest(),
-              digest.expirationDate > date.now.addingTimeInterval(Self.lifetime)
-        else { return nil }
+        do {
+            return try savedInfo(for: key)
+        } catch {
+            StepTimer.note("Not reusing the profile of \(key.bundleID): \(error)")
+            return nil
+        }
+    }
+
+    private func savedInfo(for key: Key) throws -> ProvisioningInfo {
+        guard isEnabled else { throw Miss.disabled }
+        let entries = try Self.lock.withLock { try entries() }
+        let digests = key.digests
+        guard let entry = entries.first(where: { $0.key == digests }) else {
+            guard let other = entries.last(where: { $0.key["bundle ID"] == digests["bundle ID"] })
+            else { throw Miss.nothingSaved }
+            throw Miss.changed(digests.keys.filter { digests[$0] != other.key[$0] }.sorted())
+        }
+        let mobileprovision = try Mobileprovision(data: entry.mobileprovision)
+        let expirationDate = try mobileprovision.digest().expirationDate
+        guard expirationDate > date.now.addingTimeInterval(Self.lifetime) else {
+            throw Miss.expiresSoon(expirationDate)
+        }
         return ProvisioningInfo(
             newBundleID: entry.newBundleID,
             entitlements: entry.entitlements,
@@ -71,32 +101,37 @@ struct ProvisioningCache: Sendable {
 
     /// Failing to save only means that the next install takes longer.
     func save(_ info: ProvisioningInfo, for key: Key) {
-        guard isEnabled, let mobileprovision = try? info.mobileprovision.data() else { return }
-        let entry = Entry(
-            date: date.now,
-            newBundleID: info.newBundleID,
-            entitlements: info.entitlements,
-            mobileprovision: mobileprovision
-        )
-        Self.lock.withLock {
-            var entries = entries()
-            entries[key.digest] = entry
-            try? storage.setData(PropertyListEncoder().encode(entries), forKey: Self.storageKey)
+        guard isEnabled else { return }
+        do {
+            let entry = Entry(
+                date: date.now,
+                key: key.digests,
+                newBundleID: info.newBundleID,
+                entitlements: info.entitlements,
+                mobileprovision: try info.mobileprovision.data()
+            )
+            try Self.lock.withLock {
+                // Whatever can't be read is replaced.
+                let others = ((try? entries()) ?? []).filter { $0.key != entry.key }
+                try storage.setData(PropertyListEncoder().encode(others + [entry]), forKey: Self.storageKey)
+            }
+        } catch {
+            StepTimer.note("Couldn't save the profile of \(key.bundleID): \(error)")
         }
     }
 
     func removeAll() {
         Self.lock.withLock {
-            guard !entries().isEmpty else { return }
-            try? storage.setData(nil, forKey: Self.storageKey)
+            guard storage[dataForKey: Self.storageKey] != nil else { return }
+            storage[dataForKey: Self.storageKey] = nil
         }
     }
 
-    private func entries() -> [String: Entry] {
-        guard let data = try? storage.data(forKey: Self.storageKey),
-              let entries = try? PropertyListDecoder().decode([String: Entry].self, from: data)
-        else { return [:] }
+    /// Those of the last day, oldest first.
+    private func entries() throws -> [Entry] {
+        guard let data = try storage.data(forKey: Self.storageKey) else { return [] }
         let now = date.now
-        return entries.filter { (0..<Self.lifetime).contains(now.timeIntervalSince($0.value.date)) }
+        return try PropertyListDecoder().decode([Entry].self, from: data)
+            .filter { (0..<Self.lifetime).contains(now.timeIntervalSince($0.date)) }
     }
 }
