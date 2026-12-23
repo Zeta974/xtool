@@ -124,7 +124,7 @@ func coreDataVersionHashesMatchXcode(version: String) throws {
             let entity = try #require(model?.entity(named: names[0]))
             // Inherited properties are listed under the subentity too; check them on their own entity.
             guard let property = entity.properties.first(where: { $0.name == names[1] }) else { continue }
-            #expect(try CoreDataVersionHash.hash(of: property).base64EncodedString() == words[2], "\(line)")
+            #expect(try CoreDataVersionHash.hash(of: property, in: entity.name).base64EncodedString() == words[2], "\(line)")
             checked += 1
         }
     }
@@ -153,5 +153,47 @@ func coreDataVersionHashesMatchXcode(version: String) throws {
     for file in ["Model.mom", "Model 2.mom", "VersionInfo.plist"] {
         let xcode = try Data(contentsOf: xcodeReference.appendingPathComponent("Model.momd/\(file)"))
         #expect(try Data(contentsOf: app.appendingPathComponent("Model.momd/\(file)")) == xcode, "\(file) differs")
+    }
+}
+
+/// Every model of a `.github/coredata-probe` run, against what momc made of it. Set
+/// `XTL_COREDATA_PROBE` to an unpacked `coredata-probe-...` release to run it.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["XTL_COREDATA_PROBE"] != nil))
+func coreDataProbeModelsMatchXcode() throws {
+    let probe = URL(fileURLWithPath: ProcessInfo.processInfo.environment["XTL_COREDATA_PROBE"]!)
+    let compiled = probe.appendingPathComponent("compiled")
+    let output = FileManager.default.temporaryDirectory.appendingPathComponent("coredata-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: output) }
+    var counts: [String: (same: Int, all: Int)] = [:]
+    for name in try FileManager.default.contentsOfDirectory(atPath: probe.appendingPathComponent("generated/models").path).sorted() {
+        let reference = compiled.appendingPathComponent("\(name)-Model/Model.momd")
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: reference.path) else { continue }
+        do {
+            try CoreDataModelCompiler(module: "Probe").compileModel(
+                at: probe.appendingPathComponent("generated/models/\(name)/Model.xcdatamodeld"), into: output
+            )
+        } catch {
+            print("PROBE \(name): \(error)")
+            for file in files { counts[(file as NSString).pathExtension, default: (0, 0)].all += 1 }
+            continue
+        }
+        for file in files.sorted() {
+            let ours = try? Data(contentsOf: output.appendingPathComponent("Model.momd/\(file)"))
+            let theirs = try Data(contentsOf: reference.appendingPathComponent(file))
+            counts[(file as NSString).pathExtension, default: (0, 0)].all += 1
+            if ours == theirs {
+                counts[(file as NSString).pathExtension]!.same += 1
+            } else {
+                print("PROBE \(name) \(file): \(ours.map { "\($0.count)" } ?? "none") instead of \(theirs.count) bytes")
+                if let ours, let dump = ProcessInfo.processInfo.environment["XTL_COREDATA_DUMP"] {
+                    try ours.write(to: URL(fileURLWithPath: dump).appendingPathComponent("\(name)-\(file)"))
+                }
+            }
+        }
+    }
+    for (kind, count) in counts.sorted(by: { $0.key < $1.key }) {
+        print("PROBE \(kind): \(count.same) of \(count.all)")
+        #expect(count.same == count.all)
     }
 }
