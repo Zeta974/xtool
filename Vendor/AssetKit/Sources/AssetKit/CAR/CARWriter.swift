@@ -26,8 +26,8 @@ struct CARWriter: Sendable {
         bom.setVariable("CARHEADER", blockID: headerBlockID)
 
         // Compressing the images takes most of the time.
-        let csiData = try await renditions.parallelMap { csiData(for: $0) }
-        let renditionEntries: [BOMTree.Entry] = zip(renditions, csiData).map { rendition, data in
+        let encoded = try await renditions.parallelMap { csiData(for: $0) }
+        let renditionEntries: [BOMTree.Entry] = zip(renditions, encoded).map { rendition, data in
             BOMTree.Entry(
                 key: RenditionKey(rendition: rendition).encode(attributes: attributes),
                 value: data
