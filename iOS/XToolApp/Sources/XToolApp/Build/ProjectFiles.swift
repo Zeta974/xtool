@@ -5,7 +5,7 @@ enum ProjectFiles {
     private static let skipped: Set = ["Pods", "Carthage", "node_modules", "DerivedData", "build", "xtool"]
 
     /// Paths of Xcode projects, workspaces, XcodeGen specs and xtool packages, closest to the top first.
-    static func find(in folder: URL, depth: Int = 4) -> [String] {
+    static func find(in folder: URL, depth: Int = 5) -> [String] {
         find(in: folder, path: "", depth: depth).sorted {
             let depths = ($0.split(separator: "/").count, $1.split(separator: "/").count)
             return depths.0 == depths.1 ? $0 < $1 : depths.0 < depths.1

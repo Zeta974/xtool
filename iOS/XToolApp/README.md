@@ -13,9 +13,9 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
   (and new issues), Actions runs and releases (IPA downloads).
 - **Edit and commit**: edit a text file, commit it to the branch or to a new branch, and open a
   pull request, all through GitHub's API.
-- **Build**: builds on this iPhone through an in-app engine (SwiftBuild plus the Swift/Clang
-  compiler, run in-process). v1 has the Build tab, steps and log ready, but the engine isn't
-  linked yet, so Build & Run says so. **Parity** compares two
+- **Build**: builds on this iPhone. The app gets the project from GitHub, builds it with SwiftBuild
+  and the Swift and Clang compilers inside the app, then signs and installs it. It needs the iOS
+  SDK first: see "Building on the iPhone" below. **Parity** compares two
   builds (from Files or GitHub releases) file by file, like `compare-app.py` in xtool-android-port.
 - **Install** an `.ipa` on another iPhone over Wi-Fi, or on this one (iOS 27, below): from Files, the share sheet or a GitHub
   release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
@@ -31,8 +31,17 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
   and profiles.
 - **Search**: your projects, code in them (signed in) and repos on GitHub.
 
-Not in v1: the compiler engine itself, local git clones.
+Not in v1: local git clones.
 Those rows show "Later" in Settings.
+
+## Building on the iPhone
+
+1. In Settings › SDK, download Xcode 26.0 to 26.3 with your Apple ID. The app keeps only the
+   iPhone parts. Newer SDKs can't be read by the compiler in the app.
+2. Open a project, tap Build & Run. If the repo has several projects, pick one.
+   `iOS/BuildEngine/test/Hello` in xtool's own repo is a small one to try.
+
+Not possible yet: projects with Swift packages, Metal shaders or run scripts, and dSYMs.
 
 ## Adding a device
 
