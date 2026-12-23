@@ -70,7 +70,9 @@ public struct AppleDownloads: Sendable {
     /// Everything developer.apple.com/download/all lists (Xcode, Command Line Tools, Metal, ...).
     public func list() async throws -> [Download] {
         let url = URL(string: "https://developer.apple.com/services-account/QH65B2/downloadws/listDownloads.action")!
-        let (response, body) = try await send(try await request(.post, url), body: Data())
+        // Without a body, not with an empty one: URLSession streams that with a content type of its
+        // own, which Apple refuses with HTTP 415.
+        let (response, body) = try await send(try await request(.post, url))
         guard response.status.kind == .successful,
               let downloads = (try? JSONDecoder().decode(DownloadList.self, from: body))?.downloads else {
             throw Refused(description: "Apple's download list refused the Apple ID login token (HTTP \(response.status.code))")
@@ -89,7 +91,14 @@ public struct AppleDownloads: Sendable {
 
     /// Where an Xcode release is, e.g. "26.3".
     public func url(forXcode version: String) async throws -> URL {
-        let path = try await list().first { $0.name == "Xcode \(version)" }?.files?
+        let downloads: [Download]
+        do {
+            downloads = try await list()
+        } catch let error as Refused {
+            log("\(error); trying the usual link")
+            return Self.usualURL(forXcode: version)
+        }
+        let path = downloads.first { $0.name == "Xcode \(version)" }?.files?
             .compactMap(\.remotePath).first { $0.hasSuffix(".xip") }
         return path.flatMap { URL(string: "https://download.developer.apple.com\($0)") }
             ?? Self.usualURL(forXcode: version)
@@ -145,7 +154,9 @@ private final class CookieJar: @unchecked Sendable {
 
     func store(_ setCookies: [String]) {
         lock.withLock {
-            for header in setCookies {
+            // URLSession joins several Set-Cookie headers with commas. Dates have commas too, but
+            // no `name=` after them.
+            for header in setCookies.flatMap({ $0.split(separator: /,\s*(?=[^;,\s=]+=)/) }) {
                 guard let pair = header.split(separator: ";").first,
                       let equals = pair.firstIndex(of: "=") else { continue }
                 let name = pair[..<equals].trimmingCharacters(in: .whitespaces)
