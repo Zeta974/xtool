@@ -4,6 +4,7 @@ extension CoreDataModelCompiler {
         "NSSelfExpression", "NSConstantValueExpression", "NSPredicateOperator", "NSComparisonPredicate", "NSPredicate",
         "NSKeyPathSpecifierExpression", "NSKeyPathExpression", "NSFunctionExpression", "NSEqualityPredicateOperator",
         "NSNumber", "NSValue", "NSPersistentStoreRequest", "NSDate", "NSMatchingPredicateOperator",
+        "NSCompoundPredicate", "NSInPredicateOperator",
     ]
 
     // Key insertion orders that reproduce the key order of every object momc wrote for the
@@ -128,6 +129,43 @@ extension CoreDataModelCompiler {
                 "NSModifier", "NSFlags", "NSOperatorType", "$class",
             ],
             chain: ["NSMatchingPredicateOperator", "NSStringPredicateOperator", "NSPredicateOperator", "NSObject"]
+        ),
+        "NSLikePredicateOperator": .init(
+            keyInsertionOrder: ["$class", "NSModifier", "NSOperatorType", "NSFlags"],
+            chain: [
+                "NSLikePredicateOperator", "NSMatchingPredicateOperator", "NSStringPredicateOperator",
+                "NSPredicateOperator", "NSObject",
+            ]
+        ),
+        "NSSubstringPredicateOperator": .init(
+            keyInsertionOrder: ["$class", "NSModifier", "NSOperatorType", "NSFlags", "NSPosition"],
+            chain: ["NSSubstringPredicateOperator", "NSStringPredicateOperator", "NSPredicateOperator", "NSObject"]
+        ),
+        "NSInPredicateOperator": .init(
+            keyInsertionOrder: ["$class", "NSModifier", "NSOperatorType", "NSFlags"],
+            chain: ["NSInPredicateOperator", "NSPredicateOperator", "NSObject"]
+        ),
+        "NSBetweenPredicateOperator": .init(
+            keyInsertionOrder: ["NSModifier", "NSOperatorType", "$class"],
+            chain: ["NSBetweenPredicateOperator", "NSPredicateOperator", "NSObject"]
+        ),
+        "NSCompoundPredicate": .init(
+            keyInsertionOrder: ["NSCompoundPredicateType", "NSSubpredicates", "$class"],
+            chain: ["NSCompoundPredicate", "NSPredicate", "NSObject"]
+        ),
+        "NSTruePredicate": .init(
+            keyInsertionOrder: ["$class"], chain: ["NSTruePredicate", "NSPredicate", "NSObject"]
+        ),
+        "NSFalsePredicate": .init(
+            keyInsertionOrder: ["$class"], chain: ["NSFalsePredicate", "NSPredicate", "NSObject"]
+        ),
+        "NSAggregateExpression": .init(
+            keyInsertionOrder: ["NSCollection", "NSExpressionType", "$class"],
+            chain: ["NSAggregateExpression", "NSExpression", "NSObject"]
+        ),
+        "NSSubqueryExpression": .init(
+            keyInsertionOrder: ["$class", "NSExpression", "NSSubpredicate", "NSExpressionType", "NSVariable"],
+            chain: ["NSSubqueryExpression", "NSExpression", "NSObject"]
         ),
     ]
 }

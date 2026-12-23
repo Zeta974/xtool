@@ -34,6 +34,14 @@ enum CFHashOrder {
         return table.compactMap { $0 }
     }
 
+    /// The enumeration order of a dictionary made with all of its keys at once, such as a copy.
+    static func copyOrder(_ keys: [String]) -> [String] {
+        guard let size = zip(capacities, sizes).first(where: { $0.0 >= keys.count })?.1 else { return keys }
+        var table = [String?](repeating: nil, count: size)
+        for key in keys { place(key, in: &table) }
+        return table.compactMap { $0 }
+    }
+
     private static func place(_ key: String, in table: inout [String?]) {
         var bucket = Int(hash(key) % UInt64(table.count))
         while table[bucket] != nil { bucket = (bucket + 1) % table.count }
@@ -74,6 +82,15 @@ struct MutableDictionaryKeys {
     private var count = 0
 
     var ordered: [String] { table.compactMap { $0 } }
+
+    init(_ keys: [String] = []) {
+        for key in keys { insert(key) }
+    }
+
+    /// The enumeration order of a dictionary whose keys were added in `insertionOrder`.
+    static func order(_ insertionOrder: [String]) -> [String] {
+        MutableDictionaryKeys(insertionOrder).ordered
+    }
 
     mutating func insert(_ key: String) {
         guard !table.contains(key) else { return }

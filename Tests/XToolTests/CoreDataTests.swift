@@ -84,7 +84,7 @@ func coreDataCompiledModelMatchesXcode(version: String) throws {
     let xcode = try Data(contentsOf: url)
     let plist = try #require(try PropertyListSerialization.propertyList(from: xcode, format: nil) as? [String: Any])
     let hashes = try #require(plist["NSManagedObjectModel_VersionHashes"] as? [String: [String: Data]])
-    let data = CoreDataModelCompiler().versionInfo(currentVersion: "Model 2", hashes: hashes)
+    let data = CoreDataModelCompiler().versionInfo(currentVersion: "Model 2", versions: ["Model 2", "Model"], hashes: hashes)
     #expect(data == xcode)
 }
 
@@ -171,7 +171,8 @@ func coreDataProbeModelsMatchXcode() throws {
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: reference.path) else { continue }
         do {
             try CoreDataModelCompiler(module: "Probe").compileModel(
-                at: probe.appendingPathComponent("generated/models/\(name)/Model.xcdatamodeld"), into: output
+                at: probe.appendingPathComponent("generated/models/\(name)/Model.xcdatamodeld"),
+                path: "/Users/runner/work/xtool/xtool/out/generated/models/\(name)/Model.xcdatamodeld", into: output
             )
         } catch {
             print("PROBE \(name): \(error)")

@@ -215,14 +215,17 @@ struct OptimizedModelWriter {
         let requests = Dictionary(
             model.fetchRequests.map { ($0.attributes["name"] ?? "", $0) }, uniquingKeysWith: { first, _ in first }
         )
-        let requestNames = CFHashOrder.order(model.fetchRequests.map { $0.attributes["name"] ?? "" })
+        let requestNames = MutableDictionaryKeys.order(model.orderedFetchRequests.map { $0.attributes["name"] ?? "" })
         for name in requestNames { _ = ascii.index(name) }
         _ = table(entities.map(\.name))
         if !requestNames.isEmpty { _ = table(requestNames) }
-        let configurations = CFHashOrder.order(model.configurations.map(\.name).sorted()).map { name in
-            (name: ascii.index(name), members: model.configurations.first { $0.name == name }!.memberEntities)
+        // Core Data adds a configuration with every entity.
+        let everything = "PF_DEFAULT_CONFIGURATION_NAME"
+        let configurations = MutableDictionaryKeys.order(
+            MutableDictionaryKeys.order(model.configurations.map(\.name).sorted()) + [everything]
+        ).map { name in
+            (name: ascii.index(name), members: model.configurations.first { $0.name == name }?.memberEntities)
         }
-        let defaultConfiguration = ascii.index("PF_DEFAULT_CONFIGURATION_NAME")
 
         // Where each entity's properties start: relationships refer to inverses that come later.
         var starts: [Int] = []
@@ -300,14 +303,11 @@ struct OptimizedModelWriter {
         file.int(entities.count)
         file.int(requestNames.count)
         for index in requestNames.indices { file.long(Int64(index)) }
-        file.int(configurations.count + 1)
+        file.int(configurations.count)
         for configuration in configurations {
             file.int(configuration.name)
-            let members = CFHashOrder.order(configuration.members)
-            file.array(try members.map { try index(ofEntity: $0) })
+            file.array(try configuration.members?.map { try index(ofEntity: $0) } ?? Array(entities.indices))
         }
-        file.int(defaultConfiguration)
-        file.array(Array(entities.indices))
         for value: Int64 in [0, 0, 1, 1] { file.long(value) }
         for _ in entities { file.long(0) }
         for record in records { file.array(record.searchKeys) }
@@ -349,10 +349,13 @@ struct OptimizedModelWriter {
         // Core Data's default class isn't stored, but its name is still in the strings.
         let classIndex = ascii.index(className ?? "NSManagedObject")
         let renamingIdentifier = utf16.index(entity.entity.attributes["elementID"] ?? entity.name)
-        let userInfo = try userInfo(entity.entity.userInfo)
 
         var indexes: [FetchIndexRecord] = []
-        for element in entity.entity.allFetchIndexes { indexes.append(try fetchIndex(element)) }
+        var expressionNumber = 0
+        for element in entity.entity.allFetchIndexes {
+            indexes.append(try fetchIndex(element, expressionNumber: &expressionNumber))
+        }
+        let userInfo = try userInfo(entity.entity.userInfo)
         for (position, property) in entity.properties.enumerated() where property.owner == index {
             properties.append(try record(property, position: position, starts: starts))
         }
@@ -377,16 +380,19 @@ struct OptimizedModelWriter {
         return try archive(.object(info))
     }
 
-    private mutating func fetchIndex(_ index: CoreDataModel.Element) throws -> FetchIndexRecord {
+    private mutating func fetchIndex(
+        _ index: CoreDataModel.Element, expressionNumber: inout Int
+    ) throws -> FetchIndexRecord {
         var record = FetchIndexRecord(name: ascii.index(index.attributes["name"]), predicate: 0, elements: [])
         if let predicate = index.attributes["partialIndexPredicate"] {
             record.predicate = try archive(.object(builder.predicate(predicate)))
         }
-        for (position, element) in index.children.filter({ $0.name == "fetchIndexElement" }).enumerated() {
+        for element in index.children where element.name == "fetchIndexElement" {
             var name = element.attributes["property"]
             var expressionIndex: Int?
             if let expression = element.attributes["expression"] {
-                name = "expression\(position + 1)"
+                expressionNumber += 1
+                name = "expression\(expressionNumber)"
                 let typeName = element.attributes["expressionType"] ?? ""
                 let type = CoreDataModelCompiler.Builder.attributeTypes[typeName]?.code ?? 0
                 expressionIndex = properties.count
@@ -411,6 +417,7 @@ struct OptimizedModelWriter {
         switch options.resultType {
         case 1: flags += 4
         case 2: flags += 16
+        case 4: flags += 28
         default: break
         }
         if options.flags & 1 != 0 { flags += 1 }
@@ -466,8 +473,9 @@ struct OptimizedModelWriter {
         guard let type = CoreDataModelCompiler.Builder.attributeTypes[typeName] else {
             throw CoreDataVersionHash.UnknownTypeError(type: typeName)
         }
-        let isExternal = property.attributes["allowsExternalBinaryDataStorage"] == "YES"
+        let isExternal = property.isExternal
         if isExternal { record.flags |= 2048 }
+        if property.isPreservedAfterDeletion { record.flags |= 4096 }
 
         record.details = [
             .int(utf16.index(property.attributes["valueTransformerName"])),
@@ -475,7 +483,7 @@ struct OptimizedModelWriter {
             .int(ascii.index(property.valueClassName)),
         ]
         record.details += try defaultValue(of: property, typeName: typeName)
-        var options = isExternal ? 4 : 0
+        var options = Int(property.storageFlags)
         if property.allowsCloudEncryption { options |= 64 }
 
         if let expression = property.derivationExpression {
@@ -516,7 +524,9 @@ struct OptimizedModelWriter {
         switch typeName {
         case "Integer 16", "Integer 32", "Integer 64", "String":
             return (texts.0.flatMap { Int64($0) }.map(Limit.integer), texts.1.flatMap { Int64($0) }.map(Limit.integer))
-        case "Double", "Float", "Decimal":
+        case "Decimal":
+            return (try decimalLimit(texts.0), try decimalLimit(texts.1))
+        case "Double", "Float":
             return (texts.0.flatMap { Double($0) }.map(Limit.double), texts.1.flatMap { Double($0) }.map(Limit.double))
         case "Date":
             return (
@@ -526,6 +536,14 @@ struct OptimizedModelWriter {
         default:
             return (nil, nil)
         }
+    }
+
+    private func decimalLimit(_ text: String?) throws -> Limit? {
+        guard let text else { return nil }
+        guard let value = Double(CoreDataModelCompiler.Builder.wholeLimit(text)) else {
+            throw CoreDataModelCompiler.ModelError(description: "'\(text)' isn't a valid Decimal value")
+        }
+        return .double(value)
     }
 
     private mutating func defaultValue(of property: CoreDataModel.Property, typeName: String) throws -> [Detail] {
@@ -562,11 +580,10 @@ struct OptimizedModelWriter {
         file.int(hasExtras ? 1 : 0)
         if hasExtras {
             file.int(record.renamingIdentifier == nil ? 0 : 1)
-            if let identifier = record.renamingIdentifier { file.int(identifier) }
-            file.int(0)
+            file.int(record.renamingIdentifier ?? 0)
         }
         if hasExtras, record.limits == nil {
-            for _ in 0..<3 { file.int(0) }
+            for _ in 0..<4 { file.int(0) }
         }
         if let limits = record.limits {
             for limit in [limits.minimum, limits.maximum] {
@@ -595,7 +612,7 @@ struct OptimizedModelWriter {
         var flags = entity.entity.isAbstract ? 13 : 12
         if properties.contains(where: \.isSpotlightIndexed) { flags |= 32 }
         if properties.contains(where: \.isStoredInTruth) { flags |= 64 }
-        if properties.contains(where: { $0.attributes["allowsExternalBinaryDataStorage"] == "YES" }) { flags |= 256 }
+        if properties.contains(where: { $0.isExternal }) { flags |= 256 }
         var ancestor: Int? = index
         while let current = ancestor {
             if !entities[current].entity.uniquenessConstraints.isEmpty { flags |= 0x1800 }
@@ -676,8 +693,10 @@ struct OptimizedModelWriter {
         file.long(Int64(record.constraints.count))
         for constraint in record.constraints { file.array(constraint) }
         file.int(record.userInfo)
-        file.int(1)
-        file.array(descendants(of: index).reversed())
+        let family = descendants(of: index)
+        file.int(family.count)
+        // Core Data hashes these by their address, so their order differs with every run of momc.
+        file.array(family.reversed())
         file.int(index)
         file.int(record.attributeTable)
         file.int(record.relationshipTable)

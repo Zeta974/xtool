@@ -50,15 +50,13 @@ struct CoreDataModel: Sendable, Equatable {
         }
 
         /// The properties in the order momc adds them to an entity: attributes, relationships and
-        /// fetched properties, each in the order they come out of the dictionaries it keeps them in.
+        /// fetched properties, each by name.
         var orderedProperties: [Property] {
             [Property.Kind.attribute, .relationship, .fetchedProperty].flatMap { kind in
                 let properties = Dictionary(
                     properties.filter { $0.kind == kind }.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
                 )
-                var names = CoreDataModel.sorted(Array(properties.keys))
-                for _ in 0..<2 { names = CFHashOrder.order(names).reversed() }
-                return names.map { properties[$0]! }
+                return CoreDataModel.sorted(Array(properties.keys)).map { properties[$0]! }
             }
         }
 
@@ -92,6 +90,10 @@ struct CoreDataModel: Sendable, Equatable {
         var isSpotlightIndexed: Bool { attributes["spotlightIndexingEnabled"] == "YES" }
         var isStoredInTruth: Bool { attributes["storedInTruthFile"] == "YES" }
         var allowsCloudEncryption: Bool { attributes["allowsCloudEncryption"] == "YES" }
+        var isExternal: Bool { attributes["allowsExternalBinaryDataStorage"] == "YES" }
+        var isPreservedAfterDeletion: Bool { attributes["preserveAfterDeletion"] == "YES" }
+        /// `NSAttributeDescription`'s storage options.
+        var storageFlags: Int64 { (isExternal ? 4 : 0) + (isPreservedAfterDeletion ? 16 : 0) }
         var derivationExpression: String? {
             attributes["derived"] == "YES" ? attributes["derivationExpression"] : nil
         }
@@ -136,6 +138,14 @@ struct CoreDataModel: Sendable, Equatable {
     /// Names in the order momc goes through them: ignoring case first.
     static func sorted(_ names: [String]) -> [String] {
         names.sorted { ($0.lowercased(), $0) < ($1.lowercased(), $1) }
+    }
+
+    /// The fetch requests in the order momc adds them, which comes from a dictionary by name.
+    var orderedFetchRequests: [Element] {
+        let requests = Dictionary(
+            fetchRequests.map { ($0.attributes["name"] ?? "", $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        return MutableDictionaryKeys.order(Self.sorted(Array(requests.keys))).map { requests[$0]! }
     }
 
     func entity(named name: String) -> Entity? {
@@ -323,6 +333,7 @@ struct FetchRequestOptions {
         switch resultType {
         case 1: flags &= ~4
         case 2: flags &= ~16
+        case 4: flags &= ~4
         default: break
         }
     }

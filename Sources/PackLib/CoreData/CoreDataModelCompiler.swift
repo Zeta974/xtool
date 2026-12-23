@@ -60,7 +60,7 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
                 try fill(entity)
             }
             // momc collects the entities in a dictionary first, then adds them in its order.
-            let entityNames = CFHashOrder.order(CoreDataModel.sorted(model.entities.map(\.name)))
+            let entityNames = MutableDictionaryKeys.order(CoreDataModel.sorted(model.entities.map(\.name)))
 
             var fields: [(key: String, value: ArchiveValue)] = [
                 ("NSEntities", .object(dictionary("NSMutableDictionary", entityNames.map {
@@ -75,7 +75,7 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             if !configurations.isEmpty {
                 fields.append(("NSConfigurations", .object(dictionary("NSMutableDictionary", configurations))))
             }
-            let templates = try model.fetchRequests.map { request in
+            let templates = try model.orderedFetchRequests.map { request in
                 (request.attributes["name"] ?? "", ArchiveValue.object(try fetchRequest(request)))
             }
             fields.append(("NSFetchRequestTemplates", .object(templates.isEmpty ? nil : dictionary("NSMutableDictionary", templates))))
@@ -121,10 +121,15 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             }
             let indexes = entity.allFetchIndexes
             if !indexes.isEmpty {
+                // momc numbers the expressions of an entity's indexes.
+                var expressionNumber = 0
                 fields.append(("NSFetchIndexDescriptions", .object(ArchiveObject("NSMutableArray", [("NS.objects",
-                    .references(try indexes.map { try fetchIndex($0, of: object) }))]))))
+                    .references(try indexes.map { try fetchIndex($0, of: object, expressionNumber: &expressionNumber) }))]))))
                 // The older form of the indexes that cover several properties.
-                let compound = indexes.map { $0.children.compactMap { $0.attributes["property"] } }.filter { $0.count > 1 }
+                let compound = indexes
+                    .filter { index in !index.children.contains { $0.attributes["type"] == "RTree" } }
+                    .map { $0.children.compactMap { $0.attributes["property"] } }
+                    .filter { $0.count > 1 }
                 fields.append(("NSCompoundIndexes", .object(ArchiveObject("NSMutableArray", [("NS.objects", .references(
                     compound.map { names in
                         .object(ArchiveObject("NSMutableArray", [("NS.objects", .references(names.map { .string($0) }))]))
@@ -141,14 +146,17 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             object.fields = fields
         }
 
-        private func fetchIndex(_ index: CoreDataModel.Element, of entity: ArchiveObject) throws -> ArchiveValue {
+        private func fetchIndex(
+            _ index: CoreDataModel.Element, of entity: ArchiveObject, expressionNumber: inout Int
+        ) throws -> ArchiveValue {
             let description = ArchiveObject("NSFetchIndexDescription")
-            let elements = try index.children.filter { $0.name == "fetchIndexElement" }.enumerated().map { position, element in
+            let elements = try index.children.filter { $0.name == "fetchIndexElement" }.map { element in
                 var fields: [(key: String, value: ArchiveValue)] = [
                     ("NSPropertyName", .string(element.attributes["property"])),
                 ]
                 if let expression = element.attributes["expression"] {
-                    let name = "expression\(position + 1)"
+                    expressionNumber += 1
+                    let name = "expression\(expressionNumber)"
                     let type = Self.attributeTypes[element.attributes["expressionType"] ?? ""]?.code ?? 0
                     fields = [("NSPropertyName", .string(name)), ("NSIndexedProperty", .object(ArchiveObject("NSExpressionDescription", [
                         ("_P", .inline(.integer(247))),
@@ -218,11 +226,11 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             if readOnly { fields.append(("NSIsReadOnly", .inline(.bool(true)))) }
             fields.append(("NSEntity", .conditional(entity)))
             fields.append(("NSPropertyName", .string(property.name)))
+            fields.append(("NSRenamingIdentifier", .string(property.renamingIdentifier)))
             if validated {
                 fields.append(("NSValidationPredicates", .object(array(validation.predicates))))
                 fields.append(("NSValidationWarnings", .object(array(validation.warnings))))
             }
-            fields.append(("NSRenamingIdentifier", .string(property.renamingIdentifier)))
             if let info = userInfo(property.userInfo) { fields.append(("NSUserInfo", .object(info))) }
             if let modifier = property.versionHashModifier { fields.append(("NSVersionHashModifier", .string(modifier))) }
             if property.isSpotlightIndexed { fields.append(("NSIndexedBySpotlight", .inline(.bool(true)))) }
@@ -249,10 +257,12 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             )
             fields += [
                 ("NSAttributeType", .inline(.integer(type.code))),
-                ("NSAttributeValueClassName", .string(property.valueClassName)),
+                // The name of NSDecimalNumber's class isn't a constant string, and is too long for a tagged pointer.
+                ("NSAttributeValueClassName", typeName == "Decimal"
+                    ? .freshString("NSDecimalNumber") : .string(property.valueClassName)),
                 ("NSValueTransformerName", .string(property.attributes["valueTransformerName"])),
                 ("NSDefaultValue", try defaultValue(of: property, typeName: typeName)),
-                ("NSFlagsKey", .inline(.integer(property.attributes["allowsExternalBinaryDataStorage"] == "YES" ? 4 : 0))),
+                ("NSFlagsKey", .inline(.integer(property.storageFlags))),
             ]
             if entity.isIndexed(property) { fields.append(("NSIsIndexed", .inline(.bool(true)))) }
             if let derivation {
@@ -267,6 +277,9 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             }
             return ArchiveObject("NSAttributeDescription", fields)
         }
+
+        /// momc drops the fraction of a Decimal attribute's limits.
+        static func wholeLimit(_ limit: String) -> String { String(limit.prefix { $0 != "." }) }
 
         /// The predicates that check an attribute's limits, and the error code of each.
         func validation(
@@ -294,6 +307,8 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             case let name where Self.numericTypes.contains(name):
                 // Limits of Float attributes are doubles.
                 let kind = name == "Float" ? "Double" : name
+                let minimum = name == "Decimal" ? minimum.map(Self.wholeLimit) : minimum
+                let maximum = name == "Decimal" ? maximum.map(Self.wholeLimit) : maximum
                 if let minimum { add(.object(selfExpression), try number(minimum, typeName: kind), type: 3, warning: 1620) }
                 if let maximum { add(.object(selfExpression), try number(maximum, typeName: kind), type: 1, warning: 1610) }
             default:
@@ -443,43 +458,45 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
         // MARK: Predicates
 
         func predicate(_ text: String) throws -> ArchiveObject {
-            try PredicateParser(text: text, builder: self).parse()
+            try PredicateParser.predicate(text, builder: self)
         }
 
         func keyPath(_ path: String, operand: ArchiveValue? = nil, function: Bool = false) -> ArchiveValue {
             keyPath(value: .string(path), operand: operand, function: function)
         }
 
+        /// `function` is for key paths of something else than `self`.
         func keyPath(value: ArchiveValue, operand: ArchiveValue? = nil, function: Bool = false) -> ArchiveValue {
+            let isPath = switch value {
+            case .string(let path?), .freshString(let path): path.contains(".")
+            default: false
+            }
             let specifier = ArchiveObject("NSKeyPathSpecifierExpression", [
                 ("NSKeyPath", value),
                 ("NSExpressionType", .inline(int32(10))),
             ])
             return .object(ArchiveObject("NSKeyPathExpression", [
-                ("NSSelectorName", .string(function ? "valueForKeyPath:" : "valueForKey:")),
+                ("NSSelectorName", .string(function || isPath ? "valueForKeyPath:" : "valueForKey:")),
                 ("NSOperand", operand ?? .object(selfExpression)),
                 ("NSArguments", .object(ArchiveObject("NSMutableArray", [("NS.objects", .references([.object(specifier)]))]))),
                 ("NSExpressionType", .inline(int32(function ? 4 : 3))),
             ]))
         }
 
-        func variable(_ name: String) -> ArchiveValue {
+        func variable(value name: ArchiveValue) -> ArchiveValue {
             .object(ArchiveObject("NSVariableExpression", [
-                ("NSVariable", .string(name)),
+                ("NSVariable", name),
                 ("NSExpressionType", .inline(int32(2))),
             ]))
         }
 
-        func constant(_ value: ArchiveNumber) -> ArchiveValue {
-            .object(ArchiveObject("NSConstantValueExpression", [
-                ("NSConstantValue", .number(value)),
-                ("NSExpressionType", .inline(int32(0))),
-            ]))
-        }
+        func constant(_ value: ArchiveNumber) -> ArchiveValue { constant(value: .number(value)) }
 
-        func constant(string: String) -> ArchiveValue {
+        func constant(string: String) -> ArchiveValue { constant(value: .string(string)) }
+
+        func constant(value: ArchiveValue) -> ArchiveValue {
             .object(ArchiveObject("NSConstantValueExpression", [
-                ("NSConstantValue", .string(string)),
+                ("NSConstantValue", value),
                 ("NSExpressionType", .inline(int32(0))),
             ]))
         }
@@ -497,7 +514,7 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             .object(ArchiveObject("NSFunctionExpression", [
                 ("NSSelectorName", .string(selector)),
                 ("NSOperand", .object(ArchiveObject("NSConstantValueExpression", [
-                    ("NSConstantValueClassName", .string("_NSPredicateUtilities")),
+                    ("NSConstantValueClassName", .freshString("_NSPredicateUtilities")),
                     ("NSExpressionType", .inline(int32(0))),
                 ]))),
                 ("NSArguments", .object(ArchiveObject(array, [("NS.objects", .references(arguments))]))),
@@ -524,19 +541,11 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
             func isKeyPath(_ path: Substring) -> Bool {
                 !path.isEmpty && path.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
             }
-            if text == "now()" { return function("now", []) }
             if text.hasSuffix(".@count"), isKeyPath(text.dropLast(7)) {
                 // Foundation rewrites `@count` itself, with an immutable array.
                 return function("count:", [keyPath(String(text.dropLast(7)))], array: "NSArray")
             }
-            if text.hasSuffix(")"), let open = text.range(of: ":("), isKeyPath(text[..<open.lowerBound]),
-               isKeyPath(text[open.upperBound...].dropLast()) {
-                return function(text[..<open.lowerBound] + ":", [keyPath(String(text[open.upperBound...].dropLast()))])
-            }
-            guard isKeyPath(text[...]) else {
-                throw ModelError(description: "xtool can't compile the expression '\(text)' yet")
-            }
-            return keyPath(text)
+            return try PredicateParser.expression(text, builder: self)
         }
 
         /// `type` is an `NSPredicate.Operator` raw value.
@@ -575,57 +584,13 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
         static let deleteRules: [String: Int64] = ["No Action": 0, "Nullify": 1, "Cascade": 2, "Deny": 3]
     }
 
-    /// A small parser for the comparisons Xcode's model editor writes: `key op value`, where
-    /// each side is a key path, `$VARIABLE.keyPath`, a number, `YES`/`NO` or a quoted string.
-    fileprivate struct PredicateParser {
-        var text: String
-        var builder: Builder
-
-        func parse() throws -> ArchiveObject {
-            let operators: [(String, Int64)] = [("<=", 1), (">=", 3), ("==", 4), ("!=", 5), ("<>", 5), ("=<", 1), ("=>", 3),
-                                                ("<", 0), (">", 2), ("=", 4)]
-            for (symbol, type) in operators {
-                guard let range = text.range(of: " \(symbol) ") else { continue }
-                let left = text[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
-                let right = text[range.upperBound...].trimmingCharacters(in: .whitespaces)
-                return builder.comparison(try operand(left), try operand(right), type: type)
-            }
-            throw ModelError(description: "xtool can't compile the predicate '\(text)' yet")
-        }
-
-        private func operand(_ token: String) throws -> ArchiveValue {
-            switch token.uppercased() {
-            case "NIL", "NULL": return builder.nilConstant
-            case "YES", "TRUE": return builder.constant(.bool(true))
-            case "NO", "FALSE": return builder.constant(.bool(false))
-            default: break
-            }
-            if let integer = Int64(token) { return builder.constant(.longLong(integer)) }
-            if token.contains("."), let double = Double(token), token.first.map({ $0.isNumber || $0 == "-" }) == true {
-                return builder.constant(.double(double))
-            }
-            if token.count >= 2, let quote = token.first, quote == "\"" || quote == "'", token.last == quote {
-                return builder.constant(string: String(token.dropFirst().dropLast()))
-            }
-            if token.hasPrefix("$") {
-                let parts = token.dropFirst().split(separator: ".", maxSplits: 1)
-                let variable = builder.variable(String(parts[0]))
-                return parts.count == 2 ? builder.keyPath(String(parts[1]), operand: variable, function: true) : variable
-            }
-            guard token.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }) else {
-                throw ModelError(description: "xtool can't compile the predicate '\(text)' yet")
-            }
-            return builder.keyPath(token)
-        }
-    }
-
     // MARK: - Collections
 
     /// An NSDictionary or NSMutableDictionary, with its keys in CoreFoundation's order.
     fileprivate static func dictionary(_ className: String, _ pairs: [(String, ArchiveValue)]) -> ArchiveObject {
         var values: [String: ArchiveValue] = [:]
         for (key, value) in pairs { values[key] = value }
-        let keys = CFHashOrder.order(pairs.map(\.0))
+        let keys = MutableDictionaryKeys.order(pairs.map(\.0))
         return ArchiveObject(className, [
             ("NS.keys", .references(keys.map { .string($0) })),
             ("NS.objects", .references(keys.map { values[$0]! })),
@@ -636,7 +601,7 @@ struct CoreDataModelCompiler { // swiftlint:disable:this type_body_length
     fileprivate static func set(_ items: [(String, ArchiveValue)]) -> ArchiveObject {
         var values: [String: ArchiveValue] = [:]
         for (key, value) in items { values[key] = value }
-        return ArchiveObject("NSSet", [("NS.objects", .references(CFHashOrder.order(items.map(\.0)).map { values[$0]! }))])
+        return ArchiveObject("NSSet", [("NS.objects", .references(CFHashOrder.copyOrder(items.map(\.0)).map { values[$0]! }))])
     }
 }
 
@@ -660,8 +625,13 @@ extension CoreDataModelCompiler {
     /// Compiles a `.xcdatamodeld` into `<Model>.momd` (one `.mom` per version and
     /// `VersionInfo.plist`) or a `.xcdatamodel` into `<Model>.mom`, inside `directory`.
     /// Returns the compiled file's URL.
+    ///
+    /// - Parameter path: Where momc would find the model, if not at `source`: the order of the
+    ///   versions in `VersionInfo.plist` depends on it.
     @discardableResult
-    func compileModel(at source: URL, into directory: URL, warn: (String) -> Void = { _ in }) throws -> URL {
+    func compileModel(
+        at source: URL, path: String? = nil, into directory: URL, warn: (String) -> Void = { _ in }
+    ) throws -> URL {
         let fileManager = FileManager.default
         let name = source.deletingPathExtension().lastPathComponent
         if source.pathExtension == "xcdatamodel" {
@@ -674,12 +644,13 @@ extension CoreDataModelCompiler {
         try? fileManager.removeItem(at: output)
         try fileManager.createDirectory(at: output, withIntermediateDirectories: true)
         var hashes: [String: [String: Data]] = [:]
-        for version in bundle.versions {
+        let versions = Self.order(of: bundle.versions, inModelAt: path ?? source.standardizedFileURL.path)
+        for version in versions {
             let model = try bundle.model(version)
             try compile(model).write(to: output.appendingPathComponent("\(version).mom"))
             hashes[version] = try CoreDataVersionHash.entityHashes(of: model)
         }
-        try versionInfo(currentVersion: bundle.currentVersion, hashes: hashes)
+        try versionInfo(currentVersion: bundle.currentVersion, versions: versions, hashes: hashes)
             .write(to: output.appendingPathComponent("VersionInfo.plist"))
         if bundle.versions.count > 1 {
             // momc also writes "<current version>.omo", an optimized copy of the current model,
@@ -691,9 +662,18 @@ extension CoreDataModelCompiler {
         return output
     }
 
+    /// The order momc compiles the versions of a model in. It keeps them in a dictionary by path,
+    /// so the order changes with the folder the project is in.
+    static func order(of versions: [String], inModelAt path: String) -> [String] {
+        let versionsByPath = Dictionary(
+            versions.map { ("\(path)/\($0).xcdatamodel", $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        return MutableDictionaryKeys.order(versionsByPath.keys.sorted()).map { versionsByPath[$0]! }
+    }
+
     /// `VersionInfo.plist`: the current version, and for each version its entities' version
     /// hashes and a checksum of them (SHA-256 of the hashes, entities sorted by name).
-    func versionInfo(currentVersion: String, hashes: [String: [String: Data]]) -> Data {
+    func versionInfo(currentVersion: String, versions: [String], hashes: [String: [String: Data]]) -> Data {
         // momc's string objects: each version name is one object in the checksums, which the
         // hashes reuse only for the current version; the current version's name is another.
         var identities: [String: Int] = [:]
@@ -701,10 +681,8 @@ extension CoreDataModelCompiler {
         func dictionary(_ pairs: [(String, PlistNode)], identity: (String) -> Int = { _ in 0 }) -> PlistNode {
             var values: [String: PlistNode] = [:]
             for (key, value) in pairs { values[key] = value }
-            return .dictionary(CFHashOrder.order(pairs.map(\.0)).map { (.string($0, identity: identity($0)), values[$0]!) })
+            return .dictionary(MutableDictionaryKeys.order(pairs.map(\.0)).map { (.string($0, identity: identity($0)), values[$0]!) })
         }
-        // momc adds the current version first.
-        let versions = [currentVersion] + hashes.keys.sorted().filter { $0 != currentVersion }
         let checksums = versions.map { version in
             let entities = hashes[version]!
             let joined = entities.keys.sorted().reduce(into: Data()) { $0.append(entities[$1]!) }
@@ -712,7 +690,10 @@ extension CoreDataModelCompiler {
         }
         let versionHashes = versions.map { version in
             let entities = hashes[version]!
-            return (version, dictionary(entities.keys.sorted().map { ($0, PlistNode.data(entities[$0]!)) }))
+            // Core Data collects the hashes in a mutable dictionary, which is copied three times.
+            let names = MutableDictionaryKeys.order(MutableDictionaryKeys.order(entities.keys.sorted()))
+            let ordered = CFHashOrder.copyOrder(CFHashOrder.copyOrder(names))
+            return (version, PlistNode.dictionary(ordered.map { (.string($0), .data(entities[$0]!)) }))
         }
         let root = dictionary([
             ("NSManagedObjectModel_CurrentVersionName", .string(currentVersion, identity: 300)),
@@ -727,7 +708,8 @@ extension CoreDataModelCompiler {
 /// `VersionInfo.plist`. Worked out from the bytes Core Data feeds to SHA-256 (logged with the
 /// `.github/coredata-probe` lldb probe):
 /// - property: SHA-256(name, [optional | transient << 1 | readOnly << 2, 0], versionHashModifier)
-/// - attribute: SHA-256(property hash, Int32 type, [1 if external binary storage])
+/// - attribute: SHA-256(property hash, Int32 type, [1 if stored outside the database or
+///   kept after deletion])
 /// - derived attribute: SHA-256(derivation expression), without the rest
 /// - relationship: SHA-256(property hash, destination, inverse, Int32 maxCount, Int32 minCount,
 ///   [1, 0 if ordered])
@@ -809,13 +791,15 @@ enum CoreDataVersionHash {
                 return Data(SHA256.hash(data: Data(description(ofDerivation: expression).utf8)))
             }
             let typeName = property.attributeType ?? "Undefined"
+            // Core Data hashes the elements of a composite attribute, and momc leaves them out.
+            if typeName == "Composite" { return Data(SHA256.hash(data: Data())) }
             guard let type = CoreDataModelCompiler.Builder.attributeTypes[typeName] else {
                 throw UnknownTypeError(type: typeName)
             }
             var attribute = SHA256()
             attribute.update(data: base)
             attribute.update(data: int32(type.code))
-            if property.attributes["allowsExternalBinaryDataStorage"] == "YES" {
+            if property.storageFlags != 0 {
                 attribute.update(data: Data([1]))
             }
             return Data(attribute.finalize())

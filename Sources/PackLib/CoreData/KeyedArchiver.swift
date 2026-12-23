@@ -40,6 +40,16 @@ enum ArchiveNumber: Hashable {
     case double(Double)
     case float(Float)
     case bool(Bool)
+
+    /// Whether equal numbers are one object: Foundation keeps integers, and reals without a
+    /// fraction, in the pointer itself. Other reals are a new object each time.
+    var isTagged: Bool {
+        switch self {
+        case .integer, .longLong, .bool: true
+        case .double(let value): value.rounded() == value
+        case .float(let value): value.rounded() == value
+        }
+    }
 }
 
 /// Identities of the strings and numbers the archiver writes (see `PlistNode.identity`).
@@ -134,13 +144,17 @@ struct KeyedArchiver {
     }
 
     private mutating func uid(for number: ArchiveNumber) -> Int {
-        if let existing = numberUIDs[number] { return existing }
-        let node: PlistNode = switch number {
+        if number.isTagged, let existing = numberUIDs[number] { return existing }
+        var node: PlistNode = switch number {
         case .integer(let value): .integer(value, identity: ArchiveIdentity.int32)
         case .longLong(let value): .integer(value, identity: ArchiveIdentity.int64)
         case .double(let value): .real(value)
         case .float(let value): PlistNode(value: .scalar(.float(value)))
         case .bool(let value): .bool(value)
+        }
+        if !number.isTagged {
+            nextFreshIdentity += 1
+            node.identity = nextFreshIdentity
         }
         objects.append(node)
         numberUIDs[number] = objects.count - 1
@@ -176,7 +190,12 @@ struct KeyedArchiver {
                 throw UnknownClassError(className: object.className, key: key)
             }
             switch value {
-            case .inline(let node):
+            case .inline(var node):
+                if case .scalar(.data) = node.value {
+                    // Every encoded buffer is an object of its own.
+                    nextFreshIdentity += 1
+                    node.identity = nextFreshIdentity
+                }
                 values[key] = node
             case .references(let items):
                 var refs: [PlistNode] = []
