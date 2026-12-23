@@ -1,3 +1,4 @@
+import AssetKit
 import Foundation
 import Testing
 @testable import PackLib
@@ -128,7 +129,7 @@ import Testing
     let warnings = WarningLog()
     let output = try await AssetCatalogBuilder(
         deploymentTarget: "17.0",
-        includeAppIcon: true,
+        appIcons: AppIconSelection(),
         warn: { warnings.append($0) }
     ).compile(catalogs: [catalog], into: dir)
 
@@ -166,6 +167,43 @@ import Testing
     #expect(red.count >= 2, "\(red)")
     #expect(hasDark, "\(red)")
     #endif
+}
+
+private let iconVariants = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/IconVariantsProbe/Probe/Assets.xcassets")
+
+@Test func assetCatalogCompilesTheNamedAppIcons() async throws {
+    let dir = try makeTempDir()
+    let warnings = WarningLog()
+    let output = try await AssetCatalogBuilder(
+        deploymentTarget: "18.0",
+        appIcons: AppIconSelection(primary: "IconPlain", alternates: ["AppIcon", "Missing"]),
+        warn: { warnings.append($0) }
+    ).compile(catalogs: [iconVariants], into: dir)
+
+    // IconStar is left out without a warning, as in Xcode.
+    #expect(warnings.messages.isEmpty)
+    #expect(output.outputFiles.map(\.lastPathComponent) == [
+        "IconPlain60x60@2x.png", "IconPlain76x76@2x~ipad.png", "Assets.car",
+    ])
+    let icons = try #require(output.infoPlistAdditions["CFBundleIcons"] as? [String: any Sendable])
+    #expect((icons["CFBundlePrimaryIcon"] as? [String: any Sendable])?["CFBundleIconName"] as? String == "IconPlain")
+    #expect((icons["CFBundleAlternateIcons"] as? [String: any Sendable])?.keys.sorted() == ["AppIcon"])
+    let car = try Data(contentsOf: dir.appendingPathComponent("Assets.car"))
+    #expect(!car.contains(Data("IconStar".utf8)))
+}
+
+@Test func assetCatalogUsesOneAppIconWhenNoneIsNamed() async throws {
+    let warnings = WarningLog()
+    let output = try await AssetCatalogBuilder(
+        deploymentTarget: "18.0",
+        appIcons: AppIconSelection(standaloneIcons: .none),
+        warn: { warnings.append($0) }
+    ).compile(catalogs: [iconVariants], into: try makeTempDir())
+    #expect(warnings.messages.count == 1)
+    #expect(warnings.messages.first?.contains("using app icon 'AppIcon'") == true)
+    let icons = try #require(output.infoPlistAdditions["CFBundleIcons"] as? [String: any Sendable])
+    #expect(icons.keys.sorted() == ["CFBundlePrimaryIcon"])
 }
 
 @Test func resourceCompilerCompilesCatalogsIntoTheMainBundleAndResourceBundles() async throws {

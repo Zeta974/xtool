@@ -83,8 +83,8 @@ struct SingleSizeAppIconTests {
         #expect(data == expected)
     }
 
-    @Test("Dark and tinted variants are skipped, not compiled as the default icon")
-    func appearanceVariantsAreSkipped() throws {
+    @Test("Dark and tinted versions of an icon that isn't single-size are skipped, not compiled as the default one")
+    func otherVariantsAreSkipped() throws {
         // the variants point at files that do not exist: they must not even be read
         let catalog = try makeCatalog(entries: [
             #"{ "filename": "icon.png", "idiom": "iphone", "scale": "2x", "size": "60x60" }"#,

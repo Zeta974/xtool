@@ -174,6 +174,8 @@ typedef struct {
   //  The last byte offset to consider for a match.  In some uses it makes
   //  sense to use a smaller offset than src_end.
   lzfse_offset src_encode_end;
+  //  xtool: how far before src_end the search for matches stops.
+  lzfse_offset src_margin;
   //  Pointer to the next byte to be written in the destination buffer.
   uint8_t *dst;
   //  Pointer to the first byte of the destination buffer.

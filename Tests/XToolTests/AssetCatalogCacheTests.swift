@@ -34,7 +34,7 @@ struct AssetCatalogCacheTests {
             .compile(
                 [catalog],
                 for: "App",
-                with: AssetCatalogBuilder(deploymentTarget: "17.0", includeAppIcon: true) { warning in
+                with: AssetCatalogBuilder(deploymentTarget: "17.0", appIcons: .init()) { warning in
                     warnings.withValue { $0.append(warning) }
                 },
                 into: output

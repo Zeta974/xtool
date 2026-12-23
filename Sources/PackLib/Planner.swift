@@ -2,6 +2,7 @@
 #if canImport(Android)
 import Android
 #endif
+import AssetKit
 import Foundation
 import XUtils
 import Subprocess
@@ -81,7 +82,7 @@ public struct Planner: Sendable {
 
         let graph = try await buildGraph()
 
-        let app = try await product(
+        var plannedApp = try await product(
             from: graph,
             matching: schema.product,
             type: .application,
@@ -93,6 +94,15 @@ public struct Planner: Sendable {
             metalSources: schema.metalSources,
             metalFlags: schema.metalFlags
         )
+        if let appIcons = schema.appIcons {
+            plannedApp.appIcons = AppIconSelection(
+                primary: appIcons.primary,
+                alternates: appIcons.alternates ?? [],
+                includesAll: appIcons.includeAll ?? false,
+                standaloneIcons: appIcons.standalone.flatMap(AppIconSelection.StandaloneIcons.init) ?? .default
+            )
+        }
+        let app = plannedApp
 
         // In the schema's order, so that the package generated from the plan is the same each time.
         let extensionProducts = try await (schema.extensions ?? []).concurrentMap { ext in

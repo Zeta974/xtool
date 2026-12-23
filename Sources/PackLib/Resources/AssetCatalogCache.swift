@@ -106,8 +106,8 @@ struct AssetCatalogCache: Sendable {
             compiler,
             builder.deploymentTarget,
             builder.targetDevices.map { "\($0)" }.sorted().joined(separator: ","),
-            "\(builder.includeAppIcon)",
-            builder.appIconName ?? "",
+            // The names, whether to include all and which PNGs to write.
+            builder.appIcons.map { "\($0)" } ?? "no app icons",
         ]
         for option in options { add(Data(option.utf8)) }
         for catalog in catalogs {

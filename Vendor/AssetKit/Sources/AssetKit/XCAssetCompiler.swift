@@ -6,13 +6,16 @@ public struct CompileResult: Sendable {
     public var carData: Data
 
     /// Glue needed to ship an `.appiconset` as part of an iOS app bundle.
-    /// `nil` if the catalog contained no `.appiconset`. Present iff the
-    /// catalog contained exactly one `.appiconset`.
+    /// `nil` if the catalog doesn't have the primary icon of the compiler's `appIcons`.
     public var appIconBundle: AppIconBundle?
 
-    public init(carData: Data, appIconBundle: AppIconBundle? = nil) {
+    /// What was left out of the car.
+    public var warnings: [String]
+
+    public init(carData: Data, appIconBundle: AppIconBundle? = nil, warnings: [String] = []) {
         self.carData = carData
         self.appIconBundle = appIconBundle
+        self.warnings = warnings
     }
 }
 
@@ -73,21 +76,25 @@ public struct XCAssetCompiler: Sendable {
     /// The devices to compile for, like actool's `--target-device`. Empty compiles for
     /// iPhone and iPad and drops nothing.
     public var targetDevices: Set<TargetDevice>
+    /// The app icon sets to compile. The others are left out, as in actool.
+    public var appIcons: AppIconSelection
 
     public init(
         deploymentTarget: String,
         svgRasterizer: any SVGRasterizer = defaultSVGRasterizer(),
         pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer(),
-        targetDevices: Set<TargetDevice> = []
+        targetDevices: Set<TargetDevice> = [],
+        appIcons: AppIconSelection = AppIconSelection()
     ) {
         self.deploymentTarget = deploymentTarget
         self.svgRasterizer = svgRasterizer
         self.pdfRasterizer = pdfRasterizer
         self.targetDevices = targetDevices
+        self.appIcons = appIcons
     }
 
     public func compile(catalog catalogURL: URL) async throws -> CompileResult {
-        let loader = CatalogLoader(targetDevices: targetDevices)
+        let loader = CatalogLoader(targetDevices: targetDevices, appIcons: appIcons)
         let loaded = try await loader.load(catalog: catalogURL)
 
         var renditions: [Rendition] = []
@@ -107,16 +114,14 @@ public struct XCAssetCompiler: Sendable {
         }
         renditions += try await loaded.symbolSets.parallelMap(SymbolRenderer.renditions(for:)).flatMap { $0 }
 
+        var warnings: [String] = []
         var appIconBundle: AppIconBundle?
         if let appIcon = loaded.appIcon {
-            let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: targetDevices)
-            renditions.append(contentsOf: ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles))
-            for idiom in plist.multiSizeIdioms {
-                renditions.append(Rendition(
-                    name: appIcon.name, idiom: idiom, scale: .x1, appearance: 0, gamut: nil,
-                    body: .multiSized(MultiSizedBody(sizes: plist.multiSizes))
-                ))
-            }
+            let plist = try AppIconPlistEmitter.emit(
+                appIcon, targetDevices: targetDevices, standaloneIcons: appIcons.standaloneIcons
+            )
+            renditions.append(contentsOf: Self.renditions(for: appIcon, plist: plist))
+            warnings += plist.warnings
 
             var looseFiles: [LooseFile] = plist.looseFiles ?? []
             var seen: Set<String> = []
@@ -129,16 +134,33 @@ public struct XCAssetCompiler: Sendable {
                 }
             }
 
+            var infoPlistAdditions = plist.infoPlistAdditions
+            AppIconPlistEmitter.addAlternates(loaded.alternateAppIcons.map(\.name), to: &infoPlistAdditions)
             appIconBundle = AppIconBundle(
                 primaryIconName: plist.iconName,
-                infoPlistAdditions: plist.infoPlistAdditions,
+                infoPlistAdditions: infoPlistAdditions,
                 looseFiles: looseFiles
             )
+        }
+        for alternate in loaded.alternateAppIcons {
+            // Without loose PNGs, which would only be thrown away.
+            let plist = try AppIconPlistEmitter.emit(alternate, targetDevices: targetDevices, standaloneIcons: .none)
+            renditions.append(contentsOf: Self.renditions(for: alternate, plist: plist))
+            warnings += plist.warnings
         }
 
         let writer = CARWriter(deploymentTarget: deploymentTarget, renditions: renditions)
         let bytes = try await writer.write()
 
-        return CompileResult(carData: bytes, appIconBundle: appIconBundle)
+        return CompileResult(carData: bytes, appIconBundle: appIconBundle, warnings: warnings)
+    }
+
+    private static func renditions(for appIcon: LoadedAppIcon, plist: AppIconPlistResult) -> [Rendition] {
+        ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles) + plist.multiSizeIdioms.map { idiom in
+            Rendition(
+                name: appIcon.name, idiom: idiom, scale: .x1, appearance: 0, gamut: nil,
+                body: .multiSized(MultiSizedBody(sizes: plist.multiSizes))
+            )
+        }
     }
 }

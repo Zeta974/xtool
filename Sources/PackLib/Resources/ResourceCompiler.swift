@@ -34,7 +34,7 @@ struct ResourceCompiler: Sendable {
         _ = try? await assetCache.compile(
             Self.sorted(catalogs),
             for: product.targetName,
-            with: assetCatalogBuilder(includeAppIcon: includesAppIcon, warn: { _ in }),
+            with: assetCatalogBuilder(appIcons: appIcons, warn: { _ in }),
             into: staging.url
         )
     }
@@ -44,8 +44,8 @@ struct ResourceCompiler: Sendable {
         catalogs.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private var includesAppIcon: Bool {
-        product.type == .application && product.iconPath == nil
+    private var appIcons: AppIconSelection? {
+        product.type == .application && product.iconPath == nil ? product.appIcons : nil
     }
 
     /// Compiles the catalogs inside `productDir` and returns keys to add to its Info.plist.
@@ -67,7 +67,7 @@ struct ResourceCompiler: Sendable {
                     catalogs,
                     for: "\(product.targetName)-\(bundle.lastPathComponent)",
                     into: bundle,
-                    includeAppIcon: false
+                    appIcons: nil
                 )
             }
             for catalog in strings {
@@ -111,7 +111,7 @@ struct ResourceCompiler: Sendable {
                 mainCatalogs,
                 for: product.targetName,
                 into: productDir,
-                includeAppIcon: includesAppIcon
+                appIcons: appIcons
             )
         }
         var languages: Set<String> = []
@@ -142,13 +142,13 @@ struct ResourceCompiler: Sendable {
     }
 
     private func assetCatalogBuilder(
-        includeAppIcon: Bool,
+        appIcons: AppIconSelection?,
         warn: @escaping @Sendable (String) -> Void
     ) -> AssetCatalogBuilder {
         AssetCatalogBuilder(
             deploymentTarget: product.deploymentTarget,
             targetDevices: targetDevices,
-            includeAppIcon: includeAppIcon,
+            appIcons: appIcons,
             warn: warn
         )
     }
@@ -159,9 +159,9 @@ struct ResourceCompiler: Sendable {
         _ catalogs: [URL],
         for bundle: String,
         into directory: URL,
-        includeAppIcon: Bool
+        appIcons: AppIconSelection?
     ) async -> [String: any Sendable] {
-        let builder = assetCatalogBuilder(includeAppIcon: includeAppIcon, warn: warn)
+        let builder = assetCatalogBuilder(appIcons: appIcons, warn: warn)
         do {
             if let assetCache {
                 return try await assetCache.compile(catalogs, for: bundle, with: builder, into: directory)
