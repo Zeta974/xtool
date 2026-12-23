@@ -93,13 +93,11 @@ struct FileView: View {
     @State private var isEditing = false
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            if let text {
-                Text(text)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+        Group {
+            if let text, !text.isEmpty {
+                CodeView(text: text, fileName: path)
+            } else if text != nil {
+                EmptyState("This file is empty", octicon: .file)
             } else if let error {
                 ErrorRow(message: error) { await load() }.padding()
             } else if file != nil {
@@ -110,11 +108,14 @@ struct FileView: View {
                 ProgressView().padding(40)
             }
         }
-        .defaultScrollAnchor(text == nil ? .center : .topLeading, for: .alignment)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle((path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if text != nil {
+            if let text {
+                ToolbarItem(placement: .primaryAction) {
+                    CodeMenu(text: text, name: (path as NSString).lastPathComponent)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Edit") { isEditing = true }
                         .disabled(!model.isSignedIn)
@@ -206,7 +207,6 @@ struct CommitView: View {
                 ForEach(diff.prefix(80)) { line in
                     Text(line.text.isEmpty ? " " : line.text)
                         .font(.system(.caption, design: .monospaced))
-                        .lineLimit(1)
                         .listRowBackground(line.kind.color)
                 }
             } header: {

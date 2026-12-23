@@ -38,15 +38,15 @@ struct LogView: View {
             // Long lines wrap: a lazy stack that also scrolls sideways changes its width as lines
             // come into view.
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
+                LazyVStack(alignment: .leading, spacing: 5) {
                     ForEach(lines, id: \.offset) { _, line in
-                        Text(Self.clean(line))
-                            .foregroundStyle(Self.color(for: line))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        LogLine(
+                            text: Self.clean(line), color: Self.color(for: line),
+                            isWhole: line.localizedCaseInsensitiveContains("error:")
+                        )
                     }
                 }
                 .font(.system(size: 11.5, design: .monospaced))
-                .textSelection(.enabled)
                 .padding(12)
             }
             .scrollEdgeEffectHidden(true, for: .top)

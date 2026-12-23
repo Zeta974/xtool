@@ -104,13 +104,10 @@ struct ConsoleView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(lines) { line in
-                        Text(line.text)
-                            .foregroundStyle(Self.color(for: line.text))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        LogLine(text: line.text, color: Self.color(for: line.text))
                     }
                 }
                 .font(.system(size: 11.5, design: .monospaced))
-                .textSelection(.enabled)
                 .padding(12)
             }
             .scrollEdgeEffectHidden(true, for: .top)
@@ -228,23 +225,20 @@ private struct CrashLogView: View {
     @State private var error: String?
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
+        Group {
             if let error {
                 ErrorRow(message: error) { await load() }.padding()
+            } else if text.isEmpty {
+                ProgressView()
+            } else {
+                CodeView(text: text, fileName: "report.json", hasNumbers: false)
             }
-            Text(text)
-                .font(.system(size: 11.5, design: .monospaced))
-                .textSelection(.enabled)
-                .padding()
         }
-        .defaultScrollAnchor(.topLeading, for: .alignment)
-        .overlay {
-            if text.isEmpty, error == nil { ProgressView() }
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(log.process)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ShareLink(item: text, preview: SharePreview(log.path)).disabled(text.isEmpty)
+            CodeMenu(text: text, name: log.path).disabled(text.isEmpty)
         }
         .task { await load() }
     }

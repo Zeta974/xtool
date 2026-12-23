@@ -21,6 +21,15 @@ enum Primer {
     static let doneEmphasis = color(light: 0x8250DF, dark: 0x8957E5)
     static let neutralEmphasis = color(light: 0x59636E, dark: 0x656C76)
 
+    // Code, as on github.com
+    static let codeComment = muted
+    static let codeKeyword = color(light: 0xCF222E, dark: 0xFF7B72)
+    static let codeString = color(light: 0x0A3069, dark: 0xA5D6FF)
+    static let codeConstant = color(light: 0x0550AE, dark: 0x79C0FF)
+    static let codeType = color(light: 0x953800, dark: 0xFFA657)
+    static let codeFunction = color(light: 0x6639BA, dark: 0xD2A8FF)
+    static let codeTag = color(light: 0x116329, dark: 0x7EE787)
+
     private static func color(light: Int, dark: Int) -> Color {
         Color(UIColor(dynamicProvider: { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) }))
     }
