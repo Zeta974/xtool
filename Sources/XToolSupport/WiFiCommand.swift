@@ -171,7 +171,7 @@ struct WiFiServeCommand: AsyncParsableCommand {
     /// The devices to serve: the given pairing file and address, or the remembered
     /// pairings at the addresses Bonjour reports.
     static func resolveDevices(
-        pairingFile: String?, address: String?, udid: String?
+        pairingFile: String?, address: String?, udid: String?, quiet: Bool = false
     ) async throws -> [NetworkMuxDevice] {
         let port = Int(SockaddrLayout.lockdownPort)
         if let pairingFile {
@@ -190,10 +190,12 @@ struct WiFiServeCommand: AsyncParsableCommand {
                 pairRecord: Data(contentsOf: url), pairRecordURL: url, udid: udid
             )]
         }
-        return try await rememberedDevices(address: address, udid: udid)
+        return try await rememberedDevices(address: address, udid: udid, quiet: quiet)
     }
 
-    private static func rememberedDevices(address: String?, udid: String?) async throws -> [NetworkMuxDevice] {
+    private static func rememberedDevices(
+        address: String?, udid: String?, quiet: Bool
+    ) async throws -> [NetworkMuxDevice] {
         let port = Int(SockaddrLayout.lockdownPort)
         var entries = WiFiPairings.all()
         if let udid { entries = entries.filter { $0.udid == udid } }
@@ -210,14 +212,16 @@ struct WiFiServeCommand: AsyncParsableCommand {
                 pairRecord: Data(contentsOf: entries[0].url), pairRecordURL: entries[0].url
             )]
         }
-        d.out.print("Looking for paired devices on the network...")
+        if !quiet { d.out.print("Looking for paired devices on the network...") }
         var devices: [NetworkMuxDevice] = []
         for (index, located) in await WiFiPairings.locate(entries).enumerated() {
             guard let host = located.address else {
-                d.out.print("Not found on the network: \(located.entry.udid)")
+                if !quiet { d.out.print("Not found on the network: \(located.entry.udid)") }
                 continue
             }
-            d.out.print("Found \(located.entry.udid) at \(host) via \(located.method ?? "?")")
+            if !quiet {
+                d.out.print("Found \(located.entry.udid) at \(host) via \(located.method ?? "?")")
+            }
             devices.append(try NetworkMuxDevice(
                 id: index + 1, address: try SocketAddress.makeAddressResolvingHost(host, port: port),
                 pairRecord: Data(contentsOf: located.entry.url), pairRecordURL: located.entry.url
