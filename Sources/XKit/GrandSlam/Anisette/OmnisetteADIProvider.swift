@@ -61,7 +61,7 @@ struct OmnisetteADIProvider: RawADIProvider {
 
     /// A server answered with something other than what was asked for (usually an error
     /// message); unlike a `DecodingError`, the next server is tried.
-    struct ServerError: Error, CustomStringConvertible {
+    struct ServerError: StaleProvisioningError, CustomStringConvertible {
         var server: URL
         var response: Data
 

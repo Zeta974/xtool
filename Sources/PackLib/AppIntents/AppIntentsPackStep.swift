@@ -28,8 +28,7 @@ struct AppIntentsPackStep: Sendable {
 
     func run(productDir: URL, buildDir: URL) throws {
         let output = productDir.appendingPathComponent("Metadata.appintents", isDirectory: true)
-        // An index the project bundles itself (e.g. one made by Xcode, with Siri's compiled
-        // phrases that xtool doesn't generate yet) wins over the generated one.
+        // An index the project bundles itself (e.g. one made by Xcode) wins over the generated one.
         if FileManager.default.fileExists(atPath: output.path) { return }
 
         var files: [URL] = []
@@ -50,7 +49,8 @@ struct AppIntentsPackStep: Sendable {
             applicationName: info["CFBundleDisplayName"] as? String
                 ?? info["CFBundleName"] as? String ?? product.product,
             developmentLanguage: info["CFBundleDevelopmentRegion"] as? String ?? "en",
-            toolsVersion: info["DTXcodeBuild"] as? String ?? Self.defaultToolsVersion
+            toolsVersion: info["DTXcodeBuild"] as? String ?? Self.defaultToolsVersion,
+            localizations: Self.localizations(in: productDir)
         )
         guard let result = AppIntentsMetadata(context: context).generate(entries: entries) else { return }
 
@@ -64,12 +64,36 @@ struct AppIntentsPackStep: Sendable {
             \(result.unsupported.map { "  - \($0)" }.joined(separator: "\n"))
             """)
         }
-        if result.files["root.ssu.yaml"] != nil {
-            warn("""
-            \(product.product): Siri's compiled App Shortcut phrases (nlu.appintents) aren't \
-            generated yet; the shortcuts show in Shortcuts and Spotlight
-            """)
+        if let ssuYAML = result.files["root.ssu.yaml"] {
+            let phrases = try SiriPhrases(ssuYAML: ssuYAML)
+            try phrases.write(to: productDir)
+            if !phrases.unsupportedLanguages.isEmpty {
+                warn("""
+                \(product.product): Siri's compiled App Shortcut phrases (nlu.appintents) aren't generated \
+                for \(phrases.unsupportedLanguages.joined(separator: ", ")) yet; the shortcuts still show \
+                in Shortcuts and Spotlight
+                """)
+            }
         }
+    }
+
+    /// The strings App Intents use, from the bundle's compiled `<lang>.lproj` folders.
+    static func localizations(in productDir: URL) -> [String: AppIntentsMetadata.Localization] {
+        func strings(_ url: URL) -> [String: String] {
+            guard let data = try? Data(contentsOf: url) else { return [:] }
+            return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: String] ?? [:]
+        }
+        let folders = (try? FileManager.default.contentsOfDirectory(at: productDir, includingPropertiesForKeys: nil)) ?? []
+        var localizations: [String: AppIntentsMetadata.Localization] = [:]
+        for folder in folders where folder.pathExtension == "lproj" {
+            let infoPlist = strings(folder.appendingPathComponent("InfoPlist.strings"))
+            localizations[folder.deletingPathExtension().lastPathComponent] = AppIntentsMetadata.Localization(
+                shortcutPhrases: strings(folder.appendingPathComponent("AppShortcuts.strings")),
+                strings: strings(folder.appendingPathComponent("Localizable.strings")),
+                applicationName: infoPlist["CFBundleDisplayName"] ?? infoPlist["CFBundleName"]
+            )
+        }
+        return localizations
     }
 
     /// The module's `.swiftconstvalues` from the current build: one per source file in

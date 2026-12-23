@@ -34,6 +34,9 @@ public struct ClientInfoWithUserAgent: Sendable {
     public let akdUserAgent: String
 }
 
+/// The provider refused the stored provisioning: provisioning again may help.
+protocol StaleProvisioningError: Error {}
+
 private struct UnimplementedRawADIProvider: RawADIProvider {
     func startProvisioning(
         spim: Data,
@@ -138,6 +141,8 @@ public struct ADIDataProvider: AnisetteDataProvider {
 
     private static let localUserUIDKey = "XTLLocalUserUID"
     static let providerIDKey = "XTLADIProviderID"
+    /// The machine that the stored provisioning was made for.
+    private static let provisionedClientInfoKey = "XTLProvisionedClientInfo"
     private static let provisioningKey = "XTLProvisioningInfo"
     private static let routingInfoKey = "XTLRoutingInfo"
 
@@ -282,6 +287,14 @@ public struct ADIDataProvider: AnisetteDataProvider {
         try? storage.setString(nil, forKey: Self.routingInfoKey)
     }
 
+    /// Starts a new device if the stored one was made as another machine, e.g. the older Mac that
+    /// earlier versions presented: Apple refuses those logins (-29004). Ends the current login.
+    func replaceOutdatedDevice() async throws {
+        let current = try await clientInfo().clientInfo
+        guard try storage.string(forKey: Self.provisionedClientInfoKey) != current else { return }
+        startNewDevice()
+    }
+
     public var providerID: String? { rawProvider.providerID }
 
     public func provisioningData() -> ProvisioningData? {
@@ -305,9 +318,9 @@ public struct ADIDataProvider: AnisetteDataProvider {
                     routingInfo: routingInfo,
                     provisioningInfo: provisioningInfo
                 )
-            } catch is OmnisetteADIProvider.ServerError {
-                // Every server refused to make headers from the stored provisioning (made with a
-                // server that is gone, or no longer valid): provision again, once.
+            } catch is any StaleProvisioningError {
+                // The stored provisioning was refused (made with a server that is gone, or no
+                // longer valid): provision again, once.
                 try? storage.setData(nil, forKey: Self.provisioningKey)
                 try? storage.setString(nil, forKey: Self.routingInfoKey)
             }
@@ -317,6 +330,7 @@ public struct ADIDataProvider: AnisetteDataProvider {
 
         try self.storage.setData(data, forKey: Self.provisioningKey)
         try self.storage.setString("\(rinfo)", forKey: Self.routingInfoKey)
+        try self.storage.setString(try await clientInfo().clientInfo, forKey: Self.provisionedClientInfoKey)
 
         return try await fetchAnisetteData(
             routingInfo: rinfo,

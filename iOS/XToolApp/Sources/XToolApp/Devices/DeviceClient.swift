@@ -1,0 +1,115 @@
+import Dependencies
+import Foundation
+
+/// An iPhone or iPad this app has a pairing file for.
+struct PairedDevice: Hashable, Sendable, Identifiable {
+    var udid: String
+    var lastAddress: String?
+    /// The name it had when it was paired, if known.
+    var name: String?
+    /// The iPhone this app runs on.
+    var isThisDevice = false
+    var id: String { udid }
+}
+
+/// Where a paired device answered on the network.
+struct FoundDevice: Hashable, Sendable {
+    var udid: String
+    var address: String
+    var method: String
+    /// Nil when it's there but wouldn't say, e.g. because its pairing file is no longer valid.
+    var name: String?
+    var problem: String?
+    /// It's the iPhone this app runs on, and LocalDevVPN is off.
+    var needsVPN = false
+}
+
+/// How pairing from a device's settings is going.
+enum DevicePairingEvent: Hashable, Sendable {
+    case waiting(name: String)
+    case code(String)
+    /// That try failed, but the device can try again.
+    case failed(String)
+    case paired(PairedDevice)
+
+    /// What devices list this app as.
+    static let hostName = "xtool"
+}
+
+struct CrashLog: Hashable, Sendable, Identifiable {
+    var path: String
+    var date: Date?
+    var id: String { path }
+
+    /// "MyApp-2026-12-21-201530.ips" -> "MyApp"
+    var process: String {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        return name.firstMatch(of: /^(.+?)-\d{4}-\d{2}-\d{2}/).map { String($0.1) } ?? name
+    }
+}
+
+/// Reaches paired devices over Wi-Fi, through XKit and XWiFi.
+struct DeviceClient: Sendable {
+    var isAvailable: Bool
+    var paired: @Sendable () -> [PairedDevice]
+    var importPairing: @Sendable (_ file: Data) throws -> PairedDevice
+    /// Waits for a device to pair with this app from its Developer Mode settings (iOS 27).
+    var pair: @Sendable () -> AsyncThrowingStream<DevicePairingEvent, any Error>
+    var forget: @Sendable (_ udid: String) throws -> Void
+    var setAddress: @Sendable (_ address: String, _ udid: String) throws -> Void
+    /// Looks for the paired devices on the network. Takes a few seconds.
+    var find: @Sendable () async throws -> [FoundDevice]
+    /// The device's log, in batches of lines.
+    var console: @Sendable (_ udid: String) async throws -> AsyncThrowingStream<String, any Error>
+    var crashLogs: @Sendable (_ udid: String) async throws -> [CrashLog]
+    var readCrashLog: @Sendable (_ log: CrashLog, _ udid: String) async throws -> String
+    var install: @Sendable (_ request: InstallRequest) -> AsyncThrowingStream<InstallEvent, any Error>
+}
+
+struct InstallRequest: Sendable {
+    var app: URL
+    var udid: String
+    var account: AppleAccount
+    /// Asked before revoking certificates, which free teams need when another tool made one.
+    var confirmRevocation: @Sendable ([SigningAsset]) async -> Bool
+}
+
+enum InstallEvent: Hashable, Sendable {
+    case stage(String, progress: Double?)
+    /// The person has to do something on the device; nil when that's done.
+    case hint(String?)
+    case installed(bundleID: String)
+}
+
+extension DeviceClient {
+    static let unavailable = DeviceClient(
+        isAvailable: false,
+        paired: { [] },
+        importPairing: { _ in throw SigningUnavailable() },
+        pair: { AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } },
+        forget: { _ in throw SigningUnavailable() },
+        setAddress: { _, _ in throw SigningUnavailable() },
+        find: { throw SigningUnavailable() },
+        console: { _ in throw SigningUnavailable() },
+        crashLogs: { _ in throw SigningUnavailable() },
+        readCrashLog: { _, _ in throw SigningUnavailable() },
+        install: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
+    )
+}
+
+extension DeviceClient: DependencyKey {
+    static let liveValue: DeviceClient = {
+        #if canImport(XKit)
+        .xkit
+        #else
+        .unavailable
+        #endif
+    }()
+}
+
+extension DependencyValues {
+    var devices: DeviceClient {
+        get { self[DeviceClient.self] }
+        set { self[DeviceClient.self] = newValue }
+    }
+}

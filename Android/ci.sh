@@ -51,5 +51,6 @@ python3 "$here/fetch-termux-deps.py" --root / \
 echo "::endgroup::"
 timing "Termux libraries"
 
-"$here/cross-build.sh" "$root" "$root/dist"
+# XTL_CI_BUILD_SCRIPT lets other jobs (e.g. the SwiftBuild spike) reuse this setup.
+"${XTL_CI_BUILD_SCRIPT:-$here/cross-build.sh}" "$root" "$root/dist"
 timing "cross-build"

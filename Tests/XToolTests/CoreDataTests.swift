@@ -130,3 +130,28 @@ func coreDataVersionHashesMatchXcode(version: String) throws {
     }
     #expect(checked > 30)
 }
+
+/// SwiftBuild's `momc` steps: list the generated classes, write them, and compile the model.
+@Test func momcCommandsCompileAndGenerateLikeXcode() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("momc \(UUID().uuidString)")
+    defer { try? fileManager.removeItem(at: root) }
+    let options = ["--sdkroot", "/sdk/iPhoneOS.sdk", "--iphoneos-deployment-target", "17.0", "--module", "Probe"]
+    let generated = root.appendingPathComponent("CoreDataGenerated/Model")
+    let generate = ["--action", "generate", "--swift-version", "5.0"] + options + [probeModel.path, generated.path]
+
+    let list = try DataModelTool(arguments: ["--dry-run"] + generate, workingDirectory: root).run().output
+    #expect(!fileManager.fileExists(atPath: generated.path))
+    _ = try DataModelTool(arguments: generate, workingDirectory: root).run()
+    let names = try fileManager.contentsOfDirectory(atPath: generated.path).sorted()
+    #expect(!names.isEmpty)
+    #expect(list.split(separator: "\n").map(String.init).sorted()
+        == names.map { generated.appendingPathComponent($0).path })
+
+    let app = root.appendingPathComponent("Probe.app")
+    _ = try DataModelTool(arguments: options + [probeModel.path, app.path + "/"], workingDirectory: root).run()
+    for file in ["Model.mom", "Model 2.mom", "VersionInfo.plist"] {
+        let xcode = try Data(contentsOf: xcodeReference.appendingPathComponent("Model.momd/\(file)"))
+        #expect(try Data(contentsOf: app.appendingPathComponent("Model.momd/\(file)")) == xcode, "\(file) differs")
+    }
+}

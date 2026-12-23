@@ -1,7 +1,7 @@
 name: Build libraries for iOS
 
 # Builds the libraries an iOS version of xtool links in-process (XKit, PackLib,
-# XcodeProjects) for iPhone, so changes that break them on iOS show up early.
+# XcodeProjects, and SwiftBuild with xtool's PIF conversion) for iPhone, so changes that break them on iOS show up early.
 on:
   push:
     branches-ignore:
@@ -9,6 +9,7 @@ on:
     paths:
       - 'Sources/**'
       - 'Vendor/**'
+      - 'iOS/**'
       - 'Package.swift'
       - 'Package.resolved'
       - '.github/workflows/ios.yml'
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: [XKit, PackLib]
+        product: [XKit, XWiFi, AppParity, PackLib, XPIF, XcodePIFConversion, SwiftBuild, SWBBuildService]
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +37,9 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
           swift --version
+
+      - name: Patch dependencies for iOS
+        run: ./iOS/prepare-deps.sh .
 
       # SwiftPM rather than xcodebuild: rcodesign ships as a static-library artifact
       # bundle, which SwiftPM reads but Xcode 26's build system does not.
@@ -53,3 +57,97 @@ jobs:
             echo "::error title=$PRODUCT on iOS::${line//%/%25}"
           done
           exit $status
+
+  build-app:
+    name: Build the iOS app
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: iOS/XToolApp
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      # The way xtool builds it: SwiftPM, for an iPhone.
+      - name: Build with SwiftPM for iPhone
+        run: |
+          set -o pipefail
+          status=0
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          swift build --target XToolApp --triple arm64-apple-ios26.0 --sdk "$sdk" \
+            2>&1 | tee "$RUNNER_TEMP/app.log" || status=$?
+          { grep -E "error: " "$RUNNER_TEMP/app.log" || true; } | sort -u | head -n 40 | while IFS= read -r line; do
+            echo "::error title=XToolApp::${line//%/%25}"
+          done
+          exit $status
+
+      # `--target` doesn't link. Link it into an app executable like xtool's packer does, so
+      # a missing symbol or library shows here and not on a phone.
+      - name: Link the app for iPhone
+        run: |
+          set -o pipefail
+          builder="$RUNNER_TEMP/builder"
+          mkdir -p "$builder/Sources/XToolApp-App"
+          touch "$builder/Sources/XToolApp-App/stub.c"
+          cat > "$builder/Package.swift" <<EOF
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "XToolApp-Builder",
+              platforms: [.iOS("26.0")],
+              dependencies: [.package(name: "RootPackage", path: "$PWD")],
+              targets: [
+                  .executableTarget(
+                      name: "XToolApp-App",
+                      dependencies: [.product(name: "XToolApp", package: "RootPackage")],
+                      linkerSettings: [
+                          .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks"]),
+                      ]
+                  ),
+              ]
+          )
+          EOF
+          cp Package.resolved "$builder/" 2>/dev/null || true
+          status=0
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          swift build --package-path "$builder" --scratch-path "$PWD/.build" \
+            --product XToolApp-App --triple arm64-apple-ios26.0 --sdk "$sdk" \
+            2>&1 | tee "$RUNNER_TEMP/link.log" || status=$?
+          { grep -E "error: |Undefined symbols|referenced from|ld: " "$RUNNER_TEMP/link.log" || true; } \
+            | sort -u | head -n 40 | while IFS= read -r line; do
+            echo "::error title=Linking XToolApp::${line//%/%25}"
+          done
+          if [[ $status == 0 ]]; then
+            otool -L .build/arm64-apple-ios*/debug/XToolApp-App
+          fi
+          exit $status
+
+      # The way Xcode builds it, from the XcodeGen project.
+      - name: Build with Xcode
+        run: |
+          set -o pipefail
+          brew install xcodegen
+          xcodegen
+          xcodebuild -project XToolApp.xcodeproj -scheme XToolApp -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO build \
+            2>&1 | tee "$RUNNER_TEMP/xcode.log" | grep -E "error:|warning:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/xcode.log"
+
+      # Unsigned: `xtool install xtool-unsigned.ipa` signs it with your Apple ID and installs it.
+      - name: Package an unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/xtool.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/xtool-unsigned.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtool-ios-app
+          path: ${{ runner.temp }}/xtool-unsigned.ipa

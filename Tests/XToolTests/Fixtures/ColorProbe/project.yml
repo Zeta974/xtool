@@ -7,7 +7,7 @@
 # from this folder. scripts/make-assets.py regenerates Probe/Assets.xcassets.
 name: ColorProbe
 options:
-  bundleIdPrefix: dev.xtool.probe
+  bundleIdPrefix: com.example
   deploymentTarget:
     iOS: "18.0"
   xcodeVersion: "26.6"
@@ -24,7 +24,7 @@ targets:
     sources: [Probe]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.xtool.probe.ColorProbe
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Hello # shared by all probes: free Apple accounts get few App IDs
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # No app icon: the probe is about colors (XcodeGen names AppIcon by default).

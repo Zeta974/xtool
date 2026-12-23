@@ -117,7 +117,7 @@ private let probe = URL(fileURLWithPath: #filePath)
     )
     let result = try #require(AppIntentsMetadata(context: context).generate(entries: entries))
     #expect(result.unsupported.count == 1)
-    #expect(result.unsupported.first?.contains("interpolates a parameter") == true)
+    #expect(result.unsupported.first?.contains("interpolates something other than a parameter") == true)
 
     // Say Hello is still indexed exactly as Xcode indexes it alone.
     let xcode = probe.appendingPathComponent("Xcode/Metadata.appintents")
@@ -184,6 +184,10 @@ private func makeProbeProduct() async throws -> (step: AppIntentsPackStep, app: 
         let actual = try Data(contentsOf: app.appendingPathComponent("Metadata.appintents/\(name)"))
         #expect(actual == expected, "\(name) differs from Xcode's")
     }
+    let nlu = try FileManager.default.contentsOfDirectory(
+        atPath: app.appendingPathComponent("Metadata.appintents/nlu").path
+    )
+    #expect(nlu.count == 2 && nlu.contains("nlu.lzfse"))
 }
 
 /// An index the project bundles (e.g. made by Xcode, with Siri's compiled phrases) is kept
@@ -203,4 +207,188 @@ private func makeProbeProduct() async throws -> (step: AppIntentsPackStep, app: 
     #expect(try Data(contentsOf: bundled.appendingPathComponent("nlu/nlu.lzfse")) == nlu)
     let contents = try FileManager.default.contentsOfDirectory(atPath: bundled.path).sorted()
     #expect(contents == ["extract.actionsdata", "nlu"])
+}
+
+private let convoy = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/ConvoyIntentsProbe")
+
+/// Xcode lists `resolvableInputTypes` in a different order from one build to the next.
+private func normalized(_ value: JSONValue) -> JSONValue {
+    switch value {
+    case .object(let object):
+        var object = object.mapValues(normalized)
+        if case .array(let types)? = object["resolvableInputTypes"] {
+            object["resolvableInputTypes"] = .array(types.sorted { $0.serialized() < $1.serialized() })
+        }
+        return .object(object)
+    case .array(let values):
+        return .array(values.map(normalized))
+    default:
+        return value
+    }
+}
+
+/// Xcode 26's `{"valueKind": "RawLiteral", "value": "nil"}` as Swift 6.4 writes it.
+private func withNilLiterals(_ value: JSONValue) -> JSONValue {
+    switch value {
+    case .object(var object):
+        object = object.mapValues(withNilLiterals)
+        if object["valueKind"]?.string == "RawLiteral", object["value"]?.string == "nil" {
+            object["valueKind"] = "NilLiteral"
+            object["value"] = nil
+        }
+        return .object(object)
+    case .array(let values):
+        return .array(values.map(withNilLiterals))
+    default:
+        return value
+    }
+}
+
+/// fixtures/ConvoyIntentsProbe of xtool-android-port (Convoy's intents, entity, query, enum
+/// and App Shortcuts with French phrases), built by Xcode 26.3 (17C529, iOS 26.2 SDK);
+/// also with `nil` written the way open source Swift 6.4 does, which xtool builds with.
+@Test(arguments: [false, true])
+func appIntentsMetadataMatchesXcodeForConvoy(swift64: Bool) throws {
+    var entries: [JSONValue] = []
+    for name in ["ConvoyIntents", "ConvoyShortcuts", "ProbeApp", "TripEntity"] {
+        let data = try Data(contentsOf: convoy.appendingPathComponent("\(name).swiftconstvalues"))
+        entries += try JSONValue(parsing: data).array ?? []
+    }
+    if swift64 {
+        let original = entries
+        entries = entries.map(withNilLiterals)
+        #expect(entries != original)
+    }
+    let context = AppIntentsMetadata.Context(
+        bundleIdentifier: "app.convoy.ios",
+        applicationName: "Convoy",
+        developmentLanguage: "en",
+        toolsVersion: "17C529",
+        localizations: AppIntentsPackStep.localizations(in: convoy.appendingPathComponent("Xcode"))
+    )
+    let result = try #require(AppIntentsMetadata(context: context).generate(entries: entries))
+    #expect(result.unsupported.isEmpty)
+    #expect(result.actions.count == 8)
+
+    let xcode = convoy.appendingPathComponent("Xcode/Metadata.appintents")
+    let expected = try JSONValue(parsing: Data(contentsOf: xcode.appendingPathComponent("extract.actionsdata")))
+    let actual = try JSONValue(parsing: try #require(result.files["extract.actionsdata"]))
+    #expect(normalized(actual).serialized() == normalized(expected).serialized())
+    for name in ["version.json", "root.ssu.yaml"] {
+        let expected = try String(contentsOf: xcode.appendingPathComponent(name), encoding: .utf8)
+        let actual = result.files[name].flatMap { String(data: $0, encoding: .utf8) }
+        #expect(actual == expected, "\(name) differs from Xcode's")
+    }
+}
+
+/// The two tools as SwiftBuild runs them: the metadata first, then the phrases.
+@Test func appIntentsProcessorsMatchXcodeForConvoy() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("AppIntents \(UUID().uuidString)")
+    defer { try? fileManager.removeItem(at: root) }
+    let app = root.appendingPathComponent("Convoy.app")
+    let objects = root.appendingPathComponent("Convoy.build/Objects-normal/arm64")
+    try fileManager.createDirectory(at: app, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: objects, withIntermediateDirectories: true)
+    let xcode = convoy.appendingPathComponent("Xcode")
+    for name in ["Info.plist", "fr.lproj"] {
+        try fileManager.copyItem(at: xcode.appendingPathComponent(name), to: app.appendingPathComponent(name))
+    }
+    let names = ["ConvoyIntents", "ConvoyShortcuts", "ProbeApp", "TripEntity"]
+    var lines = ""
+    for name in names.map({ "\($0).swiftconstvalues" }) {
+        let copy = objects.appendingPathComponent(name)
+        try fileManager.copyItem(at: convoy.appendingPathComponent(name), to: copy)
+        lines += copy.path.replacingOccurrences(of: " ", with: "\\ ") + "\n"
+    }
+    let list = objects.appendingPathComponent("Convoy.SwiftConstValuesFileList")
+    try Data(lines.utf8).write(to: list)
+
+    let metadata = try AppIntentsMetadataProcessor(arguments: [
+        "--module-name", "Convoy", "--xcode-version", "17C529", "--bundle-identifier", "app.convoy.ios",
+        "--output", app.path, "--swift-const-vals-list", list.path, "--compile-time-extraction",
+    ], workingDirectory: root).run()
+    #expect(metadata.warnings.isEmpty)
+    #expect(metadata.written == ["extract.actionsdata", "version.json"])
+
+    let training = try AppIntentsTrainingProcessor(arguments: [
+        "--infoplist-path", app.appendingPathComponent("Info.plist").path,
+        "--temp-dir-path", root.appendingPathComponent("Convoy.build/ssu").path,
+        "--bundle-id", "app.convoy.ios", "--product-path", app.path, "--archive-ssu-assets",
+    ], workingDirectory: root).run()
+    #expect(training.warnings.isEmpty)
+    #expect(training.written == ["root.ssu.yaml", "Metadata.appintents/nlu", "fr.lproj/nlu.appintents"])
+    for folder in training.written.dropFirst() {
+        let archive = app.appendingPathComponent("\(folder)/nlu.lzfse")
+        #expect(fileManager.fileExists(atPath: archive.path), "\(folder) has no archive")
+    }
+
+    func read(_ bundle: URL, _ name: String) throws -> Data {
+        try Data(contentsOf: bundle.appendingPathComponent("Metadata.appintents/\(name)"))
+    }
+    for name in ["version.json", "root.ssu.yaml"] {
+        #expect(try read(app, name) == read(xcode, name), "\(name) differs from Xcode's")
+    }
+    let actual = try JSONValue(parsing: read(app, "extract.actionsdata"))
+    let expected = try JSONValue(parsing: read(xcode, "extract.actionsdata"))
+    #expect(normalized(actual).serialized() == normalized(expected).serialized())
+
+    // A later build without App Shortcuts leaves none of it behind.
+    try fileManager.removeItem(at: list)
+    let empty = try AppIntentsTrainingProcessor(arguments: [
+        "--temp-dir-path", root.appendingPathComponent("Convoy.build/ssu").path, "--product-path", app.path,
+    ], workingDirectory: root).run()
+    #expect(empty.written.isEmpty)
+    for path in training.written.dropFirst() + ["Metadata.appintents/root.ssu.yaml"] {
+        #expect(!fileManager.fileExists(atPath: app.appendingPathComponent(path).path), "\(path) is left over")
+    }
+}
+
+/// Xcode's archives hold their build time and a version that isn't reproducible; with those
+/// taken from Xcode's file, the generated archive must be the same byte for byte.
+@Test(arguments: [
+    (probe, "Metadata.appintents/nlu", "en", 1_796_552_358),
+    (convoy, "Metadata.appintents/nlu", "en", 1_796_905_834),
+    (convoy, "fr.lproj/nlu.appintents", "fr", 1_796_905_834),
+] as [(URL, String, String, UInt64)])
+func siriPhrasesMatchXcode(fixture: URL, folder: String, language: String, timestamp: UInt64) throws {
+    let xcode = fixture.appendingPathComponent("Xcode")
+    let phrases = try SiriPhrases(
+        ssuYAML: Data(contentsOf: xcode.appendingPathComponent("Metadata.appintents/root.ssu.yaml"))
+    )
+    #expect(phrases.unsupportedLanguages.isEmpty)
+    let archive = try #require(phrases.archives.first { $0.language == language })
+    let versionFile = try #require(
+        try FileManager.default.contentsOfDirectory(atPath: xcode.appendingPathComponent(folder).path)
+            .first { $0.hasSuffix(".version") }
+    )
+    let actual = archive.compressed(version: String(versionFile.dropLast(8)), timestamp: timestamp)
+    let expected = try Data(contentsOf: xcode.appendingPathComponent("\(folder)/nlu.lzfse"))
+    #expect(actual == expected)
+}
+
+@Test func siriPhrasesGoWhereXcodePutsThem() throws {
+    let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("SiriPhrases-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: bundle) }
+    let stale = bundle.appendingPathComponent("fr.lproj/nlu.appintents/old.version")
+    try FileManager.default.createDirectory(at: stale.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data([0]).write(to: stale)
+    let yaml = try String(
+        contentsOf: convoy.appendingPathComponent("Xcode/Metadata.appintents/root.ssu.yaml"), encoding: .utf8
+    )
+
+    let phrases = try SiriPhrases(ssuYAML: Data(yaml.utf8))
+    #expect(try phrases.write(to: bundle) == ["Metadata.appintents/nlu", "fr.lproj/nlu.appintents"])
+    for archive in phrases.archives {
+        let folder = archive.language == "fr" ? "fr.lproj/nlu.appintents" : "Metadata.appintents/nlu"
+        let files = try FileManager.default.contentsOfDirectory(atPath: bundle.appendingPathComponent(folder).path)
+        #expect(Set(files) == ["nlu.lzfse", "\(archive.version).version"])
+        #expect(archive.version.count == 32)
+    }
+
+    let german = try SiriPhrases(ssuYAML: Data(yaml.replacingOccurrences(of: "locale: fr", with: "locale: de").utf8))
+    #expect(german.unsupportedLanguages == ["de"])
+    #expect(german.archives.map(\.language) == ["en"])
 }

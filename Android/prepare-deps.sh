@@ -39,4 +39,5 @@ for patch in "$here"/patches/*.patch; do
     fi
 done
 
-"$here/prepare-rcodesign.sh" "$xtool_dir"
+# The SwiftBuild helper (xtool-swb) doesn't link the signing library.
+[[ -n "${XTL_SKIP_RCODESIGN:-}" ]] || "$here/prepare-rcodesign.sh" "$xtool_dir"

@@ -59,12 +59,26 @@ if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
 else
     strip="$(command -v llvm-strip || command -v strip)"
 fi
-cargo build --locked --release --target "$rust_target"
-
 slice="$bundle_path/aarch64-unknown-linux-android"
 mkdir -p "$slice"
-cp "${CARGO_TARGET_DIR:-target}/$rust_target/release/librcodesign_ffi.a" "$slice/"
-"$strip" --strip-debug "$slice/librcodesign_ffi.a" 2>/dev/null || true
+build_lib() {
+    cargo build --locked --release --target "$rust_target"
+    cp "${CARGO_TARGET_DIR:-target}/$rust_target/release/librcodesign_ffi.a" "$1/"
+    "$strip" --strip-debug "$1/librcodesign_ffi.a" 2>/dev/null || true
+}
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    # CI: reuse the library from an earlier run of any branch (see prebuilt.sh).
+    export -f build_lib
+    export rust_target strip
+    "$here/prebuilt.sh" rcodesign-android "$PWD/out/prebuilt" \
+        --input Android/prepare-rcodesign.sh \
+        --salt "rcodesign $(python3 -c 'import json,sys; print([p["state"].get("revision") for p in json.load(open(sys.argv[1]))["pins"] if p["identity"] == "swift-rcodesign"])' "$xtool_dir/Package.resolved")" \
+        --salt "api $api" --salt "$(rustc --version 2>/dev/null)" \
+        -- bash -c 'build_lib "$0"' "$PWD/out/prebuilt"
+    cp out/prebuilt/librcodesign_ffi.a "$slice/"
+else
+    build_lib "$slice"
+fi
 
 python3 "$here/lib/add-android-variant.py" "$bundle_path"
 echo "swift-rcodesign: Android slice ready in $slice"

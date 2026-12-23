@@ -6,7 +6,7 @@ import Foundation
 ///
 ///   MLEC magic        4 bytes
 ///   pixelMode         u32  (1 = with alpha, 3 = opaque, see PixelMode)
-///   compression       u32  (4 = LZFSE)
+///   compression       u32  (4 = LZFSE, 11 = deepmap2)
 ///   chunkCount        u32
 ///   then chunkCount * KCBC chunks
 ///
@@ -21,6 +21,9 @@ import Foundation
 /// Chunks cover a third of the rows, rounded down but at least 32, and one more
 /// takes the rows left over, like actool (Xcode 26.6 AppIconProbe reference):
 /// 1024 -> 341, 341, 341, 1; 180 -> 3x60; 64 -> 32, 32.
+///
+/// deepmap2 bodies have one payload and no KCBC chunks; its length takes the place of
+/// the chunk count (see `wrap(deepmap2:isOpaque:)`).
 enum MLECBody {
     /// Rows are padded to a multiple of 32 bytes, like actool, and the
     /// `bytesPerRow` TLV says so. App Store Connect never finishes processing
@@ -79,6 +82,18 @@ enum MLECBody {
             w.writeLE(UInt32(chunk.payload.count))
             w.write(chunk.payload)
         }
+        return w.data
+    }
+
+    /// A deepmap2 payload (see `Deepmap2`). The u32 after the magic is 2 for an opaque
+    /// image and 0 for one with transparency.
+    static func wrap(deepmap2 payload: [UInt8], isOpaque: Bool) -> Data {
+        var w = ByteWriter()
+        w.writeFourCC("MLEC")
+        w.writeLE(UInt32(isOpaque ? 2 : 0))
+        w.writeLE(UInt32(11))
+        w.writeLE(UInt32(payload.count))
+        w.write(payload)
         return w.data
     }
 }
