@@ -14,7 +14,7 @@ let package = Package(
         .library(name: "XWiFi", targets: ["XWiFi"]),
         .library(name: "AppParity", targets: ["AppParity"]),
         .library(name: "XcodeSDK", targets: ["XcodeSDK"]),
-        .library(name: "BuildEngine", targets: ["XToolBuild"]),
+        .library(name: "BuildEngine", targets: ["XToolBuild", "XToolCompiler", "XToolMacros"]),
     ],
     dependencies: [
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
@@ -114,11 +114,21 @@ let package = Package(
             path: "Vendor/xtool-core/Sources/ProtoCodable"
         ),
         .target(name: "Superutils", path: "Vendor/xtool-core/Sources/Superutils"),
-        // Builds on the iPhone: see iOS/BuildEngine.
+        // Builds on the iPhone: see iOS/BuildEngine and iOS/CompilerEngine.
         .binaryTarget(
             name: "XToolBuild",
             url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.0.0/XToolBuild.xcframework.zip",
             checksum: "7c86f98e28e2b2f2d9dfbc5b077777f7b646f81246b705cff63226a39ec50317"
+        ),
+        .binaryTarget(
+            name: "XToolCompiler",
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.0/XToolCompiler.xcframework.zip",
+            checksum: "34d856c2d6f15fbb51abac70fb8397f24b9613145fd119710c2cfb7ccabbb64d"
+        ),
+        .binaryTarget(
+            name: "XToolMacros",
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.0/XToolMacros.xcframework.zip",
+            checksum: "5b26b3e08116e5c937f0bb1a3a8c482ac45fad73100c36912ae521afdfee1794"
         ),
         // Pairing without a cable: see iOS/DeviceLink.
         .binaryTarget(
