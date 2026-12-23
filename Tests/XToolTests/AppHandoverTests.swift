@@ -24,7 +24,7 @@ private func files(
             $0.signingInfoManager = signing
             $0.devicePairingFile = { $0 == udid ? pairing : nil }
         } operation: {
-            try AppHandoverOperation(handover: handover, app: app, udid: udid, identityID: "TEAM").files()
+            try AppHandoverOperation(handover: handover, app: app, udid: udid, identityID: "TEAM", deviceName: "Phone").files()
         }
     }
 }
@@ -46,6 +46,7 @@ private func files(
     try withDependencies { $0.signingInfoManager = receiver } operation: {
         let setup = try XToolSetup.receive(in: home)
         #expect(setup?.udid == udid)
+        #expect(setup?.deviceName == "Phone")
         #expect(setup?.pairingFile == Data("pairing".utf8))
         #expect(!FileManager.default.fileExists(atPath: file.path))
         #expect(try XToolSetup.receive(in: home) == nil)

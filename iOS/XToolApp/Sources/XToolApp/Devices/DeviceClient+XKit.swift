@@ -89,7 +89,12 @@ extension DeviceClient {
     /// Takes over the certificate and the pairing file that the xtool that installed this app left in it.
     static func receiveSetup() {
         do {
-            guard let setup = try XToolSetup.receive(), let pairing = setup.pairingFile else { return }
+            guard let setup = try XToolSetup.receive() else { return }
+            if let name = setup.deviceName {
+                var names = DeviceNames()
+                names[setup.udid] = name
+            }
+            guard let pairing = setup.pairingFile else { return }
             try server.importOwnPairing(pairing, udid: setup.udid)
         } catch {
             // Without them the app still works; both can be added by hand.

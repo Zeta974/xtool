@@ -18,13 +18,11 @@ final class DeviceController {
     }
 
     @ObservationIgnored @Dependency(\.devices) private var client
-    @ObservationIgnored private var names: [String: String]
+    @ObservationIgnored private var names = DeviceNames()
 
     private static let selectedKey = "devices.selected"
-    private static let namesKey = "devices.names"
 
     init() {
-        names = UserDefaults.standard.dictionary(forKey: Self.namesKey) as? [String: String] ?? [:]
         selectedUDID = UserDefaults.standard.string(forKey: Self.selectedKey)
         reload()
     }
@@ -41,6 +39,11 @@ final class DeviceController {
     func reload() {
         paired = client.paired()
         if selected == nil { selectedUDID = paired.first?.udid }
+    }
+
+    /// Looks for the devices if there's one whose name isn't known, e.g. after the app was reinstalled.
+    func findNames() async {
+        if paired.contains(where: { names[$0.udid] == nil && $0.name == nil }) { await search() }
     }
 
     /// Uses a device that was just paired from its settings.
@@ -97,7 +100,6 @@ final class DeviceController {
             for device in devices {
                 if let name = device.name { names[device.udid] = name }
             }
-            UserDefaults.standard.set(names, forKey: Self.namesKey)
             error = nil
             reload()
         } catch {

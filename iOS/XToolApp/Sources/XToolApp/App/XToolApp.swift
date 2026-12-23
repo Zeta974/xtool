@@ -37,6 +37,7 @@ struct XToolApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .task { await model.refreshAccount() }
                 .task { await model.sdk.start() }
+                .task { await model.devices.findNames() }
         }
         // iOS starts the app for this when Xcode is downloaded.
         .backgroundTask(.urlSession(BackgroundDownload.identifier)) {}

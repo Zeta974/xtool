@@ -294,18 +294,18 @@ public actor IntegratedInstaller {
     ) async throws {
         guard handover != .nothing else { return }
         let identityID: String? = if case .developerServices(let auth) = identity { auth.identityID } else { nil }
-        let operation = AppHandoverOperation(handover: handover, app: app, udid: udid, identityID: identityID)
+        var operation = AppHandoverOperation(handover: handover, app: app, udid: udid, identityID: identityID)
         let note: Note
         do {
-            let files = try operation.files()
-            if files.isEmpty {
+            if try operation.files().isEmpty {
                 // Nothing was asked for if it's about xtool only and this isn't.
                 guard handover != .toXTool else { return }
                 note = .nothingToHandOver
             } else {
                 try await updateStage(to: "Setting up the app", initialProgress: nil)
                 let connection = try await Connection.connection(forUDID: udid, preferences: preferences) { _ in }
-                try await operation.copy(files, to: bundleID, over: connection)
+                operation.deviceName = try? connection.client.deviceName()
+                try await operation.copy(operation.files(), to: bundleID, over: connection)
                 note = .handedOver
             }
         } catch let error as CancellationError {

@@ -34,6 +34,8 @@ public struct XToolSetup: Codable, Equatable, Sendable {
 
     /// The device the app was installed on
     public var udid: String
+    /// What that device is called: the app can't ask it before it has reached it.
+    public var deviceName: String?
     public var pairingFile: Data?
     /// The team that `certificate` belongs to
     public var identityID: String?
@@ -76,6 +78,7 @@ struct AppHandoverOperation {
     let udid: String
     /// The team that signed the app, if an Apple ID did
     let identityID: String?
+    var deviceName: String?
 
     /// Where apps look for a pairing file, by their name. Most others use `pairingFile.plist`.
     private static let pairingPaths = [
@@ -104,7 +107,7 @@ struct AppHandoverOperation {
             return (Self.pairingPaths[name] ?? ["pairingFile.plist"]).map { File(path: "Documents/\($0)", data: pairing) }
         }
 
-        var setup = XToolSetup(udid: udid, pairingFile: pairing)
+        var setup = XToolSetup(udid: udid, deviceName: deviceName, pairingFile: pairing)
         if wantsCertificate, let identityID, let info = try signingInfoManager.info(forIdentityID: identityID) {
             setup.identityID = identityID
             setup.certificate = Data(try info.pemRepresentation().utf8)
