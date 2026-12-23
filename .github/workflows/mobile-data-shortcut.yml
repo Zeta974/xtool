@@ -25,10 +25,11 @@ jobs:
         run: |
           python3 make.py unsigned.shortcut
           status=0
-          shortcuts sign --mode anyone --input unsigned.shortcut --output "xtool Mobile Data.shortcut" \
-            2>&1 | tee sign.log || status=$?
+          shortcuts sign --mode anyone --input unsigned.shortcut --output xtool-mobile-data.shortcut \
+            > sign.log 2>&1 || status=$?
+          cat sign.log
           ls -l
-          if [ ! -s "xtool Mobile Data.shortcut" ]; then
+          if [ ! -s xtool-mobile-data.shortcut ]; then
             echo "::error title=Signing::status $status $(tr '\n' ' ' < sign.log | cut -c1-900)"
             exit 1
           fi
@@ -36,4 +37,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mobile-data-shortcut
-          path: iOS/MobileDataShortcut/*.shortcut
+          path: iOS/MobileDataShortcut/xtool-mobile-data.shortcut
+
+      # The app's MobileData.swift names this release. The number is the one in the shortcut's
+      # answer, so a published shortcut never changes.
+      - name: Publish
+        working-directory: iOS/MobileDataShortcut
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mobile-data-shortcut-1
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG is already published"
+          else
+            gh release create "$TAG" xtool-mobile-data.shortcut --prerelease --target "$GITHUB_SHA" \
+              --title "Mobile data shortcut 1" \
+              --notes "Lets the xtool iPhone app switch mobile data off and on while it connects."
+          fi
