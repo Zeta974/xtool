@@ -17,8 +17,8 @@ struct KeyedRendition: Sendable {
 
 /// Moves small images into shared ones ("ZZZZPackedAsset"), like actool (Xcode 26.6).
 ///
-/// Images share an atlas when their keys are the same apart from the asset and the symbol's
-/// weight and size, and they are stored the same way: opaque or not, gray or not. Worked out
+/// Images share an atlas when their keys are the same apart from the asset, the
+/// layout direction and the symbol's weight and size, and they are stored the same way: opaque or not, gray or not. Worked out
 /// from the CatalogKeysProbe, ColorProbe, AssetKindsProbe and SymbolProbe references.
 enum Atlases {
     private struct Group: Hashable {
@@ -48,7 +48,7 @@ enum Atlases {
             let group = Group(
                 key: item.key.atlasKey,
                 isOpaque: body.isOpaque,
-                isGray: body.widePixels == nil && body.grayPixels != nil
+                isGray: item.key.displayGamut == 0 && body.grayPixels != nil
             )
             groups[group, default: []].append(Candidate(
                 index: index, body: body, tokens: keyAttributeOrder.map(item.key.value(for:))
@@ -65,10 +65,14 @@ enum Atlases {
             let sorted = candidates.sorted {
                 $0.area != $1.area ? $0.area > $1.area : $0.tokens.lexicographicallyPrecedes($1.tokens)
             }
-            for part in divide(sorted, scale: group.key.scale) {
+            let parts = divide(sorted, scale: group.key.scale)
+            let first = counts[group.key, default: 0]
+            counts[group.key] = first + UInt16(parts.count)
+            // The numbers follow the atlases sorted by name, so the eleventh comes after the second.
+            for (number, index) in parts.indices.sorted(by: { String($0) < String($1) }).enumerated() {
+                let part = parts[index]
                 var key = group.key
-                key.dimension1 = counts[group.key, default: 0]
-                counts[group.key] = key.dimension1 + 1
+                key.dimension1 = first + UInt16(number)
                 let placement = AtlasPacker.place(part.map {
                     AtlasPacker.Size(width: Int($0.body.width), height: Int($0.body.height))
                 })
@@ -85,9 +89,12 @@ enum Atlases {
         Int(body.width) * Int(body.height) <= areaLimit(scale: scale)
     }
 
-    private static func areaLimit(scale: UInt16) -> Int { 18_100 * Int(max(scale, 1)) }
+    /// The most pixels an image can have to be packed, and how many make an atlas full.
+    private static func areaLimit(scale: UInt16) -> Int { 18_050 * Int(max(scale, 1)) }
 
-    /// Splits a group's images over atlases.
+    /// Splits a group's images over atlases: one is full with the image that takes it over the
+    /// limit. In about 1 atlas out of 25, Xcode adds 3 or more further images, by a rule that
+    /// isn't known.
     private static func divide(_ candidates: [Candidate], scale: UInt16) -> [[Candidate]] {
         var parts: [[Candidate]] = []
         var current: [Candidate] = []
@@ -96,7 +103,8 @@ enum Atlases {
             current.append(candidate)
             area += candidate.area
             if area >= areaLimit(scale: scale) {
-                parts.append(current)
+                // An image that fills an atlas by itself stays out of one.
+                if current.count > 1 { parts.append(current) }
                 current = []
                 area = 0
             }
@@ -132,12 +140,13 @@ enum Atlases {
         }
         // The free pixels are transparent, except in opaque gray atlases, which have no alpha.
         let background: [UInt8] = group.isOpaque && group.isGray ? [0, 0, 0, 255] : [0, 0, 0, 0]
-        let isWide = candidates[0].body.widePixels != nil
+        // Atlases for P3 displays are wide even when their images aren't.
+        let isWide = group.key.displayGamut == 1
         let body = BitmapBody(
             width: UInt32(width),
             height: UInt32(height),
             pixelsBGRA: draw(4, background: background, \.pixelsBGRA),
-            widePixels: isWide ? draw(8, background: [UInt8](repeating: 0, count: 8)) { $0.widePixels! } : nil,
+            widePixels: isWide ? draw(8, background: [UInt8](repeating: 0, count: 8)) { $0.widenedPixels } : nil,
             colorSpaceID: candidates[0].body.colorSpaceID,
             kind: .atlas(isOpaque: group.isOpaque),
             renditionName: group.name
@@ -154,6 +163,7 @@ extension RenditionKey {
     fileprivate var atlasKey: RenditionKey {
         var key = self
         key.identifier = 0
+        key.layoutDirection = 0
         key.dimension2 = 0
         key.glyphWeight = 0
         key.glyphSize = 0

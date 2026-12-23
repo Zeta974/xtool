@@ -143,6 +143,23 @@ extension BitmapBody {
         return stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
     }
 
+    /// The pixels like in `widePixels`, for a bitmap that doesn't have any.
+    var widenedPixels: [UInt8] {
+        if let widePixels { return widePixels }
+        // With 12 bits in between, like for wide-color images.
+        let halves = (0...255).map { ExtendedSRGBConverter.halfBits(Float(($0 * 4096 + 127) / 255) / 4096) }
+        var out = [UInt8]()
+        out.reserveCapacity(pixelsBGRA.count * 2)
+        for start in stride(from: 0, to: pixelsBGRA.count, by: 4) {
+            for channel in [2, 1, 0, 3] {
+                let bits = halves[Int(pixelsBGRA[start + channel])]
+                out.append(UInt8(truncatingIfNeeded: bits))
+                out.append(UInt8(bits >> 8))
+            }
+        }
+        return out
+    }
+
     /// The pixels as gray and alpha bytes when every one of them is gray, which is how
     /// actool stores such images ('GA8 '); nil for an image with any color. The gray value
     /// is the sRGB one, unconverted.

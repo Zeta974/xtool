@@ -26,6 +26,17 @@ struct VariantTraitsTests {
         #expect(traits.subtype == 568)
     }
 
+    @Test("Knows Xcode's numbers for devices", arguments: [
+        ("memory", "3GB", 4), ("memory", "16GB", 16), ("graphics-feature-set", "apple3", 4),
+        ("graphics-feature-set", "metal4v1", 5), ("subtype", "667h", 569), ("subtype", "2436h", 2436),
+    ])
+    func devices(key: String, value: String, number: UInt16) throws {
+        let set = try imageSet(#"{ "idiom": "iphone", "\#(key)": "\#(value)" }"#)
+        let (traits, unknown) = VariantTraits.parse(try #require(set.contents.images.first))
+        #expect(unknown.isEmpty)
+        #expect([traits.memory, traits.graphicsFeatureSet, traits.subtype].filter { $0 != 0 } == [number])
+    }
+
     @Test("Leaves out an image for something unknown, and says so")
     func unknown() throws {
         let set = try imageSet(#"{ "idiom": "universal", "filename": "i.png", "memory": "512GB" }"#)

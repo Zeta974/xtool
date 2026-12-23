@@ -52,11 +52,43 @@ struct AtlasesTests {
         #expect(!layout.assets.contains { $0.name.hasPrefix("ZZZZ") })
     }
 
-    private static func image(_ name: String, _ color: [UInt8]) -> Rendition {
+    @Test("Atlases of one group are numbered like files sorted by name")
+    func numbers() throws {
+        // Two of these images fill an atlas, so 24 of them make 12.
+        let images = (0..<24).map { Self.image("i\($0)", [10, 20, 30, 255], size: 96) }
+        let layout = CARLayout(renditions: images)
+        let filled = Dictionary(grouping: layout.renditions.filter { $0.link != nil }) { $0.link!.atlas.dimension1 }
+        #expect(filled.count == 12)
+        #expect(filled.values.allSatisfy { $0.count == 2 })
+        // The images are in the order of their identifiers: the eleventh atlas is number 2.
+        let identifiers = layout.assets.map(\.identifier).sorted()
+        #expect(Set(try #require(filled[2]).map(\.key.identifier)) == Set(identifiers[20..<22]))
+        #expect(Set(try #require(filled[4]).map(\.key.identifier)) == Set(identifiers[4..<6]))
+    }
+
+    @Test("A P3 atlas has 16 bits per channel, even with ordinary images")
+    func wideAtlas() throws {
+        let images = ["a", "b"].map { name in
+            var image = Self.image(name, [0, 0, 255, 255])
+            image.gamut = .displayP3
+            return image
+        }
+        let atlas = try #require(CARLayout(renditions: images).renditions.first { $0.key.element == 9 })
+        guard case .bitmap(let body) = atlas.rendition.body else {
+            Issue.record("not a bitmap")
+            return
+        }
+        // The first image's repeated corner: red, as half floats.
+        let start = (Int(body.width) + 1) * 8
+        #expect(Array(try #require(body.widePixels)[start..<start + 8]) == [0x00, 0x3C, 0, 0, 0, 0, 0x00, 0x3C])
+    }
+
+    private static func image(_ name: String, _ color: [UInt8], size: Int = 2) -> Rendition {
         Rendition(
             name: name, idiom: .universal, scale: .x1, appearance: 0, gamut: .sRGB,
             body: .bitmap(BitmapBody(
-                width: 2, height: 2, pixelsBGRA: Array([[UInt8]](repeating: color, count: 4).joined()),
+                width: UInt32(size), height: UInt32(size),
+                pixelsBGRA: Array([[UInt8]](repeating: color, count: size * size).joined()),
                 colorSpaceID: 1, kind: .image, renditionName: "\(name).png"
             ))
         )

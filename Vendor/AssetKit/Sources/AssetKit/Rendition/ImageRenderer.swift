@@ -5,6 +5,18 @@ import Foundation
 /// missing-file detection, and the imageset / appiconset iteration; the
 /// handlers own per-format rendition construction.
 enum ImageRenderer {
+    /// Whether the set has an image for sRGB displays besides this one for P3 displays.
+    private static func hasSRGB(for image: ImageSetContents.Image, in images: [ImageSetContents.Image]) -> Bool {
+        var traits = image.traits
+        traits.displayGamut = nil
+        return images.contains { other in
+            guard other.hasContent, other.displayGamut != .displayP3, other.idiom == image.idiom else { return false }
+            var otherTraits = other.traits
+            otherTraits.displayGamut = nil
+            return otherTraits == traits
+        }
+    }
+
     static func renditions(
         for set: LoadedImageSet,
         svgRasterizer: any SVGRasterizer,
@@ -33,6 +45,7 @@ enum ImageRenderer {
                     scale: image.scale,
                     appearance: appearance,
                     gamut: image.displayGamut,
+                    isForSRGBToo: image.displayGamut == .displayP3 && !hasSRGB(for: image, in: set.contents.images),
                     filename: filename,
                     kind: .image
                 )

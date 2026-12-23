@@ -36,10 +36,14 @@ enum BitmapKeys {
         return w.data
     }
 
+    /// The iPhone heights 568, 667 and 736 (with the numbers actool gives them), 1792, 2436 and 2688.
+    private static let subtypeBits: [UInt16: UInt32] = [568: 1, 569: 2, 570: 3, 1792: 16, 2436: 11, 2688: 12]
+
     /// The bit that stands for a value: the value itself, unless it's too large for that.
     private static func bit(of value: UInt16, in attribute: AttributeID) -> UInt32 {
         switch attribute {
-        case .localization, .subtype: value == 0 ? 0 : 1
+        case .localization: value == 0 ? 0 : 1
+        case .subtype: subtypeBits[value] ?? (value == 0 ? 0 : 1)
         default: UInt32(value)
         }
     }

@@ -25,12 +25,15 @@ enum PNGSource {
         var appearance: UInt16
         /// The entry's display gamut, if it is for one only.
         var gamut: Gamut?
+        /// Whether a P3 entry stands for sRGB displays too, because the set has nothing else for them.
+        var isForSRGBToo = false
         var filename: String
         var kind: BitmapBody.Kind
     }
 
     /// The image's renditions: 8-bit sRGB, plus a 16-bit one keyed for P3 displays when the
-    /// file's color profile is wider than sRGB. An entry for one display gamut only gets its own.
+    /// file's color profile is wider than sRGB. An entry for one display gamut only gets its own,
+    /// except that a P3 entry on its own gets both.
     static func renditions(bytes: Data, context: Context) throws -> [Rendition] {
         let image = try decode(bytes)
         let body = BitmapBody(
@@ -52,12 +55,14 @@ enum PNGSource {
             )
         }
         guard let widePixels = image.widePixels, context.gamut != .sRGB else {
-            return [rendition(body, gamut: context.gamut ?? .sRGB)]
+            let gamut = context.gamut ?? .sRGB
+            return (context.isForSRGBToo ? [rendition(body, gamut: .sRGB)] : []) + [rendition(body, gamut: gamut)]
         }
         var wide = body
         wide.widePixels = widePixels
         let wideRendition = rendition(wide, gamut: .displayP3)
-        return context.gamut == .displayP3 ? [wideRendition] : [rendition(body, gamut: .sRGB), wideRendition]
+        let isWideOnly = context.gamut == .displayP3 && !context.isForSRGBToo
+        return isWideOnly ? [wideRendition] : [rendition(body, gamut: .sRGB), wideRendition]
     }
 
     struct DecodedImage {

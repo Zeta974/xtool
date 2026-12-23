@@ -17,9 +17,17 @@ struct VariantTraits: Sendable, Hashable {
 
     static let layoutDirections: [String: UInt16] = ["right-to-left": 4, "left-to-right": 5]
     private static let sizeClasses: [String: UInt16] = ["compact": 1, "regular": 2]
-    private static let memoryClasses: [String: UInt16] = ["1GB": 1, "4GB": 3, "6GB": 6]
-    private static let graphicsFeatureSets: [String: UInt16] = ["metal3v1": 3, "apple5": 6]
-    private static let subtypes: [String: UInt16] = ["retina4": 568]
+    private static let memoryClasses: [String: UInt16] = [
+        "1GB": 1, "2GB": 2, "3GB": 4, "4GB": 3, "6GB": 6, "8GB": 8, "12GB": 12, "16GB": 16,
+    ]
+    private static let graphicsFeatureSets: [String: UInt16] = [
+        "metal1v2": 1, "metal2v2": 2, "metal3v1": 3, "metal4v1": 5, "metal5v1": 6,
+        "apple1": 1, "apple2": 2, "apple3": 4, "apple4": 5, "apple5": 6,
+        "apple6": 7, "apple7": 8, "apple8": 9, "apple9": 10, "apple10": 11,
+    ]
+    private static let subtypes: [String: UInt16] = [
+        "retina4": 568, "667h": 569, "736h": 570, "1792h": 1792, "2436h": 2436, "2688h": 2688,
+    ]
 
     init(locale: String? = nil) {
         self.locale = locale
