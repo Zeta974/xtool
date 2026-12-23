@@ -14,6 +14,7 @@ let package = Package(
         .library(name: "XWiFi", targets: ["XWiFi"]),
         .library(name: "AppParity", targets: ["AppParity"]),
         .library(name: "XcodeSDK", targets: ["XcodeSDK"]),
+        .library(name: "BuildEngine", targets: ["XToolBuild"]),
     ],
     dependencies: [
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
@@ -113,6 +114,12 @@ let package = Package(
             path: "Vendor/xtool-core/Sources/ProtoCodable"
         ),
         .target(name: "Superutils", path: "Vendor/xtool-core/Sources/Superutils"),
+        // Builds on the iPhone: see iOS/BuildEngine.
+        .binaryTarget(
+            name: "XToolBuild",
+            url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.0.0/XToolBuild.xcframework.zip",
+            checksum: "7c86f98e28e2b2f2d9dfbc5b077777f7b646f81246b705cff63226a39ec50317"
+        ),
         // Pairing without a cable: see iOS/DeviceLink.
         .binaryTarget(
             name: "DeviceLink",
