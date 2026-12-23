@@ -156,6 +156,7 @@ int run(ArrayRef<const char *> args) {
   if (name == "clang" || name == "clang++") return runClang(args);
   if (name == "ld" || name == "ld64.lld") return runLinker(args);
   if (name == "libtool" || name == "llvm-libtool-darwin") return xtool::runLibtool(args);
+  if (name == "strip" || name == "bitcode_strip") return xtool::runObjcopy(args);
   errs() << "error: " << name << " isn't part of xtool's compiler\n";
   return 127;
 }

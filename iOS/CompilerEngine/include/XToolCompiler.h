@@ -10,8 +10,9 @@ extern "C" {
 /// Runs a compiler tool inside this process, because iOS apps can't start others.
 ///
 /// `argv[0]` picks the tool by its file name: `swift-frontend`, `clang`, `clang++`, `ld`,
-/// `ld64.lld`, `libtool` or `llvm-libtool-darwin`. Its folder is the toolchain's `usr/bin`, which the
-/// compilers use to find their own files; the tool itself doesn't have to exist.
+/// `ld64.lld`, `libtool`, `llvm-libtool-darwin`, `strip` or `bitcode_strip`. Its folder is the
+/// toolchain's `usr/bin`, which the compilers use to find their own files; the tool itself doesn't
+/// have to exist.
 ///
 /// What the tool prints goes to `output`, a file descriptor. While a tool runs, `directory` is the
 /// whole process's current folder and `output` its stdout and stderr, so runs wait for each other.
@@ -30,5 +31,8 @@ const char *xtool_compiler_version(void);
 #ifdef __cplusplus
 }
 #endif
+
+// The library also is Swift's `lib_InternalSwiftScan` (swift-c/DependencyScan/DependencyScan.h),
+// which swift-driver loads by itself: SWIFT_DRIVER_SWIFTSCAN_LIB tells it where.
 
 #endif

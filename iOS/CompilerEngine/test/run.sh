@@ -57,8 +57,10 @@ xcrun simctl spawn "$device" "$work/test" "$work/XToolCompiler" "$work" \
         -module-cache-path "$work/modules" -o hello.o -- \
     "$tools/clang" -target $target -isysroot "$sdk" hello.o number.o -o Hello \
         -L"$sdk/usr/lib/swift" -L"$tools/../lib/swift/iphoneos" -- \
-    "$tools/libtool" -static -o libnumber.a number.o
+    "$tools/libtool" -static -o libnumber.a number.o -- \
+    "$tools/strip" -S -x -T Hello -o Stripped
 echo "Took $((SECONDS - started)) seconds"
 
 xcrun vtool -show-build "$work/Hello"
 xcrun nm "$work/Hello" | grep ' _number$'
+xcrun nm -gU "$out/XToolCompiler.framework/XToolCompiler" | grep -c " _swiftscan_"

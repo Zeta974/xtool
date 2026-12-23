@@ -5,19 +5,30 @@ set(XTOOL_SWIFT_VERSION "" CACHE STRING "The Swift release these sources are fro
 
 set(clang_driver "${LLVM_MAIN_SRC_DIR}/../clang/tools/driver")
 set(libtool "${LLVM_MAIN_SRC_DIR}/tools/llvm-libtool-darwin")
+set(objcopy "${LLVM_MAIN_SRC_DIR}/tools/llvm-objcopy")
+set(scanner "${LLVM_EXTERNAL_SWIFT_SOURCE_DIR}/lib/Tooling/libSwiftScan")
 
 add_library(XToolCompiler SHARED
   XToolCompiler.cpp
   Libtool.cpp
-  ImmediateMode.cpp
+  Objcopy.cpp
+  LeftOut.cpp
   "${clang_driver}/cc1_main.cpp"
   "${clang_driver}/cc1as_main.cpp"
+  "${objcopy}/ObjcopyOptions.cpp"
+  # What Swift's driver, a part of SwiftBuild, loads to find the modules that a target needs
+  "${scanner}/libSwiftScan.cpp"
+  "${scanner}/SwiftCaching.cpp"
 )
 add_dependencies(XToolCompiler
   intrinsics_gen
   ARMTargetParserTableGen
   AArch64TargetParserTableGen
   LibtoolDarwinOptsTableGen
+  ObjcopyOptsTableGen
+  InstallNameToolOptsTableGen
+  BitcodeStripOptsTableGen
+  StripOptsTableGen
   clang-tablegen-targets
   clang-resource-headers
 )
@@ -27,6 +38,8 @@ target_include_directories(XToolCompiler PRIVATE
   include
   "${libtool}"
   "${LLVM_BINARY_DIR}/tools/llvm-libtool-darwin"
+  "${objcopy}"
+  "${LLVM_BINARY_DIR}/tools/llvm-objcopy"
   "${LLVM_EXTERNAL_SWIFT_SOURCE_DIR}/include"
   "${LLVM_BINARY_DIR}/tools/swift/include"
   "${LLVM_MAIN_SRC_DIR}/../clang/include"
@@ -37,10 +50,11 @@ target_compile_definitions(XToolCompiler PRIVATE XTOOL_SWIFT_VERSION="${XTOOL_SW
 
 llvm_map_components_to_libnames(llvm_libraries
   ${LLVM_TARGETS_TO_BUILD}
-  Analysis BinaryFormat CAS CodeGen Core IPO MC MCParser ObjCARCOpts Object Option Passes Support
+  Analysis BinaryFormat CAS CodeGen Core IPO MC MCParser ObjCARCOpts ObjCopy Object Option Passes Support
   TargetParser TextAPI
 )
 target_link_libraries(XToolCompiler PRIVATE
+  swiftDependencyScan
   swiftFrontendTool
   swiftCompilerModules
   clangBasic
