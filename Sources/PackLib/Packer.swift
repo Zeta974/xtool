@@ -103,13 +103,8 @@ public struct Packer: Sendable {
         .checkSuccess(buildConfig)
     }
 
-    public func pack() async throws -> URL {
-        try await build()
-
-        let output = try TemporaryDirectory(name: "\(plan.app.product).app")
-
-        let outputURL = output.url
-
+    /// Where SwiftPM leaves what it builds.
+    public var binDirectory: URL {
         let binPath: String
         switch buildSettings.buildSystem {
         case .swiftPM:
@@ -118,10 +113,20 @@ public struct Packer: Sendable {
             let platformName = buildSettings.triple.contains("simulator") ? "iphonesimulator" : "iphoneos"
             binPath = "out/Products/\(buildSettings.configuration.swiftBuildValue)-\(platformName)"
         }
-        let binDir = URL(
+        return URL(
             fileURLWithPath: ".build/\(binPath)",
             isDirectory: true
         )
+    }
+
+    public func pack() async throws -> URL {
+        try await build()
+
+        let output = try TemporaryDirectory(name: "\(plan.app.product).app")
+
+        let outputURL = output.url
+
+        let binDir = binDirectory
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             for product in plan.allProducts + plan.frameworks {

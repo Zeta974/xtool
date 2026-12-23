@@ -107,7 +107,7 @@ actor BuildSessionManager {
     static let toolsToEmulate = [
         "strip", "bitcode_strip", "ld64.lld",
         // for Run Script phases
-        "xcrun", "PlistBuddy", "lipo", "codesign", "actool", "carthage", MacScript.runnerName,
+        "xcrun", "PlistBuddy", "lipo", "ditto", "codesign", "actool", "carthage", MacScript.runnerName,
     ]
     #endif
 
@@ -132,7 +132,11 @@ actor BuildSessionManager {
         try await session.sendPIF(SWBPropertyListItem(unsafePropertyList: propertyList))
 
         try await session.setSystemInfo(.default())
-        try await session.setUserInfo(.default)
+        // The engine reads the home directory from the user database, which on Android says
+        // /data for apps. Run Script phases get it as HOME.
+        try await session.setUserInfo(
+            .default.with(homeDirectory: FileManager.default.xtoolHomeDirectory.path)
+        )
         try await session.setUserPreferences(
             enableDebugActivityLogs: false,
             enableBuildDebugging: false,

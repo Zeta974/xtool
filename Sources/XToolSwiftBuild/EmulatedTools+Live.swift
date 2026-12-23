@@ -33,6 +33,7 @@ extension EmulatedTools {
             AppShortcutStringsTool(),
             LinkerTool(),
             LipoTool(),
+            DittoTool(),
             CarthageTool(),
         ]
         #endif

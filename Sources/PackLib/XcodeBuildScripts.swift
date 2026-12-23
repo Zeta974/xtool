@@ -43,7 +43,9 @@ public struct XcodeBuildScripts: Sendable {
         public var builtProductsDirectory: URL
         /// The app's bundle, once it's assembled.
         public var appBundle: URL?
-        /// The xtool executable, for the `xcrun` and `PlistBuddy` stand-ins.
+        /// Where SwiftPM left the compiled modules, once they're built.
+        public var compiledModulesDirectory: URL?
+        /// The xtool executable, for the `xcrun`, `PlistBuddy` and `ditto` stand-ins.
         public var xtoolExecutable: URL?
 
         public init(sdk: DarwinSDK?, builtProductsDirectory: URL, appBundle: URL? = nil, xtoolExecutable: URL? = nil) {
@@ -59,7 +61,7 @@ public struct XcodeBuildScripts: Sendable {
     func declaredOutputs(of target: TargetScripts, stage: Stage, context: Context) -> [URL] {
         let environment = environment(for: target, context: context)
         func expand(_ value: String) -> String {
-            InfoPlistVariables.expand(string: value, settings: environment)
+            self.expand(value, of: target, environment: environment)
         }
         func absolute(_ path: String) -> URL {
             Self.absolute(path, in: target.target.sourceRoot)
@@ -83,10 +85,38 @@ public struct XcodeBuildScripts: Sendable {
     public func run(_ stage: Stage, context: Context) async throws {
         let toolsDirectory = try makeScriptTools(context: context)
         for target in targets {
+            if stage == .afterCompile { try copyGeneratedHeader(of: target, context: context) }
             for (index, phase) in target.target.scriptPhases.enumerated() where phase.stage == stage {
                 try await run(phase, index: index, of: target, context: context, toolsDirectory: toolsDirectory)
             }
         }
+    }
+
+    /// Puts the header the compiler wrote for Objective-C (`<Module>-Swift.h`) where Xcode does.
+    private func copyGeneratedHeader(of target: TargetScripts, context: Context) throws {
+        guard !target.target.scriptPhases.isEmpty, let modules = context.compiledModulesDirectory else { return }
+        let header = modules.appendingPathComponent(
+            "\(target.moduleName).build/include/\(target.moduleName)-Swift.h"
+        )
+        guard let contents = try? Data(contentsOf: header) else { return }
+        let environment = environment(for: target, context: context)
+        let name = expand("$(SWIFT_OBJC_INTERFACE_HEADER_NAME)", of: target, environment: environment)
+        let directory = URL(fileURLWithPath: environment["DERIVED_FILE_DIR"]!, isDirectory: true)
+        let destination = directory.appendingPathComponent(name)
+        // Left alone when it's the same, so that scripts using it aren't run again.
+        guard !name.isEmpty, (try? Data(contentsOf: destination)) != contents else { return }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try contents.write(to: destination)
+    }
+
+    /// Expands build settings in a script's paths. These also know the settings that Xcode has
+    /// but doesn't export to scripts.
+    private func expand(_ value: String, of target: TargetScripts, environment: [String: String]) -> String {
+        var settings = environment
+        if target.settings["SWIFT_OBJC_INTERFACE_HEADER_NAME"] == nil {
+            settings["SWIFT_OBJC_INTERFACE_HEADER_NAME"] = "\(target.moduleName)-Swift.h"
+        }
+        return InfoPlistVariables.expand(string: value, settings: settings)
     }
 
     // MARK: - Running a phase
@@ -112,7 +142,7 @@ public struct XcodeBuildScripts: Sendable {
         )
 
         func expand(_ value: String) -> String {
-            InfoPlistVariables.expand(string: value, settings: environment)
+            self.expand(value, of: target, environment: environment)
         }
         func absolute(_ path: String) -> URL {
             Self.absolute(path, in: target.target.sourceRoot)
@@ -244,6 +274,7 @@ public struct XcodeBuildScripts: Sendable {
     static let macOSToolPaths: [(String, String)] = [
         ("/usr/libexec/PlistBuddy", "PlistBuddy"),
         ("/usr/bin/xcrun", "xcrun"),
+        ("/usr/bin/ditto", "ditto"),
     ]
 
     /// Whether every output is newer than every input, and the script hasn't changed since it
@@ -295,7 +326,7 @@ public struct XcodeBuildScripts: Sendable {
         return (path, words)
     }
 
-    /// Writes `xcrun` and `PlistBuddy` stand-ins into a folder for `PATH`. macOS has the
+    /// Writes `xcrun`, `PlistBuddy` and `ditto` stand-ins into a folder for `PATH`. macOS has the
     /// real tools.
     private func makeScriptTools(context: Context) throws -> URL? {
         #if os(macOS)
@@ -308,7 +339,7 @@ public struct XcodeBuildScripts: Sendable {
             .split(separator: ":")
             .map { URL(fileURLWithPath: String($0)).appendingPathComponent("sh").path }
             .first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/bin/sh"
-        for (name, tool) in [("xcrun", "xcrun"), ("PlistBuddy", "plistbuddy")] {
+        for (name, tool) in [("xcrun", "xcrun"), ("PlistBuddy", "plistbuddy"), ("ditto", "ditto")] {
             let file = directory.appendingPathComponent(name)
             let quoted = "'" + xtool.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
             try Data("#!\(shell)\nexec \(quoted) script-tool \(tool) \"$@\"\n".utf8).write(to: file)

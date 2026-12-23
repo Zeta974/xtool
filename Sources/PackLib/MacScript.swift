@@ -12,6 +12,7 @@ package enum MacScript {
         "/usr/bin/xcrun",
         "/usr/bin/codesign",
         "/usr/bin/lipo",
+        "/usr/bin/ditto",
         "/usr/local/bin/carthage",
         "/opt/homebrew/bin/carthage",
     ]

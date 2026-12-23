@@ -42,6 +42,28 @@ struct LipoTool: EmulatedTool {
     }
 }
 
+/// macOS's `ditto`.
+struct DittoTool: EmulatedTool {
+    var name: String { "ditto" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        let directory = URL(
+            fileURLWithPath: workingDirectory ?? FileManager.default.currentDirectoryPath,
+            isDirectory: true
+        )
+        do {
+            try Ditto().run(arguments: Array(commandLine.dropFirst()), directory: directory)
+            return .result(status: .exit(0), stdout: Data(), stderr: Data())
+        } catch {
+            return .result(status: .exit(1), stdout: Data(), stderr: Data("ditto: \(error)\n".utf8))
+        }
+    }
+}
+
 /// `carthage copy-frameworks`, the only Carthage command a build runs: embeds the script
 /// phase's input frameworks, without the architectures the app isn't built for, and signs them.
 struct CarthageTool: EmulatedTool {
