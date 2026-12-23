@@ -52,7 +52,7 @@ final class InterfaceNode {
         var keptAlive: [InterfaceNode] = []
         /// The navigation item UIKit makes for a screen without one.
         var impliedNavigationItem: NibArchive.Object?
-        /// The tab bar item UIKit makes for a screen of a XIB without one.
+        /// The tab bar item UIKit makes for a screen without one.
         var impliedTabBarItem: NibArchive.Object?
         /// The screen a split view shows where there's no room for its columns.
         var compact: InterfaceNode?
@@ -66,8 +66,6 @@ final class InterfaceNode {
         else { return nil }
         return parent
     }
-
-    var tabBarItem: Object? { named["tabBarItem"]?.object ?? controller?.impliedTabBarItem }
 
     /// The bar of the navigation controller whose first screen this is.
     var navigationBar: InterfaceNode? {

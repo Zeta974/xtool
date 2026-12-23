@@ -61,19 +61,18 @@ extension InterfaceValues {
         if attributes["scrollEnabled"] == "NO" { return NibObjectFactory.geometry(frame.width, frame.height) }
         if attributes["allowsEditingTextAttributes"] == "YES" { return NibObjectFactory.geometry(frame.width, 30) }
         var runs: [TextMeasure.Run]
-        var spacing = 0.0
         if attributes["usesAttributedText"] == "YES", let element = node.element.child("attributedString", key: "attributedText") {
             let styled = try styledText(element)
             // Text without a font is drawn in Helvetica.
-            runs = styled.runs.map { .init(text: $0.text, font: $0.font ?? .plainText) }
-            spacing = styled.runs.map(\.lineSpacing).max() ?? 0
+            runs = styled.runs.map { .init(text: $0.text, font: $0.font ?? .plainText, paragraph: $0.paragraph?.layout) }
+            if runs.isEmpty { runs = [.init(text: "", font: .plainText)] }
         } else {
             let font = try node.element.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
             let text = ElementReader(node.element).text("text") ?? ""
             runs = [.init(text: text, font: font ?? .system(size: 17))]
         }
         // 8 points above and below the text, 5 on each side of it.
-        let height = 16 + TextMeasure.height(of: runs, width: frame.width - 10, spacing: spacing)
+        let height = 16 + TextMeasure.height(of: runs, width: frame.width - 10)
         return NibObjectFactory.geometry(frame.width, height.rounded(.up))
     }
 

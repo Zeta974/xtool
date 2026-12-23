@@ -139,9 +139,10 @@ struct InterfaceValues {
         // Text views that don't scroll don't clip.
         let isStill = node.className == "UITextView" && node.element.attributes["scrollEnabled"] == "NO"
         if try reader.bool("clipsSubviews", default: false), !isStill { values.append(("UIClipsToBounds", .bool(true))) }
-        // These store it with their other colors.
-        let hasColor = node.className == "UIActivityIndicatorView" && node.element.child("color", key: "color") != nil
-        if hasColor || !["UIActivityIndicatorView", "UISwitch"].contains(node.className) {
+        // These store it with their other colors, or replace it.
+        let isTinted = node.className == "UIActivityIndicatorView" && node.element.child("color", key: "color") == nil
+            && ["medium", "large"].contains(node.element.attributes["style"])
+        if !isTinted, node.className != "UISwitch" {
             let key = node.className == "UISegmentedControl" ? "UISegmentedControlTintColor" : "UITintColor"
             try values += color(reader, "tintColor", as: key)
         }
@@ -268,13 +269,12 @@ struct InterfaceValues {
         case "UIDatePicker":
             switch (node.element.attributes["style"], node.element.attributes["datePickerMode"]) {
             case ("wheels", let mode) where mode != "countDownTimer": frame.size = CGSize(width: 320, height: 216)
-            case ("inline", "time"): frame.size = CGSize(width: 200, height: 52)
+            case ("inline", "time"): frame.size = CGSize(width: max(frame.width, 200), height: 52)
             case ("inline", "date"): frame.size = CGSize(width: 320, height: 325)
-            case ("inline", "dateAndTime"): frame.size = CGSize(width: 320, height: 367)
+            case ("inline", "dateAndTime"), ("inline", "yearAndMonth"): frame.size = CGSize(width: 320, height: 367)
             default: break
             }
-        case "UISearchBar" where node.element.attributes["showsScopeBar"] == "YES"
-            && node.element.child("scopeButtonTitles")?.children.isEmpty == false:
+        case "UISearchBar" where node.element.child("scopeButtonTitles")?.children.isEmpty == false:
             frame.size.height = node.element.attributes["prompt"] == nil ? 64 : 98
         default: break
         }
@@ -289,10 +289,7 @@ struct InterfaceValues {
             let element = node.element
             return isOpaque && element.child("preferredSymbolConfiguration") == nil
                 && !(element.attributes["highlighted"] == "YES" && element.attributes["highlightedImage"] != nil)
-        case "UINavigationBar": return node.element.attributes["translucent"] == "NO"
-        case "UISearchBar":
-            return node.element.attributes["translucent"] == "NO"
-                || isOpaque && node.element.attributes["searchBarStyle"] == "minimal"
+        case "UINavigationBar", "UISearchBar": return node.element.attributes["translucent"] == "NO"
         default: return isOpaque
         }
     }
@@ -302,8 +299,7 @@ struct InterfaceValues {
         let attributes = node.element.attributes
         switch node.className {
         case "UIActivityIndicatorView":
-            if attributes["hidesWhenStopped"] != "YES" { return false }
-            return attributes["animating"] != "YES" ? true : nil
+            return attributes["animating"] == "YES" ? nil : attributes["hidesWhenStopped"] == "YES"
         case "UIPageControl" where attributes["hidesForSinglePage"] == "YES":
             return attributes["numberOfPages"].flatMap(Int.init) ?? 0 < 2
         default: return nil
@@ -438,7 +434,6 @@ struct InterfaceValues {
     /// An attribute's text, which can also be a `<string>` element, as something to translate.
     func text(_ reader: ElementReader, _ name: String) -> Value? {
         guard let text = reader.text(name) else { return nil }
-        if reader.isInPieces(name), !factory.isLocalizable { return factory.mutableString(text) }
         return factory.text(text, key: "\(reader.element.attributes["id"] ?? "").\(name)")
     }
 
@@ -533,6 +528,7 @@ struct InterfaceValues {
         switch element.attributes["type"] {
         case "boolean": return factory.number(integer: text == "YES" ? 1 : 0)
         case "nil": return .nil
+        case "localizedString" where !factory.isLocalizable: return factory.string(text)
         case "string":
             return factory.string(element.child("string", key: "value")?.text ?? text)
         case "image": return factory.image(ImageValue(name: text, isSystem: false))

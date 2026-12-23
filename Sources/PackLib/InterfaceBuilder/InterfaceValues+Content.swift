@@ -17,6 +17,8 @@ extension InterfaceValues {
             values.append(("UIText", factory.string(styled.text)))
         } else if let text = text(attributes, "text") {
             values.append(("UIText", text))
+        } else if attributes.element.child("string", key: "text") != nil {
+            values.append(("UIText", factory.string("")))
         }
         if try attributes.bool("adjustsFontForContentSizeCategory", default: false) {
             values.append(("UIAdjustsFontForContentSizeCategory", .bool(true)))
@@ -70,7 +72,7 @@ extension InterfaceValues {
         let alignment = try attributes.value("textAlignment", in: [
             "left": 0, "center": 1, "right": 2, "justified": 3, "natural": 4,
         ], default: 0)
-        values.append(("UITextAlignment", .integer(Int64(styled.map { $0.runs.first?.alignment ?? 4 } ?? alignment))))
+        values.append(("UITextAlignment", .integer(Int64(styled.map { $0.runs.first?.paragraph?.alignment ?? 4 } ?? alignment))))
         if try !attributes.bool("enabled", default: true) { values.append(("UIEnabled", .bool(false))) }
         if minimumScale != 0 { values.append(("UIMinimumScaleFactor", .float(Float(minimumScale)))) }
         if try attributes.bool("adjustsLetterSpacingToFitWidth", default: false) {
@@ -79,7 +81,7 @@ extension InterfaceValues {
         if let width = try attributes.number("preferredMaxLayoutWidth"), width != 0 {
             values.append(("UIPreferredMaxLayoutWidth", .float(Float(width))))
         }
-        if let styled {
+        if let styled, !styled.runs.isEmpty {
             values.append(("UIAttributedText", attributedString(
                 styled, className: "NSMutableAttributedString", string: factory.mutableString(styled.text)
             )))
@@ -92,20 +94,29 @@ extension InterfaceValues {
 
     /// The text of a label with `usesAttributedText`.
     private func styledLabelText(_ reader: ElementReader, lineBreakMode: Int) throws -> StyledText {
-        guard !factory.isLocalizable else { throw StoryboardError.unsupported("styled text to translate") }
         _ = reader.text("text")
         guard let element = reader.child("attributedString", key: "attributedText") else {
             throw StoryboardError.unsupported("styled text without a text")
         }
         var styled = try styledText(element, lineBreakMode: lineBreakMode)
-        guard !styled.runs.isEmpty else { throw StoryboardError.unsupported("empty styled text") }
-        guard styled.runs.count > 1 else { return styled }
-        // The label's shadow goes to all parts, here the one that every label has.
-        guard reader.element.child("color", key: "shadowColor") == nil, reader.element.child("size", key: "shadowOffset") == nil else {
-            throw StoryboardError.unsupported("shadows of styled text")
+        // The label's shadow goes to all parts, even without a color if there are several.
+        let color = try reader.element.child("color", key: "shadowColor").map {
+            factory.color(try ColorValue($0, resources: resources))
         }
-        let shadow = factory.shared("label shadow") { Object("NSShadow", [("NSShadowVert", .double(1)), ("NSShadowColor", .nil)]) }
+        guard styled.runs.count > 1 || !styled.runs.isEmpty && color != nil else { return styled }
+        let offset = reader.element.child("size", key: "shadowOffset")?.attributes
+        let sides = [
+            ("NSShadowHoriz", offset?["width"].flatMap(Double.init) ?? 0),
+            ("NSShadowVert", -(offset?["height"].flatMap(Double.init) ?? -1)),
+        ].filter { $0.1 != 0 }
+        var key = "\(sides)"
+        if case .object(let color)? = color { key += " \(ObjectIdentifier(color))" }
+        // UILabel sets it twice. Parts that share their attributes keep the first one.
+        let isRepeated = styled.runs.map { run in styled.runs.filter { isSame($0.attributes, run.attributes) }.count > 1 }
         for index in styled.runs.indices {
+            let shadow = factory.shared("label shadow \(key) \(isRepeated[index])") {
+                Object("NSShadow", sides.map { ($0.0, .double($0.1)) } + [("NSShadowColor", color ?? .nil)])
+            }
             styled.runs[index].attributes = (styled.runs[index].attributes + [("NSShadow", shadow)]).sorted { $0.key < $1.key }
         }
         return styled

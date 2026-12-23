@@ -72,7 +72,7 @@ extension InterfaceValues {
 
     func pageControl(_ reader: ElementReader) throws -> Values {
         var values: Values = []
-        if let pages = try reader.integer("numberOfPages") { values.append(("UINumberOfPages", .integer(pages))) }
+        if let pages = try reader.integer("numberOfPages"), pages != 0 { values.append(("UINumberOfPages", .integer(pages))) }
         values.append(("UICurrentPage", .integer(try reader.integer("currentPage") ?? 0)))
         if try reader.bool("hidesForSinglePage", default: false) { values.append(("UIHideForSinglePage", .bool(true))) }
         try values += color(reader, "currentPageIndicatorTintColor", as: "UICurrentPageIndicatorTintColor")
@@ -153,9 +153,11 @@ extension InterfaceValues {
         var values: Values = []
         let style = try reader.value("style", in: ["automatic": 0, "wheels": 1, "compact": 2, "inline": 3], default: 0)
         if style != 0 { values.append(("UIPickerStyle", .integer(Int64(style)))) }
+        // ibtool doesn't know the mode for years and months, and leaves it out.
         let mode = try reader.value(
-            "datePickerMode", in: ["time": 0, "date": 1, "dateAndTime": 2, "countDownTimer": 3], default: 2
+            "datePickerMode", in: ["time": 0, "date": 1, "dateAndTime": 2, "countDownTimer": 3, "yearAndMonth": 2], default: 2
         )
+        if mode == 3, style > 1 { throw StoryboardError.invalid("a countdown needs the style wheels, ibtool fails with others") }
         // ibtool leaves this out.
         _ = reader.string("roundsToMinuteInterval")
         if mode != 2 { values.append(("UIDatePickerMode", .integer(Int64(mode)))) }
@@ -170,10 +172,9 @@ extension InterfaceValues {
             guard let time = Double(date) else { throw StoryboardError.invalid("the date \(date)") }
             values.append((key, .object(Object("NSDate", [("NS.time", .double(time))]))))
         }
-        if let duration = try reader.number("countDownDuration"), duration != 0, mode == 3 {
-            values.append(("UICountDownDuration", .float(Float(duration))))
-        }
-        if try !reader.bool("useCurrentDate", default: true) {
+        let duration = try reader.number("countDownDuration") ?? 60
+        if duration != 0, mode == 3 { values.append(("UICountDownDuration", .float(Float(duration)))) }
+        if try !reader.bool("useCurrentDate", default: true) || mode == 3 {
             values.append(("UIDatePickerUseCurrentDateDuringDecoding", .bool(false)))
         }
         return values
@@ -201,8 +202,9 @@ extension InterfaceValues {
     ]
 
     func activityIndicator(_ reader: ElementReader) throws -> Values {
-        guard let style = Self.indicatorStyles[reader.string("style") ?? "medium"] else {
-            throw StoryboardError.unsupported("the activity indicator style \(reader.element.attributes["style"] ?? "")")
+        let name = reader.string("style")
+        guard let style = name.map({ Self.indicatorStyles[$0] }) ?? (0, 0) else {
+            throw StoryboardError.unsupported("the activity indicator style \(name ?? "")")
         }
         var values: Values = [
             ("UIActivityIndicatorViewStyle-Modern", .integer(style.modern)),
@@ -213,13 +215,11 @@ extension InterfaceValues {
         let color = try color(reader, "color", as: "UIColor")
         values += color.isEmpty ? [("UIColor", .nil)] : color
         // Indicators are drawn in their tint color.
-        let tint = try self.color(reader, "tintColor", as: "UITintColor")
+        _ = reader.child("color", key: "tintColor")
         if let color = color.first {
             values.append(("UITintColor", color.value))
         } else if style.modern >= 100 {
             values.append(("UITintColor", factory.color(.system("secondaryLabelColor"))))
-        } else {
-            values += tint
         }
         if !color.isEmpty { values.append(("UIDisableUpdateColorOnTraitCollectionChange", .bool(true))) }
         return values

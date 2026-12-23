@@ -62,6 +62,15 @@ def kerning(font):
     return '\n'.join(lines)
 
 
+def other(name, prefix):
+    """A font that doesn't change with the size; `width` stands for characters that weren't measured."""
+    table = widths[name + '-17']
+    usual = round(table[ord('n')])
+    same = sum(round(table[c]) == usual for c in characters if c < 0x7f) > 90
+    rows = '' if same else '\n%s\n        ' % '\n'.join(wrapped(['%d,' % round(table[c]) for c in characters], 12))
+    return '        .init(family: "%s", width: %d, widths: [%s]),' % (prefix, usual, rows)
+
+
 ranges, start = [], characters[0]
 for previous, character in zip(characters, characters[1:] + [0]):
     if character != previous + 1:
@@ -100,5 +109,22 @@ enum SystemFontMetrics {
 %s
     """
 }
+
+extension SystemFontMetrics {
+    struct OtherFont {
+        var family: String
+        /// That of an "n".
+        var width: Int16
+        /// Empty if all characters have the same width.
+        var widths: [Int16]
+    }
+
+    /// Fonts that look the same in all sizes, the ones with longer names first.
+    static let otherFonts: [OtherFont] = [
+%s
+    ]
+}
 ''' % ('\n'.join(wrapped([r + ',' for r in ranges], 8)), *map(numbers, ('system-17', 'system-28', 'bold-17', 'bold-28')),
-       kerning('system-17'), kerning('bold-17')))
+       kerning('system-17'), kerning('bold-17'),
+       '\n'.join(other(name, name.split('-')[0]) for name in (
+           'HelveticaNeue', 'Helvetica', 'Arial', 'Georgia', 'AvenirNext-Regular', 'Courier', 'Menlo-Regular'))))

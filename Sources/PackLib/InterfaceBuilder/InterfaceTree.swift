@@ -64,11 +64,9 @@ final class InterfaceTree {
                 let context = InterfaceNode.Controller(name: "")
                 context.children = try child.children.map { try self.node($0, parent: nil) }
                 for child in context.children {
-                    child.controller = InterfaceNode.Controller(name: "")
+                    // Containers can hold others.
+                    if child.controller == nil { child.controller = InterfaceNode.Controller(name: "") }
                     child.controller?.parent = node
-                    if node.className == "UITabBarController", child.named["tabBarItem"] == nil {
-                        child.controller?.impliedTabBarItem = .init("UITabBarItem", [("UIEnabled", .bool(true))])
-                    }
                 }
                 node.controller = context
             case "cells" where node.className == "UITableViewSection":

@@ -45,9 +45,7 @@ extension InterfaceValues {
     }
 
     private func attributeStorages(_ node: InterfaceNode) throws -> [Value] {
-        // Xcode has the last one by name first.
-        let variations = try InterfaceVariation.all(of: node.original)
-            .sorted { $0.element.attributes["key"] ?? "" > $1.element.attributes["key"] ?? "" }
+        let variations = try InterfaceVariation.all(of: node.original).reversed()
         guard !variations.isEmpty else { return [] }
         func storage(
             _ keyPath: String, _ value: (Element) throws -> Value?, default standard: Value, own: Value? = nil
@@ -64,7 +62,8 @@ extension InterfaceValues {
         }
         func color(_ name: String, default standard: Value = .nil) throws -> Value? {
             try storage(name, { element in
-                try element.child("color", key: name).map { factory.color(try ColorValue($0, resources: resources)) }
+                if element.child("nil", key: name) != nil { return .nil }
+                return try element.child("color", key: name).map { factory.color(try ColorValue($0, resources: resources)) }
             }, default: standard)
         }
         func stackValue(_ name: String, _ values: [String: Int]) throws -> Value? {
@@ -114,7 +113,7 @@ extension InterfaceValues {
     private func constraintStorages(_ constraint: Constraint) throws -> [Value] {
         // Only the constant can vary.
         let variations = try InterfaceVariation.all(of: constraint.element).filter { $0.element.attributes["constant"] != nil }
-            .sorted { $0.element.attributes["key"] ?? "" > $1.element.attributes["key"] ?? "" }
+            .reversed()
         guard !variations.isEmpty else { return [] }
         func constant(_ value: Double) -> Value {
             .object(Object("_NSLayoutConstraintConstant", [("UISymbolicConstant", .nil), ("UINumericConstant", .double(value))]))
@@ -145,6 +144,7 @@ extension InterfaceValues {
             func references(_ element: Element?, _ name: String) -> [Object] {
                 let ids = (element?.child("mask", key: key)?.children ?? [])
                     .filter { $0.name == name }.compactMap { $0.attributes["reference"] }
+                // Xcode has sets here, whose order follows memory addresses.
                 return objects.filter { ids.contains($0.0) }.map(\.1)
             }
             let first = standard ?? Element(name: "variation", attributes: [:], children: [])
@@ -180,9 +180,10 @@ struct InterfaceVariation {
     var traits: InterfaceValues.Values
 
     private static let traitNames: [(name: String, trait: String, values: [String: Int64])] = [
+        ("displayGamut", "DisplayGamut", ["P3": 1]),
         ("widthClass", "HorizontalSizeClass", ["compact": 1, "regular": 2]),
         ("heightClass", "VerticalSizeClass", ["compact": 1, "regular": 2]),
-        ("userInterfaceStyle", "UserInterfaceStyle", ["dark": 2]),
+        ("userInterfaceStyle", "UserInterfaceStyle", ["light": 1, "dark": 2]),
     ]
     /// Attributes ibtool leaves out of variations.
     private static let ignored: Set<String> = [
@@ -194,7 +195,8 @@ struct InterfaceVariation {
         "hidden", "highlightedColor", "image", "catalog", "layoutMargins", "shadowColor", "spacing", "textColor", "tintColor",
     ]
 
-    /// The variations of an element with something that ibtool doesn't leave out, but for the default one.
+    /// The variations of an element with something that ibtool doesn't leave out, but for the default one: those
+    /// for the fewest traits first, then by name.
     static func all(of element: Element) throws -> [Self] {
         try element.children.filter { variation in
             variation.name == "variation" && variation.attributes["key"] != "default"
@@ -210,11 +212,13 @@ struct InterfaceVariation {
                 parts.first { $0.first == name }.flatMap { values[$0.last ?? ""] }
                     .map { ("UITraitCollectionBuiltinTrait-_UITraitName\(trait)", .integer($0)) }
             }
-            // How Xcode orders size classes and appearances isn't known.
-            guard traits.count == parts.count, !key.contains("userInterfaceStyle") || parts.count == 1 else {
+            // ibtool refuses the contrast.
+            guard traits.count == parts.count else {
                 throw StoryboardError.unsupported("variations for traits (\(key))")
             }
             return Self(element: variation, traits: traits)
+        }.sorted {
+            ($0.traits.count, $0.element.attributes["key"] ?? "") < ($1.traits.count, $1.element.attributes["key"] ?? "")
         }
     }
 

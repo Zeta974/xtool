@@ -72,14 +72,18 @@ func storyboardCompilesLikeXcode(name: String) throws {
 }
 
 /// Documents of the ibtool probe, and Xcode's output for them: `controls` has storyboards and XIBs with
-/// one feature each, `screens` has combined options and whole screens as apps have them, `rest` has the rest.
+/// one feature each, `screens` has combined options and whole screens as apps have them, `rest` and `last` have the rest.
 private struct InterfaceProbe {
     let name: String
     let outputs: [String]
 
     init(_ name: String) {
         self.name = name
-        self.outputs = ((try? FileManager.default.contentsOfDirectory(atPath: Self.reference(name).path)) ?? []).sorted()
+        func contents(_ folder: String) -> [String] {
+            let path = Self.reference(name).appendingPathComponent(folder).path
+            return ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []).sorted().map { folder + $0 }
+        }
+        self.outputs = contents("").filter { $0 != "Base.lproj" } + contents("Base.lproj/")
     }
 
     static func reference(_ name: String) -> URL {
@@ -88,11 +92,14 @@ private struct InterfaceProbe {
 
     /// The files of an output that aren't like Xcode's.
     func differences(_ output: String, from folder: URL? = nil) throws -> [String] {
-        let reference = Self.reference(name)
+        let parts = output.split(separator: "/").map(String.init)
+        let subfolder = parts.count > 1 ? "\(parts[0])/" : ""
+        let output = parts.last ?? ""
+        let reference = Self.reference(name).appendingPathComponent(subfolder)
         let document = URL(fileURLWithPath: output).deletingPathExtension().lastPathComponent
         let isXIB = output.hasSuffix(".nib")
         let source = (folder ?? repository.appendingPathComponent(".github/ibtool-probe/\(name)"))
-            .appendingPathComponent("\(document).\(isXIB ? "xib" : "storyboard")")
+            .appendingPathComponent("\(subfolder)\(document).\(isXIB ? "xib" : "storyboard")")
         let files = try InterfaceDocument.compile(source, module: "Probe")
         let expected = isXIB ? [output]
             : try FileManager.default.contentsOfDirectory(atPath: reference.appendingPathComponent(output).path)
@@ -105,6 +112,7 @@ private struct InterfaceProbe {
 private let controls = InterfaceProbe("controls")
 private let screens = InterfaceProbe("screens")
 private let rest = InterfaceProbe("rest")
+private let last = InterfaceProbe("last")
 
 @Test(arguments: controls.outputs)
 func interfaceCompilesLikeXcode(output: String) throws {
@@ -135,6 +143,29 @@ func rareOptionsCompileLikeXcode(output: String) throws {
     default:
         #expect(differences.isEmpty)
     }
+}
+
+/// Styled texts with several parts, nested containers, sizes that UIKit decides, and other fonts.
+@Test(arguments: last.outputs)
+func remainingOptionsCompileLikeXcode(output: String) throws {
+    let differences = try last.differences(output)
+    switch output {
+    case "ST-sides.storyboardc":
+        // The numbers of an Intel Mac, see above.
+        withKnownIssue { #expect(differences.isEmpty) }
+    case "VA-masksOrder.storyboardc":
+        // The order of a set, which Xcode has another way in VA-masks.
+        withKnownIssue { #expect(differences.isEmpty) }
+    default:
+        #expect(differences.isEmpty)
+    }
+}
+
+/// ibtool stops at these, too.
+@Test(arguments: ["SZ-countDownTimer-compact-narrow", "SZ-countDownTimer-inline-wide", "VA-traits-accessibilityContrast-high"])
+func documentsThatXcodeRefusesFail(name: String) throws {
+    let source = repository.appendingPathComponent(".github/ibtool-probe/last/\(name).storyboard")
+    #expect(throws: (any Error).self) { try InterfaceDocument.compile(source) }
 }
 
 /// The same documents in `Base.lproj`, where their texts can be translated.

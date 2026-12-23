@@ -145,8 +145,9 @@ extension InterfaceValues {
             // Short texts have no object of their own on 64-bit systems, so ibtool takes every use of one for the
             // text of the first view with it.
             let isTagged = text.isTaggedPointer
-            let isInPieces = reader.isInPieces("text") && !factory.isLocalizable
-            let string = isInPieces ? factory.mutableString(text)
+            // Long texts come out of the text view's storage as mutable strings.
+            let isLong = text.utf16.count >= 512 && !factory.isLocalizable
+            let string = isLong ? factory.mutableString(text)
                 : factory.text(text, key: "\(reader.element.attributes["id"] ?? "").text", isShared: isTagged)
             values.append(("UIText", string))
             var attributes: Values = []
@@ -156,7 +157,7 @@ extension InterfaceValues {
                 Object("NSMutableParagraphStyle", Self.paragraphAlignment(alignment) + [("NSTabStops", .nil)])
             )))
             values.append(("UIAttributedText", .object(Object("NSAttributedString", [
-                ("NSString", isTagged ? string : isInPieces ? factory.mutableString(text) : factory.string(text)),
+                ("NSString", isTagged ? string : isLong ? factory.mutableString(text) : factory.string(text)),
                 ("NSAttributes", textAttributes(attributes)),
             ]))))
         }
@@ -168,7 +169,6 @@ extension InterfaceValues {
 
     /// The text of a view with `usesAttributedText`, whose parts have styles of their own.
     private func styledTextView(_ reader: ElementReader) throws -> Values {
-        guard !factory.isLocalizable else { throw StoryboardError.unsupported("styled text to translate") }
         // ibtool leaves the view's own style out.
         _ = (reader.text("text"), reader.child("color", key: "textColor"), reader.child("fontDescription", key: "fontDescription"))
         _ = reader.string("textAlignment")
@@ -176,19 +176,21 @@ extension InterfaceValues {
             throw StoryboardError.unsupported("styled text without a text")
         }
         let styled = try styledText(element)
-        guard Set(styled.runs.map(\.font)).count < 2, styled.differentColors < 2, let first = styled.runs.first else {
-            throw StoryboardError.unsupported("text views with several fonts or colors")
+        // The view has the style of the text's end.
+        guard let last = styled.runs.last else {
+            return [("UITextColor", factory.color(.label)), ("UITextAlignment", .integer(4))]
         }
         var values: Values = [("UIText", factory.string(styled.text)), ("UIAttributedText", attributedString(styled))]
-        if let font = first.font { values.append(("UIFont", factory.font(font))) }
-        if let color = styled.runs.compactMap(\.color).first { values.append(("UITextColor", color)) }
-        values.append(("UITextAlignment", .integer(Int64(first.alignment ?? 4))))
+        if let font = last.font { values.append(("UIFont", factory.font(font))) }
+        if let color = last.color { values.append(("UITextColor", color)) }
+        values.append(("UITextAlignment", .integer(Int64(last.paragraph?.alignment ?? 4))))
         return values
     }
 
     private func textViewTraits(_ reader: ElementReader) throws -> Values {
         var values: Values = []
-        if try !reader.bool("editable", default: true) { values.append(("UIEditable", .bool(false))) }
+        let isSelectable = try reader.bool("selectable", default: true)
+        if try !reader.bool("editable", default: true) || !isSelectable { values.append(("UIEditable", .bool(false))) }
         if let detectors = reader.child("dataDetectorType", key: "dataDetectorTypes") {
             let detectorReader = ElementReader(detectors)
             var types: Int64 = 0
@@ -196,8 +198,7 @@ extension InterfaceValues {
             try detectorReader.finish()
             if types != 0 { values.append(("UIDataDetectorTypes", .integer(types))) }
         }
-        // Only used by views that can't be edited.
-        if try !reader.bool("selectable", default: true) { values.append(("UISelectable", .bool(false))) }
+        if !isSelectable { values.append(("UISelectable", .bool(false))) }
         // ibtool leaves this out.
         _ = try reader.geometry("inset", key: "textContainerInset", [])
         let traits = try textInputTraits(reader)
@@ -234,22 +235,42 @@ extension InterfaceValues {
     /// A styled text's parts, without those that say the same as the one before.
     func styledText(_ element: Element, lineBreakMode: Int? = nil) throws -> StyledText {
         var styled = StyledText()
+        // A paragraph has one style, that of its first character. Labels change the styles, which makes them one object.
+        var paragraph: StyledText.Paragraph??
+        func add(_ text: Substring, _ run: StyledText.Run) {
+            var run = run
+            run.text = String(text)
+            if let paragraph, lineBreakMode != nil || !run.hasParagraph(paragraph) {
+                run.attributes.removeAll { $0.key == "NSParagraphStyle" }
+                if let paragraph { run.attributes.append(("NSParagraphStyle", paragraph.value)) }
+                run.attributes.sort { $0.key < $1.key }
+                run.paragraph = paragraph
+            }
+            paragraph = text.last?.isNewline == true ? nil : .some(run.paragraph)
+            if let last = styled.runs.last, isSame(last.attributes, run.attributes) {
+                styled.runs[styled.runs.count - 1].text += run.text
+            } else {
+                styled.runs.append(run)
+            }
+        }
         for fragment in element.children {
             guard fragment.name == "fragment" else { throw StoryboardError.unsupported("<\(fragment.name)> in styled text") }
             let reader = ElementReader(fragment)
-            let part = reader.text("content") ?? ""
+            var part = Substring(reader.text("content") ?? "")
             let run = try reader.child("attributes").map { try styledRun($0, lineBreakMode: lineBreakMode) } ?? StyledText.Run()
             try reader.finish()
-            guard !part.isEmpty else { continue }
-            if let last = styled.runs.last, case .object(let previous) = textAttributes(last.attributes),
-               case .object(let new) = textAttributes(run.attributes), previous === new {
-                styled.runs[styled.runs.count - 1].text += part
-            } else {
-                styled.runs.append(run)
-                styled.runs[styled.runs.count - 1].text = part
+            while !part.isEmpty {
+                let end = part.firstIndex(where: \.isNewline).map { part.index(after: $0) } ?? part.endIndex
+                add(part[..<end], run)
+                part = part[end...]
             }
         }
         return styled
+    }
+
+    func isSame(_ first: Values, _ second: Values) -> Bool {
+        guard case .object(let first) = textAttributes(first), case .object(let second) = textAttributes(second) else { return false }
+        return first === second
     }
 
     func attributedString(_ element: Element) throws -> Value { attributedString(try styledText(element)) }
@@ -286,18 +307,21 @@ extension InterfaceValues {
         var run = StyledText.Run()
         var attributes = try color(reader, "NSColor", as: "NSColor")
         run.color = attributes.first?.value
+        for name in ["NSBackgroundColor", "NSStrokeColor"] { attributes += try color(reader, name, as: name) }
         if let element = reader.child("font", key: "NSFont") {
             let font = try FontValue(textFont: element)
             run.font = font
             attributes.append(("NSFont", factory.font(font)))
         }
-        if let kern = reader.child("real", key: "NSKern")?.attributes["value"].flatMap(Double.init) {
-            attributes.append(("NSKern", factory.number(kern)))
+        for name in ["NSKern", "NSStrokeWidth", "NSBaselineOffset"] {
+            if let value = reader.child("real", key: name)?.attributes["value"].flatMap(Double.init) {
+                attributes.append((name, factory.number(value)))
+            }
         }
-        if let style = reader.child("paragraphStyle", key: "NSParagraphStyle") {
-            attributes.append(("NSParagraphStyle", try paragraphStyle(style, lineBreakMode: lineBreakMode)))
-            run.alignment = Self.textAlignments[style.attributes["alignment"] ?? "natural"]
-            run.lineSpacing = style.attributes["lineSpacing"].flatMap(Double.init) ?? 0
+        if let element = reader.child("paragraphStyle", key: "NSParagraphStyle") {
+            let paragraph = try paragraphStyle(element, lineBreakMode: lineBreakMode)
+            attributes.append(("NSParagraphStyle", paragraph.value))
+            run.paragraph = paragraph
         }
         for name in ["NSStrikethrough", "NSUnderline"] {
             if let value = reader.child("integer", key: name)?.attributes["value"].flatMap(Int64.init) {
@@ -307,7 +331,7 @@ extension InterfaceValues {
         // ibtool leaves links out.
         _ = reader.child("url", key: "NSLink")
         try reader.finish()
-        run.attributes = attributes
+        run.attributes = attributes.sorted { $0.key < $1.key }
         return run
     }
 
@@ -317,19 +341,36 @@ extension InterfaceValues {
     }
 
     /// `lineBreakMode`: that of the label with the text, which goes for all of it.
-    private func paragraphStyle(_ element: Element, lineBreakMode: Int?) throws -> Value {
+    private func paragraphStyle(_ element: Element, lineBreakMode: Int?) throws -> StyledText.Paragraph {
         let reader = ElementReader(element)
         let alignment = try reader.value("alignment", in: Self.textAlignments, default: 4)
-        _ = try reader.value("lineBreakMode", in: ["wordWrapping": 0], default: 0)
-        _ = try reader.value("baseWritingDirection", in: ["natural": -1], default: -1)
+        let ownMode = try reader.value("lineBreakMode", in: [
+            "wordWrapping": 0, "charWrapping": 1, "clipping": 2, "truncatingHead": 3, "truncatingTail": 4, "truncatingMiddle": 5,
+        ], default: 0)
+        let direction = try reader.value("baseWritingDirection", in: ["natural": 0, "leftToRight": 1, "rightToLeft": 2], default: 0)
         _ = reader.string("tighteningFactorForTruncation")
         var values = Self.paragraphAlignment(alignment)
-        if let lineBreakMode, lineBreakMode != 0 { values.append(("NSLineBreakMode", .integer(Int64(lineBreakMode)))) }
-        if let spacing = try reader.number("lineSpacing"), spacing != 0 { values.append(("NSLineSpacing", .double(spacing))) }
+        let mode = lineBreakMode ?? ownMode
+        if mode != 0 { values.append(("NSLineBreakMode", .integer(Int64(mode)))) }
+        var layout = TextMeasure.Paragraph()
+        for (key, name, property) in [
+            ("NSLineSpacing", "lineSpacing", \.lineSpacing), ("NSParagraphSpacing", "paragraphSpacing", \.spacing),
+            ("NSHeadIndent", "headIndent", \.headIndent), ("NSFirstLineHeadIndent", "firstLineHeadIndent", \.firstLineHeadIndent),
+            ("NSTailIndent", "tailIndent", \.tailIndent), ("NSMinLineHeight", "minimumLineHeight", \.minimumLineHeight),
+            ("NSMaxLineHeight", "maximumLineHeight", \.maximumLineHeight),
+            ("NSLineHeightMultiple", "lineHeightMultiple", \.lineHeightMultiple),
+            ("NSParagraphSpacingBefore", "paragraphSpacingBefore", \.spacingBefore),
+        ] as [(String, String, WritableKeyPath<TextMeasure.Paragraph, Double>)] {
+            guard let value = try reader.number(name), value != 0 else { continue }
+            layout[keyPath: property] = value
+            values.append((key, .double(value)))
+        }
         try reader.finish()
         values.append(("NSTabStops", .nil))
-        guard lineBreakMode != nil else { return .object(Object("NSParagraphStyle", values)) }
-        return .object(Object("NSMutableParagraphStyle", values + [("NSLineBreakStrategy", .integer(65535))]))
+        if direction != 0 { values.append(("NSWritingDirection", .integer(Int64(direction)))) }
+        if lineBreakMode != nil { values.append(("NSLineBreakStrategy", .integer(65535))) }
+        let className = lineBreakMode == nil ? "NSParagraphStyle" : "NSMutableParagraphStyle"
+        return .init(value: .object(Object(className, values)), description: "\(values)", alignment: alignment, layout: layout)
     }
 
     // MARK: UISearchBar
@@ -388,15 +429,21 @@ struct StyledText {
         var attributes: InterfaceValues.Values = []
         var font: FontValue?
         var color: NibArchive.Value?
-        /// `NSTextAlignment`, if the part has a paragraph style.
-        var alignment: Int?
-        var lineSpacing = 0.0
+        var paragraph: Paragraph?
+
+        func hasParagraph(_ other: Paragraph?) -> Bool { paragraph?.description == other?.description }
+    }
+
+    /// A paragraph style.
+    struct Paragraph {
+        var value: NibArchive.Value
+        /// What it says, to compare it.
+        var description: String
+        /// `NSTextAlignment`
+        var alignment: Int
+        var layout: TextMeasure.Paragraph
     }
 
     var runs: [Run] = []
     var text: String { runs.map(\.text).joined() }
-
-    var differentColors: Int {
-        Set(runs.compactMap { if case .object(let color)? = $0.color { ObjectIdentifier(color) } else { nil } }).count
-    }
 }

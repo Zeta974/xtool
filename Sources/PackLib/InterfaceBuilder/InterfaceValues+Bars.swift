@@ -72,9 +72,31 @@ extension InterfaceValues {
     func navigationItem(of controller: InterfaceNode, bar: Object) -> Object {
         if let item = controller.named["navigationItem"] { return item.object }
         if let item = controller.controller?.impliedNavigationItem { return item }
-        let item = Object("UINavigationItem", [("UILargeTitleDisplayMode", .integer(0)), ("UINavigationBar", .reference(bar))])
+        var values: Values = []
+        if let title = controllerTitle(controller) {
+            values = [("UITitle", title), ("UIAttributedTitle", attributedTitle(title))]
+        }
+        values += [("UILargeTitleDisplayMode", .integer(0)), ("UINavigationBar", .reference(bar))]
+        let item = Object("UINavigationItem", values)
         controller.controller?.impliedNavigationItem = item
         return item
+    }
+
+    /// The tab bar item of a screen, or the one UIKit makes for it.
+    func tabBarItem(of controller: InterfaceNode) -> Object? {
+        if let item = controller.named["tabBarItem"] { return item.object }
+        guard let context = controller.controller, context.parent?.className == "UITabBarController" else { return nil }
+        if let item = context.impliedTabBarItem { return item }
+        let title = controllerTitle(controller).map { [("UITitle", $0)] } ?? []
+        let item = Object("UITabBarItem", [("UIEnabled", .bool(true))] + title)
+        context.impliedTabBarItem = item
+        return item
+    }
+
+    private func controllerTitle(_ controller: InterfaceNode) -> Value? { text(ElementReader(controller.element), "title") }
+
+    private func attributedTitle(_ title: Value) -> Value {
+        .object(Object("NSAttributedString", [("NSString", title), ("NSAttributes", textAttributes([]))]))
     }
 
     func tabBar(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
@@ -82,7 +104,7 @@ extension InterfaceValues {
         var items = node.links.filter { $0.className == "UITabBarItem" }.map(\.object)
         if let controller = node.controllerOfBar {
             values.append(("UIDelegate", .object(controller.object)))
-            items = (controller.controller?.children ?? []).compactMap(\.tabBarItem)
+            items = (controller.controller?.children ?? []).compactMap(tabBarItem)
         }
         if !items.isEmpty { values.append(("UIItems", factory.array(items.map { .object($0) }))) }
         try values += color(reader, "barTintColor", as: "UIBarTintColor")
@@ -233,11 +255,7 @@ extension InterfaceValues {
         let title = text(reader, "title")
         if let title { values.append(("UITitle", title)) }
         if let view = node.named["titleView"] { values.append(("UITitleView", .object(view.object))) }
-        if let title {
-            values.append(("UIAttributedTitle", .object(Object("NSAttributedString", [
-                ("NSString", title), ("NSAttributes", textAttributes([])),
-            ]))))
-        }
+        if let title { values.append(("UIAttributedTitle", attributedTitle(title))) }
         if let prompt = text(reader, "prompt") { values.append(("UIPrompt", prompt)) }
         if let back = node.named["backBarButtonItem"] { values.append(("UIBackBarButtonItem", .object(back.object))) }
         if try reader.bool("leftItemsSupplementBackButton", default: false) {

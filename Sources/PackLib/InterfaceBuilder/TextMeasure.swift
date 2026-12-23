@@ -7,15 +7,39 @@ enum TextMeasure {
     struct Run {
         var text: String
         var font: FontValue
+        var paragraph: Paragraph?
+    }
+
+    /// The distances of a paragraph style.
+    struct Paragraph {
+        var lineSpacing = 0.0
+        var spacing = 0.0
+        var spacingBefore = 0.0
+        var headIndent = 0.0
+        var firstLineHeadIndent = 0.0
+        /// From the left edge, or from the right one if it isn't positive.
+        var tailIndent = 0.0
+        var minimumLineHeight = 0.0
+        var maximumLineHeight = 0.0
+        var lineHeightMultiple = 0.0
+
+        func lineHeight(_ height: Double) -> Double {
+            let height = max(height * (lineHeightMultiple == 0 ? 1 : lineHeightMultiple), minimumLineHeight)
+            return maximumLineHeight == 0 ? height : min(height, maximumLineHeight)
+        }
+
+        func width(in width: Double, isFirst: Bool) -> Double {
+            (tailIndent > 0 ? tailIndent : width + tailIndent) - (isFirst ? firstLineHeadIndent : headIndent)
+        }
     }
 
     /// The line heights of the text styles, by size.
     private static let styleHeights: [Double: Double] = [
         34: 41, 28: 34, 22: 28, 20: 25, 17: 22, 16: 21, 15: 20, 13: 18, 12: 16, 11: 13,
     ]
-    /// Those of other fonts, for a size of one.
+    /// Those of other fonts with the space below, for a size of one.
     private static let familyHeights: [(prefix: String, height: Double)] = [
-        ("HelveticaNeue", 1.165), ("Helvetica", 1.15), ("Arial", 1.1171875), ("Georgia", 1.13623), ("Courier", 1),
+        ("HelveticaNeue", 1.193), ("Helvetica", 1.15), ("Arial", 1.14990), ("Georgia", 1.13623), ("Courier", 1),
         ("Menlo", 1.16406), ("AvenirNext", 1.366),
     ]
 
@@ -25,10 +49,13 @@ enum TextMeasure {
         return font.nominalSize * (family?.height ?? 1.193359375)
     }
 
-    /// The height of all lines, with `spacing` between them.
-    static func height(of runs: [Run], width: Double, spacing: Double = 0) -> Double {
+    static func height(of runs: [Run], width: Double) -> Double {
         var characters: [(character: Character, font: FontValue)] = []
-        for run in runs { characters += run.text.map { ($0, run.font) } }
+        var paragraphs: [Paragraph?] = []
+        for run in runs {
+            characters += run.text.map { ($0, run.font) }
+            paragraphs += run.text.map { _ in run.paragraph }
+        }
         var fonts: [FontValue: SystemFont] = [:]
         for run in runs where fonts[run.font] == nil { fonts[run.font] = SystemFont(run.font) }
 
@@ -42,14 +69,18 @@ enum TextMeasure {
                 let next = index + 1 < end && characters[index + 1].font == font ? characters[index + 1].character : nil
                 return fonts[font]?.width(of: character, before: next) ?? 0
             }
+            let style = (start < paragraphs.count ? paragraphs[start] : paragraphs.last ?? nil) ?? Paragraph()
+            if start > 0 { height += style.spacingBefore }
             var first = start
-            for length in line.lengths(width: width) {
+            let widths = (first: style.width(in: width, isFirst: true), other: style.width(in: width, isFirst: false))
+            for length in line.lengths(firstWidth: widths.first, width: widths.other) {
                 // An empty line is as high as the text around it.
                 let used = length > 0 ? characters[first..<first + length] : characters[max(first - 1, 0)..<max(first, 0)]
                 let highest = (used.isEmpty ? runs.prefix(1).map(\.font) : used.map(\.font)).map(lineHeight).max() ?? 0
-                height += highest + (height > 0 ? spacing : 0)
+                height += style.lineHeight(highest) + (height > 0 ? style.lineSpacing : 0)
                 first += length
             }
+            if end < characters.count { height += style.spacing }
             start = end + 1
         }
         return height
@@ -62,11 +93,12 @@ enum TextMeasure {
         var widths: [Double]
 
         /// The number of characters in each line. Spaces at the end of one don't count for its width.
-        func lengths(width: Double) -> [Int] {
+        func lengths(firstWidth: Double, width otherWidth: Double) -> [Int] {
             guard !text.isEmpty else { return [0] }
             var lengths: [Int] = []
             var start = 0
             while start < text.count {
+                let width = start == 0 ? firstWidth : otherWidth
                 var (used, end) = (0.0, start)
                 var opportunity: Int?
                 while end < text.count {
@@ -96,7 +128,8 @@ enum TextMeasure {
         }
     }
 
-    /// The system font in a size and weight; also stands in for fonts that aren't known.
+    /// The system font in a size and weight, or one of the other fonts that were measured. The system font stands in
+    /// for the rest.
     private struct SystemFont {
         private let size: Double
         /// Where the weight is between regular (0) and semibold (1), or beyond.
@@ -105,6 +138,7 @@ enum TextMeasure {
         private let design: Double
         /// The space the size adds to every character.
         private let tracking: Double
+        private let other: SystemFontMetrics.OtherFont?
 
         private static let weights: [(suffix: String, weight: Double)] = [
             ("-Ultralight", -0.953), ("-Thin", -0.74), ("-Light", -0.347), ("-Medium", 0.591), ("-Semibold", 1), ("-Bold", 1.45),
@@ -123,11 +157,17 @@ enum TextMeasure {
             weight = Self.weights.first { font.name.hasSuffix($0.suffix) }?.weight ?? 0
             design = Self.interpolate(Self.designs, at: size)
             tracking = Self.interpolate(Self.trackings, at: size)
+            // The styles of a family have widths of their own, but are closer to it than to the system font.
+            other = SystemFontMetrics.otherFonts.first { font.name.hasPrefix($0.family) }
         }
 
         func width(of character: Character, before next: Character?) -> Double {
             guard let scalar = character.unicodeScalars.first?.value else { return 0 }
             let units: Double
+            if let other {
+                let known = other.widths.isEmpty ? nil : Self.indices[scalar].map { other.widths[$0] }
+                return Double(known ?? (character.isIdeograph ? 2048 : other.width)) / 2048 * size
+            }
             if let index = Self.indices[scalar] {
                 func width(_ small: [Int16], _ large: [Int16]) -> Double {
                     Double(small[index]) + Double(large[index] - small[index]) * design

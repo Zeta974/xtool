@@ -51,12 +51,19 @@ struct FontValue: Hashable {
 
     /// The `<font>` of a piece of styled text.
     init(textFont element: CoreDataModel.Element) throws {
-        guard let size = element.attributes["size"].flatMap(Double.init) else {
+        let metaFont = element.attributes["metaFont"]
+        guard let size = element.attributes["size"].flatMap(Double.init) ?? (metaFont == "message" ? 13 : nil) else {
             throw StoryboardError.unsupported("a font without a size")
         }
-        switch element.attributes["metaFont"] {
-        case "system": self = .system(size: size)
+        switch metaFont {
+        case "system", "message", "menu": self = .system(size: size)
         case "systemBold": self = .boldSystem(size: size)
+        case let name? where name.hasPrefix("system"):
+            let suffix = name.dropFirst("system".count)
+            guard let weight = Self.weights[suffix.prefix(1).lowercased() + suffix.dropFirst()] else {
+                throw StoryboardError.unsupported("the font \(name)")
+            }
+            self = .system(weight, size: size)
         case nil:
             guard let name = element.attributes["name"], let traits = SystemFonts.traits[name] else {
                 throw StoryboardError.unsupported("the font \(element.attributes["name"] ?? "none"), which isn't part of iOS")
@@ -93,6 +100,11 @@ struct FontValue: Hashable {
         self.traits = traits
         self.archivedSize = archivedSize
         self.nominalSize = nominalSize
+    }
+
+    private static func system(_ weight: (suffix: String, usage: String, traits: Int), size: Double) -> FontValue {
+        FontValue(kind: .system(usage: weight.usage), name: ".SFUI-\(weight.suffix)", pointSize: size, traits: weight.traits,
+                  archivedSize: size, nominalSize: size)
     }
 
     init(_ element: CoreDataModel.Element) throws {

@@ -163,11 +163,6 @@ final class ElementReader {
         return text
     }
 
-    /// Whether ibtool puts the text of a `<string>` element together from pieces, which makes it a mutable string.
-    func isInPieces(_ name: String) -> Bool {
-        element.attributes[name] == nil && element.child("string", key: name)?.text.utf8.count ?? 0 > 300
-    }
-
     func number(_ name: String) throws -> Double? {
         guard let text = string(name) else { return nil }
         guard let value = Double(text) else { throw invalid(name, text) }
