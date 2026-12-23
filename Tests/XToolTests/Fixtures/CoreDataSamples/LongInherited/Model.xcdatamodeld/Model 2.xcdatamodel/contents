@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="23605" systemVersion="24G84" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+<entity name="DocumentCollectionEntry" representedClassName="DocumentCollectionEntry" syncable="YES"><attribute name="lastModificationTimestamp" optional="YES" attributeType="Date"></attribute></entity>
+<entity name="SpecialDocumentCollectionEntry" representedClassName="SpecialDocumentCollectionEntry" syncable="YES" parentEntity="DocumentCollectionEntry"><attribute name="aSecondVeryLongAttributeName" optional="YES" attributeType="String"></attribute></entity>
+</model>

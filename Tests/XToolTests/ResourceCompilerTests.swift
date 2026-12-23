@@ -205,6 +205,22 @@ import Testing
     #expect(additions["CFBundleLocalizations"] as? [String] == ["de", "en"])
 }
 
+/// Entity classes set to "Current Product Module" are in the module of the model's target.
+@Test func resourceCompilerFindsTheModuleOfAModel() {
+    var product = Plan.Product(
+        type: .application, product: "My App", deploymentTarget: "17.0", bundleID: "com.example.Hello",
+        infoPlist: [:], resources: []
+    )
+    let app = URL(fileURLWithPath: "/tmp/My App.app")
+    let compiler = ResourceCompiler(product: product, warn: { _ in })
+    #expect(compiler.module(ofResourcesIn: app) == "My_App")
+    #expect(compiler.module(ofResourcesIn: app.appendingPathComponent("Root_Data-Store.bundle")) == "Data_Store")
+    product.modules = ["MyApp", "Data_Store"]
+    let planned = ResourceCompiler(product: product, warn: { _ in })
+    #expect(planned.module(ofResourcesIn: app) == "MyApp")
+    #expect(planned.module(ofResourcesIn: app.appendingPathComponent("My_Root_Data_Store.bundle")) == "Data_Store")
+}
+
 // MARK: - Helpers
 
 private final class WarningLog: @unchecked Sendable {

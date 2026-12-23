@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="23605" systemVersion="24G84" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+<entity name="DocumentCollectionEntry" representedClassName="DocumentCollectionEntry" syncable="YES"><attribute name="lastModificationTimestamp" optional="YES" attributeType="Integer 16"></attribute><attribute name="identifierOfTheDocument" optional="YES" attributeType="String"></attribute><fetchedProperty name="newerDocumentsInTheCollection" optional="YES"><fetchRequest name="fetchedPropertyFetchRequest" entity="DocumentCollectionEntry" predicateString="lastModificationTimestamp &gt; $FETCH_SOURCE.lastModificationTimestamp"/></fetchedProperty></entity>
+<fetchRequest name="RecentlyModifiedDocuments" entity="DocumentCollectionEntry" predicateString="lastModificationTimestamp == 12"></fetchRequest>
+<fetchRequest name="DocumentsWithTheIdentifier" entity="DocumentCollectionEntry" predicateString="identifierOfTheDocument == $identifierOfTheDocument"></fetchRequest>
+<configuration name="LocalConfigurationName"><memberEntity name="DocumentCollectionEntry"/></configuration>
+<configuration name="CloudConfigurationName"><memberEntity name="DocumentCollectionEntry"/></configuration>
+</model>
