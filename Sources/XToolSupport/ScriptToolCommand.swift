@@ -11,7 +11,7 @@ import Musl
 import Darwin
 #endif
 
-/// Stand-ins for macOS tools that Xcode build scripts use (`xcrun`, `PlistBuddy`). xtool
+/// Stand-ins for macOS tools that Xcode build scripts use (`xcrun`, `PlistBuddy`, `ditto`). xtool
 /// puts small wrappers named after them in the `PATH` of Run Script phases.
 struct ScriptToolCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -20,7 +20,7 @@ struct ScriptToolCommand: ParsableCommand {
         shouldDisplay: false
     )
 
-    @Argument(help: "The tool: xcrun or plistbuddy")
+    @Argument(help: "The tool: xcrun, plistbuddy or ditto")
     var tool: String
 
     @Argument(parsing: .captureForPassthrough)
@@ -44,8 +44,16 @@ struct ScriptToolCommand: ParsableCommand {
                 }
                 try Self.exec(tool, arguments: toolArguments)
             }
+        case "ditto":
+            let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            do {
+                try Ditto().run(arguments: arguments, directory: directory)
+            } catch {
+                FileHandle.standardError.write(Data("ditto: \(error)\n".utf8))
+                throw ExitCode(1)
+            }
         default:
-            throw ValidationError("Unknown tool '\(tool)'. Expected xcrun or plistbuddy.")
+            throw ValidationError("Unknown tool '\(tool)'. Expected xcrun, plistbuddy or ditto.")
         }
     }
 

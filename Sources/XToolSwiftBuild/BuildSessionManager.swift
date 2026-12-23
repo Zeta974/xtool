@@ -104,7 +104,11 @@ actor BuildSessionManager {
 
     /// Tools SwiftBuild needs at a physical path that xtool emulates (xtool 2.0's
     /// `SDKBuilder.toolsToEmulate`).
-    static let toolsToEmulate = ["strip", "bitcode_strip", "ld64.lld"]
+    static let toolsToEmulate = [
+        "strip", "bitcode_strip", "ld64.lld",
+        // for Run Script phases
+        "xcrun", "PlistBuddy", "lipo", "ditto", "codesign", "actool", "carthage", MacScript.runnerName,
+    ]
     #endif
 
     /// Must call this before deinit. Idempotent.
@@ -128,7 +132,11 @@ actor BuildSessionManager {
         try await session.sendPIF(SWBPropertyListItem(unsafePropertyList: propertyList))
 
         try await session.setSystemInfo(.default())
-        try await session.setUserInfo(.default)
+        // The engine reads the home directory from the user database, which on Android says
+        // /data for apps. Run Script phases get it as HOME.
+        try await session.setUserInfo(
+            .default.with(homeDirectory: FileManager.default.xtoolHomeDirectory.path)
+        )
         try await session.setUserPreferences(
             enableDebugActivityLogs: false,
             enableBuildDebugging: false,

@@ -113,8 +113,9 @@ public actor BuildCoordinator {
     #if !os(macOS)
     /// Turns off what needs tools that our toolset doesn't have.
     private var settingsWithoutMissingTools: [String: String] {
-        // tapi
+        // tapi, and macOS's sandbox-exec for Run Script phases
         var settings = [
+            "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
             "EAGER_LINKING": "NO",
             "GENERATE_TEXT_BASED_STUBS": "NO",
             "GENERATE_INTERMEDIATE_TEXT_BASED_STUBS": "NO",
