@@ -47,7 +47,20 @@ struct LinkerTool: EmulatedTool {
             arguments.append("-adhoc_codesign")
         }
 
-        return try await Subprocess.run(
+        let merged = Self.mergedObjects(in: arguments, workingDirectory: workingDirectory)
+        var linkMap: URL?
+        if !merged.isEmpty {
+            if let index = arguments.lastIndex(of: "-map"), index + 1 < arguments.endIndex {
+                linkMap = Self.url(arguments[index + 1], workingDirectory)
+            } else {
+                try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+                let url = temporary.appendingPathComponent("link.map")
+                arguments += ["-map", url.path]
+                linkMap = url
+            }
+        }
+
+        let result = try await Subprocess.run(
             .path(FilePath(linker.path)),
             arguments: Arguments(executablePathOverride: "ld64.lld", remainingValues: arguments),
             environment: Environment(environment),
@@ -56,6 +69,42 @@ struct LinkerTool: EmulatedTool {
             error: .data(limit: .max),
         )
         .emulatedToolResult
+        if let linkMap, case .result(.exit(0), _, _) = result, let output = Self.output(of: arguments) {
+            try Self.restoreDebugMap(of: merged, linkMap: linkMap, in: Self.url(output.relativePath, workingDirectory))
+        }
+        return result
+    }
+
+    /// The inputs made with `ld -r` (Swift packages), whose debug maps lld would drop.
+    static func mergedObjects(in arguments: [String], workingDirectory: String?) -> [String: MergedDebugMap] {
+        guard !arguments.contains("-r") else { return [:] }
+        var paths = arguments.filter { $0.hasSuffix(".o") }
+        for index in arguments.indices.dropLast() where arguments[index] == "-filelist" {
+            let list = try? String(contentsOf: url(arguments[index + 1], workingDirectory), encoding: .utf8)
+            paths += list?.split(whereSeparator: \.isNewline).map(String.init) ?? []
+        }
+        var objects: [String: MergedDebugMap] = [:]
+        for path in paths {
+            guard let data = try? Data(contentsOf: url(path, workingDirectory), options: .mappedIfSafe) else { continue }
+            objects[path] = MergedDebugMap(object: data)
+        }
+        return objects
+    }
+
+    private static func restoreDebugMap(of objects: [String: MergedDebugMap], linkMap: URL, in output: URL) throws {
+        let map = LinkMap(try Data(contentsOf: linkMap), wanted: Set(objects.keys))
+        guard let binary = MergedDebugMap.restore(in: try Data(contentsOf: output), linkMap: map, objects: objects)
+        else { return }
+        // overwrites in place, which keeps the file executable
+        let handle = try FileHandle(forWritingTo: output)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: binary)
+    }
+
+    private static func url(_ path: String, _ workingDirectory: String?) -> URL {
+        guard !path.hasPrefix("/"), let workingDirectory else { return URL(fileURLWithPath: path) }
+        return URL(fileURLWithPath: workingDirectory, isDirectory: true).appendingPathComponent(path)
     }
 
     /// `-alias <entry point> ___debug_main_executable_dylib_entry_point` when the entry point

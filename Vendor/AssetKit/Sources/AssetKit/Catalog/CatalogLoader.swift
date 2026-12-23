@@ -7,6 +7,7 @@ struct LoadedCatalog: Sendable {
     var dataSets: [LoadedDataSet] = []
     var symbolSets: [LoadedSymbolSet] = []
     var appIcon: LoadedAppIcon?
+    var alternateAppIcons: [LoadedAppIcon] = []
 }
 
 struct LoadedImageSet: Sendable {
@@ -36,9 +37,12 @@ struct LoadedAppIcon: Sendable {
 struct CatalogLoader: Sendable {
     /// The devices to keep image and color entries for. Empty keeps them all.
     var targetDevices: Set<TargetDevice>
+    /// The app icon sets to load.
+    var appIcons: AppIconSelection
 
-    init(targetDevices: Set<TargetDevice> = []) {
+    init(targetDevices: Set<TargetDevice> = [], appIcons: AppIconSelection = AppIconSelection()) {
         self.targetDevices = targetDevices
+        self.appIcons = appIcons
     }
 
     func load(catalog url: URL) async throws -> LoadedCatalog {
@@ -89,9 +93,10 @@ struct CatalogLoader: Sendable {
             }
         }
 
-        guard appIcons.count <= 1 else {
+        guard appIcons.count <= 1 || self.appIcons.primary != nil else {
             throw XCAssetCompilerError.multipleAppIconSets(appIcons.map(\.name))
         }
+        let primary = appIcons.first { self.appIcons.primary == nil || $0.name == self.appIcons.primary }
 
         return LoadedCatalog(
             url: url,
@@ -99,7 +104,9 @@ struct CatalogLoader: Sendable {
             colorSets: colorSets,
             dataSets: dataSets,
             symbolSets: symbolSets,
-            appIcon: appIcons.first
+            appIcon: primary,
+            alternateAppIcons: appIcons.filter { $0.name != primary?.name && self.appIcons.isAlternate($0.name) }
+                .sorted { $0.name < $1.name }
         )
     }
 

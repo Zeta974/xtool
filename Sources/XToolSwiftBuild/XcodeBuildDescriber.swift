@@ -66,7 +66,7 @@ struct XcodeBuildDescriber {
         #if !os(macOS)
         let searchPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
         pif.workspace.projects = try pif.workspace.projects.map {
-            try $0.withoutRelocatableLinkage().withAdaptedScripts(searchPath: searchPath)
+            try $0.withAdaptedScripts(searchPath: searchPath)
         }
         #endif
         let projectIndex = try pif.workspace.projects.indices.first

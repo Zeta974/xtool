@@ -1,3 +1,4 @@
+import AssetKit
 import Foundation
 import XUtils
 
@@ -26,6 +27,8 @@ public struct Plan: Sendable {
         public var infoPlist: [String: any Sendable]
         public var resources: [Resource]
         public var iconPath: String?
+        /// The app icon sets to compile from the asset catalogs, for an app without `iconPath`.
+        package var appIcons = AppIconSelection()
         public var entitlementsPath: String?
         /// SwiftPM resource bundles of the product's own targets (not its dependencies).
         /// Like resources of an Xcode app target, their asset and string catalogs are also

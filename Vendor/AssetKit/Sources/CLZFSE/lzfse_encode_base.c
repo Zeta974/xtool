@@ -649,8 +649,8 @@ int lzfse_encode_base(lzfse_encoder_state *s) {
 
   memset(&newH, 0x00, sizeof(newH));
 
-  // 8 byte padding at end of buffer
-  s->src_encode_end = s->src_end - 8;
+  // 8 byte padding at end of buffer, or more before the end of a window
+  s->src_encode_end = s->src_end - s->src_margin;
   for (; s->src_encode_i < s->src_encode_end; s->src_encode_i++) {
     lzfse_offset pos = s->src_encode_i; // pos >= 0
 

@@ -25,6 +25,7 @@ enum AppearanceKeys {
         3: "UIAppearanceHighContrastDark",
         4: "UIAppearanceLight",
         5: "UIAppearanceHighContrastLight",
+        10: "ISAppearanceTintable",
     ]
 
     static func entries(used: Set<UInt16>) -> [BOMTree.Entry] {

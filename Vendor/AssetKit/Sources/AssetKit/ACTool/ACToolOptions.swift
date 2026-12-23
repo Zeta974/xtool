@@ -40,6 +40,33 @@ struct ACToolOptions: ParsableCommand {
     @Option(help: ArgumentHelp("The .appiconset to compile as the app icon.", valueName: "name"))
     var appIcon: String?
 
+    @Option(help: ArgumentHelp(
+        "An .appiconset to compile as an alternate app icon. Repeat for each icon.",
+        valueName: "name"
+    ))
+    var alternateAppIcon: [String] = []
+
+    @Flag(help: "Compile every other .appiconset as an alternate app icon.")
+    var includeAllAppIcons = false
+
+    @Option(help: ArgumentHelp(
+        "Which app icons to write as loose PNGs too (default, none or all).",
+        valueName: "behavior"
+    ))
+    var standaloneIconBehavior: String?
+
+    /// The app icons to compile, or nil for none.
+    var appIcons: AppIconSelection? {
+        appIcon.map {
+            AppIconSelection(
+                primary: $0,
+                alternates: alternateAppIcon,
+                includesAll: includeAllAppIcons,
+                standaloneIcons: standaloneIconBehavior.flatMap(AppIconSelection.StandaloneIcons.init) ?? .default
+            )
+        }
+    }
+
     @Option(help: ArgumentHelp("The color set to record as NSAccentColorName.", valueName: "name"))
     var accentColor: String?
 
@@ -80,17 +107,14 @@ struct ACToolOptions: ParsableCommand {
 
     @Flag(help: .hidden) var notices = false
     @Flag(help: .hidden) var warnings = false
-    @Flag(help: .hidden) var includeAllAppIcons = false
     @Flag(help: .hidden) var skipAppStoreDeployment = false
     @Flag(help: .hidden) var compressPngs = false
     @Flag(help: .hidden) var includeStickerContent = false
 
-    @Option(help: .hidden) var alternateAppIcon: [String] = []
     @Option(help: .hidden) var includeLanguage: [String] = []
     @Option(help: .hidden) var launchImage: String?
     @Option(help: .hidden) var uiFrameworkFamily: String?
     @Option(help: .hidden) var enableOnDemandResources: String?
-    @Option(help: .hidden) var standaloneIconBehavior: String?
     @Option(help: .hidden) var stickersIconRole: String?
     @Option(help: .hidden) var stickerPackIdentifierPrefix: String?
     @Option(help: .hidden) var stickerPackStringsFile: [String] = []

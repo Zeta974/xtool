@@ -32,6 +32,9 @@ public struct PackSchemaBase: Codable, Sendable {
     /// defaults: `-ffast-math`, plus `-gline-tables-only -frecord-sources` in Debug.
     public var metalFlags: [String]?
 
+    /// The app icon sets of the asset catalogs to use. By default the one called "AppIcon".
+    public var appIcons: AppIcons?
+
     /// Skip auto-creating the LSP support file if it's missing.
     public var skipLSP: Bool?
 
@@ -46,6 +49,18 @@ public struct PackSchemaBase: Codable, Sendable {
 
     /// The iOS SDK version to record in the app (e.g. "26.2") instead of the installed SDK's.
     public var sdkVersion: String?
+
+    /// Xcode's ASSETCATALOG_COMPILER_* settings for app icons.
+    public struct AppIcons: Codable, Sendable {
+        /// The app's icon.
+        public var primary: String?
+        /// The icons the app can switch to with `setAlternateIconName`.
+        public var alternates: [String]?
+        /// Whether every other app icon set is an alternate icon.
+        public var includeAll: Bool?
+        /// Which icons are also written as PNGs: "default", "none" or "all".
+        public var standalone: String?
+    }
 
     public struct Extension: Codable, Sendable {
         public var product: String

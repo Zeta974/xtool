@@ -30,9 +30,15 @@ size_t lzfse_encode_scratch_size() {
   return (s1 > s2) ? s1 : s2; // max(lzfse,lzvn)
 }
 
-size_t lzfse_encode_buffer_with_scratch(uint8_t *__restrict dst_buffer, 
+//  xtool: the windows Apple's libcompression goes through a stream in.
+#define STREAM_WINDOW 786432
+#define STREAM_STEP 524288
+#define STREAM_MARGIN 400
+
+static size_t encode_buffer_with_scratch(uint8_t *__restrict dst_buffer, 
                        size_t dst_size, const uint8_t *__restrict src_buffer,
-                       size_t src_size, void *__restrict scratch_buffer) {
+                       size_t src_size, void *__restrict scratch_buffer,
+                       int streamed) {
   const size_t original_size = src_size;
 
   // If input is really really small, go directly to uncompressed buffer
@@ -78,6 +84,7 @@ size_t lzfse_encode_buffer_with_scratch(uint8_t *__restrict dst_buffer,
     state->dst_end = &dst_buffer[dst_size];
     state->src = src_buffer;
     state->src_encode_i = 0;
+    state->src_margin = 8;
 
     if (src_size >= 0xffffffffU) {
       //  lzfse only uses 32 bits for offsets internally, so if the input
@@ -108,8 +115,21 @@ size_t lzfse_encode_buffer_with_scratch(uint8_t *__restrict dst_buffer,
     }
     //  If the source buffer is small enough to use 32-bit offsets, we simply
     //  encode the whole thing in a single chunk.
-    else
+    else {
+      if (streamed) {
+        //  A match found in a window doesn't go past its end. The next one starts
+        //  before that, so only very long matches are cut.
+        state->src_margin = STREAM_MARGIN;
+        for (size_t end = STREAM_WINDOW; end < src_size;
+             end += STREAM_STEP - STREAM_MARGIN) {
+          state->src_end = (lzfse_offset)end;
+          if (lzfse_encode_base(state) != LZFSE_STATUS_OK)
+            goto try_uncompressed;
+        }
+        state->src_margin = 8;
+      }
       state->src_end = (lzfse_offset)src_size;
+    }
     //  This is either the trailing chunk (if the source file is huge), or
     //  the whole source file.
     if (lzfse_encode_base(state) != LZFSE_STATUS_OK)
@@ -140,9 +160,10 @@ try_uncompressed:
   return 0;
 }
 
-size_t lzfse_encode_buffer(uint8_t *__restrict dst_buffer, size_t dst_size,
-                           const uint8_t *__restrict src_buffer,
-                           size_t src_size, void *__restrict scratch_buffer) {
+static size_t encode_buffer(uint8_t *__restrict dst_buffer, size_t dst_size,
+                            const uint8_t *__restrict src_buffer,
+                            size_t src_size, void *__restrict scratch_buffer,
+                            int streamed) {
   int has_malloc = 0;
   size_t ret = 0;
 
@@ -154,10 +175,26 @@ size_t lzfse_encode_buffer(uint8_t *__restrict dst_buffer, size_t dst_size,
   }
   if (scratch_buffer == NULL)
     return 0;
-  ret = lzfse_encode_buffer_with_scratch(dst_buffer, 
+  ret = encode_buffer_with_scratch(dst_buffer, 
                         dst_size, src_buffer, 
-                        src_size, scratch_buffer);
+                        src_size, scratch_buffer, streamed);
   if (has_malloc)
     free(scratch_buffer);
   return ret;
-} 
+}
+
+size_t lzfse_encode_buffer(uint8_t *__restrict dst_buffer, size_t dst_size,
+                           const uint8_t *__restrict src_buffer,
+                           size_t src_size, void *__restrict scratch_buffer) {
+  return encode_buffer(dst_buffer, dst_size, src_buffer, src_size,
+                       scratch_buffer, 0);
+}
+
+size_t lzfse_encode_buffer_streamed(uint8_t *__restrict dst_buffer,
+                                    size_t dst_size,
+                                    const uint8_t *__restrict src_buffer,
+                                    size_t src_size,
+                                    void *__restrict scratch_buffer) {
+  return encode_buffer(dst_buffer, dst_size, src_buffer, src_size,
+                       scratch_buffer, 1);
+}

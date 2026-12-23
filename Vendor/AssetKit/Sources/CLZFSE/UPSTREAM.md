@@ -7,7 +7,7 @@ Licensed under BSD 3-Clause; see `LICENSE` in this directory.
 
 ## Files
 
-Verbatim copies of upstream `src/*` minus `lzfse_main.c` (the CLI driver):
+Copies of upstream `src/*` minus `lzfse_main.c` (the CLI driver):
 
 - `include/lzfse.h` (the public header; moved into `include/` so SwiftPM treats
   it as the public umbrella header for the `CLZFSE` module)
@@ -18,6 +18,11 @@ Verbatim copies of upstream `src/*` minus `lzfse_main.c` (the CLI driver):
 - `lzfse_internal.h`, `lzfse_tunables.h`
 - `lzvn_decode_base.c`, `lzvn_decode_base.h`
 - `lzvn_encode_base.c`, `lzvn_encode_base.h`
+
+Local change (xtool): `lzfse_encode_buffer_streamed` (`lzfse_encode.c`, `src_margin` in
+`lzfse_internal.h` and `lzfse_encode_base.c`), which CoreUI's app icon bitmaps need to come
+out with Xcode's bytes. The window sizes were worked out from Xcode 26.6's IconVariantsProbe
+and AppIconProbe icons: all 30 large pieces match. `lzfse_encode_buffer` is unchanged.
 
 ## Why vendored
 

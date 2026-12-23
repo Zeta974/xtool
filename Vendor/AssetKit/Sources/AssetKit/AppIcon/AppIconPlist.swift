@@ -11,6 +11,8 @@ struct AppIconPlistResult: Sendable {
     var multiSizes: [MultiSizedBody.Size] = []
     /// For a single-size icon: the devices it is compiled for, each with its own copy in the car.
     var multiSizeIdioms: [Idiom] = []
+    /// Dark or tinted versions that had to be left out.
+    var warnings: [String] = []
 }
 
 struct IconFile: Sendable, Hashable {
@@ -23,13 +25,21 @@ struct IconFile: Sendable, Hashable {
     var outputName: String
     /// The key's icon index, when not the one of `pointSize`.
     var iconIndex: UInt16?
+    /// The key's appearance: 0, or the one of a dark or tinted version.
+    var appearance: UInt16 = 0
 }
 
 enum AppIconPlistEmitter {
     /// `targetDevices` is actool's `--target-device`; empty means iPhone and iPad.
-    static func emit(_ appIcon: LoadedAppIcon, targetDevices: Set<TargetDevice> = []) throws -> AppIconPlistResult {
+    static func emit(
+        _ appIcon: LoadedAppIcon,
+        targetDevices: Set<TargetDevice> = [],
+        standaloneIcons: AppIconSelection.StandaloneIcons = .default
+    ) throws -> AppIconPlistResult {
         if let master = try singleSizeMaster(of: appIcon) {
-            return try singleSize(appIcon, master: master, targetDevices: targetDevices)
+            return try singleSize(
+                appIcon, master: master, targetDevices: targetDevices, standaloneIcons: standaloneIcons
+            )
         }
         var iphoneFiles: [String] = []
         var ipadFiles: [String] = []
@@ -93,6 +103,20 @@ enum AppIconPlistEmitter {
         )
     }
 
+    /// Adds the alternate icons to `additions`, as actool lists them: by name only, their
+    /// images are read from the car.
+    static func addAlternates(_ names: [String], to additions: inout [String: any Sendable]) {
+        guard !names.isEmpty else { return }
+        let alternates = Dictionary(uniqueKeysWithValues: names.map { name in
+            (name, ["CFBundleIconName": name] as [String: any Sendable])
+        })
+        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+            var icons = additions[key] as? [String: any Sendable] ?? [:]
+            icons["CFBundleAlternateIcons"] = alternates
+            additions[key] = icons
+        }
+    }
+
     /// The master of a single-size icon: the only default-appearance entry is
     /// one universal 1024x1024 image.
     private static func singleSizeMaster(of appIcon: LoadedAppIcon) throws -> (filename: String, image: PNGResizer.Bitmap)? {
@@ -111,10 +135,13 @@ enum AppIconPlistEmitter {
     /// for each target device the master alone in the car (scale 1, icon index 1) plus a
     /// multi-sized image rendition listing it, two loose PNGs (60pt @2x for iPhone, 76pt
     /// @2x for iPad, even in an iPhone-only app) and no top-level icon keys in Info.plist.
+    /// Dark and tinted versions (Xcode 26.6 IconVariantsProbe) are more images in the car,
+    /// whatever the deployment target; the multi-sized rendition doesn't mention them.
     private static func singleSize(
         _ appIcon: LoadedAppIcon,
         master: (filename: String, image: PNGResizer.Bitmap),
-        targetDevices: Set<TargetDevice>
+        targetDevices: Set<TargetDevice>,
+        standaloneIcons: AppIconSelection.StandaloneIcons
     ) throws -> AppIconPlistResult {
         let decoded = master.image
         guard decoded.width == 1024, decoded.height == 1024 else {
@@ -129,39 +156,83 @@ enum AppIconPlistEmitter {
         let idioms = [Idiom.iphone, .ipad].filter { idiom in
             targetDevices.isEmpty || targetDevices.contains { $0.rawValue == idiom.rawValue }
         }
-        let icons = idioms.map { idiom in
-            IconFile(
-                idiom: idiom, pointSize: 1024, scale: 1, sourceName: master.filename,
-                image: decoded, outputName: name, iconIndex: 1
-            )
+        let (variants, warnings) = singleSizeVariants(of: appIcon)
+        let images = [(appearance: AppearanceKeys.any, filename: master.filename, image: decoded)] + variants
+        let icons = idioms.flatMap { idiom in
+            images.map { image in
+                IconFile(
+                    idiom: idiom, pointSize: 1024, scale: 1, sourceName: image.filename,
+                    image: image.image, outputName: name, iconIndex: 1, appearance: image.appearance
+                )
+            }
         }
         func scaled(_ pixels: Int) -> Data {
             AppleIconPNG.encode(PNGResizer.resize(decoded, width: pixels, height: pixels))
         }
-        let loose = [
+        let loose = standaloneIcons == .none ? [] : [
             LooseFile(name: "\(name)60x60@2x.png", data: scaled(120)),
             LooseFile(name: "\(name)76x76@2x~ipad.png", data: scaled(152)),
         ]
-        var padIcon: [String: any Sendable] = ["CFBundleIconFiles": ["\(name)60x60", "\(name)76x76"]]
+        var store: [LooseFile] = []
+        var phoneIcon: [String: any Sendable] = ["CFBundleIconName": name]
+        var padIcon: [String: any Sendable] = [:]
+        switch standaloneIcons {
+        case .default:
+            phoneIcon["CFBundleIconFiles"] = ["\(name)60x60"]
+            padIcon["CFBundleIconFiles"] = ["\(name)60x60", "\(name)76x76"]
+        case .none:
+            break
+        case .all:
+            store = [LooseFile(name: "\(name)1024x1024.png", data: AppleIconPNG.encode(decoded))]
+            phoneIcon["CFBundleIconFiles"] = ["\(name)1024x1024", "\(name)60x60"]
+            padIcon["CFBundleIconFiles"] = ["\(name)1024x1024", "\(name)76x76"]
+        }
         // Only an app that runs on iPad gets the icon's name here.
         if idioms.contains(.ipad) { padIcon["CFBundleIconName"] = name }
         let additions: [String: any Sendable] = [
-            "CFBundleIcons": [
-                "CFBundlePrimaryIcon": [
-                    "CFBundleIconFiles": ["\(name)60x60"],
-                    "CFBundleIconName": name,
-                ] as [String: any Sendable],
-            ] as [String: any Sendable],
+            "CFBundleIcons": ["CFBundlePrimaryIcon": phoneIcon] as [String: any Sendable],
             "CFBundleIcons~ipad": ["CFBundlePrimaryIcon": padIcon] as [String: any Sendable],
         ]
         return AppIconPlistResult(
             infoPlistAdditions: additions,
             iconName: name,
             iconFiles: icons,
-            looseFiles: loose,
+            looseFiles: store + loose,
             multiSizes: [.init(width: 1024, height: 1024, index: 1)],
-            multiSizeIdioms: idioms
+            multiSizeIdioms: idioms,
+            warnings: warnings
         )
+    }
+
+    /// The dark and tinted versions of a single-size icon. One that can't be used is left
+    /// out with a warning: the app still has its default icon.
+    private static func singleSizeVariants(
+        of appIcon: LoadedAppIcon
+    ) -> (variants: [(appearance: UInt16, filename: String, image: PNGResizer.Bitmap)], warnings: [String]) {
+        var variants: [(appearance: UInt16, filename: String, image: PNGResizer.Bitmap)] = []
+        var warnings: [String] = []
+        for image in appIcon.contents.images where image.isSingleSizeMaster {
+            let appearance = Appearance.keyValue(image.appearances)
+            guard appearance != AppearanceKeys.any, let filename = image.filename, !filename.isEmpty,
+                  image.platform == nil || image.platform == "ios",
+                  !variants.contains(where: { $0.appearance == appearance }) else { continue }
+            do {
+                let source = try Data(contentsOf: appIcon.directory.appendingPathComponent(filename))
+                let decoded = try decode(source, filename: filename, appIcon: appIcon)
+                guard decoded.width == 1024, decoded.height == 1024 else {
+                    throw XCAssetCompilerError.appIconSourceSizeMismatch(
+                        asset: appIcon.name,
+                        filename: filename,
+                        expected: "1024x1024",
+                        actual: "\(decoded.width)x\(decoded.height)"
+                    )
+                }
+                variants.append((appearance, filename, decoded))
+            } catch {
+                warnings.append("skipping '\(filename)' of app icon '\(appIcon.name)': \(error)")
+            }
+        }
+        return (variants, warnings)
     }
 
     private static func decode(_ data: Data, filename: String, appIcon: LoadedAppIcon) throws -> PNGResizer.Bitmap {
@@ -187,7 +258,7 @@ enum AppIconPlistEmitter {
             if let platform = image.platform, platform != "ios" {
                 throw XCAssetCompilerError.unsupportedAppIconPlatform(asset: appIcon.name, platform: platform)
             }
-            // Dark and tinted variants (iOS 18) are not compiled yet; the default icon is used for every appearance.
+            // Only single-size icons can have dark and tinted versions.
             if !(image.appearances ?? []).isEmpty { continue }
 
             guard let filename = image.filename, !filename.isEmpty else {

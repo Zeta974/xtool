@@ -3,7 +3,7 @@ import Testing
 @testable import AssetKit
 
 /// The fixtures are bitmaps from Xcode 26.6's Assets.car files for the ColorProbe and
-/// AssetKindsProbe apps, with their decoded pixels.
+/// AssetKindsProbe apps and of IconVariantsProbe's flat images, with their decoded pixels.
 @Suite("deepmap2 image compression")
 struct Deepmap2Tests {
     struct Reference: Sendable, CustomTestStringConvertible {
@@ -19,6 +19,8 @@ struct Deepmap2Tests {
         Reference(name: "transformed-wide", width: 70, height: 70, layout: .wideColor),
         Reference(name: "lossless-gray", width: 70, height: 36, layout: .grayAlpha),
         Reference(name: "palette", width: 40, height: 56, layout: .color),
+        Reference(name: "palette-16", width: 300, height: 300, layout: .color),
+        Reference(name: "palette-clear", width: 300, height: 300, layout: .color),
     ])
     func matchesXcode(_ reference: Reference) throws {
         func fixture(_ suffix: String) throws -> [UInt8] {
