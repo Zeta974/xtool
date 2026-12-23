@@ -6,9 +6,12 @@
 #   large-*  how images over 4 MB are cut
 #   ties-*   the order of palette colors whose bytes have the same xor
 #   again-*  whether actool gives the same file twice
+#   group-*  how images are divided over several atlases
+#   mixed-*  which images share an atlas
+#   value-*  the numbers of more key values, and the compression types
 # The workflow leaves *.car and *.png out of extra.zip, so results are renamed to *.compiled.
 # Usage: xcode-extra.py <CatalogKeysProbe folder> <output folder>
-import concurrent.futures, itertools, json, os, random, string, struct, subprocess, sys, zlib
+import concurrent.futures, itertools, json, math, os, random, string, struct, subprocess, sys, zlib
 
 out = os.path.abspath(sys.argv[2])
 os.makedirs(out, exist_ok=True)
@@ -203,6 +206,65 @@ for count in (3, 6, 12, 20, 32, 64, 128, 250):
     root = os.path.join(out, f'ties-{count}.xcassets')
     png(os.path.join(root, 'T.imageset', 't.png'), 256, 256, lambda x, y: colors[(x // 5 + y // 3 * 7) % count])
     catalog(f'ties-{count}', {'T.imageset': {"images": [{"idiom": "universal", "filename": "t.png"}]}})
+
+# How images are divided over several atlases: random shapes, the same shape many times, and long
+# ones.
+def shapes(count, low, high, thin=False):
+    side = lambda: round(math.exp(pick.uniform(math.log(low), math.log(high))))
+    return [(side(), max(1, side() // 8) if thin else side()) for _ in range(count)]
+
+
+groups = {f'random-{high}-{number}': shapes(60, low, high) for low, high in ((3, 30), (3, 60), (10, 60), (30, 60), (5, 90),
+                                                                         (30, 120), (60, 130)) for number in range(3)}
+groups |= {f'thin-{number}': shapes(60, 8, 200, thin=True) for number in range(3)}
+groups |= {f'same-{w}x{h}': [(w, h)] * count for w, h, count in (
+    (10, 10, 400), (16, 16, 160), (20, 20, 100), (31, 31, 50), (32, 32, 50), (33, 33, 50), (45, 45, 30), (64, 64, 20),
+    (90, 90, 8), (96, 96, 8), (100, 20, 30), (20, 100, 30), (12, 80, 40))}
+groups |= {f'pair-{w}x{h}': [(w, h), (12, 10)] for w, h in (
+    (131, 131), (133, 133), (134, 134), (135, 135), (136, 136), (200, 90), (300, 20), (20, 300), (1000, 5), (600, 30),
+    (18000, 1), (3, 3), (1, 1))}
+for name, sizes in groups.items():
+    catalog('group-' + name, {f'S{w}x{h}n{n}.imageset': images({}, pixels=(w, h)) for n, (w, h) in enumerate(sizes)})
+
+# Which images share an atlas
+kinds = {'plain': {}, 'dark': DARK, 'pad': {"idiom": "ipad"}, 'phone': {"idiom": "iphone"}, 'french': {"locale": "fr"},
+         'left': {"language-direction": "left-to-right"}, 'wide': {"display-gamut": "display-P3"},
+         'compact': {"width-class": "compact"}, 'memory': {"memory": "4GB"},
+         'inset': {"alignment-insets": {"top": 1, "left": 2, "bottom": 3, "right": 4}}}
+catalog('mixed-kinds', {f'{kind.title()}{n}.imageset': images(keys, pixels=(20 + n, 24)) for kind, keys in kinds.items()
+                        for n in range(3)})
+catalog('mixed-render', {f'{mode.title()}{n}.imageset': {**images({}, pixels=(20 + n, 24)),
+                                                       "properties": {"template-rendering-intent": mode}}
+                         for mode in ('template', 'original') for n in range(3)})
+samples = {'opaque': (4, lambda x, y: (x * 9 & 255, y * 7 & 255, 40, 255)), 'alpha': (4, lambda x, y: (x * 9 & 255, y * 7 & 255, 40, 200)),
+           'clear': (4, lambda x, y: (0, 0, 0, 0)), 'edge': (4, lambda x, y: (200, 9, 9, 255 * (3 < x < 15 and 5 < y < 12))),
+           'gray': (1, lambda x, y: (x * 9 & 255,)), 'grayalpha': (2, lambda x, y: (x * 9 & 255, 128)),
+           'grayrgb': (3, lambda x, y: (x * 9 & 255,) * 3), 'flat': (3, lambda x, y: (10, 90, 200))}
+for sort in (*samples, 'all'):
+    root = os.path.join(out, f'mixed-{sort}.xcassets')
+    chosen = samples if sort == 'all' else {sort: samples[sort]}
+    for kind, (channels, pixel) in chosen.items():
+        for n in range(3):
+            png(os.path.join(root, f'{kind.title()}{n}.imageset', 'i.png'), 20 + n, 24, pixel, channels)
+    catalog(f'mixed-{sort}', {f'{kind.title()}{n}.imageset': {"images": [{"idiom": "universal", "filename": "i.png"}]}
+                              for kind in chosen for n in range(3)})
+
+# The numbers of more key values
+values = {'memory': ('2GB', '3GB', '8GB', '12GB', '16GB'),
+          'graphics-feature-set': ('metal1v2', 'metal2v2', 'metal2v3', 'metal2v4', 'metal4v1', 'metal5v1',
+                                   *(f'apple{n}' for n in range(1, 11)))}
+for key, choices in values.items():
+    for value in choices:
+        catalog(f'value-{key}-{value}', {'I.imageset': images({}, {key: value})})
+for idiom, subtype, scale in (('iphone', 'retina4', '2x'), ('iphone', 'retina4_7', '2x'), ('iphone', 'retina5_5', '3x'),
+                              ('iphone', '667h', '2x'), ('iphone', '736h', '3x'), ('iphone', '2436h', '3x'),
+                              ('iphone', '2688h', '3x'), ('iphone', '1792h', '2x')):
+    keys = {"idiom": idiom, "scale": scale}
+    catalog(f'value-subtype-{subtype}', {'I.imageset': images(keys, {**keys, "subtype": subtype})})
+catalog('value-direction-rtl', {'I.imageset': images({"language-direction": "right-to-left"})})
+for kind in ('automatic', 'lossless', 'lossy', 'gpu-optimized-best', 'gpu-optimized-smallest'):
+    catalog(f'value-compression-{kind}', {f'I{n}.imageset': {**images({}, pixels=(n, n)), "properties": {"compression-type": kind}}
+                                          for n in (20, 21, 200)})
 
 for number in (1, 2):
     catalog(f'again-{number}', {f'Asset{n}.colorset': PLAIN for n in range(60)})
