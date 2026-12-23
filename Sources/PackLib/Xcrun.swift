@@ -37,10 +37,12 @@ public struct Xcrun: Sendable {
     }
 
     static func developerDirectory(environment: [String: String]) -> URL? {
-        if let path = environment["DEVELOPER_DIR"], !path.isEmpty {
-            return URL(fileURLWithPath: path)
+        let configured = environment["DEVELOPER_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        // SwiftBuild sets it to the Swift toolchain's folder off macOS, which has no SDKs.
+        if let configured, configured.appendingPathComponent("Platforms").dirExists {
+            return configured
         }
-        return (try? DarwinSDK.current()).map { $0.bundle.appendingPathComponent("Developer") }
+        return (try? DarwinSDK.current())?.developerDirectory ?? configured
     }
 
     static let platforms: [String: String] = [

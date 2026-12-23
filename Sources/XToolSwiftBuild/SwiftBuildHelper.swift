@@ -168,6 +168,11 @@ private struct HelperEmulateToolCommand: AsyncParsableCommand {
     var arguments: [String] = []
 
     func run() async throws {
+        #if !os(macOS)
+        if let command = try ScriptTools.command(tool: toolName, arguments: arguments) {
+            try ScriptTools.become(command)
+        }
+        #endif
         try await d.emulatedTools.runAsCommand(toolName: toolName, arguments: arguments)
     }
 }

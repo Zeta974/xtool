@@ -111,6 +111,7 @@ public actor BuildCoordinator {
         return FileManager.default.fileExists(atPath: new) ? new : "\(bundle)/OpenAppleMacrosPlugins"
     }
 
+    // swiftlint:disable:next function_body_length
     func makeBuildRequest() -> SWBBuildRequest {
         // buildTargetInfo validates the triple's structure. Like SwiftPM's archName,
         // preserve the architecture spelling from its first component.
@@ -191,6 +192,8 @@ public actor BuildCoordinator {
 
         #if !os(macOS)
         let bundle = sessionManager.darwinSDK.bundle.path
+        // Run Script phases would run in macOS's sandbox-exec, which doesn't exist here.
+        overrides["ENABLE_USER_SCRIPT_SANDBOXING"] = "NO"
         // Our toolset doesn't yet include the tapi tool
         overrides["EAGER_LINKING"] = "NO"
         overrides["GENERATE_TEXT_BASED_STUBS"] = "NO"
