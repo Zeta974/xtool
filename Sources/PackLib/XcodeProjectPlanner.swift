@@ -91,6 +91,12 @@ public struct XcodeProjectPlanner: Sendable {
     }
 
     public func generate(appTarget app: XcodeBuildGraph.Target) throws -> Result {
+        try GeneratedFiles.regenerate(["Sources", "Support", "Package.swift"], in: outputDirectory) {
+            try writePackage(appTarget: app)
+        }
+    }
+
+    private func writePackage(appTarget app: XcodeBuildGraph.Target) throws -> Result {
         for warning in graph.warnings { warn(warning) }
 
         // The app, the extensions it embeds and the frameworks/libraries they all use.
@@ -129,9 +135,6 @@ public struct XcodeProjectPlanner: Sendable {
 
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-        for generated in ["Sources", "Support", "Package.swift"] {
-            try? fileManager.removeItem(at: outputDirectory.appendingPathComponent(generated))
-        }
         try fileManager.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
 
         // Files that scripts before Compile Sources generate may not exist yet.

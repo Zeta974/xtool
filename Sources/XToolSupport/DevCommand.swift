@@ -247,7 +247,7 @@ struct PackOperation {
             buildSettings: buildSettings,
             schema: schema
         )
-        let plan = try await planner.createPlan()
+        let plan = try await StepTimer.measure("Plan") { try await planner.createPlan() }
 
         if xcode {
             return try await XcodePacker(plan: plan).createProject()

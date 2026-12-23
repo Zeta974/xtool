@@ -17,6 +17,7 @@ import XUtils
 /// also runs its build service (SWBBuildService) as a process of its own.
 public enum SwiftBuildHelper {
     public static func main() async {
+        StepTimer.setup()
         TemporaryDirectory.prepare()
         let task = Task {
             do {

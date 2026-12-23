@@ -48,16 +48,20 @@ struct MetalCompiler: Sendable {
         Self.warnAboutParity(version: toolchainID.version, warn: warn)
 
         let shimSDK = try sdk.map { try sysroot(for: $0, in: work.appendingPathComponent("sdk")) }
-        var common = ["-target", "air64-apple-ios\(deploymentTarget)\(simulator ? "-simulator" : "")"]
-        if let shimSDK { common += ["-isysroot", toolchain.windowsPath(shimSDK)] }
+        let common = ["-target", "air64-apple-ios\(deploymentTarget)\(simulator ? "-simulator" : "")"]
+            + (shimSDK.map { ["-isysroot", toolchain.windowsPath($0)] } ?? [])
         let windowsFlags = flags.map(toolchain.windowsFlag)
 
-        var airFiles: [URL] = []
         var usedNames: Set<String> = []
-        var upToDate = 0
-        for (index, source) in sources.enumerated() {
+        let names = sources.map { source in
             var name = source.deletingPathExtension().lastPathComponent
             while !usedNames.insert(name.lowercased()).inserted { name += "_" }
+            return name
+        }
+        // Each one runs in its own Wine process, which takes a lot of memory.
+        let maxConcurrency = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+        let compiled = try await Array(sources.enumerated()).concurrentMap(maxConcurrency: maxConcurrency) { index, source in
+            let name = names[index]
             let air = work.appendingPathComponent("\(name).air")
             let depfile = work.appendingPathComponent("\(name).d")
             let stamp = work.appendingPathComponent("\(name).air.key")
@@ -69,20 +73,21 @@ struct MetalCompiler: Sendable {
             if FileManager.default.fileExists(atPath: air.path),
                let key = Self.key(inputs, files: [source] + Self.dependencies(in: depfile)),
                (try? String(contentsOf: stamp, encoding: .utf8)) == key {
-                upToDate += 1
-            } else {
-                try? FileManager.default.removeItem(at: stamp)
-                try await run(
-                    arguments,
-                    what: source.lastPathComponent,
-                    label: "Compiling Metal \(index + 1)/\(sources.count): \(source.lastPathComponent)"
-                )
-                if let key = Self.key(inputs, files: [source] + Self.dependencies(in: depfile)) {
-                    try? key.write(to: stamp, atomically: true, encoding: .utf8)
-                }
+                return (air: air, isUpToDate: true)
             }
-            airFiles.append(air)
+            try? FileManager.default.removeItem(at: stamp)
+            try await run(
+                arguments,
+                what: source.lastPathComponent,
+                label: "Compiling Metal \(index + 1)/\(sources.count): \(source.lastPathComponent)"
+            )
+            if let key = Self.key(inputs, files: [source] + Self.dependencies(in: depfile)) {
+                try? key.write(to: stamp, atomically: true, encoding: .utf8)
+            }
+            return (air: air, isUpToDate: false)
         }
+        let airFiles = compiled.map(\.air)
+        let upToDate = compiled.count(where: \.isUpToDate)
 
         let library = productDir.appendingPathComponent("default.metallib")
         try? FileManager.default.removeItem(at: library)
@@ -155,9 +160,12 @@ struct MetalCompiler: Sendable {
 
     private func run(_ arguments: [String], what: String, label: String) async throws {
         let config = try await toolchain.metalCommand(arguments)
-        let result = try await ProgressLine(label: label).timed {
-            try await Subprocess.run(config, output: .data(limit: .max), error: .data(limit: .max))
-        }
+        // No running clock: other shaders and the Swift compiler report progress at the same time.
+        let start = ContinuousClock.now
+        let result = try await Subprocess.run(config, output: .data(limit: .max), error: .data(limit: .max))
+        let duration = ProgressLine.format(ContinuousClock.now - start)
+        ProgressLine(label: label)
+            .finish(result.terminationStatus.isSuccess ? "done in \(duration)" : "failed after \(duration)")
         let output = String(decoding: result.standardOutput + result.standardError, as: UTF8.self)
             .split(separator: "\n")
             .filter { !$0.hasPrefix("starting FEX") } // Hangover's banner

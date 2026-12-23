@@ -12,11 +12,19 @@ public struct Packer: Sendable {
         self.buildSettings = buildSettings
     }
 
-    private func build() async throws {
-        let xtoolDir = URL(fileURLWithPath: "xtool")
-        let packageDir = xtoolDir.appendingPathComponent(".xtool-tmp")
-        try? FileManager.default.removeItem(at: packageDir)
-        try FileManager.default.createDirectory(at: packageDir, withIntermediateDirectories: true)
+    private static let packageDir = URL(fileURLWithPath: "xtool").appendingPathComponent(".xtool-tmp")
+
+    private func writeBuilderPackage() throws {
+        // Only what's generated: SwiftBuild keeps its build folder here too.
+        try GeneratedFiles.regenerate(
+            ["Package.swift", "Packages", "Sources", AppIntentsPackStep.protocolsFileName],
+            in: Self.packageDir,
+            writeBuilderPackageFiles
+        )
+    }
+
+    private func writeBuilderPackageFiles() throws {
+        let packageDir = Self.packageDir
 
         if URL(fileURLWithPath: "Packages").dirExists {
             try FileManager.default.createSymbolicLink(
@@ -72,19 +80,35 @@ public struct Packer: Sendable {
             try Data().write(to: sources.appendingPathComponent("stub.c", isDirectory: false))
         }
 
-        // Have the compiler record App Intents for the metadata step, as Xcode does.
-        var appIntentsArguments: [String] = []
         if buildSettings.buildSystem == .swiftPM {
-            let protocolsFile = packageDir.appendingPathComponent(AppIntentsPackStep.protocolsFileName)
-            try AppIntentsMetadata.constValueProtocolsFile.write(to: protocolsFile)
-            appIntentsArguments = AppIntentsPackStep.compilerArguments(protocolsFile: protocolsFile.absoluteURL)
+            try AppIntentsMetadata.constValueProtocolsFile.write(
+                to: packageDir.appendingPathComponent(AppIntentsPackStep.protocolsFileName)
+            )
+        }
+    }
+
+    private func build() async throws {
+        try writeBuilderPackage()
+
+        var arguments: [String] = []
+        var settings = buildSettings.withPackagePath(Self.packageDir.path)
+        if buildSettings.buildSystem == .swiftPM {
+            // Have the compiler record App Intents for the metadata step, as Xcode does.
+            let protocolsFile = Self.packageDir.appendingPathComponent(AppIntentsPackStep.protocolsFileName)
+            arguments += AppIntentsPackStep.compilerArguments(protocolsFile: protocolsFile.absoluteURL)
+            // Debug builds index the code as they compile it, for editors. Nothing reads that
+            // index: sourcekit-lsp keeps its own in .build/index-build (see BuildSettings).
+            arguments.append("--disable-index-store")
+            // Where SwiftPM's native build system looks for another module cache than the project's.
+            if let cache = try await SharedModuleCache.directory(sdk: buildSettings.darwinSDK) {
+                settings.sdkEnvironment["SWIFTPM_TESTS_MODULECACHE"] = cache.path
+            }
         }
 
-        let buildConfig = try await buildSettings
-            .withPackagePath(packageDir.path)
+        let buildConfig = try await settings
             .swiftPMInvocation(
                 forTool: "build",
-                arguments: appIntentsArguments + [
+                arguments: arguments + [
                     "--scratch-path", ".build",
                     // resolving can cause SwiftPM to overwrite the root package deps
                     // with just the deps needed for the builder package (which is to
@@ -103,8 +127,43 @@ public struct Packer: Sendable {
         .checkSuccess(buildConfig)
     }
 
+    /// Asset catalogs and Metal shaders don't depend on the code, so they compile alongside it.
+    private func buildAndCompileResources(
+        with resourceCompilers: [ResourceCompiler],
+        metalOutput: URL
+    ) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await StepTimer.measure("Compile and link code") { try await build() }
+            }
+            for resourceCompiler in resourceCompilers {
+                let product = resourceCompiler.product
+                group.addTask {
+                    await StepTimer.measure("Compile asset catalogs of \(product.product)") {
+                        await resourceCompiler.prepareAssetCatalogs()
+                    }
+                }
+                guard !product.metalSources.isEmpty else { continue }
+                group.addTask {
+                    let directory = metalOutput.appendingPathComponent(product.targetName, isDirectory: true)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try await StepTimer.measure("Compile Metal shaders of \(product.product)") {
+                        try await compileMetal(for: product, into: directory)
+                    }
+                }
+            }
+            // Throwing out of the group cancels the other steps.
+            for try await _ in group {}
+        }
+    }
+
     public func pack() async throws -> URL {
-        try await build()
+        let assetCache = AssetCatalogCache(
+            directory: URL(fileURLWithPath: "xtool/.xtool-assets", isDirectory: true).absoluteURL
+        )
+        let resourceCompilers = plan.allProducts.map { ResourceCompiler(product: $0, assetCache: assetCache) }
+        let metalOutput = try TemporaryDirectory(name: "metal-output")
+        try await buildAndCompileResources(with: resourceCompilers, metalOutput: metalOutput.url)
 
         let output = try TemporaryDirectory(name: "\(plan.app.product).app")
 
@@ -146,11 +205,19 @@ public struct Packer: Sendable {
         }
 
         // Compile asset catalogs and string catalogs, now that every resource is in place.
-        for product in plan.allProducts {
+        for resourceCompiler in resourceCompilers {
+            let product = resourceCompiler.product
             let productDir = product.directory(inApp: outputURL)
-            let additions = try await ResourceCompiler(product: product).compile(productDir: productDir)
+            let additions = try await StepTimer.measure("Compile resources of \(product.product)") {
+                try await resourceCompiler.compile(productDir: productDir)
+            }
             try Self.mergeInfoPlist(additions, at: productDir.appendingPathComponent("Info.plist"))
-            try await compileMetal(for: product, into: productDir)
+            if !product.metalSources.isEmpty {
+                let library = "\(product.targetName)/default.metallib"
+                let destination = productDir.appendingPathComponent("default.metallib")
+                try? FileManager.default.removeItem(at: destination)
+                try FileManager.default.copyItem(at: metalOutput.url.appendingPathComponent(library), to: destination)
+            }
             try AppIntentsPackStep(
                 product: product,
                 buildSystem: buildSettings.buildSystem,

@@ -23,9 +23,11 @@ struct ProjectBuildOperation {
 
         let operation = try await buildCoordinator.createBuildOperation()
         let failures = FailedTaskReporter()
+        var timings = TaskTimings()
         try await withTaskCancellationHandler {
             for await event in try await operation.start() {
                 printEvent(event)
+                if StepTimer.isEnabled { timings.handle(event) }
                 if !verbose, let report = failures.handle(event) {
                     d.out.print(report)
                 }
@@ -35,6 +37,7 @@ struct ProjectBuildOperation {
             operation.cancel()
         }
         try Task.checkCancellation()
+        if StepTimer.isEnabled { stderrPrint("\n\(timings.summary)") }
         switch operation.state {
         case .succeeded:
             break
@@ -120,6 +123,39 @@ fileprivate extension SwiftBuild.SwiftBuildMessage.DiagnosticInfo.Location {
         case .unknown:
             return nil
         }
+    }
+}
+
+/// How long SwiftBuild's tasks took, added up by kind (for `XTL_TIMINGS=1`).
+private struct TaskTimings {
+    private var running: [Int: (kind: String, start: ContinuousClock.Instant)] = [:]
+    private var totals: [String: (count: Int, duration: Duration)] = [:]
+    private let start = ContinuousClock.now
+    private var firstTask: ContinuousClock.Instant?
+
+    mutating func handle(_ event: SwiftBuildMessage) {
+        let now = ContinuousClock.now
+        switch event {
+        case .taskStarted(let info):
+            firstTask = firstTask ?? now
+            let kind = info.ruleInfo.split(separator: " ").first.map(String.init) ?? "Other"
+            running[info.taskID] = (kind, now)
+        case .taskComplete(let info):
+            guard let task = running.removeValue(forKey: info.taskID) else { return }
+            totals[task.kind, default: (0, .zero)].count += 1
+            totals[task.kind, default: (0, .zero)].duration += now - task.start
+        default:
+            break
+        }
+    }
+
+    /// Tasks run at the same time, so the times add up to more than the build took.
+    var summary: String {
+        let planning = StepTimer.format((firstTask ?? .now) - start)
+        let kinds = totals.sorted { $0.value.duration > $1.value.duration }.prefix(15).map { kind, total in
+            "[timing]   \(kind): \(StepTimer.format(total.duration)) in \(total.count) task(s)"
+        }
+        return (["[timing] SwiftBuild planned for \(planning), then ran:"] + kinds).joined(separator: "\n")
     }
 }
 
