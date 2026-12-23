@@ -26,7 +26,7 @@ struct ConnectionStepLabel: View {
         case .turnOnMobileData:
             Label("Connected. Turn mobile data back on.", systemImage: "antenna.radiowaves.left.and.right")
         case .switchingMobileData:
-            Label("Switching mobile data with your shortcut…", systemImage: "square.2.layers.3d")
+            Label("Switching mobile data with your shortcuts…", systemImage: "square.2.layers.3d")
         }
     }
 }

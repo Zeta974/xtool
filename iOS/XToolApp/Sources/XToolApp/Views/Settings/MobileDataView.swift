@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings › Devices › Install without Wi-Fi: the two ways to install on this iPhone over mobile data.
 struct MobileDataView: View {
     @Environment(\.openURL) private var openURL
-    @State private var isReady = MobileData.isShortcutReady
+    @State private var isReady = MobileData.areShortcutsReady
     @State private var isChecking = false
     @State private var error: String?
 
@@ -33,14 +33,16 @@ struct MobileDataView: View {
             }
 
             Section {
-                Button("Add the shortcut", systemImage: "plus") {
-                    if let url = MobileData.addShortcut { openURL(url) }
+                Text("1. Make a shortcut with the one action “Set Mobile Data”, set to Off. Call it “xtool data off”.")
+                Text("2. Make another one that sets it to On. Call it “xtool data on”.")
+                Button("Open Shortcuts", systemImage: "square.2.layers.3d") {
+                    if let url = MobileData.shortcutsApp { openURL(url) }
                 }
-                Button("Check it", systemImage: "checkmark.circle", action: check).disabled(isChecking)
+                Button("Check them", systemImage: "checkmark.circle", action: check).disabled(isChecking)
                 if isReady {
-                    Label("xtool uses this shortcut", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Stop using it", role: .destructive) {
-                        MobileData.isShortcutReady = false
+                    Label("xtool uses your shortcuts", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Button("Stop using them", role: .destructive) {
+                        MobileData.areShortcutsReady = false
                         isReady = false
                     }
                 }
@@ -51,8 +53,8 @@ struct MobileDataView: View {
                 Text("Switch mobile data automatically")
             } footer: {
                 Text("""
-                Optional. The shortcut “\(MobileData.shortcutName)” turns mobile data off and on for xtool, so \
-                you don't have to. Keep its name. Checking it doesn't change anything.
+                Optional. xtool runs these two shortcuts, so you don't have to open Control Center. Checking \
+                them turns mobile data off and back on.
                 """)
             }
         }
@@ -65,11 +67,11 @@ struct MobileDataView: View {
         error = nil
         Task {
             do {
-                try await MobileData.checkShortcut()
+                try await MobileData.checkShortcuts()
             } catch {
                 self.error = error.userMessage
             }
-            isReady = MobileData.isShortcutReady
+            isReady = MobileData.areShortcutsReady
             isChecking = false
         }
     }

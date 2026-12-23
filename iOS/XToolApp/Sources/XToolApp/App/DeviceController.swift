@@ -147,35 +147,35 @@ final class DeviceController {
     /// it's back on.
     private func connectWithMobileDataOff(_ device: PairedDevice) async throws {
         defer { step = nil }
-        var usesShortcut = MobileData.isShortcutReady
+        var usesShortcuts = MobileData.areShortcutsReady
         // Leaving for the Shortcuts app mustn't cut the connection.
         let background = BackgroundTime()
         background.begin("Mobile data") {}
         defer { background.end() }
 
-        if usesShortcut {
+        if usesShortcuts {
             step = .switchingMobileData
-            usesShortcut = await MobileData.turnOff()
+            usesShortcuts = await MobileData.turnOff()
         }
-        if !usesShortcut {
+        if !usesShortcuts {
             step = .turnOffMobileData(orHotspot: device.hasPairRecord)
         }
         let result: Result<Void, any Error>
         do {
-            result = .success(try await waitUntilReachable(device.udid, for: usesShortcut ? 20 : 120))
+            result = .success(try await waitUntilReachable(device.udid, for: usesShortcuts ? 20 : 120))
         } catch {
             result = .failure(error)
         }
 
         // Also after a failure, or when the person pressed Stop.
-        if usesShortcut {
+        if usesShortcuts {
             step = .switchingMobileData
-            usesShortcut = await MobileData.turnOn()
+            usesShortcuts = await MobileData.turnOn()
         }
         try result.get()
         if await !MobileData.isOnline() {
-            if !usesShortcut { step = .turnOnMobileData }
-            await MobileData.waitUntilOnline(seconds: usesShortcut ? 20 : 120)
+            if !usesShortcuts { step = .turnOnMobileData }
+            await MobileData.waitUntilOnline(seconds: usesShortcuts ? 20 : 120)
         }
         try Task.checkCancellation()
     }
@@ -206,7 +206,7 @@ enum ConnectionStep: Hashable {
     /// Turning on Personal Hotspot instead works too when `orHotspot`.
     case turnOffMobileData(orHotspot: Bool)
     case turnOnMobileData
-    /// The shortcut does it.
+    /// The shortcuts do it.
     case switchingMobileData
 }
 

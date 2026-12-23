@@ -2,60 +2,59 @@ import Foundation
 import Network
 import UIKit
 
-/// Turns mobile data off and on through a shortcut, because iOS gives apps no way to do that.
+/// Turns mobile data off and on through shortcuts, because iOS gives apps no way to do that.
 ///
-/// The shortcut is optional: without it, the person does this in Control Center.
-/// `iOS/MobileDataShortcut` makes it.
+/// The shortcuts are optional: without them, the person does this in Control Center. The person
+/// makes them, because iOS only imports shortcuts that were signed on a Mac with an iCloud account.
 @MainActor
 enum MobileData {
-    static let shortcutName = "xtool-mobile-data"
-    /// Opens the shortcut in Shortcuts, where the person adds it.
-    static let addShortcut: URL? = {
-        var components = URLComponents(string: "shortcuts://import-shortcut")
-        components?.queryItems = [
-            URLQueryItem(name: "url", value: """
-            https://github.com/Zeta974/xtool/releases/download/mobile-data-shortcut-1/\(shortcutName).shortcut
-            """),
-            URLQueryItem(name: "name", value: shortcutName),
-        ]
-        return components?.url
-    }()
+    /// The names of the shortcuts.
+    enum Shortcut: String {
+        case off = "xtool data off"
+        case on = "xtool data on"
+    }
+
+    static let shortcutsApp = URL(string: "shortcuts://create-shortcut")
 
     enum Failure: LocalizedError {
-        case shortcut(String?)
+        case shortcut(Shortcut, String?)
 
         var errorDescription: String? {
             switch self {
-            case .shortcut(let reason):
+            case .shortcut(.off, let reason):
+                String(localized: "The shortcut “\(Shortcut.off.rawValue)” didn't run\(Self.suffix(reason))")
+            case .shortcut(.on, let reason):
                 String(localized: """
-                The shortcut “\(shortcutName)” didn't run\(reason.map { ": \($0)" } ?? "."). Check it in \
-                Settings › Devices › Install without Wi-Fi.
+                The shortcut “\(Shortcut.on.rawValue)” didn't run\(Self.suffix(reason)) If mobile data is \
+                still off, turn it on in Control Center.
                 """)
             }
         }
+
+        private static func suffix(_ reason: String?) -> String { reason.map { ": \($0)." } ?? "." }
     }
 
-    private enum Command: String {
-        case check, off, on
-    }
-
-    /// What the shortcut answers. A new version of it would answer something else.
-    private static let answer = "xtool-mobile-data-1"
-    private static let readyKey = "mobileData.shortcutReady"
+    private static let readyKey = "mobileData.shortcutsReady"
     private static let isOffKey = "mobileData.turnedOff"
-    private static var reply: (id: String, continuation: CheckedContinuation<Result<Void, Failure>, Never>)?
+    private static var reply: (id: String, shortcut: Shortcut, continuation: CheckedContinuation<Result<Void, Failure>, Never>)?
 
-    /// Whether to use the shortcut: it answered when it was checked.
-    static var isShortcutReady: Bool {
+    /// Whether to use the shortcuts: both ran when they were checked.
+    static var areShortcutsReady: Bool {
         get { UserDefaults.standard.bool(forKey: readyKey) }
         set { UserDefaults.standard.set(newValue, forKey: readyKey) }
     }
 
-    /// Runs the shortcut without changing anything.
-    static func checkShortcut() async throws {
-        isShortcutReady = false
-        try await run(.check).get()
-        isShortcutReady = true
+    /// Turns mobile data off and back on.
+    static func checkShortcuts() async throws {
+        areShortcutsReady = false
+        UserDefaults.standard.set(true, forKey: isOffKey)
+        let off = await run(.off)
+        let on = await run(.on)
+        // If the second one failed, the error asks the person to turn it on.
+        UserDefaults.standard.set(false, forKey: isOffKey)
+        try off.get()
+        try on.get()
+        areShortcutsReady = true
     }
 
     /// False when the shortcut didn't run; the person has to do it then.
@@ -91,11 +90,10 @@ enum MobileData {
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let reply, items.first(where: { $0.name == "id" })?.value == reply.id
         else { return }
-        let value = { (name: String) in items.first { $0.name == name }?.value }
-        if url.lastPathComponent == "success", value("result")?.contains(answer) == true {
+        if url.lastPathComponent == "success" {
             finish(.success(()))
         } else {
-            finish(.failure(.shortcut(value("errorMessage"))))
+            finish(.failure(.shortcut(reply.shortcut, items.first { $0.name == "errorMessage" }?.value)))
         }
     }
 
@@ -104,12 +102,12 @@ enum MobileData {
         reply = nil
     }
 
-    private static func run(_ command: Command) async -> Result<Void, Failure> {
-        finish(.failure(.shortcut(nil)))
+    private static func run(_ shortcut: Shortcut) async -> Result<Void, Failure> {
+        if let reply { finish(.failure(.shortcut(reply.shortcut, nil))) }
         let id = UUID().uuidString
-        guard let url = runURL(command, id: id) else { return .failure(.shortcut(nil)) }
+        guard let url = runURL(shortcut, id: id) else { return .failure(.shortcut(shortcut, nil)) }
         return await withCheckedContinuation { continuation in
-            reply = (id, continuation)
+            reply = (id, shortcut, continuation)
             Task {
                 guard await UIApplication.shared.open(url) else { return finish(id) }
                 // Without the shortcut, Shortcuts shows an error and doesn't come back by itself.
@@ -128,15 +126,13 @@ enum MobileData {
     }
 
     private static func finish(_ id: String) {
-        if reply?.id == id { finish(.failure(.shortcut(nil))) }
+        if let reply, reply.id == id { finish(.failure(.shortcut(reply.shortcut, nil))) }
     }
 
-    private static func runURL(_ command: Command, id: String) -> URL? {
+    private static func runURL(_ shortcut: Shortcut, id: String) -> URL? {
         var components = URLComponents(string: "shortcuts://x-callback-url/run-shortcut")
         components?.queryItems = [
-            URLQueryItem(name: "name", value: shortcutName),
-            URLQueryItem(name: "input", value: "text"),
-            URLQueryItem(name: "text", value: command.rawValue),
+            URLQueryItem(name: "name", value: shortcut.rawValue),
         ] + ["success", "cancel", "error"].map {
             URLQueryItem(name: "x-\($0)", value: "xtool://mobile-data/\($0)?id=\(id)")
         }
