@@ -93,5 +93,7 @@ struct RootView: View {
         .sheet(isPresented: $install.isPresented) {
             InstallView()
         }
+        // The sheet has its own: only what's on top can ask.
+        .revocationAlert(for: install, isActive: !install.isPresented)
     }
 }

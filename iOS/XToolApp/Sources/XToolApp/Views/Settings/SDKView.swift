@@ -2,7 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Settings › SDK: get Xcode's iPhone SDK, which apps are built with.
+///
+/// Only has the choices. Once one is made it closes, and ``SDKProgress`` takes the place of its link.
 struct SDKView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(SDKController.self) private var controller
     @Environment(AccountController.self) private var account
     @State private var isPickingFile = false
@@ -16,17 +19,16 @@ struct SDKView: View {
                 }
             } else {
                 installed
-                if let activity = controller.activity {
-                    progress(activity)
-                } else {
-                    actions
-                }
+                actions
             }
             if let error = controller.error {
                 Section {
                     Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
                 }
             }
+        }
+        .onChange(of: controller.activity != nil) { _, isWorking in
+            if isWorking { dismiss() }
         }
         .navigationTitle("SDK")
         .navigationBarTitleDisplayMode(.inline)
@@ -42,7 +44,6 @@ struct SDKView: View {
                 LabeledContent("From", value: sdk.xcodeVersion.map { "Xcode \($0)" } ?? "Xcode")
                 LabeledContent("Size", value: sdk.size.byteCount)
                 Button("Remove", role: .destructive) { isConfirmingRemoval = true }
-                    .disabled(controller.activity != nil)
                     .confirmationDialog(
                         "Apps can't be built on this iPhone without it.",
                         isPresented: $isConfirmingRemoval, titleVisibility: .visible
@@ -51,40 +52,6 @@ struct SDKView: View {
                     }
             } header: {
                 Text("On this iPhone")
-            }
-        }
-    }
-
-    private func progress(_ activity: SDKController.Activity) -> some View {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                switch activity {
-                case .preparing:
-                    ProgressView()
-                    Text("Asking Apple for Xcode…")
-                case .downloading(let received, let total):
-                    if let total {
-                        ProgressView(value: Double(received), total: Double(total))
-                        Text("Downloading: \(Int(received).byteCount) of \(Int(total).byteCount)")
-                    } else {
-                        ProgressView()
-                        Text("Downloading…")
-                    }
-                case .unpacking(let done):
-                    ProgressView(value: done)
-                    Text("Unpacking: \(done.formatted(.percent.precision(.fractionLength(0))))")
-                }
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .padding(.vertical, 4)
-            Button("Cancel", role: .destructive) { controller.cancel() }
-        } footer: {
-            if case .unpacking = activity {
-                Text("Keep the app open.")
-            } else {
-                Text("The download goes on when you leave the app.")
             }
         }
     }
@@ -124,5 +91,44 @@ struct SDKView: View {
             To match a build made with Xcode, use the same version.
             """)
         }
+    }
+}
+
+/// How far the SDK is, with a button to stop, as rows of a list.
+struct SDKProgress: View {
+    @Environment(SDKController.self) private var controller
+    var activity: SDKController.Activity
+
+    var body: some View {
+        HStack(spacing: 12) {
+            XcodeIcon()
+            VStack(alignment: .leading, spacing: 6) {
+                switch activity {
+                case .preparing:
+                    ProgressView().progressViewStyle(.linear)
+                    Text("Asking Apple for Xcode…")
+                case .downloading(let received, let total):
+                    if let total {
+                        ProgressView(value: Double(received), total: Double(total))
+                        Text("Downloading: \(Int(received).byteCount) of \(Int(total).byteCount)")
+                    } else {
+                        ProgressView().progressViewStyle(.linear)
+                        Text("Downloading…")
+                    }
+                    Text("The download goes on when you leave the app.")
+                case .unpacking(let done):
+                    ProgressView(value: done)
+                    Text("Unpacking: \(done.formatted(.percent.precision(.fractionLength(0))))")
+                    Text("Keep the app open.")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            Button("Cancel") { controller.cancel() }
+                .font(.footnote)
+                .buttonStyle(.borderless)
+        }
+        .padding(.vertical, 4)
     }
 }

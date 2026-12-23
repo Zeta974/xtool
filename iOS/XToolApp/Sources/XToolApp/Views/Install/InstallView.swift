@@ -39,24 +39,8 @@ struct InstallView: View {
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: Self.types) { result in
             if case .success(let url) = result { install.open(url) }
         }
-        .alert("Revoke certificates?", isPresented: revocationBinding) {
-            Button("Revoke", role: .destructive) { install.answerRevocation(true) }
-            Button("Cancel", role: .cancel) { install.answerRevocation(false) }
-        } message: {
-            Text("""
-            A free team can only have a certificate made by one tool at a time. Going on revokes these, \
-            and apps signed with them stop opening:
-            \(install.certificatesToRevoke.map(\.name).joined(separator: "\n"))
-
-            If xtool on another device made it, cancel and share it instead: see Settings › Signing.
-            """)
-        }
+        .revocationAlert(for: install, isActive: install.isPresented)
         .interactiveDismissDisabled(install.isWorking)
-    }
-
-    /// The buttons answer; the alert itself only follows the controller.
-    private var revocationBinding: Binding<Bool> {
-        Binding { !install.certificatesToRevoke.isEmpty } set: { _ in }
     }
 
     private static let types: [UTType] = [
@@ -189,5 +173,25 @@ struct InstallView: View {
         .controlSize(.large)
         .padding(.horizontal)
         .padding(.bottom, 8)
+    }
+}
+
+extension View {
+    /// Asks before a free team's other certificates are revoked.
+    func revocationAlert(for install: InstallController, isActive: Bool) -> some View {
+        // The buttons answer; the alert itself only follows the controller.
+        let isAsking = Binding { isActive && !install.certificatesToRevoke.isEmpty } set: { _ in }
+        return alert("Revoke certificates?", isPresented: isAsking) {
+            Button("Revoke", role: .destructive) { install.answerRevocation(true) }
+            Button("Cancel", role: .cancel) { install.answerRevocation(false) }
+        } message: {
+            Text("""
+            A free team can only have a certificate made by one tool at a time. Going on revokes these, \
+            and apps signed with them stop opening:
+            \(install.certificatesToRevoke.map(\.name).joined(separator: "\n"))
+
+            If xtool on another device made it, cancel and share it instead: see Settings › Signing.
+            """)
+        }
     }
 }

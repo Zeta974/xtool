@@ -60,6 +60,15 @@ final class InstallController {
         isPresented = true
     }
 
+    /// Takes an app that was just built. The Build tab shows how it goes, without the sheet.
+    func prepare(built app: URL) {
+        guard !isWorking else { return }
+        source = .file(app)
+        givesAccess = false
+        phase = .ready
+        hint = nil
+    }
+
     /// Copies an .ipa picked in Files (or shared to the app) into the app, and opens the sheet for it.
     func open(_ url: URL) {
         guard !isWorking else {

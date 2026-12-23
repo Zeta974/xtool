@@ -45,13 +45,20 @@ struct SettingsView: View {
                 }
 
                 Section("Build") {
-                    NavigationLink {
-                        SDKView()
-                    } label: {
-                        LabeledContent {
-                            Text(sdkStatus)
+                    if let activity = sdk.activity {
+                        SDKProgress(activity: activity)
+                    } else {
+                        NavigationLink {
+                            SDKView()
                         } label: {
-                            Label { Text("SDK") } icon: { XcodeIcon() }
+                            LabeledContent {
+                                Text(sdkStatus)
+                            } label: {
+                                Label { Text("SDK") } icon: { XcodeIcon() }
+                            }
+                        }
+                        if let error = sdk.error {
+                            Label(verbatim: error, octicon: .alert).font(.footnote)
                         }
                     }
                     NavigationLink {
@@ -108,8 +115,7 @@ struct SettingsView: View {
     }
 
     private var sdkStatus: String {
-        if sdk.activity != nil { return String(localized: "Working…") }
-        return sdk.installed.map { $0.xcodeVersion.map { "Xcode \($0)" } ?? "Xcode" } ?? String(localized: "None")
+        sdk.installed.map { $0.xcodeVersion.map { "Xcode \($0)" } ?? "Xcode" } ?? String(localized: "None")
     }
 
     private var version: String {

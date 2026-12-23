@@ -44,6 +44,8 @@ struct LogView: View {
                 .textSelection(.enabled)
                 .padding(12)
             }
+            // Short logs would be in the middle otherwise.
+            .defaultScrollAnchor(.topLeading, for: .alignment)
             .background(Color(white: 0.11))
             .clipShape(.rect(cornerRadius: 16))
             .padding(.horizontal)
@@ -69,7 +71,7 @@ struct LogView: View {
     }
 
     /// Drops the timestamp GitHub puts on every line.
-    private static func clean(_ line: Substring) -> String {
+    static func clean(_ line: Substring) -> String {
         let text = String(line)
         if text.count > 29, text.dropFirst(10).hasPrefix("T"), text.dropFirst(28).hasPrefix(" ") {
             return String(text.dropFirst(29))
@@ -77,11 +79,56 @@ struct LogView: View {
         return text
     }
 
-    private static func color(for line: Substring) -> Color {
+    static func color(for line: Substring) -> Color {
         let lower = line.lowercased()
         if lower.contains("error") { return Color(red: 1, green: 0.41, blue: 0.38) }
         if lower.contains("warning") { return Color(red: 1, green: 0.84, blue: 0.04) }
         if line.contains("##[group]") { return Color(red: 0.39, green: 0.82, blue: 1) }
         return Color(white: 0.9)
+    }
+}
+
+/// The end of the log, for the free space below a build.
+struct LogBox: View {
+    var log: String
+    var showLog: () -> Void
+
+    private static let lineCount = 80
+
+    /// One text, so that it grows without its lines being laid out one by one.
+    private var end: AttributedString {
+        // Lines can be long commands: don't go through the whole log for a few of them.
+        let lines = log.suffix(20_000).split(separator: "\n").suffix(Self.lineCount)
+        return lines.reduce(into: AttributedString()) { text, line in
+            if !text.characters.isEmpty { text += AttributedString("\n") }
+            var part = AttributedString(String(LogView.clean(line).prefix(300)))
+            part.foregroundColor = LogView.color(for: line)
+            text += part
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            Text(end)
+                .font(.system(size: 11, design: .monospaced))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+        }
+        // Starts at the top, then follows the newest line.
+        .defaultScrollAnchor(.top, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .background(Color(white: 0.11))
+        .clipShape(.rect(cornerRadius: 16))
+        .overlay(alignment: .topTrailing) {
+            Button(action: showLog) {
+                Image(octicon: .log, size: 14).padding(8)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .background(Color(white: 0.25), in: .circle)
+            .padding(8)
+            .accessibilityLabel("Show the whole log")
+        }
     }
 }

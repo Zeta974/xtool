@@ -110,6 +110,7 @@ struct FileView: View {
                 ProgressView().padding(40)
             }
         }
+        .defaultScrollAnchor(text == nil ? .center : .topLeading, for: .alignment)
         .navigationTitle((path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

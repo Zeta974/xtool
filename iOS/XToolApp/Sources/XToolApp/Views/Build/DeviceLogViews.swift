@@ -238,6 +238,7 @@ private struct CrashLogView: View {
                 .textSelection(.enabled)
                 .padding()
         }
+        .defaultScrollAnchor(.topLeading, for: .alignment)
         .overlay {
             if text.isEmpty, error == nil { ProgressView() }
         }

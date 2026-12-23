@@ -48,6 +48,11 @@ private struct BuildRunView: View {
     @Environment(SDKController.self) private var sdk
     var showLog: () -> Void
 
+    // For the log's box
+    @State private var pageHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+    @State private var actionsHeight: CGFloat = 0
+
     var body: some View {
         @Bindable var build = build
         List {
@@ -70,7 +75,10 @@ private struct BuildRunView: View {
                     Picker("Configuration", selection: $build.configuration) {
                         ForEach(BuildRequest.Configuration.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                    LabeledContent("Runs on", value: String(localized: "This iPhone"))
+                    if !devices.paired.isEmpty { devicePicker }
+                    if account.accounts.count + account.certificates.count > 1 {
+                        AccountPicker(title: "Sign with").disabled(isInstalling)
+                    }
                 }
 
                 if !build.canBuild {
@@ -81,12 +89,17 @@ private struct BuildRunView: View {
                         )
                         .font(.footnote)
                     }
+                } else if let activity = sdk.activity {
+                    Section { SDKProgress(activity: activity) }
                 } else if sdk.installed == nil {
                     Section {
                         NavigationLink {
                             SDKView()
                         } label: {
                             Label { Text("Get the iOS SDK") } icon: { XcodeIcon() }
+                        }
+                        if let error = sdk.error {
+                            Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
                         }
                     } footer: {
                         Text("Building needs Apple's iOS SDK, which comes with Xcode.")
@@ -104,8 +117,7 @@ private struct BuildRunView: View {
                 if build.isRunning || build.succeeded != nil {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            ProgressView(value: build.progress)
-                                .tint(build.succeeded == false ? Primer.danger : Primer.success)
+                            progressBar.tint(hasFailed ? Primer.danger : Primer.success)
                             Text(statusLine)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
@@ -117,7 +129,7 @@ private struct BuildRunView: View {
 
                 if !build.steps.isEmpty {
                     Section("Steps") {
-                        ForEach(build.steps) { step in
+                        ForEach(steps) { step in
                             HStack(spacing: 12) {
                                 StepIcon(state: step.state)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -129,17 +141,12 @@ private struct BuildRunView: View {
                                 }
                             }
                         }
-                        Button("Show log", action: showLog)
                     }
                 }
 
-                if let app = build.app, !build.isRunning {
-                    Section {
-                        Button("Install again", octicon: .download) { installApp(app) }
-                    }
-                }
+                if let app = build.app, !isBusy { installSection(app) }
 
-                if let error = build.error {
+                if let error = build.error ?? installError {
                     Section {
                         Label(verbatim: error, octicon: .alert)
                             .foregroundStyle(Primer.attention)
@@ -147,6 +154,9 @@ private struct BuildRunView: View {
                     }
                 }
             }
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+            contentHeight = height
         }
         .overlay {
             if build.project == nil {
@@ -161,11 +171,123 @@ private struct BuildRunView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if build.project != nil { actions }
+            if build.project != nil {
+                VStack(spacing: 12) {
+                    if build.isRunning || !build.log.isEmpty {
+                        LogBox(log: build.log, showLog: showLog)
+                            .frame(height: logHeight)
+                            .padding(.horizontal)
+                    }
+                    actions.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
+    }
+
+    /// What the list and the button leave free. With a long list, the box covers its end, which still scrolls.
+    private var logHeight: CGFloat {
+        max(140, pageHeight - contentHeight - actionsHeight - 12)
+    }
+
+    // MARK: - Installing what was built
+
+    /// How installing the last build goes; nil while the install sheet has another app.
+    private var installPhase: InstallController.Phase? {
+        guard let app = build.app, install.source == .file(app) else { return nil }
+        return install.phase
+    }
+
+    private var isInstalling: Bool {
+        if case .working = installPhase { true } else { false }
+    }
+
+    private var isBusy: Bool { build.isRunning || isInstalling }
+
+    private var installError: String? {
+        if case .failed(let message) = installPhase { message } else { nil }
+    }
+
+    private var hasFailed: Bool { build.succeeded == false || installError != nil }
+
+    private var steps: [BuildStep] {
+        let title = String(localized: "Sign and install")
+        let step: BuildStep? = switch installPhase {
+        case .working: BuildStep(id: "install", title: title, state: .running, detail: install.hint)
+        case .installed: BuildStep(id: "install", title: title, state: .done)
+        case .failed: BuildStep(id: "install", title: title, state: .failed)
+        case .ready, nil: nil
+        }
+        return build.steps + [step].compactMap { $0 }
+    }
+
+    @ViewBuilder
+    private var progressBar: some View {
+        if case .working(_, let progress) = installPhase {
+            if let progress {
+                ProgressView(value: min(max(progress, 0), 1))
+            } else {
+                ProgressView().progressViewStyle(.linear)
+            }
+        } else {
+            ProgressView(value: build.progress)
         }
     }
 
+    private var devicePicker: some View {
+        @Bindable var devices = devices
+        return Picker("Install on", selection: $devices.selectedUDID) {
+            ForEach(devices.paired) { device in
+                Text(devices.name(of: device.udid)).tag(Optional(device.udid))
+            }
+        }
+        .disabled(isInstalling)
+    }
+
+    private func installSection(_ app: URL) -> some View {
+        Section {
+            if devices.selected == nil {
+                NavigationLink("Add a device") { DevicesView() }
+            }
+            if account.signer?.isReady != true {
+                NavigationLink("Sign in with your Apple ID") { AppleAccountView() }
+            }
+            if canInstall {
+                Button(installPhase == .ready ? "Install" : "Install again", octicon: .download) { installApp(app) }
+            }
+            if case .installed = installPhase {
+                if !install.leftOut.isEmpty {
+                    Label(
+                        "Signed without these, which the profiles don't have: \(install.leftOut.joined(separator: ", "))",
+                        octicon: .alert
+                    )
+                    .font(.footnote)
+                }
+                if let warning = install.warning {
+                    Label(verbatim: warning, octicon: .alert).font(.footnote)
+                }
+            }
+        } footer: {
+            if !canInstall {
+                Text("The app is built. This is still needed to install it.")
+            } else if case .installed = installPhase {
+                Text("""
+                If it doesn't open, trust the developer in Settings › General › VPN & Device Management, and turn \
+                on Developer Mode in Settings › Privacy & Security.
+                """)
+            }
+        }
+    }
+
+    private var canInstall: Bool { account.signer?.isReady == true && devices.selected != nil }
+
     private var statusLine: String {
+        switch installPhase {
+        case .working(let stage, _): return stage
+        case .installed: return String(localized: "Installed")
+        case .failed: return String(localized: "Not installed")
+        case .ready, nil: break
+        }
         if build.isRunning { return build.activity ?? build.currentStepName ?? String(localized: "Starting…") }
         return build.succeeded == true ? String(localized: "Build succeeded") : String(localized: "Build failed")
     }
@@ -186,10 +308,9 @@ private struct BuildRunView: View {
     }
 
     private func installApp(_ app: URL) {
-        install.present(.file(app))
-        if let signer = account.signer, signer.isReady, devices.selected != nil {
-            install.start(signer: signer, devices: devices)
-        }
+        guard !install.isWorking else { return }
+        install.prepare(built: app)
+        if canInstall, let signer = account.signer { install.start(signer: signer, devices: devices) }
     }
 
     private var projectMenu: some View {
@@ -198,14 +319,14 @@ private struct BuildRunView: View {
                 Button(project.fullName) { build.select(project) }
             }
         }
-        .disabled(store.projects.isEmpty || build.isRunning)
+        .disabled(store.projects.isEmpty || isBusy)
     }
 
     private var actions: some View {
         Group {
-            if build.isRunning {
+            if isBusy {
                 Button(role: .destructive) {
-                    build.stop()
+                    if build.isRunning { build.stop() } else { install.stop() }
                 } label: {
                     Text("Stop").frame(maxWidth: .infinity)
                 }
@@ -219,7 +340,7 @@ private struct BuildRunView: View {
                         .fontWeight(.semibold)
                 }
                 .primaryButton()
-                .disabled(!build.canBuild || sdk.installed == nil)
+                .disabled(!build.canBuild || sdk.installed == nil || sdk.activity != nil)
             }
         }
         .controlSize(.large)
