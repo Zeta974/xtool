@@ -94,7 +94,7 @@ extension GrandSlamOperationRequest {
             "pbe": false,
             "prkgen": true,
             "svct": "iCloud",
-            "loc": Locale.current.identifier
+            "loc": AnisetteData.localeIdentifier(for: .current)
         ]
         clientData.merge(anisetteData.dictionary) { _, b in b }
 

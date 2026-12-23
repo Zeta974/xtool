@@ -59,8 +59,9 @@ package enum DarwinFrontend {
         if let saved = try? String(contentsOf: stamp, encoding: .utf8) {
             if saved == "\(key) ok\n" { return nil }
             if saved == "\(key) patched\n",
-               FileManager.default.fileExists(atPath: compiler.path),
-               FileManager.default.fileExists(atPath: toolset.path) {
+               FileManager.default.fileExists(atPath: compiler.path) {
+                // Always written, so a toolset from an older xtool gets the current options.
+                try toolsetContents(binDirectory: compiler.deletingLastPathComponent()).write(to: toolset)
                 return toolset
             }
         }
@@ -105,15 +106,26 @@ package enum DarwinFrontend {
             """)
         }
 
-        try Data("""
-        {
-            "schemaVersion": "1.0",
-            "rootPath": "\(directory.appendingPathComponent("bin").path)"
-        }
-
-        """.utf8).write(to: toolset)
+        try toolsetContents(binDirectory: compiler.deletingLastPathComponent()).write(to: toolset)
         try Data("\(key) patched\n".utf8).write(to: stamp)
         return toolset
+    }
+
+    /// The toolset for the corrected compiler in `binDirectory`.
+    ///
+    /// Clang prefers the C++ library headers next to it (`../include/c++/v1`) over the SDK's.
+    /// Termux ships Android's there, whose symbols (`std::__ndk1`) don't exist on Apple platforms,
+    /// so C++ code compiles but doesn't link. Xcode's clang has none and uses the SDK's.
+    static func toolsetContents(binDirectory: URL) throws -> Data {
+        struct Toolset: Encodable {
+            struct Tool: Encodable { var extraCLIOptions: [String] }
+            var schemaVersion = "1.0"
+            var rootPath: String
+            var cxxCompiler = Tool(extraCLIOptions: ["-nostdinc++", "-iwithsysroot/usr/include/c++/v1"])
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(Toolset(rootPath: binDirectory.path))
     }
 
     /// Same resources and companion tools as the original toolchain at `root`.

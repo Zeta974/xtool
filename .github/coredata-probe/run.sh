@@ -6,15 +6,22 @@ here=$(cd "$(dirname "$0")" && pwd)
 out=$GITHUB_WORKSPACE/out
 mkdir -p "$out/compiled"
 sdk=$(xcrun --sdk macosx --show-sdk-path)
+iphoneos=$(xcrun --sdk iphoneos --show-sdk-path)
+mkdir -p "$out/generated"
+python3 "$here/generate.py" "$here/models" "$out/generated"
+# The lookup tables Core Data builds for lists of keys (part of the .omo).
+clang -fno-objc-arc -framework CoreData -framework Foundation "$here/known-keys.m" -o "$out/known-keys"
+"$out/known-keys" "$out/generated/keysets.json" > "$out/known-keys.json" 2> "$out/known-keys.txt" || true
 models=()
-while IFS= read -r -d '' m; do models+=("$m"); done < <(find "$here/models" "$GITHUB_WORKSPACE/Tests/XToolTests/Fixtures" \
+while IFS= read -r -d '' m; do models+=("$m"); done < <(find "$here/models" "$out/generated/models" "$GITHUB_WORKSPACE/Tests/XToolTests/Fixtures" \
   -name '*.xcdatamodeld' -not -path '*/CoreDataProbe-Xcode/*' -print0 2>/dev/null)
 compiled=()
 for m in "${models[@]}"; do
   name=$(basename "$(dirname "$m")")-$(basename "$m" .xcdatamodeld)
   mkdir -p "$out/compiled/$name"
-  xcrun momc --sdkroot "$(xcrun --sdk iphoneos --show-sdk-path)" --iphoneos-deployment-target 18.0 \
-    --module Probe "$m" "$out/compiled/$name/" 2>&1 | tee -a "$out/momc.log"
+  echo "== $name" >> "$out/momc.log"
+  xcrun momc --sdkroot "$iphoneos" --iphoneos-deployment-target 18.0 \
+    --module Probe "$m" "$out/compiled/$name/" >> "$out/momc.log" 2>&1 || echo "FAILED $name" | tee -a "$out/momc.log"
   compiled+=("$out/compiled/$name/$(basename "$m" .xcdatamodeld).momd")
 done
 # Is the .omo deterministic? Compile one model again and compare.
@@ -26,7 +33,9 @@ cmp "$out/again/Model.momd/Model 2.omo" "$out/compiled/TwoVersions-Model/Model.m
   > "$out/again/cmp.txt" 2>&1 && echo same >> "$out/again/cmp.txt" || true
 swiftc -O "$here/probe.swift" -o "$out/probe" -sdk "$sdk"
 "$out/probe" "${compiled[@]}" > "$out/hashes.txt"
-lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "${compiled[@]}" > "$out/trace.txt" 2>&1 || true
+traced=()
+for c in "${compiled[@]}"; do [[ $c == */GRandom* || $c == */GPredicate* ]] || traced+=("$c"); done
+lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "${traced[@]}" > "$out/trace.txt" 2>&1 || true
 grep -c '^HASH' "$out/trace.txt" || true
 # Which Core Data / momc functions read and write the optimized model (.omo)?
 {
@@ -36,6 +45,16 @@ grep -c '^HASH' "$out/trace.txt" || true
   echo "$momc"
   otool -L "$momc" 2>&1 | head -40
 } > "$out/omo-disassembly.txt" 2>&1 || true
+# The names of the XML attributes momc reads.
+{
+  momc=$(xcrun -f momc)
+  for f in "$momc" $(otool -L "$momc" | awk '/@rpath|Xcode/ {print $1}'); do
+    for path in "$f" "$(xcode-select -p)/../SharedFrameworks/${f#@rpath/}" "$(xcode-select -p)/../Frameworks/${f#@rpath/}" \
+      "$(xcode-select -p)/../PlugIns/${f#@rpath/}"; do
+      [ -f "$path" ] && echo "== $path" && strings -a "$path" | grep -E '^[A-Za-z_:. %@-]{4,80}$'
+    done
+  done
+} > "$out/momc-strings.txt" 2>&1 || true
 # Core Data's own debug output for the optimized model layout (an override it reads at startup).
 {
   defaults write -g com.apple.CoreData.OptimizedModelLayoutDebug -int 9

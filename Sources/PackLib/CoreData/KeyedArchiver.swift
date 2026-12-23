@@ -22,6 +22,8 @@ indirect enum ArchiveValue {
     /// written where it's first encoded unconditionally.
     case conditional(ArchiveObject?)
     case string(String?)
+    /// A string that gets an object of its own even when an equal one was written before.
+    case freshString(String)
     case number(ArchiveNumber)
     /// An array of references stored in the object's dictionary (`NS.keys`, `NS.objects`).
     case references([ArchiveValue])
@@ -31,16 +33,30 @@ indirect enum ArchiveValue {
 
 /// An NSNumber stored in `$objects`.
 enum ArchiveNumber: Hashable {
+    /// An `int`.
     case integer(Int64)
+    /// A `long long`, as predicates parse numbers.
+    case longLong(Int64)
     case double(Double)
     case float(Float)
     case bool(Bool)
+
+    /// Whether equal numbers are one object: Foundation keeps integers, and reals without a
+    /// fraction, in the pointer itself. Other reals are a new object each time.
+    var isTagged: Bool {
+        switch self {
+        case .integer, .longLong, .bool: true
+        case .double(let value): value.rounded() == value
+        case .float(let value): value.rounded() == value
+        }
+    }
 }
 
 /// Identities of the strings and numbers the archiver writes (see `PlistNode.identity`).
 enum ArchiveIdentity {
     /// Dictionary keys: constant strings in Foundation's and Core Data's code.
     static let key = 1
+    static let coreDataKey = 2
     /// Integers encoded with `encodeInt:`/`encodeInt32:` and NSNumbers made from `int`.
     static let int32 = 32
     /// Integers encoded with `encodeInteger:`/`encodeInt64:`.
@@ -87,7 +103,11 @@ struct KeyedArchiver {
     }
 
     mutating func archive(_ root: ArchiveObject) throws -> Data {
-        let rootUID = try uid(for: root, conditional: false)
+        try archive(.object(root))
+    }
+
+    mutating func archive(_ root: ArchiveValue) throws -> Data {
+        let rootUID = try uid(for: root)
         let top = PlistNode.dictionary([
             (.string("$version", identity: ArchiveIdentity.key), .integer(100_000)),
             (.string("$archiver", identity: ArchiveIdentity.key), .string("NSKeyedArchiver")),
@@ -104,6 +124,7 @@ struct KeyedArchiver {
         case .object(let object): try object.map { try uid(for: $0, conditional: false) } ?? 0
         case .conditional(let object): try object.map { try uid(for: $0, conditional: true) } ?? 0
         case .string(let string): if let string { uid(for: string) } else { 0 }
+        case .freshString(let string): freshUID(for: string)
         case .number(let number): uid(for: number)
         case .inline, .references: preconditionFailure("not an object")
         }
@@ -116,13 +137,24 @@ struct KeyedArchiver {
         return objects.count - 1
     }
 
+    private mutating func freshUID(for string: String) -> Int {
+        nextFreshIdentity += 1
+        objects.append(.string(string, identity: nextFreshIdentity))
+        return objects.count - 1
+    }
+
     private mutating func uid(for number: ArchiveNumber) -> Int {
-        if let existing = numberUIDs[number] { return existing }
-        let node: PlistNode = switch number {
+        if number.isTagged, let existing = numberUIDs[number] { return existing }
+        var node: PlistNode = switch number {
         case .integer(let value): .integer(value, identity: ArchiveIdentity.int32)
+        case .longLong(let value): .integer(value, identity: ArchiveIdentity.int64)
         case .double(let value): .real(value)
         case .float(let value): PlistNode(value: .scalar(.float(value)))
         case .bool(let value): .bool(value)
+        }
+        if !number.isTagged {
+            nextFreshIdentity += 1
+            node.identity = nextFreshIdentity
         }
         objects.append(node)
         numberUIDs[number] = objects.count - 1
@@ -158,7 +190,12 @@ struct KeyedArchiver {
                 throw UnknownClassError(className: object.className, key: key)
             }
             switch value {
-            case .inline(let node):
+            case .inline(var node):
+                if case .scalar(.data) = node.value {
+                    // Every encoded buffer is an object of its own.
+                    nextFreshIdentity += 1
+                    node.identity = nextFreshIdentity
+                }
                 values[key] = node
             case .references(let items):
                 var refs: [PlistNode] = []
@@ -170,7 +207,11 @@ struct KeyedArchiver {
         }
         values["$class"] = .uid(UInt64(try classUID(object.className, info)))
         let keys = CFHashOrder.order(info.keyInsertionOrder.filter { values[$0] != nil })
-        objects[uid] = .dictionary(keys.map { (.string($0, identity: ArchiveIdentity.key), values[$0]!) })
+        objects[uid] = .dictionary(keys.map { key in
+            // Core Data has its own copy of a key that Foundation uses for expressions.
+            let ownKey = object.className == "NSExpressionDescription" && key == "NSExpressionType"
+            return (.string(key, identity: ownKey ? ArchiveIdentity.coreDataKey : ArchiveIdentity.key), values[key]!)
+        })
     }
 
     private mutating func classUID(_ name: String, _ info: ArchiveClass) throws -> Int {

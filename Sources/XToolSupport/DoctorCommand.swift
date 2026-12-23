@@ -7,6 +7,7 @@ import PackLib
 import XUtils
 #if os(Android)
 import NIOCore
+import XWiFi
 #endif
 
 struct DoctorCommand: AsyncParsableCommand {

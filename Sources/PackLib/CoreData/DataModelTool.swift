@@ -27,16 +27,19 @@ package struct DataModelTool: Sendable {
     }
 
     package func run() throws -> Result {
-        let action = arguments.firstIndex(of: "--action").flatMap { index in
+        option("--action") == "generate" ? try generate(dryRun: arguments.contains("--dry-run")) : try compile()
+    }
+
+    private func option(_ name: String) -> String? {
+        arguments.firstIndex(of: name).flatMap { index in
             index + 1 < arguments.endIndex ? arguments[index + 1] : nil
         }
-        return action == "generate" ? try generate(dryRun: arguments.contains("--dry-run")) : try compile()
     }
 
     private func compile() throws -> Result {
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         var result = Result()
-        try CoreDataModelCompiler().compileModel(at: source, into: output) { result.warnings.append($0) }
+        try CoreDataModelCompiler(module: option("--module")).compileModel(at: source, into: output) { result.warnings.append($0) }
         return result
     }
 

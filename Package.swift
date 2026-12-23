@@ -55,6 +55,14 @@ let package = Package(
             targets: ["PackLib"]
         ),
         .library(
+            name: "XWiFi",
+            targets: ["XWiFi"]
+        ),
+        .library(
+            name: "AppParity",
+            targets: ["AppParity"]
+        ),
+        .library(
             name: "XToolSupport",
             targets: ["XToolSupport"]
         ),
@@ -77,6 +85,8 @@ let package = Package(
         .package(url: "https://github.com/xtool-org/swift-build", revision: "b30f5fa923997760fa59431b83858d69cda67881"),
         // Asset catalog (.xcassets -> Assets.car) compiler. See Vendor/AssetKit/VENDORED.md.
         .package(path: "Vendor/AssetKit"),
+        // Mac anisette made in-process (iOS app). See Vendor/AppleADI/VENDORED.md.
+        .package(path: "Vendor/AppleADI"),
         // XcodeGen project.yml -> .xcodeproj for the SwiftBuild path. See Vendor/XcodeGen/VENDORED.md.
         .package(path: "Vendor/XcodeGen"),
         // (XcodeGen's API types)
@@ -175,6 +185,12 @@ let package = Package(
                 "DeveloperAPI",
                 "CXKit",
                 "XUtils",
+                // Android uses the xtool-adi helper instead
+                .product(
+                    name: "CAppleADI",
+                    package: "AppleADI",
+                    condition: .when(platforms: [.iOS, .macOS, .linux])
+                ),
                 .product(name: "ConcurrencyExtras", package: "swift-concurrency-extras"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "SwiftyMobileDevice", package: "SwiftyMobileDevice"),
@@ -208,10 +224,32 @@ let package = Package(
             cSettings: cSettings,
             swiftSettings: swiftSettings,
         ),
+        // Talks to iPhones over Wi-Fi with a pairing file: finds them on the network and
+        // stands in for usbmuxd. Shared by the CLI and the iOS app (iOS/XToolApp).
+        .target(
+            name: "XWiFi",
+            dependencies: [
+                "XKit",
+                "XUtils",
+                "SwiftyMobileDevice",
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOPosix", package: "swift-nio"),
+                .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
+        // Compares an app with Xcode's build of it (the iOS app's Parity screen).
+        .target(
+            name: "AppParity",
+            dependencies: ["XKit"],
+            swiftSettings: swiftSettings,
+        ),
         .testTarget(
             name: "XToolTests",
             dependencies: [
+                "AppParity",
                 "XKit",
+                "XWiFi",
                 "XToolSupport",
                 "XCLIUtils",
                 "PackLib",
@@ -258,6 +296,7 @@ let package = Package(
                 "SwiftyMobileDevice",
                 .product(name: "libimobiledevice", package: "xtool-core"),
                 "XKit",
+                "XWiFi",
                 "XCLIUtils",
                 "PackLib",
                 .product(name: "AssetKit", package: "AssetKit"),

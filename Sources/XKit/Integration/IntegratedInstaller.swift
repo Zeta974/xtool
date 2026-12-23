@@ -11,8 +11,6 @@ extension LockdownClient {
     static let installerLabel = "xtool"
 }
 
-#if !os(iOS)
-
 public protocol IntegratedInstallerDelegate: AnyObject, Sendable {
     func setPresentedMessage(_ message: IntegratedInstaller.Message?)
     func installerDidUpdate(toStage stage: String, progress: Double?)
@@ -294,5 +292,3 @@ public actor IntegratedInstaller {
     }
 
 }
-
-#endif

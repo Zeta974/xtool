@@ -99,7 +99,6 @@ final class StreamingInstaller {
         }
 
         var header: Data {
-            let name = Data(self.name.utf8)
             let standard = mode & 0o170000 == 0o040000 ? StreamingInstaller.standardDirectoryMode
                 : StreamingInstaller.standardFileMode
             var extra = Data()
@@ -109,6 +108,11 @@ final class StreamingInstaller {
                 extra.appendLE(UInt16(2))
                 extra.appendLE(UInt16(truncatingIfNeeded: mode))
             }
+            return localHeader(extra: extra)
+        }
+
+        func localHeader(extra: Data) -> Data {
+            let name = Data(self.name.utf8)
             var header = Data()
             header.appendLE(UInt32(0x04034B50)) // local file header
             header.appendLE(UInt16(20)) // version needed
@@ -122,6 +126,30 @@ final class StreamingInstaller {
             header.appendLE(UInt16(name.count))
             header.appendLE(UInt16(extra.count))
             return header + name + extra
+        }
+
+        /// The entry's record in the central directory of a regular zip file.
+        func centralDirectoryRecord(localHeaderOffset: Int) -> Data {
+            let name = Data(self.name.utf8)
+            var record = Data()
+            record.appendLE(UInt32(0x02014B50)) // central directory header
+            record.appendLE(UInt16(3 << 8 | 20)) // made on Unix, so the mode below counts
+            record.appendLE(UInt16(20)) // version needed
+            record.appendLE(UInt16(0)) // flags
+            record.appendLE(UInt16(0)) // stored
+            record.appendLE(UInt16(0)) // time
+            record.appendLE(UInt16(0x21)) // date
+            record.appendLE(crc)
+            record.appendLE(UInt32(size))
+            record.appendLE(UInt32(size))
+            record.appendLE(UInt16(name.count))
+            record.appendLE(UInt16(0)) // extra field
+            record.appendLE(UInt16(0)) // comment
+            record.appendLE(UInt16(0)) // disk
+            record.appendLE(UInt16(0)) // internal attributes
+            record.appendLE(mode << 16)
+            record.appendLE(UInt32(localHeaderOffset))
+            return record + name
         }
 
         func forEachChunk(_ body: (Data) throws -> Void) throws {
@@ -145,6 +173,14 @@ final class StreamingInstaller {
         let root = "Payload/\(app.lastPathComponent)"
         var entries = [directory("Payload"), directory(root)]
         try addContents(of: app, prefix: root, to: &entries)
+        return entries
+    }
+
+    /// Entries for `directory` and everything in it.
+    static func entries(under directory: URL) throws -> [Entry] {
+        let root = directory.lastPathComponent
+        var entries = [Self.directory(root)]
+        try addContents(of: directory, prefix: root, to: &entries)
         return entries
     }
 
@@ -290,7 +326,7 @@ enum CRC32 {
 }
 
 extension Data {
-    fileprivate mutating func appendLE<T: FixedWidthInteger>(_ value: T) {
+    mutating func appendLE<T: FixedWidthInteger>(_ value: T) {
         Swift.withUnsafeBytes(of: value.littleEndian) { append(contentsOf: $0) }
     }
 

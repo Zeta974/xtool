@@ -8,8 +8,14 @@
 
 #include <stdlib.h>
 #include <string.h>
+// On Apple platforms OpenSSL is a framework, whose name is case-sensitive when built on Linux.
+#if defined(__APPLE__) && __has_include(<OpenSSL/pkcs7.h>)
+#include <OpenSSL/pkcs7.h>
+#include <OpenSSL/bio.h>
+#else
 #include <openssl/pkcs7.h>
 #include <openssl/bio.h>
+#endif
 #include "mobileprovision.h"
 
 struct mobileprovision {

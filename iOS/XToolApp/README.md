@@ -1,0 +1,73 @@
+# xtool for iPhone (v1)
+
+A SwiftUI app for working on your projects from an iPhone: three tabs (Projects, Build,
+Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas.
+
+## What v1 does
+
+- **GitHub sign-in** with GitHub's device flow (type a code on github.com). No secret ships in the
+  app; tokens live in the Keychain and renew by themselves when the GitHub app uses expiring
+  tokens. A fine-grained personal access token works too.
+- **Projects**: pick repos from your GitHub, or add any GitHub repo by pasting a link (public
+  repos need no account). Per project: branch switcher, files, history, pull requests, issues
+  (and new issues), Actions runs and releases (IPA downloads).
+- **Edit and commit**: edit a text file, commit it to the branch or to a new branch, and open a
+  pull request, all through GitHub's API.
+- **Build**: builds on this iPhone through an in-app engine (SwiftBuild plus the Swift/Clang
+  compiler, run in-process). v1 has the Build tab, steps and log ready, but the engine isn't
+  linked yet, so Build & Run says so. **Parity** compares two
+  builds (from Files or GitHub releases) file by file, like `compare-app.py` in xtool-android-port.
+- **Install** an `.ipa` on another iPhone over Wi-Fi, or on this one (iOS 27, below): from Files, the share sheet or a GitHub
+  release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
+  installs it like `xtool install`, with XKit.
+- **Shared certificate**: a free team can only have one tool's certificate, so the app and xtool
+  elsewhere revoke each other's unless they share it. Run `xtool ds certificates export <file>`
+  there, then pick the file in Settings > Signing.
+- **Local anisette**: the Mac-style device token that Apple's sign-in wants is made in the app
+  (`Vendor/AppleADI`), with no server. Settings › Apple ID › Device token can use your own
+  `xtool-adi serve --host 0.0.0.0` instead (by address, or found on the Wi-Fi), or public servers.
+- **Debug**: a paired device's live console, its crash logs, and the last build's log.
+- **Settings**: Apple ID and team, paired devices, and the team's certificates, app IDs, devices
+  and profiles.
+- **Search**: your projects, code in them (signed in) and repos on GitHub.
+
+Not in v1: the compiler engine itself, local git clones.
+Those rows show "Later" in Settings.
+
+## Adding a device
+
+**iOS 27 and later, without a cable**: in Settings › Devices, tap **Pair without a cable**. On the
+device to pair, open Settings › Privacy & Security › Developer Mode, tap **xtool** and type the code
+the app shows. Both devices must be on the same Wi-Fi.
+
+**This iPhone itself** (iOS 27) pairs the same way:
+
+1. Open Settings › Privacy & Security › Developer Mode and leave it open.
+2. In xtool, tap **Pair without a cable**, and switch back to Settings within 30 seconds.
+3. Tap **xtool**, and type the code from the notification.
+4. Install LocalDevVPN, from the [App Store](https://apps.apple.com/app/id6755608044) or its
+   [project page](https://github.com/jkcoxson/LocalDevVPN). iOS doesn't let apps connect to its
+   services directly, so xtool turns this VPN on when you install on this iPhone or read its logs.
+
+Changing the device's passcode can undo the pairing; pair it again then.
+
+**iOS 26 and earlier** only pair over USB, once, with a computer or an Android phone:
+`xtool wifi pair -o iphone.plist`. Send the file to the iPhone that runs this app and pick it in
+Settings › Devices. The target must be unlocked and on the same Wi-Fi. If it isn't found, enter its
+IP address on the device's page.
+
+## GitHub app (one-time)
+
+1. Create a GitHub app at <https://github.com/settings/apps/new>: any name and homepage, no
+   webhook, tick **Enable Device Flow**, keep **Expire user authorization tokens** on.
+2. Permissions (repository): Contents, Pull requests, Issues, Actions: read and write;
+   Metadata: read. Install it on the repos you want.
+3. Paste its **client ID** in the app under Settings › GitHub, or put it in `Info.plist`
+   under `XToolGitHubClientID` before building.
+
+## Building
+
+- With xtool: `xtool dev` in this folder.
+  It uses the iPhone parts of xtool through `../XToolKit`.
+- With Xcode 26.3: `xcodegen` here, then open `XToolApp.xcodeproj`. Xcode 26 can't link XKit's
+  signing library, so this build can't sign, install or read device logs.
