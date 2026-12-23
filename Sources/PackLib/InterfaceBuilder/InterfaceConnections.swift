@@ -67,7 +67,8 @@ struct InterfaceConnections {
         case "action":
             let event = attributes["eventType"]
             // ibtool has no mask for menu actions.
-            guard let mask = event == nil || event == "menuActionTriggered" ? .some(nil) : Self.events[event ?? ""].map(Optional.some) else {
+            let hasMask = event != nil && event != "menuActionTriggered"
+            guard let mask = hasMask ? Self.events[event ?? ""].map(Optional.some) : .some(nil) else {
                 throw StoryboardError.unsupported("the event \(event ?? "")")
             }
             connections.append(.init(

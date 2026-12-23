@@ -219,6 +219,7 @@ extension InterfaceValues {
         return [("UIImageInsets", NibObjectFactory.geometry(insets))]
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     func navigationItem(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         var values: Values = []
         let title = text(reader, "title")
@@ -309,7 +310,9 @@ extension InterfaceValues {
             ("MKShowsUserTrackingButton", .bool(false)),
             ("MKShowsPointsOfInterest", .bool(true)),
             ("MKPointOfInterestFilter", .nil),
-            ("MKPreferredConfiguration", .object(Object(["MKStandardMapConfiguration", "MKImageryMapConfiguration", "MKHybridMapConfiguration"][type], [
+            ("MKPreferredConfiguration", .object(Object([
+                "MKStandardMapConfiguration", "MKImageryMapConfiguration", "MKHybridMapConfiguration",
+            ][type], [
                 ("MKMapConfigurationElevationStyle", .integer(0)), ("MKMapConfigurationShowsTraffic", .bool(showsTraffic)),
                 ("MKMapConfigurationShowsHiking", .bool(false)),
                 ("MKMapConfigurationShowsTopographicFeatures", .bool(false)),

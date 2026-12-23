@@ -164,6 +164,29 @@ struct StoryboardCompiler {
         return node
     }
 
+    /// The nib of a controller's view.
+    private func add(
+        _ view: Element, to context: InterfaceNode.Controller, of scene: Scene, _ element: Element, in nib: InterfaceNib
+    ) throws {
+        let viewNib = InterfaceNib(document: document, enclosing: nib)
+        viewNib.firstResponderID = scene.firstResponderID
+        let root = try viewNib.add(topLevel: view)
+        if let size = embeddedSize(of: scene.id) ?? freeformSize(of: element) {
+            root.frame = CGRect(origin: root.documentFrame.origin, size: size)
+        }
+        for guide in element.child("layoutGuides")?.children ?? [] {
+            guard let id = guide.attributes["id"], let kind = LayoutGuide.Kind(rawValue: guide.attributes["type"] ?? "") else {
+                throw StoryboardError.unsupported("the layout guide \(guide.attributes["type"] ?? "")")
+            }
+            root.guides.append(LayoutGuide(id: id, kind: kind, owner: root))
+        }
+        viewNib.register(root)
+        viewNib.extraOutlets.append(("view", viewNib.filesOwner, root.object))
+        context.viewNib = viewNib
+        context.viewNibName = "\(scene.id)-view-\(root.id)"
+        try viewNib.resolveConstraints()
+    }
+
     private func controllerNode(_ scene: Scene, parent: InterfaceNode?, in nib: InterfaceNib) throws -> InterfaceNode {
         var element = scene.controller
         var view = element.children.first { $0.attributes["key"] == "view" }
@@ -201,25 +224,7 @@ struct StoryboardCompiler {
         }
         sortLinks(of: node)
 
-        if let view {
-            let viewNib = InterfaceNib(document: document, enclosing: nib)
-            viewNib.firstResponderID = scene.firstResponderID
-            let root = try viewNib.add(topLevel: view)
-            if let size = embeddedSize(of: scene.id) ?? freeformSize(of: element) {
-                root.frame = CGRect(origin: root.documentFrame.origin, size: size)
-            }
-            for guide in element.child("layoutGuides")?.children ?? [] {
-                guard let id = guide.attributes["id"], let kind = LayoutGuide.Kind(rawValue: guide.attributes["type"] ?? "") else {
-                    throw StoryboardError.unsupported("the layout guide \(guide.attributes["type"] ?? "")")
-                }
-                root.guides.append(LayoutGuide(id: id, kind: kind, owner: root))
-            }
-            viewNib.register(root)
-            viewNib.extraOutlets.append(("view", viewNib.filesOwner, root.object))
-            context.viewNib = viewNib
-            context.viewNibName = "\(scene.id)-view-\(root.id)"
-            try viewNib.resolveConstraints()
-        }
+        if let view { try add(view, to: context, of: scene, element, in: nib) }
         let nibs = [nib] + (context.viewNib.map(\.withPrototypes) ?? [])
         for connection in scene.connections.connections { try connect(connection, in: nibs) }
         for segue in scene.segues {
@@ -248,7 +253,8 @@ struct StoryboardCompiler {
         links.append(("toolbarItems", node.links.filter { $0.className == "UIBarButtonItem" }))
         let children = node.controller?.children ?? []
         // The last column of a split view comes before the others.
-        links.append(("viewControllers", node.className == "UISplitViewController" ? children.suffix(1) + children.dropLast() : children))
+        let isSplit = node.className == "UISplitViewController"
+        links.append(("viewControllers", isSplit ? children.suffix(1) + children.dropLast() : children))
         node.links = links.sorted { $0.0 < $1.0 }.flatMap(\.1)
     }
 

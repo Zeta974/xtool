@@ -13,7 +13,9 @@ extension InterfaceValues {
     private static let sizeClasses: [String: Int64] = ["compact": 1, "regular": 2]
     /// Attributes ibtool leaves out of variations.
     private static let ignored: Set<String> = ["key", "alpha", "text", "numberOfLines"]
-    private static let varied: Set<String> = ["hidden", "axis", "spacing", "constant", "backgroundColor", "layoutMargins", "fontDescription"]
+    private static let varied: Set<String> = [
+        "hidden", "axis", "spacing", "constant", "backgroundColor", "layoutMargins", "fontDescription",
+    ]
 
     /// `_UITraitStorageList`: everything inside a top-level object that changes with the size classes.
     func traitStorages(of topLevel: InterfaceNode, nodes: [InterfaceNode]) throws -> Value? {
@@ -76,7 +78,9 @@ extension InterfaceValues {
     private var noTraits: Value { factory.shared("no traits") { Object("UITraitCollection") } }
 
     /// `_UIAttributeTraitStorage`: the values for some traits, then the one for all others.
-    private func storage(_ keyPath: String, of object: Object, _ variants: [(traits: Values, value: Value)], default value: Value) -> Value {
+    private func storage(
+        _ keyPath: String, of object: Object, _ variants: [(traits: Values, value: Value)], default value: Value
+    ) -> Value {
         let records = variants.map { (Value.object(Object("UITraitCollection", $0.traits)), $0.value) } + [(noTraits, value)]
         return .object(Object("_UIAttributeTraitStorage", [
             ("UIObject", .object(object)),
@@ -145,7 +149,9 @@ extension InterfaceValues {
         }
         // Xcode lists it twice.
         return (0..<2).map { _ in
-            storage("encodedConstant", of: constraint.object, variants.map { ($0, constant($1)) }, default: constant(constraint.constant))
+            storage(
+                "encodedConstant", of: constraint.object, variants.map { ($0, constant($1)) }, default: constant(constraint.constant)
+            )
         }
     }
 
@@ -157,9 +163,10 @@ extension InterfaceValues {
             ("constraints", "traitStorageConstraints", node.constraints.map { ($0.id, $0.object) }),
             ("subviews", "traitStorageSubviews", node.subviews.map { ($0.id, $0.object) }),
         ]
-        return try candidates.compactMap { key, keyPath, objects in
+        return candidates.compactMap { key, keyPath, objects in
             func references(_ element: Element?, _ name: String) -> [Object] {
-                let ids = element?.child("mask", key: key)?.children.filter { $0.name == name }.compactMap { $0.attributes["reference"] } ?? []
+                let ids = (element?.child("mask", key: key)?.children ?? [])
+                    .filter { $0.name == name }.compactMap { $0.attributes["reference"] }
                 return objects.filter { ids.contains($0.0) }.map(\.1)
             }
             let records = [Variation(element: standard ?? Element(name: "variation", attributes: [:], children: []), traits: [])]
@@ -185,6 +192,7 @@ extension InterfaceNode {
     /// The ids of subviews or constraints that aren't installed by default. They are in the nib, but not in the view.
     func uninstalled(_ key: String) -> Set<String> {
         let standard = element.children.first { $0.name == "variation" && $0.attributes["key"] == "default" }
-        return Set(standard?.child("mask", key: key)?.children.filter { $0.name == "exclude" }.compactMap { $0.attributes["reference"] } ?? [])
+        let mask = standard?.child("mask", key: key)?.children ?? []
+        return Set(mask.filter { $0.name == "exclude" }.compactMap { $0.attributes["reference"] })
     }
 }

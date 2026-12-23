@@ -5,6 +5,7 @@ extension InterfaceValues {
     // MARK: UITextField
 
     // One branch per archived key, in UITextField's order.
+    // swiftlint:disable:next cyclomatic_complexity
     func textField(_ reader: ElementReader) throws -> Values {
         // Fields for styled text start without any style.
         let isStyled = try reader.bool("allowsEditingTextAttributes", default: false)

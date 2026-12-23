@@ -70,6 +70,7 @@ extension InterfaceValues {
     // MARK: UITableView
 
     // One branch per archived key, in UITableView's order.
+    // swiftlint:disable:next cyclomatic_complexity
     func tableView(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         _ = reader.string("dataMode")
         let style = try reader.value("style", in: ["plain": 0, "grouped": 1, "insetGrouped": 2], default: 0)
@@ -100,7 +101,9 @@ extension InterfaceValues {
         ]
         let allowsSelection = try reader.bool("allowsSelection", default: true)
         if !allowsSelection { values.append(("UIAllowsSelection", .bool(false))) }
-        if try reader.bool("allowsMultipleSelection", default: false), allowsSelection { values.append(("UIAllowsMultipleSelection", .bool(true))) }
+        if try reader.bool("allowsMultipleSelection", default: false), allowsSelection {
+            values.append(("UIAllowsMultipleSelection", .bool(true)))
+        }
         if try reader.bool("allowsSelectionDuringEditing", default: false) {
             values.append(("UIAllowsSelectionDuringEditing", .bool(true)))
         }

@@ -104,7 +104,9 @@ struct InterfaceValues {
             ? [("UIMultipleTouchEnabled", .bool(true))] : []
         if !factory.usesUIKit { values += multipleTouch }
         let isHidden = try reader.bool("hidden", default: false)
-        if node.className == "UIActivityIndicatorView" ? isHiddenUntilAnimated(node) : isHidden { values.append(("UIHidden", .bool(true))) }
+        if node.className == "UIActivityIndicatorView" ? isHiddenUntilAnimated(node) : isHidden {
+            values.append(("UIHidden", .bool(true)))
+        }
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
         if try !reader.bool("userInteractionEnabled", default: true) {
             values.append(("UIUserInteractionDisabled", .bool(true)))
@@ -140,7 +142,8 @@ struct InterfaceValues {
         if node.className == "_UIVisualEffectContentView", let effect = node.parent?.element.child("vibrancyEffect") {
             // What's inside is drawn in the effect's color.
             values.append(("UITintColor", factory.color(effect.attributes["style"] == "label"
-                ? ColorValue(components: .white(0, alpha: 0.96)) : ColorValue(components: .white(1, alpha: 1), systemName: "whiteColor"))))
+                ? ColorValue(components: .white(0, alpha: 0.96))
+                : ColorValue(components: .white(1, alpha: 1), systemName: "whiteColor"))))
         }
         let preservesMargins = try reader.bool("preservesSuperviewLayoutMargins", default: false)
         if preservesMargins, !factory.usesUIKit { values.append(("UIViewPreservesSuperviewMargins", .bool(true))) }
