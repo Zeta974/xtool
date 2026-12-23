@@ -9,14 +9,6 @@ import XWiFi
 
 /// Helpers for iOS 17+ developer services over the CoreDevice tunnel.
 enum CoreDeviceSupport {
-    /// Where the personalized developer disk image is fetched from when the user
-    /// doesn't supply one. It is the same `iOS_DDI` image Xcode ships; the device only
-    /// mounts it after Apple's TSS server signs a ticket for its exact contents.
-    static let defaultImageBaseURL = URL(
-        string: "https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/main/PersonalizedImages/Xcode_iOS_DDI_Personalized"
-    )!
-    static let imageFiles = ["BuildManifest.plist", "Image.dmg.trustcache", "Image.dmg"]
-
     struct DeviceInfo {
         var productVersion: String
         var majorVersion: Int
@@ -73,7 +65,7 @@ enum CoreDeviceSupport {
     static func imageDirectory(explicit: String?) async throws -> URL {
         if let path = explicit ?? ProcessInfo.processInfo.environment["XTL_DDI_DIR"], !path.isEmpty {
             let dir = URL(fileURLWithPath: path, isDirectory: true)
-            for file in imageFiles where !FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
+            for file in DeveloperDiskImage.files where !FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
                 throw Console.Error("""
                 \(dir.path) is missing \(file). It should hold Image.dmg, Image.dmg.trustcache and \
                 BuildManifest.plist (from Xcode's iOS_DDI.dmg, Restore folder).
@@ -85,11 +77,11 @@ enum CoreDeviceSupport {
         let dir = XToolCache.directory.appendingPathComponent("ddi/ios17-personalized", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         @Dependency(\.httpClient) var httpClient
-        for file in imageFiles {
+        for file in DeveloperDiskImage.files {
             let dest = dir.appendingPathComponent(file)
             if FileManager.default.fileExists(atPath: dest.path) { continue }
             d.out.print("Downloading developer disk image: \(file)...")
-            let url = defaultImageBaseURL.appendingPathComponent(file)
+            let url = DeveloperDiskImage.source.appendingPathComponent(file)
             let (_, body) = try await httpClient.makeRequest(HTTPRequest(url: url))
             let partial = dest.appendingPathExtension("part")
             try body.write(to: partial)

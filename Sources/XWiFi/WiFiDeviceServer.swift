@@ -51,6 +51,7 @@ public actor WiFiDeviceServer {
         case invalidAddress(String)
         case unnamedRemotePairing
         case remotePairingUnavailable
+        case noDeveloperServices
 
         public var errorDescription: String? {
             switch self {
@@ -58,6 +59,9 @@ public actor WiFiDeviceServer {
             case .unnamedRemotePairing:
                 "This file from iOS 27's pairing doesn't say which device it's for. Pair the device with xtool instead."
             case .remotePairingUnavailable: "This build can't pair without a cable."
+            case .noDeveloperServices: """
+            Debugging needs a device that was paired from its own Developer Mode settings, which iOS 27 has.
+            """
             }
         }
     }
@@ -191,6 +195,12 @@ public actor WiFiDeviceServer {
     public func resume() async throws {
         guard let mux else { return }
         try await serve(mux.currentDevices)
+    }
+
+    /// For launching and debugging apps on a device that ``findDevices()`` found.
+    public func developerServices(udid: String) throws -> any DeveloperServices {
+        guard let services = tunnels[udid] as? any DeveloperServices else { throw Error.noDeveloperServices }
+        return services
     }
 
     public func stop() {
