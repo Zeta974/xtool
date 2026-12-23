@@ -101,10 +101,17 @@ configure() {
 }
 
 build() {
-    cmake --build "$native" --target llvm-tblgen clang-tblgen
-    cmake --build "$build" --target XToolCompiler clang-resource-headers
+    # The macros first: mistakes there show up in minutes.
+    # OpenAppleMacros doesn't say which iOS it needs, and the default is too old for swift-syntax.
+    if [[ ! -d Macros/Packages/OpenAppleMacros ]]; then
+        swift package --package-path Macros --scratch-path "$work/macros" edit OpenAppleMacros
+        sed -i '' "s/^    platforms: \\[/&.iOS(\"$ios\"), /" Macros/Packages/OpenAppleMacros/Package.swift
+    fi
     swift build --package-path Macros --scratch-path "$work/macros" -c release \
         --product XToolMacros --triple "$target" --sdk "$sdk"
+
+    cmake --build "$native" --target llvm-tblgen clang-tblgen
+    cmake --build "$build" --target XToolCompiler clang-resource-headers
 }
 
 package() {
