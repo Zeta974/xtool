@@ -31,6 +31,8 @@ struct BuildView: View {
                     .pickerStyle(.segmented)
                     .fixedSize()
                 }
+                // The picker has its own glass: without this, iOS draws a second one around it.
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -131,7 +133,7 @@ private struct BuildRunView: View {
                     Text("Open a project and tap Build, or choose one here.")
                 } actions: {
                     projectMenu.buttonStyle(.borderedProminent)
-                    Button("Install an .ipa on another iPhone") { install.present() }
+                    Button("Install an .ipa") { install.present() }
                 }
             }
         }

@@ -58,7 +58,7 @@ private struct NoDeviceView: View {
         ContentUnavailableView {
             Label("No device", systemImage: "iphone.slash")
         } description: {
-            Text("Add another iPhone with its pairing file to see its console and crash logs here.")
+            Text("Pair this iPhone or another device to see its console and crash logs here.")
         } actions: {
             NavigationLink("Add a device") { DevicesView() }.buttonStyle(.borderedProminent)
         }

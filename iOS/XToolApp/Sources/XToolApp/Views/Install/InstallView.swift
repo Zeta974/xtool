@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Signs an .ipa with your Apple ID and installs it on another iPhone.
+/// Signs an .ipa with your Apple ID and installs it on a paired device.
 struct InstallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(InstallController.self) private var install
