@@ -186,6 +186,7 @@ public struct XcodeProjectPlanner: Sendable {
             extensions: extensionSchemas.isEmpty ? nil : extensionSchemas,
             metalSources: metalSources(of: appModule),
             metalFlags: metalFlags(of: appModule),
+            appIcons: appIcons(of: appModule),
             skipLSP: true,
             teamID: appModule.settings["DEVELOPMENT_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
         )

@@ -49,6 +49,37 @@ struct AssetCatalogToolTests {
         #expect(pad?["CFBundleIconName"] as? String == (devices.contains("ipad") ? "AppIcon" : nil))
     }
 
+    /// SwiftBuild's flags for alternate icons reach the compiler.
+    @Test(arguments: [["--include-all-app-icons"], ["--alternate-app-icon", "IconStar", "--alternate-app-icon", "IconPlain"]])
+    func actoolCompilesAlternateIcons(options: [String]) async throws {
+        let catalog = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "XToolTests/Fixtures/IconVariantsProbe/Probe/Assets.xcassets")
+        let root = FileManager.default.temporaryDirectory.appending(path: "actool-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let plist = root.appending(path: "partial.plist")
+        let result = try await AssetCatalogTool().execute(
+            commandLine: [
+                "actool", catalog.path, "--compile", root.appending(path: "out").path, "--app-icon", "AppIcon",
+                "--output-partial-info-plist", plist.path, "--standalone-icon-behavior", "none",
+                "--minimum-deployment-target", "18.0", "--platform", "iphoneos", "--target-device", "iphone",
+            ] + options,
+            workingDirectory: FileManager.default.temporaryDirectory.path,
+            environment: [:]
+        )
+        guard case let .result(.exit(code), stdout, _) = result else {
+            Issue.record("actool didn't finish")
+            return
+        }
+        #expect(code == 0, "\(String(decoding: stdout, as: UTF8.self))")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "out").path) == ["Assets.car"])
+        let info = try #require(
+            PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any]
+        )
+        let icons = try #require(info["CFBundleIcons"] as? [String: Any])
+        #expect((icons["CFBundleAlternateIcons"] as? [String: Any])?.keys.sorted() == ["IconPlain", "IconStar"])
+    }
+
     /// The Swift, Objective-C and index files SwiftBuild asks actool for before compiling
     /// (`Image(.logo)`). AssetKit's own tests compare the texts with Xcode's.
     @Test func actoolWritesNamesForAssets() async throws {

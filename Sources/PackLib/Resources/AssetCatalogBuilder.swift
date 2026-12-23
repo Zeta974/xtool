@@ -8,8 +8,9 @@ import XUtils
 ///
 /// Supported: image sets (PNG, JPEG, SVG, PDF; 1x/2x/3x; light/dark; sRGB/P3;
 /// slices), color sets (including colors that point at a system color such as
-/// systemTealColor), data sets (NSDataAsset), symbol sets (custom SF Symbols), one
-/// app icon set (single-size or per-size), and `provides-namespace` folders.
+/// systemTealColor), data sets (NSDataAsset), symbol sets (custom SF Symbols), app
+/// icon sets (single-size with dark and tinted versions, or per-size; also alternate
+/// icons), and `provides-namespace` folders.
 /// Anything AssetKit can't compile (sprite atlases, ...) is skipped with a warning
 /// instead of failing the build. So are PDF images when poppler's `pdftocairo`,
 /// which draws their bitmaps, isn't installed.
@@ -24,23 +25,20 @@ package struct AssetCatalogBuilder: Sendable {
     package var deploymentTarget: String
     /// The devices to compile for (actool's `--target-device`); empty means iPhone and iPad.
     package var targetDevices: Set<TargetDevice>
-    /// Whether to compile the app icon set. Only an app's main bundle has one.
-    package var includeAppIcon: Bool
-    /// The app icon set to compile (actool's `--app-icon`); otherwise "AppIcon" or the first one.
-    package var appIconName: String?
+    /// The app icon sets to compile, if any: only an app's main bundle has them. Without a
+    /// name for the primary icon, it's "AppIcon" or the first one.
+    package var appIcons: AppIconSelection?
     package var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
 
     package init(
         deploymentTarget: String,
         targetDevices: Set<TargetDevice> = [],
-        includeAppIcon: Bool,
-        appIconName: String? = nil,
+        appIcons: AppIconSelection?,
         warn: @escaping @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
     ) {
         self.deploymentTarget = deploymentTarget
         self.targetDevices = targetDevices
-        self.includeAppIcon = includeAppIcon
-        self.appIconName = appIconName
+        self.appIcons = appIcons
         self.warn = warn
     }
 
@@ -65,17 +63,10 @@ package struct AssetCatalogBuilder: Sendable {
             try stage(folder: catalog, into: merged, appIcons: &appIcons, path: catalog.lastPathComponent)
         }
 
-        if includeAppIcon, let icon = Self.pickAppIcon(appIcons, named: appIconName) {
-            if appIcons.count > 1 {
-                warn("""
-                using app icon '\(icon.deletingPathExtension().lastPathComponent)'; ignoring other app icon sets \
-                (\(appIcons.filter { $0 != icon }.map(\.lastPathComponent).joined(separator: ", ")))
-                """)
-            }
-            try stageAppIcon(icon, into: merged)
+        var compiler = XCAssetCompiler(deploymentTarget: deploymentTarget, targetDevices: targetDevices)
+        if let selection = try stageAppIcons(appIcons, into: merged) {
+            compiler.appIcons = selection
         }
-
-        let compiler = XCAssetCompiler(deploymentTarget: deploymentTarget, targetDevices: targetDevices)
         let result: CompileResult
         do {
             result = try await compiler.compile(catalog: merged)
@@ -84,6 +75,8 @@ package struct AssetCatalogBuilder: Sendable {
             try await dropUncompilableSets(in: merged, compiler: compiler)
             result = try await compiler.compile(catalog: merged)
         }
+
+        result.warnings.forEach(warn)
 
         var output = Output()
         if let icon = result.appIconBundle {
@@ -223,12 +216,40 @@ package struct AssetCatalogBuilder: Sendable {
         try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
     }
 
+    /// Copies the primary and the alternate app icons, and returns them with the primary one named.
+    private func stageAppIcons(_ icons: [URL], into merged: URL) throws -> AppIconSelection? {
+        guard var selection = appIcons, let primary = Self.pickAppIcon(icons, named: selection.primary) else { return nil }
+        func name(_ icon: URL) -> String { icon.deletingPathExtension().lastPathComponent }
+        let wasNamed = selection.primary != nil
+        selection.primary = name(primary)
+        let alternates = icons.filter { selection.isAlternate(name($0)) }
+        let ignored = icons.filter { $0 != primary && !alternates.contains($0) }
+        // Like Xcode, say nothing if the project names its icons.
+        if !wasNamed, !ignored.isEmpty {
+            warn("""
+            using app icon '\(name(primary))'; ignoring other app icon sets \
+            (\(ignored.map(\.lastPathComponent).joined(separator: ", ")))
+            """)
+        }
+        for icon in [primary] + alternates where !exists(
+            merged.appendingPathComponent(icon.lastPathComponent, isDirectory: true),
+            path: icon.lastPathComponent
+        ) {
+            try stageAppIcon(icon, into: merged)
+        }
+        return selection
+    }
+
     private func stageAppIcon(_ source: URL, into merged: URL) throws {
         var contents = try Self.readJSON(source.appendingPathComponent("Contents.json"))
         let images = contents["images"] as? [[String: Any]] ?? []
         // Keep the iOS entries that have an image (Xcode templates leave empty slots).
         let kept = images.filter { image in
-            guard image["filename"] is String else { return false }
+            guard let filename = image["filename"] as? String else { return false }
+            // A missing dark or tinted version is no reason to go without the icon.
+            guard image["appearances"] == nil || isPresent(filename, in: source, path: source.lastPathComponent) else {
+                return false
+            }
             if let platform = image["platform"] as? String, platform != "ios" { return false }
             return Self.supportedIdioms.contains(image["idiom"] as? String ?? "universal")
         }
@@ -261,6 +282,9 @@ package struct AssetCatalogBuilder: Sendable {
 
     /// Compiles every asset on its own and removes the ones that fail, with a warning.
     private func dropUncompilableSets(in merged: URL, compiler: XCAssetCompiler) async throws {
+        var compiler = compiler
+        // Each app icon set is the only one of its catalog here.
+        compiler.appIcons = AppIconSelection()
         for set in Self.assetSets(in: merged) {
             let probe = try TemporaryDirectory(name: "Probe.xcassets")
             try FileManager.default.copyItem(

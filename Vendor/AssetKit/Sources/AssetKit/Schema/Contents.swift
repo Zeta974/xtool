@@ -107,6 +107,7 @@ struct Appearance: Codable, Sendable, Hashable {
         case ("dark", true): return 3
         case ("light", false): return 4
         case ("light", true): return 5
+        case ("tinted", _): return 10
         case (_, true): return 2
         case (_, false): return 0
         }
@@ -324,7 +325,7 @@ struct AppIconContents: Codable, Sendable {
         }
 
         /// A single 1024x1024 master that actool expands into every size the
-        /// target needs: universal idiom, no scale (or 1x), no appearance.
+        /// target needs: universal idiom, no scale (or 1x).
         var isSingleSizeMaster: Bool {
             idiom == .universal && (scale ?? .x1) == .x1 && pointSize.map { $0 == (1024, 1024) } == true
         }

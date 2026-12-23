@@ -31,7 +31,7 @@ struct ResourceCompiler: Sendable {
             let (catalogs, strings) = Self.findCatalogs(in: bundle)
             guard !catalogs.isEmpty || !strings.isEmpty else { continue }
             if !catalogs.isEmpty {
-                await compileAssets(catalogs, into: bundle, includeAppIcon: false)
+                await compileAssets(catalogs, into: bundle, appIcons: nil)
             }
             for catalog in strings {
                 compileStrings(catalog, into: bundle)
@@ -71,7 +71,7 @@ struct ResourceCompiler: Sendable {
             infoPlistAdditions = await compileAssets(
                 mainCatalogs,
                 into: productDir,
-                includeAppIcon: product.type == .application && product.iconPath == nil
+                appIcons: product.type == .application && product.iconPath == nil ? product.appIcons : nil
             )
         }
         var languages: Set<String> = []
@@ -102,11 +102,11 @@ struct ResourceCompiler: Sendable {
     }
 
     @discardableResult
-    private func compileAssets(_ catalogs: [URL], into directory: URL, includeAppIcon: Bool) async -> [String: any Sendable] {
+    private func compileAssets(_ catalogs: [URL], into directory: URL, appIcons: AppIconSelection?) async -> [String: any Sendable] {
         let builder = AssetCatalogBuilder(
             deploymentTarget: product.deploymentTarget,
             targetDevices: targetDevices,
-            includeAppIcon: includeAppIcon,
+            appIcons: appIcons,
             warn: warn
         )
         do {

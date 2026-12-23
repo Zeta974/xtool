@@ -66,7 +66,7 @@ enum MLECBody {
         for start in stride(from: 0, to: Int(height), by: rowsPerChunk) {
             let end = min(start + rowsPerChunk, Int(height))
             let slice = Array(padded[start * bytesPerRow..<end * bytesPerRow])
-            chunks.append((rows: UInt32(end - start), payload: LZFSE.encode(slice)))
+            chunks.append((rows: UInt32(end - start), payload: LZFSE.encode(slice, streamed: true)))
         }
 
         var w = ByteWriter()

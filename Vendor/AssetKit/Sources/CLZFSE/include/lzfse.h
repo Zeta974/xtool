@@ -90,6 +90,15 @@ LZFSE_API size_t lzfse_encode_buffer(uint8_t *__restrict dst_buffer,
                                      size_t src_size,
                                      void *__restrict scratch_buffer);
 
+/*! @abstract xtool: like lzfse_encode_buffer, with the bytes Apple's libcompression
+ *  makes when it compresses a stream instead of a buffer. They differ where a very
+ *  long match crosses the end of its window.                                      */
+LZFSE_API size_t lzfse_encode_buffer_streamed(uint8_t *__restrict dst_buffer,
+                                              size_t dst_size,
+                                              const uint8_t *__restrict src_buffer,
+                                              size_t src_size,
+                                              void *__restrict scratch_buffer);
+
 /*! @abstract Get the required scratch buffer size to decompress using LZFSE. */
 LZFSE_API size_t lzfse_decode_scratch_size();
 

@@ -471,6 +471,22 @@ private let fixtures = URL(fileURLWithPath: #filePath)
     #expect(classicManifest.contains(#".library(name: "Classic", targets: ["Classic"])"#))
 }
 
+@Test func readsAppIconSettings() throws {
+    let root = try makeTemporaryDirectory()
+    let probe = fixtures.appendingPathComponent("IconVariantsProbe")
+    for name in ["project.yml", "Probe"] {
+        try FileManager.default.copyItem(at: probe.appendingPathComponent(name), to: root.appendingPathComponent(name))
+    }
+    let graph = try XcodeBuildGraph(contentsOf: root.appendingPathComponent("project.yml"), configuration: "Debug")
+    let planner = XcodeProjectPlanner(graph: graph, outputDirectory: root.appendingPathComponent("xtool/.xtool-xcode"))
+    let schema = try planner.generate(appTarget: #require(graph.target(named: "IconVariantsProbe"))).schema
+    let icons = try #require(schema.appIcons)
+    #expect(icons.primary == "AppIcon")
+    #expect(icons.alternates == ["IconStar", "IconPlain"])
+    #expect(icons.includeAll == false)
+    #expect(icons.standalone == nil)
+}
+
 @Test func generatesNamesForAssets() throws {
     let root = try makeTemporaryDirectory()
     let probe = fixtures.appendingPathComponent("AssetNamesProbe")
