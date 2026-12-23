@@ -6,13 +6,10 @@ extension InterfaceValues {
 
     func control(_ reader: ElementReader) throws -> Values {
         var values: Values = []
-        if try !reader.bool("enabled", default: true) { values.append(("UIDisabled", .bool(true))) }
-        if try reader.bool("highlighted", default: false) { values.append(("UIHighlighted", .bool(true))) }
         if try reader.bool("selected", default: false) { values.append(("UISelected", .bool(true))) }
-        if try reader.bool("showsMenuAsPrimaryAction", default: false) { values.append(("UIContextMenuIsPrimary", .bool(true))) }
-        if try reader.bool("pointerInteraction", default: false) {
-            values.append(("UIPointerInteractionEnabled", .bool(true)))
-        }
+        if try !reader.bool("enabled", default: true) { values.append(("UIDisabled", .bool(true))) }
+        // Only enabled controls can be highlighted.
+        if try reader.bool("highlighted", default: false), values.isEmpty { values.append(("UIHighlighted", .bool(true))) }
         let vertical = try reader.value(
             "contentVerticalAlignment", in: ["center": 0, "top": 1, "bottom": 2, "fill": 3], default: 1
         )
@@ -24,6 +21,10 @@ extension InterfaceValues {
             "center": 0, "left": 1, "right": 2, "fill": 3, "leading": 4, "trailing": 5,
         ], default: 1)
         if horizontal != 0 { values.append(("UIContentHorizontalAlignment", .integer(Int64(horizontal)))) }
+        if try reader.bool("pointerInteraction", default: false) {
+            values.append(("UIPointerInteractionEnabled", .bool(true)))
+        }
+        if try reader.bool("showsMenuAsPrimaryAction", default: false) { values.append(("UIContextMenuIsPrimary", .bool(true))) }
         return values
     }
 
@@ -32,6 +33,7 @@ extension InterfaceValues {
         if reader.element.attributes["enabled"] != "NO" { values.append(("UISwitchEnabled", .bool(true))) }
         if try reader.bool("on", default: false) { values.append(("UISwitchOn", .bool(true))) }
         try values += color(reader, "onTintColor", as: "UISwitchOnTintColor")
+        try values += color(reader, "tintColor", as: "UISwitchTintColor")
         try values += color(reader, "thumbTintColor", as: "UISwitchThumbTintColor")
         // Only used on the Mac.
         _ = (reader.string("style"), reader.string("title"))
@@ -41,32 +43,29 @@ extension InterfaceValues {
     func slider(_ reader: ElementReader) throws -> Values {
         var values: Values = [("UIValue", .float(Float(try reader.number("value") ?? 0)))]
         let (minimum, maximum) = (try reader.number("minValue") ?? 0, try reader.number("maxValue") ?? 1)
-        if let image = try image(reader, "minimumValueImage", catalog: "minimumValueImageCatalog") {
-            values.append(("UIMinimumValueImage", image))
-        }
         if minimum != 0 { values.append(("UIMinValue", .float(Float(minimum)))) }
-        try values += color(reader, "minimumTrackTintColor", as: "UIMinimumTintColor")
-        if let image = try image(reader, "maximumValueImage", catalog: "maximumValueImageCatalog") {
-            values.append(("UIMaximumValueImage", image))
-        }
         if maximum != 1 { values.append(("UIMaxValue", .float(Float(maximum)))) }
+        if try !reader.bool("continuous", default: true) { values.append(("UIContinuous", .bool(false))) }
+        for (key, name) in [("UIMinimumValueImage", "minimumValueImage"), ("UIMaximumValueImage", "maximumValueImage")] {
+            if let image = try image(reader, name, catalog: "\(name)Catalog") { values.append((key, image)) }
+        }
+        try values += color(reader, "minimumTrackTintColor", as: "UIMinimumTintColor")
         try values += color(reader, "maximumTrackTintColor", as: "UIMaximumTintColor")
         try values += color(reader, "thumbTintColor", as: "UIThumbTintColor")
-        if try !reader.bool("continuous", default: true) { values.append(("UIContinuous", .bool(false))) }
         values.append(("UIBehavioralStyle", .integer(0)))
         return values
     }
 
     func stepper(_ reader: ElementReader) throws -> Values {
         var values: Values = []
-        if try !reader.bool("continuous", default: true) { values.append(("UIContinuous", .bool(false))) }
-        if try !reader.bool("autorepeat", default: true) { values.append(("UIAutorepeat", .bool(false))) }
         for (key, name, standard) in [
             ("UIValue", "value", 0), ("UIMinimumValue", "minimumValue", 0), ("UIMaximumValue", "maximumValue", 100),
             ("UIStepValue", "stepValue", 1),
         ] as [(String, String, Double)] {
             if let value = try reader.number(name), value != standard { values.append((key, .double(value))) }
         }
+        if try !reader.bool("continuous", default: true) { values.append(("UIContinuous", .bool(false))) }
+        if try !reader.bool("autorepeat", default: true) { values.append(("UIAutorepeat", .bool(false))) }
         if try reader.bool("wraps", default: false) { values.append(("UIWraps", .bool(true))) }
         return values
     }
@@ -79,6 +78,7 @@ extension InterfaceValues {
         try values += color(reader, "currentPageIndicatorTintColor", as: "UICurrentPageIndicatorTintColor")
         try values += color(reader, "pageIndicatorTintColor", as: "UIPageIndicatorTintColor")
         // ibtool leaves these out.
+        _ = (reader.string("allowsContinuousInteraction"), reader.string("preferredIndicatorImage"))
         _ = (reader.string("defersCurrentPageDisplay"), reader.string("backgroundStyle"))
         return values
     }
@@ -142,6 +142,7 @@ extension InterfaceValues {
             values.append(("UIUseProportionalWidthSegments", .bool(true)))
         }
         values.append(("UISelectedSegmentIndex", .integer(try reader.integer("selectedSegmentIndex") ?? -1)))
+        if try reader.bool("springLoaded", default: false) { values.append(("UISpringLoaded", .bool(true))) }
         try values += color(reader, "selectedSegmentTintColor", as: "UISegmentedControlSelectedSegmentTintColor")
         return values
     }
@@ -155,8 +156,13 @@ extension InterfaceValues {
         let mode = try reader.value(
             "datePickerMode", in: ["time": 0, "date": 1, "dateAndTime": 2, "countDownTimer": 3], default: 2
         )
+        // ibtool leaves this out.
+        _ = reader.string("roundsToMinuteInterval")
         if mode != 2 { values.append(("UIDatePickerMode", .integer(Int64(mode)))) }
-        if let interval = try reader.integer("minuteInterval"), interval != 1 {
+        if let locale = reader.child("locale", key: "locale")?.attributes["localeIdentifier"] {
+            values.append(("UILocale", .object(Object("NSLocale", [("NS.identifier", factory.string(locale))]))))
+        }
+        if let interval = try reader.integer("minuteInterval"), interval != 1, mode != 1 {
             values.append(("UIMinuteInterval", .integer(interval)))
         }
         for (key, name) in [("UIDate", "date"), ("UIMinimumDate", "minimumDate"), ("UIMaximumDate", "maximumDate")] {
@@ -164,14 +170,11 @@ extension InterfaceValues {
             guard let time = Double(date) else { throw StoryboardError.invalid("the date \(date)") }
             values.append((key, .object(Object("NSDate", [("NS.time", .double(time))]))))
         }
-        if let duration = try reader.number("countDownDuration"), duration != 0 {
+        if let duration = try reader.number("countDownDuration"), duration != 0, mode == 3 {
             values.append(("UICountDownDuration", .float(Float(duration))))
         }
         if try !reader.bool("useCurrentDate", default: true) {
             values.append(("UIDatePickerUseCurrentDateDuringDecoding", .bool(false)))
-        }
-        if let locale = reader.child("locale", key: "locale")?.attributes["localeIdentifier"] {
-            values.append(("UILocale", .object(Object("NSLocale", [("NS.identifier", factory.string(locale))]))))
         }
         return values
     }
@@ -192,7 +195,7 @@ extension InterfaceValues {
     }
 
     private static let indicatorStyles: [String: (modern: Int64, classic: Int64)] = [
-        "medium": (100, 1), "large": (101, 0), "gray": (2, 2),
+        "medium": (100, 1), "large": (101, 0), "gray": (2, 2), "white": (1, 1), "whiteLarge": (0, 0),
     ]
 
     func activityIndicator(_ reader: ElementReader) throws -> Values {
@@ -211,7 +214,7 @@ extension InterfaceValues {
         let tint = try self.color(reader, "tintColor", as: "UITintColor")
         if let color = color.first {
             values.append(("UITintColor", color.value))
-        } else if reader.element.attributes["style"] != "gray" {
+        } else if style.modern >= 100 {
             values.append(("UITintColor", factory.color(.system("secondaryLabelColor"))))
         } else {
             values += tint

@@ -6,6 +6,8 @@ struct FontValue: Hashable {
         /// `UIFont.systemFont(ofSize:weight:)`, by its CoreText usage.
         case system(usage: String)
         case boldSystem
+        /// The bold variant of a text style's font at its default size, by its number.
+        case boldTitle(Int)
         case italicSystem
         case textStyle(String)
         case named
@@ -30,6 +32,14 @@ struct FontValue: Hashable {
                   archivedSize: size, nominalSize: size)
     }
 
+    static func boldSystem(size: Double) -> FontValue {
+        FontValue(kind: .boldSystem, name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size)
+    }
+
+    static func boldTitle(_ number: Int, size: Double) -> FontValue {
+        FontValue(kind: .boldTitle(number), name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size)
+    }
+
     /// The `<font>` of a piece of styled text.
     init(textFont element: CoreDataModel.Element) throws {
         guard let size = element.attributes["size"].flatMap(Double.init) else {
@@ -37,10 +47,7 @@ struct FontValue: Hashable {
         }
         switch element.attributes["metaFont"] {
         case "system": self = .system(size: size)
-        case "systemBold":
-            self = FontValue(
-                kind: .boldSystem, name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size
-            )
+        case "systemBold": self = .boldSystem(size: size)
         case nil:
             guard let name = element.attributes["name"], let traits = SystemFonts.traits[name] else {
                 throw StoryboardError.unsupported("the font \(element.attributes["name"] ?? "none"), which isn't part of iOS")
@@ -162,6 +169,9 @@ extension NibObjectFactory {
             mutable = true
             entries = [usage, string("CTFontEmphasizedUsage"),
                        string("NSCTFontUIUsageOverrideAttribute"), string("CTFontBoldUsage")]
+        case .boldTitle(let number):
+            entries = [string("NSCTFontSizeCategoryAttribute"), self.number(integer: 3), usage,
+                       string("UICTFontTextStyleEmphasizedTitle\(number)")]
         case .italicSystem:
             entries = [string("NSCTFontTraitsAttribute"),
                        dictionary([string("NSCTFontSymbolicTrait"), number(integer: 1)]),

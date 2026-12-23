@@ -12,6 +12,11 @@ extension InterfaceValues {
         if try attributes.bool("adjustsFontForContentSizeCategory", default: false) {
             values.append(("UIAdjustsFontForContentSizeCategory", .bool(true)))
         }
+        if try attributes.bool("showsExpansionTextWhenTruncated", default: false) {
+            values.append(("UIShowsExpansionTextWhenTruncated", .bool(true)))
+        }
+        // ibtool leaves these out; styled text only counts with `usesAttributedText`.
+        _ = (attributes.string("highlighted"), attributes.child("attributedString", key: "attributedText"))
         let font = try attributes.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .labelFont
         values.append(("UIFont", factory.font(font)))
         let textColor = try color(attributes, "textColor", as: "UITextColor")
@@ -103,6 +108,8 @@ extension InterfaceValues {
         if try attributes.bool("adjustsImageSizeForAccessibilityContentSizeCategory", default: false) {
             values.append(("UIAdjustsImageSizeForAccessibilityContentSizeCategory", .bool(true)))
         }
+        // ibtool leaves these out.
+        _ = (attributes.string("animating"), attributes.string("animationDuration"), attributes.string("animationRepeatCount"))
         if let element = attributes.child("preferredSymbolConfiguration") {
             guard element.children.isEmpty else { throw StoryboardError.unsupported("symbol configurations with a font") }
             let reader = ElementReader(element)
@@ -129,8 +136,9 @@ extension InterfaceValues {
 
     func stackView(_ attributes: ElementReader, _ node: InterfaceNode) throws -> Values {
         let arranged = node.subviews.map(\.object)
-        // ibtool ignores this one.
+        // ibtool ignores this one, and looks at the margins instead.
         _ = attributes.string("layoutMarginsRelativeArrangement")
+        let hasMargins = node.element.child("edgeInsets", key: "layoutMargins") != nil
         return (arranged.isEmpty ? [] : [
             ("UIStackViewArrangedSubviews", factory.array(arranged.map { .object($0) })),
         ]) + [
@@ -146,7 +154,7 @@ extension InterfaceValues {
             ], default: 0)))),
             ("UIStackViewSpacing", .double(try attributes.number("spacing") ?? 0)),
             ("UIStackViewBaselineRelative", .bool(try attributes.bool("baselineRelativeArrangement", default: false))),
-            ("UIStackViewLayoutMarginsRelative", .bool(false)),
+            ("UIStackViewLayoutMarginsRelative", .bool(hasMargins)),
         ]
     }
 }

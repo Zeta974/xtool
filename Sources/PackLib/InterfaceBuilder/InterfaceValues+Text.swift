@@ -6,27 +6,35 @@ extension InterfaceValues {
 
     // One branch per archived key, in UITextField's order.
     func textField(_ reader: ElementReader) throws -> Values {
-        let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .system(size: 17)
-        var values: Values = [("UIFont", factory.font(font))]
+        // Fields for styled text start without any style.
+        let isStyled = try reader.bool("allowsEditingTextAttributes", default: false)
+        var font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .system(size: 17)
+        if isStyled { font = .system(size: 17) }
+        var values: Values = []
+        if try reader.bool("adjustsFontForContentSizeCategory", default: false) {
+            values.append(("UIAdjustsFontForContentSizeCategory", .bool(true)))
+        }
+        values.append(("UIFont", factory.font(font)))
         if let placeholder = text(reader, "placeholder") { values.append(("UIPlaceholder", placeholder)) }
-        let alignment = try reader.value("textAlignment", in: Self.textAlignments, default: 0)
-        if alignment != 0 { values.append(("UITextAlignment", .integer(Int64(alignment)))) }
-        if let text = textFieldText(reader) { values.append(("UIText", text)) }
+        let alignment = try reader.value("textAlignment", in: Self.textAlignments, default: isStyled ? 4 : 0)
+        values.append(("UITextAlignment", .integer(Int64(alignment))))
+        if let text = textFieldText(reader), !isStyled { values.append(("UIText", text)) }
         // ibtool drops a text field's styled text.
         _ = reader.child("attributedString", key: "attributedText")
         let color = try color(reader, "textColor", as: "UITextColor")
         reader.all("nil")
-        values += color.isEmpty ? [("UITextColor", factory.color(.label))] : color
-        let border = try reader.value("borderStyle", in: ["none": 0, "line": 1, "bezel": 2, "roundedRect": 3], default: 0)
-        if border != 0 { values.append(("UIBorderStyle", .integer(Int64(border)))) }
+        values += color.isEmpty || isStyled ? [("UITextColor", factory.color(.label))] : color
         if let image = try image(reader, "background", catalog: "backgroundCatalog") {
             values.append(("UITextFieldBackground", image))
         }
         if let image = try image(reader, "disabledBackground", catalog: "disabledBackgroundCatalog") {
             values.append(("UITextFieldDisabledBackground", image))
         }
+        let border = try reader.value("borderStyle", in: ["none": 0, "line": 1, "bezel": 2, "roundedRect": 3], default: 0)
+        if border != 0 { values.append(("UIBorderStyle", .integer(Int64(border)))) }
         if try reader.bool("clearsOnBeginEditing", default: false) { values.append(("UIClearsOnBeginEditing", .bool(true))) }
         if try reader.bool("adjustsFontSizeToFit", default: true) { values.append(("UIAdjustsFontSizeToFit", .bool(true))) }
+        if isStyled { values.append(("UIAllowsEditingTextAttributes", .bool(true))) }
         if let size = try reader.number("minimumFontSize"), size != 0 { values.append(("UIMinimumFontSize", .float(Float(size)))) }
         let clear = try reader.value(
             "clearButtonMode", in: ["never": 0, "whileEditing": 1, "unlessEditing": 2, "always": 3], default: 0
@@ -34,8 +42,8 @@ extension InterfaceValues {
         if clear != 0 { values.append(("UIClearButtonMode", .integer(Int64(clear)))) }
         values.append(("UIClearButtonOffset", NibObjectFactory.geometry(3, 1)))
         values += try textInputTraits(reader)
-        values.append(("UIDisableTextColorUpdateOnTraitCollectionChange", .bool(true)))
-        if border == 3 || (border == 0 && reader.element.attributes["background"] != nil) {
+        values.append(("UIDisableTextColorUpdateOnTraitCollectionChange", .bool(!isStyled)))
+        if border == 3 || reader.element.attributes["background"] != nil {
             values.append(("UIRoundedRectBackgroundCornerRadius", .double(0)))
         }
         return values
@@ -63,25 +71,35 @@ extension InterfaceValues {
             if value != standard { values.append((key, .integer(Int64(value)))) }
         }
         let isSecure = try reader.bool("secureTextEntry", default: false)
-        append("UIAutocapitalizationType", try reader.value(
+        let capitalization = try reader.value(
             "autocapitalizationType", in: ["none": 0, "words": 1, "sentences": 2, "allCharacters": 3], default: 0
-        ))
-        append("UIAutocorrectionType", try reader.value("autocorrectionType", in: Self.toggles, default: isSecure ? 1 : 0))
-        append("UISpellCheckingType", try reader.value("spellCheckingType", in: Self.toggles, default: 0))
-        append("UIKeyboardAppearance", try reader.value(
-            "keyboardAppearance", in: ["default": 0, "alert": 1, "light": 2], default: 0
-        ))
-        append("UIKeyboardType", try reader.value("keyboardType", in: Self.keyboardTypes, default: 0))
+        )
+        let isTextView = parent.element.name == "textView"
+        append("UIAutocapitalizationType", isSecure ? 0 : capitalization, unless: isTextView ? 2 : 0)
+        let correction = try reader.value("autocorrectionType", in: Self.toggles, default: isSecure ? 1 : 0)
+        let spelling = try reader.value("spellCheckingType", in: Self.toggles, default: 0)
+        let appearance = try reader.value("keyboardAppearance", in: ["default": 0, "alert": 1, "light": 2], default: 0)
+        let keyboard = try reader.value("keyboardType", in: Self.keyboardTypes, default: 0)
+        // Every class has its own order.
+        if isSearchBar { append("UIKeyboardType", keyboard) } else { append("UIAutocorrectionType", correction) }
+        append("UISpellCheckingType", spelling)
+        if isSearchBar { append("UIAutocorrectionType", correction) }
+        if isTextView { append("UIKeyboardType", keyboard) }
+        append("UIKeyboardAppearance", appearance)
+        if !isTextView, !isSearchBar { append("UIKeyboardType", keyboard) }
         append("UIReturnKeyType", try reader.value("returnKeyType", in: Self.returnKeyTypes, default: isSearchBar ? 6 : 0),
                unless: isSearchBar && parent.element.attributes["searchBarStyle"] != "minimal" ? 6 : 0)
         let enablesReturn = try reader.bool("enablesReturnKeyAutomatically", default: false)
         if enablesReturn || isSearchBar { values.append(("UIEnablesReturnKeyAutomatically", .bool(enablesReturn))) }
         if isSecure || isSearchBar { values.append(("UISecureTextEntry", .bool(isSecure))) }
-        if isSecure { values.append(("UITextInlinePredictionType", .integer(1))) }
+        if let type = reader.string("textContentType") { values.append(("UITextContentType", factory.string(type))) }
         append("UITextSmartInsertDeleteType", try reader.value("smartInsertDeleteType", in: Self.toggles, default: 0))
         append("UITextSmartQuotesType", try reader.value("smartQuotesType", in: Self.toggles, default: 0))
         append("UITextSmartDashesType", try reader.value("smartDashesType", in: Self.toggles, default: 0))
-        if let type = reader.string("textContentType") { values.append(("UITextContentType", factory.string(type))) }
+        if isSecure, !isSearchBar { values.append(("UITextInlinePredictionType", .integer(1))) }
+        if isSecure, isTextView {
+            values += [("UITextMathExpressionCompletionType", .integer(1)), ("UITextAllowsTextAnimationsType", .integer(1))]
+        }
         try reader.finish()
         return values
     }
@@ -96,7 +114,7 @@ extension InterfaceValues {
 
     private static let dataDetectors: [(name: String, bit: Int64)] = [
         ("phoneNumber", 1), ("link", 2), ("address", 4), ("calendarEvent", 8), ("shipmentTrackingNumber", 16),
-        ("flightNumber", 32), ("lookupSuggestion", 64),
+        ("flightNumber", 32), ("lookupSuggestion", 64), ("money", 0), ("physicalValue", 0),
     ]
 
     func textView(_ reader: ElementReader) throws -> Values {
@@ -105,26 +123,31 @@ extension InterfaceValues {
         if isStyled {
             values.append(("UIAllowsEditingTextAttributes", .bool(true)))
         }
+        if try reader.bool("adjustsFontForContentSizeCategory", default: false) {
+            values.append(("UIAdjustsFontForContentSizeCategory", .bool(true)))
+        }
         let text = reader.text("text")
-        let color = try color(reader, "textColor", as: "UITextColor")
-        let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
-        let alignment = try reader.value("textAlignment", in: Self.textAlignments, default: 0)
+        var color = try color(reader, "textColor", as: "UITextColor")
+        let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .system(size: 17)
+        var alignment = try reader.value("textAlignment", in: Self.textAlignments, default: 0)
+        // Views for styled text start without any style.
+        if isStyled { (color, alignment) = ([("UITextColor", factory.color(.label))], 4) }
         _ = reader.child("attributedString", key: "attributedText")
         if let text, !text.isEmpty, !isStyled {
             values.append(("UIText", factory.text(text, key: "\(reader.element.attributes["id"] ?? "").text")))
             var attributes: Values = []
             if let color = color.first { attributes.append(("NSColor", color.value)) }
-            if let font { attributes.append(("NSFont", factory.font(font))) }
-            attributes.append(("NSParagraphStyle", .object(Object("NSMutableParagraphStyle", [
-                ("NSAlignment", .integer(Int64(alignment))), ("NSTabStops", .nil),
-            ]))))
+            attributes.append(("NSFont", factory.font(font)))
+            attributes.append(("NSParagraphStyle", .object(
+                Object("NSMutableParagraphStyle", Self.paragraphAlignment(alignment) + [("NSTabStops", .nil)])
+            )))
             values.append(("UIAttributedText", .object(Object("NSAttributedString", [
                 ("NSString", factory.string(text)), ("NSAttributes", textAttributes(attributes)),
             ]))))
         }
-        if let font, !isStyled { values.append(("UIFont", factory.font(font))) }
+        if !isStyled { values.append(("UIFont", factory.font(font))) }
         values += color
-        if alignment != 0 { values.append(("UITextAlignment", .integer(Int64(alignment)))) }
+        values.append(("UITextAlignment", .integer(Int64(alignment))))
         if try !reader.bool("editable", default: true) { values.append(("UIEditable", .bool(false))) }
         if let detectors = reader.child("dataDetectorType", key: "dataDetectorTypes") {
             let detectorReader = ElementReader(detectors)
@@ -133,13 +156,20 @@ extension InterfaceValues {
             try detectorReader.finish()
             if types != 0 { values.append(("UIDataDetectorTypes", .integer(types))) }
         }
+        // Only used by views that can't be edited.
         if try !reader.bool("selectable", default: true) { values.append(("UISelectable", .bool(false))) }
-        values.append(("UITextAllowsNumberPadPopover", .bool(true)))
+        // ibtool leaves this out.
+        _ = try reader.geometry("inset", key: "textContainerInset", [])
+        let traits = try textInputTraits(reader)
+        values += traits
+        if !traits.contains(where: { $0.key == "UISecureTextEntry" }) {
+            values.append(("UITextAllowsNumberPadPopover", .bool(true)))
+        }
+        let tint = try reader.element.child("color", key: "tintColor").map { factory.color(try ColorValue($0, resources: resources)) }
         values.append(("UITextHighlightAttributes", factory.dictionary([
-            factory.string("NSColor"), factory.color(.system("systemBlueColor")),
+            factory.string("NSColor"), tint ?? factory.color(.system("systemBlueColor")),
             factory.string("NSTextHighlightOutlineColor"), factory.color(.system("secondarySystemFillColor")),
         ])))
-        _ = try textInputTraits(reader)
         return values
     }
 
@@ -148,55 +178,124 @@ extension InterfaceValues {
     /// The attributes of a run of text, by name.
     func textAttributes(_ attributes: Values) -> Value {
         // Runs with the same attributes share them.
-        guard attributes.isEmpty else {
-            return factory.dictionary(attributes.flatMap { [factory.string($0.key), $0.value] })
+        let key = attributes.map { name, value in
+            // Styles are compared by what they say, other objects are shared themselves.
+            if case .object(let object) = value, object.className.hasSuffix("ParagraphStyle") {
+                "\(object.className) \(object.values)"
+            } else if case .object(let object) = value { "\(name) \(ObjectIdentifier(object))" } else { "\(name) \(value)" }
         }
-        return factory.shared("no text attributes") { Object("NSDictionary", [("NSInlinedValue", .bool(true))]) }
+        return factory.shared("text attributes \(key)") {
+            Object("NSDictionary", [("NSInlinedValue", .bool(true))] + attributes.flatMap {
+                [("UINibEncoderEmptyKey", factory.string($0.key)), ("UINibEncoderEmptyKey", $0.value)]
+            })
+        }
     }
 
     func attributedString(_ element: Element) throws -> Value {
-        guard element.children.count == 1, let fragment = element.children.first, fragment.name == "fragment" else {
-            throw StoryboardError.unsupported("styled text with several parts")
-        }
-        let reader = ElementReader(fragment)
-        let text = reader.text("content") ?? ""
-        var attributes: Values = []
-        if let element = reader.child("attributes") {
-            let reader = ElementReader(element)
-            attributes += try color(reader, "NSColor", as: "NSColor")
-            if let font = reader.child("font", key: "NSFont") {
-                attributes.append(("NSFont", factory.font(try FontValue(textFont: font))))
-            }
+        var text = ""
+        var runs: [(length: Int, attributes: Value)] = []
+        for fragment in element.children {
+            guard fragment.name == "fragment" else { throw StoryboardError.unsupported("<\(fragment.name)> in styled text") }
+            let reader = ElementReader(fragment)
+            let part = reader.text("content") ?? ""
+            let attributes = try textAttributes(reader.child("attributes").map(fragmentAttributes) ?? [])
             try reader.finish()
+            guard !part.isEmpty else { continue }
+            text += part
+            if case .object(let last)? = runs.last?.attributes, case .object(let new) = attributes, last === new {
+                runs[runs.count - 1].length += part.utf16.count
+            } else {
+                runs.append((part.utf16.count, attributes))
+            }
         }
+        var values: Values = [("NSString", factory.string(text))]
+        if runs.count == 1 {
+            values.append(("NSAttributes", runs[0].attributes))
+        } else if !runs.isEmpty {
+            // Each run's length and the index of its attributes.
+            var different: [Object] = []
+            var info = Data()
+            for run in runs {
+                guard case .object(let attributes) = run.attributes else { continue }
+                let index = different.firstIndex { $0 === attributes } ?? different.count
+                if index == different.count { different.append(attributes) }
+                for var number in [run.length, index] {
+                    while number >= 0x80 { info.append(UInt8(number & 0x7f) | 0x80); number >>= 7 }
+                    info.append(UInt8(number))
+                }
+            }
+            values += [
+                ("NSAttributes", factory.array(different.map { .object($0) }, mutable: true)),
+                ("NSAttributeInfo", .object(Object("NSMutableData", [("NS.bytes", .data(info))]))),
+            ]
+        }
+        return .object(Object("NSAttributedString", values))
+    }
+
+    /// The attributes of a part of a styled text, sorted by name.
+    private func fragmentAttributes(_ element: Element) throws -> Values {
+        let reader = ElementReader(element)
+        var attributes = try color(reader, "NSColor", as: "NSColor")
+        if let font = reader.child("font", key: "NSFont") {
+            attributes.append(("NSFont", factory.font(try FontValue(textFont: font))))
+        }
+        if let kern = reader.child("real", key: "NSKern")?.attributes["value"].flatMap(Double.init) {
+            attributes.append(("NSKern", factory.number(kern)))
+        }
+        if let style = reader.child("paragraphStyle", key: "NSParagraphStyle") {
+            attributes.append(("NSParagraphStyle", try paragraphStyle(style)))
+        }
+        for name in ["NSStrikethrough", "NSUnderline"] {
+            if let value = reader.child("integer", key: name)?.attributes["value"].flatMap(Int64.init) {
+                attributes.append((name, factory.number(integer: value)))
+            }
+        }
+        // ibtool leaves links out.
+        _ = reader.child("url", key: "NSLink")
         try reader.finish()
-        return .object(Object("NSAttributedString", [
-            ("NSString", factory.string(text)), ("NSAttributes", textAttributes(attributes)),
-        ]))
+        return attributes
+    }
+
+    /// An ibtool on an Intel Mac swaps center and right here, as macOS numbers them differently there.
+    private static func paragraphAlignment(_ alignment: Int) -> Values {
+        alignment == 0 ? [] : [("NSAlignment", .integer(Int64(alignment)))]
+    }
+
+    private func paragraphStyle(_ element: Element) throws -> Value {
+        let reader = ElementReader(element)
+        let alignment = try reader.value("alignment", in: Self.textAlignments, default: 4)
+        _ = try reader.value("lineBreakMode", in: ["wordWrapping": 0], default: 0)
+        _ = try reader.value("baseWritingDirection", in: ["natural": -1], default: -1)
+        _ = reader.string("tighteningFactorForTruncation")
+        var values = Self.paragraphAlignment(alignment)
+        if let spacing = try reader.number("lineSpacing"), spacing != 0 { values.append(("NSLineSpacing", .double(spacing))) }
+        try reader.finish()
+        return .object(Object("NSParagraphStyle", values + [("NSTabStops", .nil)]))
     }
 
     // MARK: UISearchBar
 
     func searchBar(_ reader: ElementReader) throws -> Values {
         var values: Values = []
-        for (key, name) in [("UIShowsScopeBar", "showsScopeBar"), ("UIShowsCancelButton", "showsCancelButton"),
-                            ("UIShowsBookmarkButton", "showsBookmarkButton"),
-                            ("UIShowSearchResultsButton", "showsSearchResultsButton")]
-        where try reader.bool(name, default: false) { values.append((key, .bool(true))) }
         values += try barStyle(reader)
+        for (key, name) in [("UIShowsCancelButton", "showsCancelButton"), ("UIShowsBookmarkButton", "showsBookmarkButton"),
+                            ("UIShowsScopeBar", "showsScopeBar"), ("UIShowSearchResultsButton", "showsSearchResultsButton")]
+        where try reader.bool(name, default: false) { values.append((key, .bool(true))) }
+        // ibtool leaves this out.
+        _ = reader.string("searchResultsButtonSelected")
         values.append(("UISearchBarTranslucence", .integer(try reader.bool("translucent", default: true) ? 1 : 2)))
-        if let prompt = text(reader, "prompt") { values.append(("UIPrompt", prompt)) }
         if let titles = reader.child("scopeButtonTitles")?.children, !titles.isEmpty {
             values.append(("UIScopeButtonTitles", factory.array(titles.enumerated().map {
                 factory.text($1.text, key: "\(reader.element.attributes["id"] ?? "").scopeButtonTitles[\($0)]")
             })))
         }
+        if let prompt = text(reader, "prompt") { values.append(("UIPrompt", prompt)) }
         values.append(("UIText", factory.string(reader.string("text") ?? "")))
         if let placeholder = text(reader, "placeholder") { values.append(("UIPlaceholder", placeholder)) }
         if let color = reader.child("color", key: "barTintColor") {
             // The bar keeps the color with adjustments, all of them off.
-            let base = try ColorValue(color, resources: resources).uiKitValue
-            var plain = base
+            let base = try ColorValue(color, resources: resources)
+            var plain = base.uiKitValue
             (plain.systemName, plain.catalogName) = (nil, nil)
             values.append(("UIBarTintColor", .object(Object("UIColor", [
                 ("UIDynamicModifiedBaseColor", factory.color(base)), ("UIDynamicModifiedAlphaComponent", .double(1)),
@@ -204,6 +303,14 @@ extension InterfaceValues {
             ] + plain.nibValues(string: factory.string)))))
         }
         values += try textInputTraits(reader, isSearchBar: true)
+        for (key, name) in [("UIBackgroundImage", "backgroundImage"), ("UIScopeBarBackgroundImage", "scopeBarBackgroundImage")] {
+            if let image = try image(reader, name, catalog: "\(name)Catalog") { values.append((key, image)) }
+        }
+        for name in ["searchFieldBackgroundPositionAdjustment", "searchTextPositionAdjustment"] {
+            if let offset = try offset(reader, name) {
+                values.append(("UI" + name.prefix(1).uppercased() + name.dropFirst(), offset))
+            }
+        }
         let style = try reader.value("searchBarStyle", in: ["default": 0, "prominent": 1, "minimal": 2], default: 0)
         if style != 0 { values.append(("UISearchBarStyle", .integer(Int64(style)))) }
         return values

@@ -33,18 +33,24 @@ extension InterfaceValues {
         }
         let type = try reader.value("buttonType", in: Self.buttonTypes, default: 0)
         if type != 0 { values.append(("UIButtonType", .integer(Int64(type)))) }
-        let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
+        var font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
+        // The font of a styled title.
+        let styledTitle = states.first { $0.attributes["key"] == "normal" }?.child("attributedString", key: "attributedTitle")
+        if let element = styledTitle?.child("fragment")?.child("attributes")?.child("font", key: "NSFont") {
+            font = try FontValue(textFont: element)
+        }
         if configuration == nil, ![2, 3, 4, 5].contains(type) {
             values.append(("UIFont", factory.font(font ?? .system(size: type == 0 ? 18 : 15))))
         }
-        if try reader.bool("changesSelectionAsPrimaryAction", default: false) {
-            values.append(("UIButtonChangesSelectionAsPrimaryAction", .bool(true)))
-        }
+        let changesSelection = try reader.bool("changesSelectionAsPrimaryAction", default: false)
         for key in ["content", "title", "image"] {
+            if key == "image", let offset = try reader.geometry("size", key: "titleShadowOffset", ["width", "height"]),
+               offset != [0, 0] { values.append(("UITitleShadowOffset", NibObjectFactory.geometry(offset))) }
             guard let inset = try reader.geometry("inset", key: "\(key)EdgeInsets", ["minY", "minX", "maxY", "maxX"]),
                   inset.contains(where: { $0 != 0 }) else { continue }
             values.append(("UI\(key.capitalized)EdgeInsets", NibObjectFactory.geometry(inset)))
         }
+        if changesSelection { values.append(("UIButtonChangesSelectionAsPrimaryAction", .bool(true))) }
         let configured = try configuration.map { try buttonConfiguration($0, of: reader.element) }
         values.append(("UIButtonConfiguration", configured ?? .nil))
         return values
@@ -65,15 +71,19 @@ extension InterfaceValues {
                 let key = "\(button.attributes["id"] ?? "").\(state.name)Title"
                 content.append(("UITitle", factory.text(title, key: key)))
             }
-            try content += color(reader, "titleColor", as: "UITitleColor")
-            try content += color(reader, "titleShadowColor", as: "UIShadowColor")
-            if let image = try image(reader, "image") { content.append(("UIImage", image)) }
-            if let image = try image(reader, "backgroundImage", catalog: "backgroundCatalog") {
-                content.append(("UIBackgroundImage", image))
+            if let attributed = reader.child("attributedString", key: "attributedTitle") {
+                content.append(("UIAttributedTitle", try attributedString(attributed)))
             }
+            let colors = try color(reader, "titleColor", as: "UITitleColor")
+                + color(reader, "titleShadowColor", as: "UIShadowColor")
+            if let image = try image(reader, "image") { content.append(("UIImage", image)) }
             if let configuration = reader.child("preferredSymbolConfiguration", key: "preferredSymbolConfiguration") {
                 content.append(("UIImageSymbolConfiguration", try symbolConfiguration(configuration)))
             }
+            if let image = try image(reader, "backgroundImage", catalog: "backgroundCatalog") {
+                content.append(("UIBackgroundImage", image))
+            }
+            content += colors
             try reader.finish()
             if content.isEmpty { continue }
             entries += [factory.number(integer: state.value), .object(Object("UIButtonContent", content))]
@@ -161,7 +171,7 @@ extension InterfaceValues {
         try reader.finish()
         // Buttons are 28, 34 or 50 points high; the corners of the standard styles follow from that.
         let halfHeights: [Int: Double] = [0: 17, 1: 14, 2: 14, 3: 25]
-        let standardRadius = corners == 3 || corners == 4 ? 34 * 0.175 : halfHeights[size] ?? 17
+        let standardRadius = corners == 3 || corners == 4 ? 2 * 0.175 * (halfHeights[size] ?? 17) : halfHeights[size] ?? 17
         return backgroundConfiguration(
             radius: radius ?? standardRadius, color: factory.color(try buttonColor(style: style, base: base)), stroke: stroke,
             strokeWidth: strokeWidth, customized: ["strokeColor", "strokeWidth"] + (radius == nil ? [] : ["cornerRadius"])
@@ -203,12 +213,11 @@ extension InterfaceValues {
     /// The background a style gives the button.
     private func buttonColor(style: Int, base: Element?) throws -> ColorValue {
         if style == 0 { return .clear }
-        var color = try base.map { try ColorValue($0, resources: resources) }
-            ?? ColorValue.system(style == 1 ? "secondarySystemFillColor" : "systemBlueColor").uiKitValue
-        if base == nil { color.systemName = nil }
+        var color = try (base.map { try ColorValue($0, resources: resources) }
+            ?? .system(style == 1 ? "secondarySystemFillColor" : "systemBlueColor")).uiKitValue
+        color.systemName = nil
         if style == 2, case let .rgb(red, green, blue, _) = color.components {
             color.components = .rgb(red: red, green: green, blue: blue, alpha: 0.18)
-            color.systemName = nil
         }
         return color
     }

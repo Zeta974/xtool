@@ -20,7 +20,7 @@ struct InterfaceConnections {
     private static let events: [String: Int64] = [
         "touchDown": 1, "touchDownRepeat": 2, "touchDragInside": 4, "touchDragOutside": 8, "touchDragEnter": 16,
         "touchDragExit": 32, "touchUpInside": 64, "touchUpOutside": 128, "touchCancel": 256, "valueChanged": 4096,
-        "primaryActionTriggered": 8192, "menuActionTriggered": 16384, "editingDidBegin": 65536, "editingChanged": 131_072,
+        "primaryActionTriggered": 8192, "editingDidBegin": 65536, "editingChanged": 131_072,
         "editingDidEnd": 262_144, "editingDidEndOnExit": 524_288, "allTouchEvents": 0xFFF, "allEditingEvents": 0xF0000,
         "allEvents": 0xFFFF_FFFF,
     ]
@@ -29,20 +29,29 @@ struct InterfaceConnections {
 
     init(in elements: [Element]) throws {
         for element in elements { try collect(element) }
+        // A control performs one segue per trigger, the last one.
+        segues = segues.enumerated().filter { index, segue in
+            let isManual = InterfaceClasses.name(of: segue.source).map { InterfaceClasses.controllers.values.contains($0) } ?? true
+            return isManual || segue.kind == "unwind" || !segues[(index + 1)...].contains {
+                $0.source.attributes["id"] == segue.source.attributes["id"]
+                    && $0.element.attributes["trigger"] == segue.element.attributes["trigger"]
+            }
+        }.map(\.element)
+        // Xcode makes the outlet collections first.
+        connections = connections.filter(\.isCollection) + connections.filter { !$0.isCollection }
     }
 
     private mutating func collect(_ element: Element) throws {
+        let own = element.attributes["id"] == nil ? [] : element.child("connections")?.children ?? []
+        for connection in own where connection.name == "segue" { segues.append(Segue(element: connection, source: element)) }
         for child in element.children {
-            guard child.name == "connections" else {
-                try collect(child)
-                continue
-            }
+            if child.name != "connections" { try collect(child); continue }
             guard let source = element.attributes["id"] else { continue }
-            for connection in child.children { try add(connection, from: source, in: element) }
+            for connection in own where connection.name != "segue" { try add(connection, from: source) }
         }
     }
 
-    private mutating func add(_ element: Element, from source: String, in parent: Element) throws {
+    private mutating func add(_ element: Element, from source: String) throws {
         let attributes = element.attributes
         guard let destination = attributes["destination"] else {
             throw StoryboardError.invalid("a connection without a destination")
@@ -57,14 +66,13 @@ struct InterfaceConnections {
             ))
         case "action":
             let event = attributes["eventType"]
-            guard let mask = event == nil ? .some(nil) : Self.events[event ?? ""].map(Optional.some) else {
+            // ibtool has no mask for menu actions.
+            guard let mask = event == nil || event == "menuActionTriggered" ? .some(nil) : Self.events[event ?? ""].map(Optional.some) else {
                 throw StoryboardError.unsupported("the event \(event ?? "")")
             }
             connections.append(.init(
                 kind: .action(events: mask), label: attributes["selector"] ?? "", source: source, destination: destination
             ))
-        case "segue":
-            segues.append(Segue(element: element, source: parent))
         default:
             throw StoryboardError.unsupported("<\(element.name)> connections")
         }

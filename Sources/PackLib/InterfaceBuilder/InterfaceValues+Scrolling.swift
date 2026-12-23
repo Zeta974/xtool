@@ -16,31 +16,36 @@ extension InterfaceValues {
         values.append(("UIScrollViewIndicatorInsetAdjustmentBehavior", .integer(1)))
         // ibtool leaves these out.
         _ = try (reader.geometry("inset", key: "contentInset", []), reader.geometry("size", key: "contentSize", []))
-        try flag("UIShowsHorizontalScrollIndicator", "showsHorizontalScrollIndicator", default: true, archived: false)
-        try flag("UIShowsVerticalScrollIndicator", "showsVerticalScrollIndicator", default: true, archived: false)
+        _ = (reader.string("bouncesVertically"), reader.string("bouncesHorizontally"))
         let indicatorStyle = try reader.value("indicatorStyle", in: ["default": 0, "black": 1, "white": 2], default: 0)
         if indicatorStyle != 0 { values.append(("UIIndicatorStyle", .integer(Int64(indicatorStyle)))) }
+        try flag("UIBounceEnabled", "bounces", default: true, archived: false)
+        try flag("UIShowsHorizontalScrollIndicator", "showsHorizontalScrollIndicator", default: true, archived: false)
+        if node.className != "UITableView" {
+            try flag("UIShowsVerticalScrollIndicator", "showsVerticalScrollIndicator", default: true, archived: false)
+        } else {
+            _ = reader.string("showsVerticalScrollIndicator")
+        }
         try flag("UIScrollDisabled", "scrollEnabled", default: true, archived: false)
         if case .bool(false)? = values.last?.value, values.last?.key == "UIScrollDisabled" {
             values[values.count - 1].value = .bool(true)
         }
-        try flag("UIBounceEnabled", "bounces", default: true, archived: false)
-        try flag("UIPagingEnabled", "pagingEnabled", default: false, archived: true)
         try flag("UIDelaysContentTouches", "delaysContentTouches", default: true, archived: false)
         try flag("UICanCancelContentTouches", "canCancelContentTouches", default: true, archived: false)
+        try flag("UIPagingEnabled", "pagingEnabled", default: false, archived: true)
+        try flag("UIBouncesZoom", "bouncesZoom", default: true, archived: true)
+        try flag("UIAlwaysBounceVertical", "alwaysBounceVertical", default: false, archived: true)
+        try flag("UIAlwaysBounceHorizontal", "alwaysBounceHorizontal", default: false, archived: true)
+        try flag("UIDirectionalLockEnabled", "directionalLockEnabled", default: false, archived: true)
         for (key, name) in [("UIMinimumZoomScale", "minimumZoomScale"), ("UIMaximumZoomScale", "maximumZoomScale")] {
             if let scale = try reader.number(name), scale != 1 { values.append((key, .float(Float(scale)))) }
         }
-        try flag("UIBouncesZoom", "bouncesZoom", default: true, archived: true)
-        if node.className == "UITextView" { values.append(("UIContentSize", contentSize(ofTextView: node))) }
-        try flag("UIDirectionalLockEnabled", "directionalLockEnabled", default: false, archived: true)
-        try flag("UIAlwaysBounceVertical", "alwaysBounceVertical", default: false, archived: true)
-        try flag("UIAlwaysBounceHorizontal", "alwaysBounceHorizontal", default: false, archived: true)
+        if node.className == "UITextView" { values.append(("UIContentSize", try contentSize(ofTextView: node))) }
+        if node.className == "UICollectionView" { values.append(("UIDelegate", .nil)) }
         let dismissMode = try reader.value("keyboardDismissMode", in: [
-            "none": 0, "onDrag": 1, "interactive": 2, "onDragWithAccessory": 3, "interactiveWithAccessory": 4,
+            "none": 0, "onDrag": 1, "interactive": 2, "onDragWithAccessory": 0, "interactiveWithAccessory": 0,
         ], default: 0)
         if dismissMode != 0 { values.append(("UIKeyboardDismissMode", .integer(Int64(dismissMode)))) }
-        if node.className == "UICollectionView" { values.append(("UIDelegate", .nil)) }
         if let refresh = node.named["refreshControl"] { values.append(("UIRefreshControl", .object(refresh.object))) }
         let adjustment = try reader.value("contentInsetAdjustmentBehavior", in: [
             "automatic": 0, "scrollableAxes": 1, "never": 2, "always": 3,
@@ -50,12 +55,16 @@ extension InterfaceValues {
     }
 
     /// The text views' content is as high as their text.
-    private func contentSize(ofTextView node: InterfaceNode) -> Value {
+    private func contentSize(ofTextView node: InterfaceNode) throws -> Value {
         let frame = node.documentFrame
         let attributes = node.element.attributes
-        let height: Double = attributes["scrollEnabled"] == "NO"
-            ? frame.height : attributes["allowsEditingTextAttributes"] == "YES" ? 30 : 33
-        return NibObjectFactory.geometry(frame.width, height)
+        if attributes["scrollEnabled"] == "NO" { return NibObjectFactory.geometry(frame.width, frame.height) }
+        if attributes["allowsEditingTextAttributes"] == "YES" { return NibObjectFactory.geometry(frame.width, 30) }
+        let font = try node.element.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .system(size: 17)
+        let text = attributes["text"] ?? node.element.child("string", key: "text")?.text ?? ""
+        // 8 points above and below the text, 5 on each side of it.
+        let lines = TextMeasure.lineCount(of: text, size: font.nominalSize, width: frame.width - 10)
+        return NibObjectFactory.geometry(frame.width, (16 + Double(lines) * TextMeasure.lineHeight(of: font)).rounded(.up))
     }
 
     // MARK: UITableView
@@ -69,9 +78,14 @@ extension InterfaceValues {
         ], default: 1)
         var values: Values = [
             ("UITableViewStyle", .integer(Int64(style))), ("UIStyle", .integer(Int64(min(style, 1)))),
-            ("UISeparatorStyle", .integer(Int64(separators))), ("UISeparatorStyleIOS5AndLater", .integer(Int64(separators))),
-            ("UIPrefetchingEnabled", .bool(try reader.bool("prefetchingEnabled", default: true))),
         ]
+        values += separators == 0 ? [("UISeparatorStyleIOS9AndLater", .integer(0))] : [
+            ("UISeparatorStyle", .integer(Int64(separators))), ("UISeparatorStyleIOS5AndLater", .integer(Int64(separators))),
+        ]
+        values.append(("UIPrefetchingEnabled", .bool(true)))
+        // ibtool leaves these out, or writes what they are without them.
+        for name in ["prefetchingEnabled", "selfSizingInvalidation", "fillerRowHeight", "sectionHeaderTopPadding",
+                     "separatorInsetReference"] { _ = reader.string(name) }
         for (key, name, standard) in [
             ("UIRowHeight", "rowHeight", -1), ("UISectionHeaderHeight", "sectionHeaderHeight", -1),
             ("UISectionFooterHeight", "sectionFooterHeight", -1), ("UIEstimatedRowHeight", "estimatedRowHeight", 0),
@@ -81,11 +95,12 @@ extension InterfaceValues {
             values.append((key, .float(Float(try reader.number(name) ?? standard))))
         }
         values += [
-            ("UIFillerRowHeight", .double(try reader.number("fillerRowHeight") ?? 0)),
-            ("UISectionHeaderTopPadding", .double(try reader.number("sectionHeaderTopPadding") ?? -1)),
+            ("UIFillerRowHeight", .double(0)),
+            ("UISectionHeaderTopPadding", .double(-1)),
         ]
-        if try !reader.bool("allowsSelection", default: true) { values.append(("UIAllowsSelection", .bool(false))) }
-        if try reader.bool("allowsMultipleSelection", default: false) { values.append(("UIAllowsMultipleSelection", .bool(true))) }
+        let allowsSelection = try reader.bool("allowsSelection", default: true)
+        if !allowsSelection { values.append(("UIAllowsSelection", .bool(false))) }
+        if try reader.bool("allowsMultipleSelection", default: false), allowsSelection { values.append(("UIAllowsMultipleSelection", .bool(true))) }
         if try reader.bool("allowsSelectionDuringEditing", default: false) {
             values.append(("UIAllowsSelectionDuringEditing", .bool(true)))
         }
@@ -97,17 +112,20 @@ extension InterfaceValues {
         if let footer = node.named["tableFooterView"] { values.append(("UITableFooterView", .object(footer.object))) }
         let separatorColor = try color(reader, "separatorColor", as: "UISeparatorColor")
         values += separatorColor.isEmpty ? [("UISeparatorColor", factory.color(.system("separatorColor")))] : separatorColor
-        try values += color(reader, "sectionIndexColor", as: "UISectionIndexColor")
-        if let rows = try reader.integer("sectionIndexMinimumDisplayRowCount"), rows != 0 {
-            values.append(("UISectionIndexMinimumDisplayRowCount", .integer(rows)))
-        }
         if !node.prototypes.isEmpty {
             values.append(("UITableViewCellPrototypeNibs", try prototypeNibs(node.prototypes)))
             values.append(("UITableViewCellPrototypeNibExternalObjects", try prototypeObjects(node.prototypes)))
         }
-        values.append(("UISeparatorInsetReference", .integer(Int64(try reader.value(
-            "separatorInsetReference", in: ["fromCellEdges": 0, "fromSafeArea": 1], default: 0
-        )))))
+        for name in ["Color", "BackgroundColor", "TrackingBackgroundColor"] {
+            try values += self.color(reader, "sectionIndex\(name)", as: "UISectionIndex\(name)")
+        }
+        if let rows = try reader.integer("sectionIndexMinimumDisplayRowCount"), rows != 0 {
+            values.append(("UISectionIndexMinimumDisplayRowCount", .integer(rows)))
+        }
+        if let insets = try reader.geometry("inset", key: "separatorInset", ["minY", "minX", "maxY", "maxX"]) {
+            values.append(("UISeparatorInset", NibObjectFactory.geometry(insets)))
+        }
+        values.append(("UISeparatorInsetReference", .integer(0)))
         if try reader.bool("springLoaded", default: false) { values.append(("UISpringLoaded", .bool(true))) }
         return values
     }
@@ -159,8 +177,9 @@ extension InterfaceValues {
     func separator(of cell: InterfaceNode, size: CGSize) -> Object {
         let inset = cell.element.child("inset", key: "separatorInset")?.attributes ?? [:]
         let (left, right) = (inset["minX"].flatMap(Double.init) ?? 0, inset["maxX"].flatMap(Double.init) ?? 0)
+        let isMirrored = cell.element.attributes["semanticContentAttribute"] == "forceRightToLeft"
         return plainView("_UITableViewCellSeparatorView", frame: CGRect(
-            x: 8 + left, y: size.height - 1, width: size.width - 16 - left - right, height: 1
+            x: 8 + (isMirrored ? right : left), y: size.height - 1, width: size.width - 16 - left - right, height: 1
         ))
     }
 
@@ -174,23 +193,28 @@ extension InterfaceValues {
             "IBUITableViewCellStyleDefault": 0, "IBUITableViewCellStyleValue1": 1, "IBUITableViewCellStyleValue2": 2,
             "IBUITableViewCellStyleSubtitle": 3,
         ], default: 0)
+        if try reader.bool("showsReorderControl", default: false) { values.append(("UIShowsReorderControl", .bool(true))) }
         if style != 0 { values.append(("UITableViewCellStyle", .integer(Int64(style)))) }
         // Only static tables store the height, in the row.
         _ = reader.string("rowHeight")
         let selection = try reader.value("selectionStyle", in: ["none": 0, "blue": 1, "gray": 2, "default": 3], default: 3)
         if selection != 3 { values.append(("UISelectionStyle", .integer(Int64(selection)))) }
+        if let level = try reader.integer("indentationLevel"), level != 0 { values.append(("UIIndentationLevel", .integer(level))) }
         for (key, name) in [("UIAccessoryType", "accessoryType"), ("UIEditingAccessoryType", "editingAccessoryType")] {
             let accessory = try reader.value(name, in: Self.accessories, default: 0)
             if accessory != 0 { values.append((key, .integer(Int64(accessory)))) }
         }
-        if try reader.bool("showsReorderControl", default: false) { values.append(("UIShowsReorderControl", .bool(true))) }
         // ibtool leaves this out.
         _ = reader.string("shouldIndentWhileEditing")
-        if let level = try reader.integer("indentationLevel"), level != 0 { values.append(("UIIndentationLevel", .integer(level))) }
         values.append(("UIIndentationWidth", .float(Float(try reader.number("indentationWidth") ?? 10))))
+        if selection != 0, reader.element.child("color", key: "backgroundColor") != nil {
+            values.append(("UITableCellBackgroundColorSet", .bool(true)))
+        }
         if let insets = try reader.geometry("inset", key: "separatorInset", ["minY", "minX", "maxY", "maxX"]) {
             values.append(("UISeparatorInset", NibObjectFactory.geometry(insets)))
         }
+        let focusStyle = try reader.value("focusStyle", in: ["default": 0, "custom": 1], default: 0)
+        if focusStyle != 0 { values.append(("UIFocusStyle", .integer(Int64(focusStyle)))) }
         values += [
             ("UISystemBackgroundView", selection == 0 ? .object(cellBackground(size: node.documentFrame.size)) : .nil),
             ("UIContentConfigurationView", .nil),
@@ -227,9 +251,10 @@ extension InterfaceValues {
         }
         var values: Values = [("UICollectionLayout", .object(layout.object))]
         // ibtool leaves this out.
-        _ = reader.string("allowsMultipleSelection")
+        for name in ["allowsSelection", "allowsMultipleSelection", "allowsSelectionDuringEditing",
+                     "allowsMultipleSelectionDuringEditing", "selfSizingInvalidation"] { _ = reader.string(name) }
         values.append(("UIAllowsUserInitiatedMultipleSelection", .bool(true)))
-        let supplementary = node.prototypes.filter { $0.kind != .cell }
+        let supplementary = node.prototypes.filter { $0.kind == .footer } + node.prototypes.filter { $0.kind == .header }
         let cells = node.prototypes.filter { $0.kind == .cell }
         if !cells.isEmpty { values.append(("UICollectionViewCellPrototypeNibExternalObjects", try prototypeObjects(cells))) }
         if !supplementary.isEmpty {
@@ -240,6 +265,7 @@ extension InterfaceValues {
             values.append(("UICollectionViewSupplementaryViewNibDict", try prototypeNibs(supplementary)))
         }
         values.append(("UICollectionViewPrefetchingEnabled", .bool(try reader.bool("prefetchingEnabled", default: true))))
+        if try reader.bool("springLoaded", default: false) { values.append(("UISpringLoaded", .bool(true))) }
         return values
     }
 
@@ -249,17 +275,25 @@ extension InterfaceValues {
             guard let size = try reader.geometry("size", key: name, ["width", "height"]), size != [0, 0] else { return }
             values.append((key, NibObjectFactory.geometry(size)))
         }
-        for (key, name) in [("UILineSpacing", "minimumLineSpacing"), ("UIInteritemSpacing", "minimumInteritemSpacing")] {
+        for (key, name) in [("UIInteritemSpacing", "minimumInteritemSpacing"), ("UILineSpacing", "minimumLineSpacing")] {
             if let spacing = try reader.number(name), spacing != 10 { values.append((key, .float(Float(spacing)))) }
         }
         try size("UIItemSize", "itemSize")
-        try size("UIEstimatedItemSize", "estimatedItemSize")
+        // ibtool leaves this out.
+        _ = try reader.geometry("size", key: "estimatedItemSize", [])
         try size("UIHeaderReferenceSize", "headerReferenceSize")
         try size("UIFooterReferenceSize", "footerReferenceSize")
         if let insets = try reader.geometry("inset", key: "sectionInset", ["minY", "minX", "maxY", "maxX"]),
            insets != [0, 0, 0, 0] {
             values.append(("UISectionInset", NibObjectFactory.geometry(insets)))
         }
+        if try reader.value("sectionInsetReference", in: ["contentInset": 0, "safeArea": 1, "layoutMargins": 2], default: 0) == 1 {
+            values.append(("UISectionInsetReference", .integer(1)))
+        } else if reader.element.attributes["sectionInsetReference"] == "layoutMargins" {
+            throw StoryboardError.unsupported("section insets from the layout margins")
+        }
+        // ibtool leaves these out.
+        _ = (reader.string("sectionHeadersPinToVisibleBounds"), reader.string("sectionFootersPinToVisibleBounds"))
         if try reader.value("scrollDirection", in: ["vertical": 0, "horizontal": 1], default: 0) == 1 {
             values.append(("UIScrollDirection", .integer(1)))
         }
@@ -284,7 +318,17 @@ extension InterfaceValues {
 
     /// Blur style → material and automatic style (nil if not archived) and style.
     private static let blurStyles: [String: (material: Int64?, automatic: Int64?, style: Int64)] = [
-        "regular": (nil, 4, 1), "dark": (nil, nil, 2), "systemMaterial": (8, 4, 1),
+        "extraLight": (nil, nil, 0), "light": (nil, nil, 1), "dark": (nil, nil, 2),
+        "regular": (nil, 4, 1), "prominent": (nil, 5, 0),
+        "systemUltraThinMaterial": (6, 4, 1), "systemThinMaterial": (7, 4, 1), "systemMaterial": (8, 4, 1),
+        "systemThickMaterial": (9, 4, 1), "systemChromeMaterial": (10, 5, 0),
+        "systemUltraThinMaterialLight": (11, nil, 1), "systemThinMaterialLight": (12, nil, 1), "systemMaterialLight": (13, nil, 1),
+        "systemThickMaterialLight": (14, nil, 1), "systemChromeMaterialLight": (15, nil, 0),
+        "systemUltraThinMaterialDark": (16, nil, 2), "systemThinMaterialDark": (17, nil, 2), "systemMaterialDark": (18, nil, 2),
+        "systemThickMaterialDark": (19, nil, 2), "systemChromeMaterialDark": (20, nil, 2),
+    ]
+    private static let vibrancyStyles = [
+        "label", "secondaryLabel", "tertiaryLabel", "quaternaryLabel", "fill", "secondaryFill", "tertiaryFill", "separator",
     ]
 
     func visualEffect(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
@@ -295,11 +339,16 @@ extension InterfaceValues {
             if let material = blur.material { values.append(("UIBlurEffectMaterialStyle", .integer(material))) }
             if let automatic = blur.automatic { values.append(("UIBlurEffectAutomaticStyle", .integer(automatic))) }
             effect = .object(Object("UIBlurEffect", values + [("UIBlurEffectStyle", .integer(blur.style))]))
+        } else if reader.element.child("vibrancyEffect") == nil {
+            // Without an effect it's a regular blur.
+            effect = .object(Object("UIBlurEffect", [("UIBlurEffectAutomaticStyle", .integer(4)), ("UIBlurEffectStyle", .integer(1))]))
         } else if let element = reader.child("vibrancyEffect") {
-            guard element.attributes["style"] == "label", let blur = try element.child("blurEffect").map(blurStyle) else {
-                throw StoryboardError.unsupported("the vibrancy effect \(element.attributes["style"] ?? "")")
+            let name = element.attributes["style"]
+            let style = name.flatMap(Self.vibrancyStyles.firstIndex)
+            guard name == nil || style != nil, let blur = try element.child("blurEffect").map(blurStyle) else {
+                throw StoryboardError.unsupported("the vibrancy effect \(name ?? "")")
             }
-            effect = .object(Object("UIVibrancyEffect", [("UIVibrancyEffectVibrancyStyle", .integer(0))]
+            effect = .object(Object("UIVibrancyEffect", (style.map { [("UIVibrancyEffectVibrancyStyle", .integer(Int64($0)))] } ?? [])
                 + (blur.material.map { [("UIVibrancyEffectBlurMaterialStyle", .integer($0))] } ?? [])
                 + (blur.automatic.map { [("UIVibrancyEffectBlurAutomaticStyle", .integer($0))] } ?? [])
                 + [("UIVibrancyEffectBlurStyle", .integer(blur.style))]))

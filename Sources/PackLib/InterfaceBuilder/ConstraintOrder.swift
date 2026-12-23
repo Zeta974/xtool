@@ -58,6 +58,8 @@ struct ConstraintOrder {
     private static func frame(of item: LayoutItem) -> CGRect {
         var frame = CGRect.zero
         for (index, view) in item.view.ancestors.enumerated() {
+            // Cells are laid out on their own.
+            if index > 0, view.className == "UITableViewCell" { break }
             let rect = view.documentFrame
             frame.origin.x += rect.minX
             frame.origin.y += rect.minY

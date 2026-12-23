@@ -21,9 +21,34 @@ extension InterfaceValues {
         return try values + barPosition(1, reader)
     }
 
+    /// A `UIOffset` as text.
+    func offset(_ reader: ElementReader, _ name: String) throws -> Value? {
+        guard let offset = reader.child("offsetWrapper", key: name)?.attributes,
+              let horizontal = offset["horizontal"].flatMap(Double.init), let vertical = offset["vertical"].flatMap(Double.init)
+        else { return nil }
+        return factory.string("{\(Self.short(horizontal)), \(Self.short(vertical))}")
+    }
+
+    /// `<textAttributes>`: the color and the font of a bar's titles.
+    private func titleAttributes(_ reader: ElementReader, _ name: String) throws -> (color: Value?, font: FontValue?)? {
+        guard let element = reader.child("textAttributes", key: name) else { return nil }
+        let attributes = ElementReader(element)
+        let color = try color(attributes, "textColor", as: "NSColor").first?.value
+        let font = try attributes.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
+        try attributes.finish()
+        return (color, font)
+    }
+
     func navigationBar(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         var values = try barStyle(reader)
         if try reader.bool("largeTitles", default: false) { values.append(("UIBarPrefersLargeTitles", .bool(true))) }
+        func textAttributes(_ key: String, _ name: String) throws {
+            guard let title = try titleAttributes(reader, name) else { return }
+            let attributes: Values = (title.color.map { [("NSColor", $0)] } ?? [])
+                + (title.font.map { [("NSFont", factory.font($0))] } ?? [])
+            values.append((key, factory.dictionary(attributes.flatMap { [factory.string($0.key), $0.value] })))
+        }
+        try textAttributes("UIBarLargeTitleTextAttributes", "largeTitleTextAttributes")
         let controller = node.controllerOfBar
         if controller != nil { values.append(("UIIsLocked", .bool(true))) }
         try values += color(reader, "barTintColor", as: "UIBarTintColor")
@@ -31,8 +56,9 @@ extension InterfaceValues {
         if let root = controller?.controller?.children.first { items = [navigationItem(of: root, bar: node.object)] }
         if !items.isEmpty { values.append(("UIItems", factory.array(items.map { .object($0) }, mutable: true))) }
         if let controller { values.append(("UIDelegate", .object(controller.object))) }
+        try textAttributes("UITitleTextAttributes", "titleTextAttributes")
         try values += barPosition(2, reader)
-        for (key, name) in [("Standard", "standard"), ("ScrollEdge", "scrollEdge")] {
+        for (key, name) in [("Standard", "standard"), ("Compact", "compact"), ("ScrollEdge", "scrollEdge")] {
             guard let appearance = node.named["\(name)Appearance"] else { continue }
             // The bar has a copy of the one in the list of objects.
             values.append(("UINavigationBar\(key)Appearance", .object(Object(
@@ -53,16 +79,56 @@ extension InterfaceValues {
 
     func tabBar(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         var values: Values = []
-        var items = node.links.map(\.object)
+        var items = node.links.filter { $0.className == "UITabBarItem" }.map(\.object)
         if let controller = node.controllerOfBar {
             values.append(("UIDelegate", .object(controller.object)))
             items = (controller.controller?.children ?? []).compactMap { $0.named["tabBarItem"]?.object }
         }
         if !items.isEmpty { values.append(("UIItems", factory.array(items.map { .object($0) }))) }
         try values += color(reader, "barTintColor", as: "UIBarTintColor")
+        let positioning = try reader.value("itemPositioning", in: ["automatic": 0, "fill": 1, "centered": 2], default: 0)
+        if positioning != 0 { values.append(("UITabBarItemPositioning", .integer(Int64(positioning)))) }
+        for (key, name) in [("UITabBarItemWidth", "itemWidth"), ("UITabBarItemSpacing", "itemSpacing")] {
+            if let size = try reader.number(name), size != 0 { values.append((key, .double(size))) }
+        }
+        // ibtool leaves these out.
+        _ = (reader.child("color", key: "unselectedItemTintColor"), reader.child("color", key: "selectedImageTintColor"))
         values.append(try translucence(reader))
-        return try values + barStyle(reader)
+        try values += barStyle(reader)
+        for (key, name) in [("Standard", "standard"), ("ScrollEdge", "scrollEdge")] {
+            guard let appearance = node.named["\(name)Appearance"] else { continue }
+            values.append(("UITabBar\(key)Appearance", .object(Object(appearance.className, try self.values(of: appearance)))))
+        }
+        return values
     }
+
+    /// `UITabBarAppearance`.
+    func tabBarAppearance(_ reader: ElementReader) throws -> Values {
+        _ = reader.string("backgroundImageContentMode")
+        var values: Values = [("Idiom", .integer(1)), ("OverrideUIStyle", .integer(0))]
+        let color = try color(reader, "backgroundColor", as: "Background.Color")
+        let shadow = try self.color(reader, "shadowColor", as: "Background.ShadowColor")
+        if color.isEmpty, shadow.isEmpty, reader.element.attributes["key"] == "scrollEdgeAppearance" {
+            values.append(("Background.Style", .integer(1)))
+        } else {
+            values.append(("Background.Effect", factory.shared("bar effect") {
+                Object("UIBlurEffect", [
+                    ("UIBlurEffectMaterialStyle", .integer(10)), ("UIBlurEffectAutomaticStyle", .integer(5)),
+                    ("UIBlurEffectStyle", .integer(0)),
+                ])
+            }))
+            values += color
+            values += shadow.isEmpty ? [("Background.ShadowColor", factory.color(Self.chromeShadow))] : shadow
+        }
+        for (style, key) in ["Stacked", "Inline", "CompactInline"].enumerated() {
+            values.append((key, .object(Object("UITabBarItemAppearance", [("DefaultStyle", .integer(Int64(style)))]))))
+        }
+        let positioning = try reader.value("stackedItemPositioning", in: ["automatic": 0, "fill": 1, "centered": 2], default: 0)
+        if positioning != 0 { values.append(("Layout.Positioning", .integer(Int64(positioning)))) }
+        return values
+    }
+
+    private static let chromeShadow = ColorValue(components: .white(0, alpha: 0.3), systemName: "_systemChromeShadowColor")
 
     /// `UINavigationBarAppearance`.
     func appearance(_ reader: ElementReader) throws -> Values {
@@ -70,9 +136,33 @@ extension InterfaceValues {
         _ = reader.string("backgroundImageContentMode")
         func buttons(_ values: Values) -> Value { .object(Object("UIBarButtonItemAppearance", values)) }
         let color = try color(reader, "backgroundColor", as: "Background.Color")
+        let shadow = try self.color(reader, "shadowColor", as: "Background.ShadowColor")
+        guard shadow.isEmpty || !color.isEmpty else {
+            throw StoryboardError.unsupported("a bar appearance with only a shadow color")
+        }
+        var titles: Values = []
+        func title(_ key: String, _ title: (color: Value?, font: FontValue?), _ largeFont: FontValue?) throws {
+            guard let color = title.color, let font = largeFont ?? title.font else {
+                throw StoryboardError.unsupported("a bar title without a color or a font")
+            }
+            titles.append(("Title.\(key)Attributes", .object(Object("NSAttributedString", [
+                ("NSString", factory.string(" ")),
+                ("NSAttributes", textAttributes([("NSColor", color), ("NSFont", factory.font(font))])),
+            ]))))
+        }
+        if let inline = try titleAttributes(reader, "titleTextAttributes") {
+            try title("Inline", inline, nil)
+            try title("InlineWithSubtitle", inline, nil)
+        }
+        if let offset = try offset(reader, "titlePositionAdjustment") { titles.append(("Title.InlineOffset", offset)) }
+        if let large = try titleAttributes(reader, "largeTitleTextAttributes") {
+            guard large.font == nil else { throw StoryboardError.unsupported("a font for the large titles of a bar") }
+            try title("Large", large, .boldTitle(0, size: 34))
+            try title("LargeWithSubtitle", large, .boldTitle(2, size: 22))
+        }
         return [("Idiom", .integer(1)), ("OverrideUIStyle", .integer(0))]
             + (color.isEmpty ? [("Background.Style", .integer(3))] : color + [("Background.Visibility", .integer(1))])
-            + [
+            + shadow + titles + [
                 ("PlainButtons", buttons([("DefaultStyle", .integer(0))])),
                 ("DoneButtons", buttons([("DefaultStyle", .integer(2))])),
                 ("BackButtons", buttons([
@@ -87,12 +177,13 @@ extension InterfaceValues {
     private static let systemItems = [
         "done": 0, "cancel": 1, "edit": 2, "save": 3, "add": 4, "flexibleSpace": 5, "fixedSpace": 6, "compose": 7, "reply": 8,
         "action": 9, "organize": 10, "bookmarks": 11, "search": 12, "refresh": 13, "stop": 14, "camera": 15, "trash": 16,
-        "play": 17, "pause": 18, "rewind": 19, "fastForward": 20, "undo": 21, "redo": 22, "pageCurl": 23, "close": 24,
-        "writingTools": 25,
+        "play": 17, "pause": 18, "rewind": 19, "fastForward": 20, "undo": 21, "redo": 22, "pageCurl": 23,
+        // ibtool knows them, but stores "done".
+        "close": 0, "writingTools": 0,
     ]
 
     func barButtonItem(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
-        var values: Values = []
+        var values: Values = try largeContentImage(reader)
         if let view = node.named["customView"] { values.append(("UICustomView", .object(view.object))) }
         if try reader.bool("enabled", default: true) { values.append(("UIEnabled", .bool(true))) }
         let system = try reader.value("systemItem", in: Self.systemItems, default: -1)
@@ -100,13 +191,32 @@ extension InterfaceValues {
         let style = try reader.value("style", in: ["plain": 1, "bordered": 1, "done": 2], default: 1)
         if node.named["customView"] == nil { values.append(("UIStyle", .integer(Int64(style)))) }
         if system == 5 || system == 6 { values.append(("UIHidesSharedBG", .bool(true))) }
-        // ibtool leaves this out.
-        _ = reader.string("selected")
+        // ibtool leaves these out.
+        _ = (reader.string("selected"), reader.string("landscapeImagePhone"))
+        _ = reader.child("inset", key: "landscapeImagePhoneInsets")
+        if try reader.bool("hidden", default: false) { values.append(("UIItemHidden", .bool(true))) }
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
-        if let image = try image(reader, "image") { values.append(("UIImage", image)) }
         if let title = text(reader, "title") { values.append(("UITitle", title)) }
         if let width = try reader.number("width"), width != 0 { values.append(("UIWidth", .float(Float(width)))) }
-        return try values + color(reader, "tintColor", as: "UITintColor")
+        if let image = try image(reader, "image") { values.append(("UIImage", image)) }
+        values += try imageInsets(reader)
+        values += try color(reader, "tintColor", as: "UITintColor")
+        if try reader.bool("springLoaded", default: false) { values.append(("UISpringLoaded", .bool(true))) }
+        if try reader.bool("changesSelectionAsPrimaryAction", default: false) {
+            values.append(("UIBarButtonSelectionAsPrimary", .bool(true)))
+        }
+        return values
+    }
+
+    private func largeContentImage(_ reader: ElementReader) throws -> Values {
+        try image(reader, "largeContentSizeImage", catalog: "largeContentSizeImageCatalog")
+            .map { [("_UIBarItemLargeContentSizeImageCodingKey", $0)] } ?? []
+    }
+
+    private func imageInsets(_ reader: ElementReader) throws -> Values {
+        guard let insets = try reader.geometry("inset", key: "imageInsets", ["minY", "minX", "maxY", "maxX"]),
+              insets.contains(where: { $0 != 0 }) else { return [] }
+        return [("UIImageInsets", NibObjectFactory.geometry(insets))]
     }
 
     func navigationItem(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
@@ -119,10 +229,15 @@ extension InterfaceValues {
                 ("NSString", title), ("NSAttributes", textAttributes([])),
             ]))))
         }
+        if let prompt = text(reader, "prompt") { values.append(("UIPrompt", prompt)) }
+        if let back = node.named["backBarButtonItem"] { values.append(("UIBackBarButtonItem", .object(back.object))) }
         if try reader.bool("leftItemsSupplementBackButton", default: false) {
             values.append(("UILeftItemsSupplementBackButton", .bool(true)))
         }
-        if let prompt = text(reader, "prompt") { values.append(("UIPrompt", prompt)) }
+        // ibtool leaves these out.
+        for name in ["largeTitle", "subtitle", "hidesBackButton", "backButtonTitle", "backButtonDisplayMode"] {
+            _ = reader.string(name)
+        }
         func items(_ side: String) -> [Object] {
             if let item = node.named["\(side)BarButtonItem"] { return [item.object] }
             let ids = Set((node.element.child("\(side)BarButtonItems")?.children ?? []).compactMap { $0.attributes["id"] })
@@ -133,6 +248,8 @@ extension InterfaceValues {
         if let item = right.first { values.append(("UIRightBarButtonItem", .object(item))) }
         if !left.isEmpty { values.append(("UILeftBarButtonItems", factory.array(left.map { .object($0) }))) }
         values.append(("UICenterItemGroups", factory.array([])))
+        let style = try reader.value("style", in: ["navigator": 0, "browser": 1, "editor": 2], default: 0)
+        if style != 0 { values.append(("UIStyle", .integer(Int64(style)))) }
         if !right.isEmpty { values.append(("UIRightBarButtonItems", factory.array(right.map { .object($0) }))) }
         values.append(("UILargeTitleDisplayMode", .integer(Int64(try reader.value(
             "largeTitleDisplayMode", in: ["automatic": 0, "always": 1, "never": 2], default: 0
@@ -147,50 +264,57 @@ extension InterfaceValues {
     ]
 
     func tabBarItem(_ reader: ElementReader) throws -> Values {
-        var values: Values = []
+        var values: Values = try largeContentImage(reader)
         let system = try reader.value("systemItem", in: Self.systemTabs, default: -1)
         if system >= 0 { values.append(("UISystemItem", .integer(Int64(system)))) }
-        values.append(("UIEnabled", .bool(try reader.bool("enabled", default: true))))
+        if try reader.bool("enabled", default: true) { values.append(("UIEnabled", .bool(true))) }
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
         if let title = text(reader, "title") { values.append(("UITitle", title)) }
         if let badge = reader.string("badgeValue") { values.append(("UIBadgeValue", factory.string(badge))) }
+        values += try color(reader, "badgeColor", as: "UIBadgeColor")
         if let image = try image(reader, "image") { values.append(("UIImage", image)) }
-        if let image = try image(reader, "selectedImage", catalog: "selectedImageCatalog") {
+        if case .object(let object)? = try image(reader, "selectedImage", catalog: "selectedImageCatalog") {
             // Its own object even if both images are the same.
-            guard case .object(let object) = image else { return values }
             values.append(("UISelectedTemplateImage", .object(Object(object.className, object.values))))
         }
+        values += try imageInsets(reader)
+        if let image = try image(reader, "landscapeImage", catalog: "landscapeImageCatalog") {
+            values.append(("UIImageLandscape", image))
+        }
+        if let offset = try offset(reader, "titlePositionAdjustment") { values.append(("UITitlePositionAdjustment", offset)) }
+        if try reader.bool("springLoaded", default: false) { values.append(("UISpringLoaded", .bool(true))) }
         return values
     }
 
     // MARK: Maps and web views
 
     func mapView(_ reader: ElementReader) throws -> Values {
-        guard reader.string("mapType") ?? "standard" == "standard" else {
-            throw StoryboardError.unsupported("maps other than standard ones")
-        }
+        let type = try reader.value("mapType", in: ["standard": 0, "satellite": 1, "hybrid": 2], default: 0)
+        let showsTraffic = try reader.bool("showsTraffic", default: false)
+        // ibtool leaves these out.
+        _ = (reader.string("showsBuildings"), reader.string("showsPointsOfInterest"))
         return try [
             ("MKDelegate", .nil),
-            ("MKMapType", .integer(0)),
+            ("MKMapType", .integer(Int64(type))),
             ("MKZoomEnabled", .bool(reader.bool("zoomEnabled", default: true))),
             ("MKScrollEnabled", .bool(reader.bool("scrollEnabled", default: true))),
             ("MKShowsUserLocation", .bool(reader.bool("showsUserLocation", default: false))),
             ("MKPitchButtonVisibility", .integer(1)),
             ("MKPitchEnabled", .bool(reader.bool("pitchEnabled", default: true))),
             ("MKRotateEnabled", .bool(reader.bool("rotateEnabled", default: true))),
-            ("MKShowsBuildings", .bool(reader.bool("showsBuildings", default: true))),
-            ("MKShowsTraffic", .bool(reader.bool("showsTraffic", default: false))),
+            ("MKShowsBuildings", .bool(true)),
+            ("MKShowsTraffic", .bool(showsTraffic)),
             ("MKShowsCompass", .bool(reader.bool("showsCompass", default: true))),
             ("MKShowsScaleKey", .bool(reader.bool("showsScale", default: false))),
             ("MKShowsUserTrackingButton", .bool(false)),
-            ("MKShowsPointsOfInterest", .bool(reader.bool("showsPointsOfInterest", default: true))),
+            ("MKShowsPointsOfInterest", .bool(true)),
             ("MKPointOfInterestFilter", .nil),
-            ("MKPreferredConfiguration", .object(Object("MKStandardMapConfiguration", [
-                ("MKMapConfigurationElevationStyle", .integer(0)), ("MKMapConfigurationShowsTraffic", .bool(false)),
+            ("MKPreferredConfiguration", .object(Object(["MKStandardMapConfiguration", "MKImageryMapConfiguration", "MKHybridMapConfiguration"][type], [
+                ("MKMapConfigurationElevationStyle", .integer(0)), ("MKMapConfigurationShowsTraffic", .bool(showsTraffic)),
                 ("MKMapConfigurationShowsHiking", .bool(false)),
                 ("MKMapConfigurationShowsTopographicFeatures", .bool(false)),
-                ("MKMapConfigurationPointOfInterestFilter", .nil), ("MKStandardMapConfigurationEmphasisStyle", .integer(0)),
-            ]))),
+                ("MKMapConfigurationPointOfInterestFilter", .nil),
+            ] + (type == 0 ? [("MKStandardMapConfigurationEmphasisStyle", .integer(0))] : [])))),
         ]
     }
 
@@ -199,8 +323,10 @@ extension InterfaceValues {
             ?? Element(name: "wkWebViewConfiguration", attributes: [:], children: [])
         let configuration = ElementReader(element)
         let media = configuration.child("audiovisualMediaTypes", key: "mediaTypesRequiringUserActionForPlayback")
-        guard media?.attributes["none"] ?? "YES" == "YES" else {
-            throw StoryboardError.unsupported("web views that wait for a tap to play media")
+        let needsTap = media.map { $0.attributes["audio"] == "YES" || $0.attributes["video"] == "YES" } ?? false
+        let detectors = configuration.child("dataDetectorTypes", key: "dataDetectorTypes")?.attributes
+        guard detectors == nil || detectors?.filter({ $0.key != "key" }) == ["link": "YES"] else {
+            throw StoryboardError.unsupported("data detectors of web views other than links")
         }
         let preferences = ElementReader(configuration.child("wkPreferences", key: "preferences")
             ?? Element(name: "wkPreferences", attributes: [:], children: []))
@@ -220,10 +346,10 @@ extension InterfaceValues {
             ("suppressesIncrementalRendering", .bool(configuration.bool("suppressesIncrementalRendering", default: false))),
             ("applicationNameForUserAgent", factory.string(configuration.string("applicationNameForUserAgent") ?? "")),
             ("allowsAirPlayForMediaPlayback", .bool(configuration.bool("allowsAirPlayForMediaPlayback", default: true))),
-            ("drawsBackground", .bool(true)), ("dataDetectorTypes", .integer(127)),
+            ("drawsBackground", .bool(true)), ("dataDetectorTypes", .integer(detectors == nil ? 127 : 2)),
             ("allowsInlineMediaPlayback", .bool(configuration.bool("allowsInlineMediaPlayback", default: false))),
             ("allowsInlineMediaPlaybackAfterFullscreen", .bool(false)),
-            ("mediaTypesRequiringUserActionForPlayback", .bool(false)), ("selectionGranularity", .integer(0)),
+            ("mediaTypesRequiringUserActionForPlayback", .bool(needsTap)), ("selectionGranularity", .integer(0)),
             ("allowsPictureInPictureMediaPlayback", .bool(
                 configuration.bool("allowsPictureInPictureMediaPlayback", default: true)
             )),

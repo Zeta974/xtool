@@ -21,7 +21,7 @@ final class InterfaceTree {
         let node = InterfaceNode(
             element: element, id: id, className: Self.className(of: element, in: parent) ?? className,
             customClass: isSegue ? nil : try nib.document.customClassName(of: element), parent: parent,
-            isSwapped: isSwapped || className == "UICustomObject"
+            isSwapped: isSwapped
         )
         try addChildren(to: node)
         nib.register(node)
@@ -65,7 +65,7 @@ final class InterfaceTree {
             case "sections":
                 try addSections(child, to: node)
             case _ where key != nil && InterfaceClasses.name(of: child) != nil && child.attributes["id"] != nil
-                || child.name == "navigationBarAppearance":
+                || child.name == "navigationBarAppearance" || child.name == "tabBarAppearance":
                 var child = child
                 // Appearances have no id.
                 if child.attributes["id"] == nil { child.attributes["id"] = "\(node.id) \(key ?? "")" }

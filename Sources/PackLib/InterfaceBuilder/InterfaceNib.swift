@@ -21,6 +21,8 @@ final class InterfaceNib {
         var label: String
         var source: String
         var destination: String
+
+        var isCollection: Bool { if case .collection = kind { true } else { false } }
     }
 
     let document: InterfaceDocument
@@ -65,7 +67,8 @@ final class InterfaceNib {
     }
 
     func add(topLevel node: InterfaceNode) {
-        topLevel.append(node)
+        // By class, but the view controller stays last.
+        topLevel = topLevel.sorted { ($0.className, $0.id) < ($1.className, $1.id) } + [node]
         register(node)
     }
 
@@ -100,8 +103,9 @@ final class InterfaceNib {
 
     /// The dictionary that gives a nested nib the objects it needs from this one.
     func externalObjects(of nested: InterfaceNib?, factory: NibObjectFactory, mutable: Bool) throws -> Value {
-        factory.dictionary(try (nested?.upstream ?? []).enumerated().flatMap { index, external in
-            [factory.string("UpstreamPlaceholder-\(index + 1)"), .object(try object(external.id))]
+        let objects = (nested?.upstream ?? []).enumerated().map { ("UpstreamPlaceholder-\($0 + 1)", $1.id) }
+        return factory.dictionary(try objects.sorted { $0.0 < $1.0 }.flatMap { name, id in
+            [factory.string(name), .object(try object(id))]
         }, mutable: mutable)
     }
 
@@ -164,12 +168,13 @@ final class InterfaceNib {
         }
         var listed: Set<ObjectIdentifier> = []
         for node in views {
+            let uninstalled = node.uninstalled("constraints")
             for constraint in node.constraints {
                 var holder = node
                 if factory.usesUIKit, let second = constraint.second {
                     holder = constraint.first.view.ancestors.first { second.view.isInside($0) } ?? node
                 }
-                holder.archivedConstraints.append(constraint.object)
+                if !uninstalled.contains(constraint.id) { holder.archivedConstraints.append(constraint.object) }
                 for item in [constraint.first, constraint.second].compactMap({ $0 }) {
                     if item.isView || factory.usesUIKit == false { item.view.usesAutoLayout = true }
                     // Xcode only lists the guides that a view's own constraints name, UIKit all that are in use.
@@ -258,8 +263,12 @@ final class InterfaceNib {
             let item = queue[next]
             next += 1
             guard case .view(let node) = item else { continue }
+            let isCell = node.className == "UITableViewCell"
+            if isCell { (node.subviews + node.links).forEach { visit(.view($0)) } }
             for guide in node.guides where !guide.isView { visit(.guide(guide)) }
             if hasImpliedGuide(node) { visit(.guide(LayoutGuide(id: "", kind: .safeArea, owner: node))) }
+            // A table's cell brings the views in its content view along.
+            if isCell { node.subviews.flatMap(\.subviews).forEach { visit(.view($0)) } }
             objects += node.constraints.map { .object($0.object) }
             for guide in node.guides where guide.isView { visit(.guide(guide)) }
             (node.subviews + node.links).forEach { visit(.view($0)) }
@@ -282,7 +291,9 @@ final class InterfaceNib {
     }
 
     /// All nodes in the order of the object list.
-    private var listedNodes: [InterfaceNode] {
+    private var listedNodes: [InterfaceNode] { listedNodes(from: topLevel) }
+
+    private func listedNodes(from topLevel: [InterfaceNode]) -> [InterfaceNode] {
         var queue = topLevel
         var seen = Set(topLevel.map { ObjectIdentifier($0) })
         var next = 0
@@ -297,12 +308,15 @@ final class InterfaceNib {
 
     // MARK: Connections
 
-    /// Outlets by name, then actions by name.
+    /// Collections and outlets by name, then actions by event and name.
     private func connectionList(_ factory: NibObjectFactory) throws -> [Value] {
         var outlets: [(label: String, value: Value)] = extraOutlets.map {
             ($0.label, factory.outlet($0.label, from: .object($0.source), to: .object($0.destination)))
         }
-        var actions: [(label: String, value: Value)] = []
+        // Those of view controllers come before the others.
+        var controllerOutlets: [(label: String, value: Value)] = []
+        var actions: [(label: String, value: Value, events: Int64)] = []
+        var collectionList: [(label: String, value: Value)] = []
         var collections: [String: Object] = [:]
         for connection in connections {
             let source = Value.object(try object(connection.source))
@@ -310,11 +324,12 @@ final class InterfaceNib {
             let label = connection.label
             switch connection.kind {
             case .outlet:
-                outlets.append((label, factory.outlet(label, from: source, to: destination)))
+                let outlet = (label, factory.outlet(label, from: source, to: destination))
+                if nodes[connection.source]?.controller != nil { controllerOutlets.append(outlet) } else { outlets.append(outlet) }
             case .action(let events):
                 actions.append((label, .object(Object("UIRuntimeEventConnection", [
                     ("UILabel", factory.string(label)), ("UISource", source), ("UIDestination", destination),
-                ] + (events.map { [("UIEventMask", .integer($0))] } ?? [])))))
+                ] + (events.map { [("UIEventMask", .integer($0))] } ?? []))), events ?? 0))
             case .collection(let className, let appends):
                 // One connection for all objects of a collection.
                 if let items = collections["\(connection.source) \(label)"] {
@@ -323,7 +338,7 @@ final class InterfaceNib {
                 }
                 let items = Object("NSMutableArray", [("NSInlinedValue", .bool(true)), ("UINibEncoderEmptyKey", destination)])
                 collections["\(connection.source) \(label)"] = items
-                outlets.append((label, .object(Object("UIRuntimeOutletCollectionConnection", [
+                collectionList.append((label, .object(Object("UIRuntimeOutletCollectionConnection", [
                     ("UILabel", factory.string(label)), ("UISource", source), ("UIDestination", .object(items)),
                     ("runtimeCollectionClassName", factory.string(className)),
                     ("addsContentToExistingCollection", .bool(appends)),
@@ -334,7 +349,10 @@ final class InterfaceNib {
             list.enumerated().sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }.map(\.element.value)
         }
         return ownConnections.map { factory.outlet($0.label, from: .object($0.source), to: .object($0.destination)) }
-            + sorted(outlets) + sorted(actions)
+            + sorted(controllerOutlets) + sorted(collectionList) + sorted(outlets)
+            + Set(actions.map(\.events)).sorted().flatMap { events in
+                sorted(actions.filter { $0.events == events }.map { ($0.label, $0.value) })
+            }
     }
 
     // MARK: Lists by object
@@ -348,7 +366,7 @@ final class InterfaceNib {
     }
 
     private func traitStorageList(_ archiver: InterfaceValues) throws -> [Value] {
-        try topLevel.compactMap { try archiver.traitStorages(of: $0) }
+        try topLevel.compactMap { try archiver.traitStorages(of: $0, nodes: listedNodes(from: [$0])) }
     }
 
     private func keyValuePairs(_ archiver: InterfaceValues) throws -> [Value] {

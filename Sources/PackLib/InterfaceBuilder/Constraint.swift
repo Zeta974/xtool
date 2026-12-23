@@ -38,6 +38,7 @@ struct Constraint {
     typealias Element = CoreDataModel.Element
     typealias Item = LayoutItem
 
+    let element: Element
     var id: String
     var first: Item
     var firstAttribute: LayoutAttribute
@@ -102,6 +103,7 @@ struct Constraint {
                 throw StoryboardError.invalid("multiplier \(text)")
             }
         }
+        self.element = element
         id = attributes["id"] ?? ""
         self.first = first
         self.firstAttribute = firstAttribute

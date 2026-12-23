@@ -39,9 +39,8 @@ struct InterfaceValues {
         reader.skip(keys: ["simulatedDestinationMetrics"])
         try reader.finish()
         if node.object.className == "UIClassSwapper" {
-            let isObject = node.className == "UICustomObject"
             values += [
-                ("UIClassName", factory.string(node.customClass ?? (isObject ? "NSObject" : node.className))),
+                ("UIClassName", factory.string(node.customClass ?? node.className)),
                 ("UIOriginalClassName", factory.string(node.className)),
             ]
         }
@@ -55,6 +54,7 @@ struct InterfaceValues {
         case "UINavigationItem": return try navigationItem(node, reader)
         case "UITabBarItem": return try tabBarItem(reader)
         case "UINavigationBarAppearance": return try appearance(reader)
+        case "UITabBarAppearance": return try tabBarAppearance(reader)
         case "UICollectionViewFlowLayout": return try flowLayout(reader)
         case "UICollectionViewLayout": return []
         case "UITableViewDataSource":
@@ -99,12 +99,17 @@ struct InterfaceValues {
         values += try backgroundColor(node, reader)
         values.append(("UIDeepDrawRect", .bool(true)))
         if try isOpaque(node, reader) { values.append(("UIOpaque", .bool(true))) }
-        if try reader.bool("multipleTouchEnabled", default: false) { values.append(("UIMultipleTouchEnabled", .bool(true))) }
-        if try reader.bool("hidden", default: false) || isHiddenUntilAnimated(node) { values.append(("UIHidden", .bool(true))) }
+        // UIKit's order differs from that of Xcode's own encoder.
+        let multipleTouch: Values = try reader.bool("multipleTouchEnabled", default: false)
+            ? [("UIMultipleTouchEnabled", .bool(true))] : []
+        if !factory.usesUIKit { values += multipleTouch }
+        let isHidden = try reader.bool("hidden", default: false)
+        if node.className == "UIActivityIndicatorView" ? isHiddenUntilAnimated(node) : isHidden { values.append(("UIHidden", .bool(true))) }
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
         if try !reader.bool("userInteractionEnabled", default: true) {
             values.append(("UIUserInteractionDisabled", .bool(true)))
         }
+        if factory.usesUIKit { values += multipleTouch }
         if try reader.bool("autoresizesSubviews", default: true) {
             values.append(("UIAutoresizeSubviews", .bool(true)))
         }
@@ -114,9 +119,10 @@ struct InterfaceValues {
         if ["UIVisualEffectView", "_UIVisualEffectContentView"].contains(node.className) {
             values.append(("UIShouldNotAdaptToMaterials", .bool(true)))
         }
-        if let identifier = reader.string("restorationIdentifier") {
-            values.append(("UIRestorationIdentifier", factory.string(identifier)))
-        }
+        let restoration: Values = reader.string("restorationIdentifier").map {
+            [("UIRestorationIdentifier", factory.string($0))]
+        } ?? []
+        if !factory.usesUIKit { values += restoration }
         if try !reader.bool("clearsContextBeforeDrawing", default: true) {
             values.append(("UIClearsContextBeforeDrawing", .bool(false)))
         }
@@ -126,21 +132,26 @@ struct InterfaceValues {
         // Text views that don't scroll don't clip.
         let isStill = node.className == "UITextView" && node.element.attributes["scrollEnabled"] == "NO"
         if try reader.bool("clipsSubviews", default: false), !isStill { values.append(("UIClipsToBounds", .bool(true))) }
-        // Activity indicators store it with their color.
-        if node.className != "UIActivityIndicatorView" { try values += color(reader, "tintColor", as: "UITintColor") }
-        if node.className == "_UIVisualEffectContentView", node.parent?.element.child("vibrancyEffect") != nil {
+        // These store it with their other colors.
+        if !["UIActivityIndicatorView", "UISwitch"].contains(node.className) {
+            let key = node.className == "UISegmentedControl" ? "UISegmentedControlTintColor" : "UITintColor"
+            try values += color(reader, "tintColor", as: key)
+        }
+        if node.className == "_UIVisualEffectContentView", let effect = node.parent?.element.child("vibrancyEffect") {
             // What's inside is drawn in the effect's color.
-            values.append(("UITintColor", factory.color(ColorValue(components: .white(0, alpha: 0.96)))))
+            values.append(("UITintColor", factory.color(effect.attributes["style"] == "label"
+                ? ColorValue(components: .white(0, alpha: 0.96)) : ColorValue(components: .white(1, alpha: 1), systemName: "whiteColor"))))
         }
         let preservesMargins = try reader.bool("preservesSuperviewLayoutMargins", default: false)
-        if preservesMargins { values.append(("UIViewPreservesSuperviewMargins", .bool(true))) }
+        if preservesMargins, !factory.usesUIKit { values.append(("UIViewPreservesSuperviewMargins", .bool(true))) }
         let translates = try reader.bool("translatesAutoresizingMaskIntoConstraints", default: true)
         let isTiedToCell = node.usesAutoLayout && node.element.attributes["key"] == "contentView"
+            && node.className != "UITableViewCellContentView"
         if !translates || isTiedToCell,
            node.usesAutoLayout || (node.className == "UIStackView" && !node.subviews.isEmpty) {
             values.append(("UIViewDoesNotTranslateAutoresizingMaskIntoConstraints", .bool(true)))
         }
-        if preservesMargins { values.append(("UIViewPreservesSpecificSuperviewMargins", .integer(15))) }
+        if preservesMargins, !factory.usesUIKit { values.append(("UIViewPreservesSpecificSuperviewMargins", .integer(15))) }
         let constraints = node.guides.flatMap(\.provisionalConstraints) + node.archivedConstraints.map { .object($0) }
         if !constraints.isEmpty {
             values.append(("UIViewAutolayoutConstraints", factory.array(constraints, mutable: true)))
@@ -160,9 +171,13 @@ struct InterfaceValues {
             }
         }
         values += try margins(node, reader)
+        if preservesMargins, factory.usesUIKit {
+            values += [("UIViewPreservesSuperviewMargins", .bool(true)), ("UIViewPreservesSpecificSuperviewMargins", .integer(15))]
+        }
         if try !reader.bool("insetsLayoutMarginsFromSafeArea", default: true) {
             values.append(("UIViewInsetsLayoutMarginsFromSafeArea", .integer(0)))
         }
+        if factory.usesUIKit { values += restoration }
         let semantic = try reader.value("semanticContentAttribute", in: Self.semanticContentAttributes, default: 0)
         values.append(("UIViewSemanticContentAttribute", .integer(Int64(semantic))))
         values.append(("UIViewLargeContentStoredProperties", .nil))
@@ -235,7 +250,8 @@ struct InterfaceValues {
             case ("inline", "time"): frame.size = CGSize(width: 200, height: 52)
             default: break
             }
-        case "UISearchBar" where node.element.attributes["showsScopeBar"] == "YES": frame.size.height = 64
+        case "UISearchBar" where node.element.attributes["showsScopeBar"] == "YES":
+            frame.size.height = node.element.attributes["prompt"] == nil ? 64 : 98
         default: break
         }
         return frame
@@ -249,8 +265,10 @@ struct InterfaceValues {
             let element = node.element
             return isOpaque && element.child("preferredSymbolConfiguration") == nil
                 && !(element.attributes["highlighted"] == "YES" && element.attributes["highlightedImage"] != nil)
-        case "UINavigationBar": return false
-        case "UISearchBar": return isOpaque && node.element.attributes["searchBarStyle"] == "minimal"
+        case "UINavigationBar": return node.element.attributes["translucent"] == "NO"
+        case "UISearchBar":
+            return node.element.attributes["translucent"] == "NO"
+                || isOpaque && node.element.attributes["searchBarStyle"] == "minimal"
         default: return isOpaque
         }
     }
@@ -273,6 +291,8 @@ struct InterfaceValues {
     }
 
     private func backgroundColor(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
+        // Date pickers ignore theirs.
+        if node.className == "UIDatePicker" { _ = reader.child("color", key: "backgroundColor") }
         let color = try color(reader, "backgroundColor", as: "UIBackgroundColor")
         if node.className == "UITableViewCell", node.element.attributes["selectionStyle"] == "none" {
             return (color.isEmpty ? [("UIBackgroundColor", factory.color(Self.cellColor))] : color)
@@ -295,7 +315,10 @@ struct InterfaceValues {
                 ("UIViewLayoutMarginsAreDirectional", .bool(true)),
             ]
         }
-        if let margins = try reader.geometry("edgeInsets", key: "layoutMargins", ["top", "left", "bottom", "right"]) {
+        let sides = ["top", "left", "bottom", "right"]
+        let standard = try reader.geometry("edgeInsets", key: "layoutMargins", sides)
+        let shown = try shownMargins(node).flatMap { try ElementReader($0).geometry("edgeInsets", key: "layoutMargins", sides) }
+        if let margins = shown ?? standard {
             return [("UIViewLayoutMargins", NibObjectFactory.geometry(margins))]
         }
         switch node.className {
@@ -310,7 +333,8 @@ struct InterfaceValues {
 
     /// Everything in `UISubviews`, with the views UIKit adds.
     private func archivedSubviews(_ node: InterfaceNode, _ reader: ElementReader, size: CGSize) throws -> [Object] {
-        let subviews = node.subviews.map(\.object) + node.guides.filter(\.isView).map(\.object)
+        let uninstalled = node.uninstalled("subviews")
+        let subviews = node.subviews.filter { !uninstalled.contains($0.id) }.map(\.object) + node.guides.filter(\.isView).map(\.object)
         switch node.className {
         case "UISegmentedControl": return try segments(node, reader, size: size)
         case "UITableViewCell": return subviews + [separator(of: node, size: size)]
@@ -373,11 +397,11 @@ struct InterfaceValues {
     }
 
     private func variations(_ reader: ElementReader) throws {
-        // `<variation key="default">` alone says nothing new.
         for variation in reader.all("variation") {
-            guard variation.attributes["key"] == "default", variation.children.isEmpty,
-                  Set(variation.attributes.keys).isSubset(of: ["key", "installed"])
-            else { throw StoryboardError.unsupported("variations for traits (\(variation.attributes["key"] ?? ""))") }
+            // The others are in the list of trait storages.
+            guard variation.attributes["key"] != "default" || variation.children.allSatisfy({ $0.name == "mask" })
+                    && Set(variation.attributes.keys).isSubset(of: ["key", "installed"])
+            else { throw StoryboardError.unsupported("default variations of attributes") }
         }
     }
 
@@ -405,7 +429,7 @@ struct InterfaceValues {
                 "button": 1, "link": 2, "image": 4, "selected": 8, "playsSound": 16, "keyboardKey": 32, "staticText": 64,
                 "summaryElement": 128, "notEnabled": 256, "updatesFrequently": 512, "searchField": 1024,
                 "startsMediaSession": 2048, "adjustable": 4096, "allowsDirectInteraction": 8192, "causesPageTurn": 16384,
-                "header": 65536, "tabBar": 32768, "none": 0,
+                "header": 65536, "tabBar": 0, "none": 0,
             ]
             var value: Int64 = 0
             for (name, setting) in traits.attributes where name != "key" {
@@ -420,8 +444,6 @@ struct InterfaceValues {
         try reader.finish()
         return .object(Object("UIRuntimeAccessibilityConfiguration", values))
     }
-
-    func traitStorages(of node: InterfaceNode) throws -> Value? { nil }
 
     /// `UINibKeyValuePair`s: what the app sets with key-value coding once it loaded the nib.
     func keyValuePairs(of node: InterfaceNode) throws -> [Value] {
@@ -439,6 +461,10 @@ struct InterfaceValues {
         if node.className == "UICollectionViewFlowLayout", node.element.attributes["automaticEstimatedItemSize"] == "YES" {
             // `UICollectionViewFlowLayout.automaticSize`
             pairs.append(pair(size([.greatestFiniteMagnitude, .greatestFiniteMagnitude]), "estimatedItemSize"))
+        } else if node.className == "UICollectionViewFlowLayout",
+                  let estimate = try ElementReader(node.element).geometry("size", key: "estimatedItemSize", ["width", "height"]),
+                  estimate != [0, 0] {
+            pairs.append(pair(size(estimate), "estimatedItemSize"))
         }
         for element in node.element.child("userDefinedRuntimeAttributes")?.children ?? [] {
             guard let keyPath = element.attributes["keyPath"] else { continue }

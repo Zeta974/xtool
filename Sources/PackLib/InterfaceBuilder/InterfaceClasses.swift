@@ -34,7 +34,8 @@ enum InterfaceClasses {
 
     static let others = [
         "navigationItem": "UINavigationItem", "barButtonItem": "UIBarButtonItem", "tabBarItem": "UITabBarItem",
-        "navigationBarAppearance": "UINavigationBarAppearance", "customObject": "UICustomObject",
+        "navigationBarAppearance": "UINavigationBarAppearance", "tabBarAppearance": "UITabBarAppearance",
+        "customObject": "UICustomObject",
         "collectionViewFlowLayout": "UICollectionViewFlowLayout", "collectionViewLayout": "UICollectionViewLayout",
         "tableViewSection": "UITableViewSection",
     ]

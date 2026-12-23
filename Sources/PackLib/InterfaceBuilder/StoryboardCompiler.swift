@@ -68,7 +68,7 @@ struct StoryboardCompiler {
             default: scene.extras.append(object)
             }
         }
-        scene.connections = try InterfaceConnections(in: scene.extras + [controller])
+        scene.connections = try InterfaceConnections(in: [controller] + scene.extras)
         return scene
     }
 
@@ -183,8 +183,12 @@ struct StoryboardCompiler {
         context.templates = try scene.segues.filter { $0.kind != "unwind" }.map { segue in
             let template = try InterfaceTree(nib: nib).node(segue.element, parent: nil)
             template.destinationName = scenes[segue.destination]?.name
-            nib.extraOutlets.append(("viewController", template.object, node.object))
             return template
+        }
+        // By class, the last ones first.
+        let templates = Array(context.templates.reversed())
+        for className in Set(templates.map(\.className)).sorted() {
+            nib.extraOutlets += templates.filter { $0.className == className }.map { ("viewController", $0.object, node.object) }
         }
         guard !scene.segues.contains(where: { $0.kind == "unwind" }) else { throw StoryboardError.unsupported("unwind segues") }
         for id in scene.children {

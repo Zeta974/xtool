@@ -45,27 +45,30 @@ extension InterfaceValues {
         if let identifier = reader.string("restorationIdentifier") {
             values.append(("UIRestorationIdentifier", factory.string(identifier)))
         }
+        if try !reader.bool("autoresizesArchivedViewToFullSize", default: true) {
+            values.append(("UIAutoresizesArchivedViewToFullSize", .bool(false)))
+        }
+        try flag("UIWantsFullScreenLayout", "wantsFullScreenLayout")
         let toolbarItems = node.links.filter { $0.className == "UIBarButtonItem" }
         if !toolbarItems.isEmpty { values.append(("UIToolbarItems", factory.array(toolbarItems.map { .object($0.object) }))) }
+        object("UIParentViewController", context?.parent?.object)
         if let templates = context?.templates, !templates.isEmpty {
             values.append(("UIStoryboardSegueTemplates", factory.array(templates.map { .object($0.object) })))
         }
         if let kept = context?.keptAlive, !kept.isEmpty {
             values.append(("UITopLevelObjectsToKeepAliveFromStoryboard", factory.array(kept.map { .object($0.object) })))
         }
-        object("UIParentViewController", context?.parent?.object)
         let children = (context?.children ?? []).map { Value.object($0.object) }
         if !children.isEmpty { values.append(("UIChildViewControllers", factory.array(children, mutable: true))) }
-        try flag("UIHidesBottomBarWhenPushed", "hidesBottomBarWhenPushed")
         try flag("UIDefinesPresentationContext", "definesPresentationContext")
         try flag("UIProvidesPresentationContextTransitionStyle", "providesPresentationContextTransitionStyle")
-        for (key, name, names) in [("UIModalTransitionStyle", "modalTransitionStyle", Self.transitions),
-                                   ("UIModalPresentationStyle", "modalPresentationStyle", Self.presentations)] {
-            guard node.element.attributes[name] != nil else { continue }
-            values.append((key, .integer(Int64(try reader.value(name, in: names, default: 0)))))
-        }
-        if try !reader.bool("autoresizesArchivedViewToFullSize", default: true) {
-            values.append(("UIAutoresizesArchivedViewToFullSize", .bool(false)))
+        let transition = try reader.value("modalTransitionStyle", in: Self.transitions, default: 0)
+        if transition != 0 { values.append(("UIModalTransitionStyle", .integer(Int64(transition)))) }
+        let presentation = try reader.value("modalPresentationStyle", in: Self.presentations, default: -2)
+        if presentation >= 0 { values.append(("UIModalPresentationStyle", .integer(Int64(presentation)))) }
+        try flag("UIHidesBottomBarWhenPushed", "hidesBottomBarWhenPushed")
+        if let size = try reader.geometry("value", key: "contentSizeForViewInPopover", ["width", "height"]) {
+            values.append(("UIPreferredContentSize", NibObjectFactory.geometry(size)))
         }
         if let edges = reader.child("extendedEdge", key: "edgesForExtendedLayout") {
             let edgeReader = ElementReader(edges)
@@ -80,10 +83,6 @@ extension InterfaceValues {
         }
         if try !reader.bool("automaticallyAdjustsScrollViewInsets", default: true) {
             values.append(("UIKeyAutomaticallyAdjustsScrollViewInsets", .integer(0)))
-        }
-        try flag("UIWantsFullScreenLayout", "wantsFullScreenLayout")
-        if let size = try reader.geometry("value", key: "contentSizeForViewInPopover", ["width", "height"]) {
-            values.append(("UIPreferredContentSize", NibObjectFactory.geometry(size)))
         }
         // Only for Interface Builder's canvas, or left out by ibtool.
         _ = reader.string("modalInPresentation")
