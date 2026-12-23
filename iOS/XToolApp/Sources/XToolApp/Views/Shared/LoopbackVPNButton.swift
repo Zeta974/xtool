@@ -21,7 +21,10 @@ struct LoopbackVPNButton: View {
             Button("Project page") { openURL(LoopbackVPN.projectPage) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It's free. If your App Store doesn't have it, its project page lists other ways to get it.")
+            Text("""
+            Apple removed it from the App Store in December 2026. If you had it before, you can still get it \
+            there. A pairing file made over USB works without it: see Settings › Devices › Install without Wi-Fi.
+            """)
         }
     }
 }

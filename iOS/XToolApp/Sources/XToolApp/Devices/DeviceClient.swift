@@ -9,6 +9,8 @@ struct PairedDevice: Hashable, Sendable, Identifiable {
     var name: String?
     /// The iPhone this app runs on.
     var isThisDevice = false
+    /// It was paired over USB. xtool needs that to reach this iPhone without a VPN.
+    var hasPairRecord = false
     var id: String { udid }
 }
 
@@ -22,6 +24,10 @@ struct FoundDevice: Hashable, Sendable {
     var problem: String?
     /// It's the iPhone this app runs on, and LocalDevVPN is off.
     var needsVPN = false
+    /// It's the iPhone this app runs on, and iOS refuses to connect while mobile data is on.
+    var needsMobileDataOff = false
+    /// It's the iPhone this app runs on, reached without a VPN.
+    var isDirect = false
 }
 
 /// How pairing from a device's settings is going.
@@ -59,6 +65,11 @@ struct DeviceClient: Sendable {
     var setAddress: @Sendable (_ address: String, _ udid: String) throws -> Void
     /// Looks for the paired devices on the network. Takes a few seconds.
     var find: @Sendable () async throws -> [FoundDevice]
+    /// Looks for the iPhone this app runs on only, which is quick. Nil when `udid` isn't it, or
+    /// it can't be reached.
+    var findThisDevice: @Sendable (_ udid: String) async throws -> FoundDevice?
+    /// How reaching this iPhone without a VPN went last time, if it was tried.
+    var directStatus: @Sendable () async -> String?
     /// The device's log, in batches of lines.
     var console: @Sendable (_ udid: String) async throws -> AsyncThrowingStream<String, any Error>
     var crashLogs: @Sendable (_ udid: String) async throws -> [CrashLog]
@@ -102,6 +113,8 @@ extension DeviceClient {
         forget: { _ in throw SigningUnavailable() },
         setAddress: { _, _ in throw SigningUnavailable() },
         find: { throw SigningUnavailable() },
+        findThisDevice: { _ in throw SigningUnavailable() },
+        directStatus: { nil },
         console: { _ in throw SigningUnavailable() },
         crashLogs: { _ in throw SigningUnavailable() },
         readCrashLog: { _, _ in throw SigningUnavailable() },

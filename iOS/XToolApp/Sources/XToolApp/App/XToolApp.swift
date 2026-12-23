@@ -33,12 +33,13 @@ struct XToolApp: App {
                 .environment(model.sdk)
                 .onOpenURL { url in
                     // an .ipa shared to the app, or opened with it in Files
-                    if url.isFileURL { model.install.open(url) }
+                    if url.isFileURL { model.install.open(url) } else { MobileData.handle(url) }
                 }
                 .preferredColorScheme(appearance.colorScheme)
                 .task { await model.refreshAccount() }
                 .task { await model.sdk.start() }
                 .task { await model.devices.findNames() }
+                .task { await MobileData.restoreIfNeeded() }
         }
         // iOS starts the app for this when Xcode is downloaded.
         .backgroundTask(.urlSession(BackgroundDownload.identifier)) {}

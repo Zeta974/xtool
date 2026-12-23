@@ -6,9 +6,9 @@ import UserNotifications
 final class BackgroundTime {
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
-    func begin(onExpiration: @escaping @MainActor () -> Void) {
+    func begin(_ name: String = "Pairing", onExpiration: @escaping @MainActor () -> Void) {
         end()
-        identifier = UIApplication.shared.beginBackgroundTask(withName: "Pairing") { [weak self] in
+        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
             // iOS calls this on the main thread, and ends the app if the task outlives it.
             MainActor.assumeIsolated {
                 onExpiration()

@@ -28,6 +28,16 @@ struct DevicesView: View {
                 } footer: {
                     Text("Devices must be unlocked and on the same Wi-Fi as this iPhone.")
                 }
+
+                Section {
+                    NavigationLink("Install without Wi-Fi") { MobileDataView() }
+                } footer: {
+                    Text("How to install on this iPhone over mobile data.")
+                }
+            }
+
+            if let step = controller.step {
+                Section { ConnectionStepLabel(step: step) }
             }
 
             if let error = controller.error {
@@ -113,7 +123,7 @@ struct DeviceRow: View {
     private var status: String {
         if let found = controller.found[device.udid] {
             if let problem = found.problem { return problem }
-            return device.isThisDevice
+            return device.isThisDevice || found.isDirect
                 ? String(localized: "This iPhone")
                 : String(localized: "On the network at \(found.address)")
         }
@@ -130,6 +140,7 @@ private struct DeviceView: View {
     var udid: String
     @State private var address = ""
 
+    private var hasPairRecord: Bool { controller.paired.contains { $0.udid == udid && $0.hasPairRecord } }
     private var isThisDevice: Bool { controller.paired.contains { $0.udid == udid && $0.isThisDevice } }
 
     var body: some View {
@@ -148,6 +159,14 @@ private struct DeviceView: View {
                     if found.needsVPN {
                         LoopbackVPNButton { await controller.search() }
                     }
+                    if let step = controller.step {
+                        ConnectionStepLabel(step: step)
+                    } else if found.needsMobileDataOff {
+                        Button("Connect over mobile data") { Task { await controller.connect(to: udid) } }
+                    }
+                }
+                if hasPairRecord, let status = controller.directStatus {
+                    LabeledContent("Without a VPN", value: status)
                 }
             }
             Section {

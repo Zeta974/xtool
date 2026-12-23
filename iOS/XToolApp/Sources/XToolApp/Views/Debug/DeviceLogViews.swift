@@ -125,6 +125,8 @@ struct ConsoleView: View {
         Group {
             if let error = console.error {
                 Text(error)
+            } else if let step = devices.step {
+                ConnectionStepLabel(step: step)
             } else if console.isRunning {
                 VStack(spacing: 12) {
                     ProgressView().tint(.white)
@@ -162,6 +164,9 @@ struct CrashLogsView: View {
                 Section {
                     DevicePicker().disabled(isLoading)
                 }
+                if let step = devices.step {
+                    ConnectionStepLabel(step: step)
+                }
                 if let error {
                     ErrorRow(message: error) { await load() }
                 }
@@ -179,7 +184,7 @@ struct CrashLogsView: View {
                 }
             }
             .overlay {
-                if isLoading, logs.isEmpty {
+                if isLoading, logs.isEmpty, devices.step == nil {
                     ProgressView()
                 } else if hasLoaded, shown.isEmpty, error == nil {
                     EmptyState("No crash logs", octicon: .verified)

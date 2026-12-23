@@ -80,9 +80,10 @@ the app shows. Both devices must be on the same Wi-Fi.
 1. Open Settings › Privacy & Security › Developer Mode and leave it open.
 2. In xtool, tap **Pair without a cable**, and switch back to Settings within 30 seconds.
 3. Tap **xtool**, and type the code from the notification.
-4. Install LocalDevVPN, from the [App Store](https://apps.apple.com/app/id6755608044) or its
-   [project page](https://github.com/jkcoxson/LocalDevVPN). iOS doesn't let apps connect to its
-   services directly, so xtool turns this VPN on when you install on this iPhone or read its logs.
+4. Install LocalDevVPN, from the [App Store](https://apps.apple.com/app/id6755608044) (only if you had
+   it before December 2026) or its [project page](https://github.com/jkcoxson/LocalDevVPN). iOS
+   doesn't let apps connect to its services directly, so xtool turns this VPN on when you install on
+   this iPhone or read its logs.
 
 Changing the device's passcode can undo the pairing; pair it again then.
 
@@ -90,6 +91,18 @@ Changing the device's passcode can undo the pairing; pair it again then.
 `xtool wifi pair -o iphone.plist`. Send the file to the iPhone that runs this app and pick it in
 Settings › Devices. The target must be unlocked and on the same Wi-Fi. If it isn't found, enter its
 IP address on the device's page.
+
+### Without Wi-Fi
+
+iOS refuses new connections from an iPhone to itself through a VPN while mobile data is on and there's
+no Wi-Fi. There are two ways around that, also in Settings › Devices › Install without Wi-Fi:
+
+- **Mobile data off for a moment.** xtool asks you to turn it off, connects, and asks you to turn it back
+  on; downloading, signing and installing go on over mobile data. Two shortcuts you make once can do the
+  switching. xtool only uses them once "Check them" has worked.
+- **Personal Hotspot, without a VPN.** Turn it on (nobody has to join) and install. This needs a pairing
+  file made over USB, e.g. by `xtool wifi pair`, added in Settings › Devices. With one, xtool doesn't need
+  the VPN on Wi-Fi either.
 
 ## GitHub app (one-time)
 

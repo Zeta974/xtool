@@ -20,18 +20,22 @@ public actor WiFiDeviceServer {
         public var name: String?
         /// The device this app runs on.
         public var isThisDevice = false
+        /// It was paired over USB, which lets an iPhone reach itself without a VPN.
+        public var hasPairRecord: Bool
         public var id: String { udid }
 
         init(_ entry: WiFiPairings.Entry) {
             udid = entry.udid
             lastAddress = entry.lastAddress
+            hasPairRecord = true
         }
 
-        init(_ entry: RemotePairings.Entry) {
+        init(_ entry: RemotePairings.Entry, hasPairRecord: Bool = false) {
             udid = entry.udid
             lastAddress = entry.lastAddress
             name = entry.name
             isThisDevice = entry.isThisDevice
+            self.hasPairRecord = hasPairRecord
         }
     }
 
@@ -45,6 +49,11 @@ public actor WiFiDeviceServer {
         public var problem: String?
         /// This is the device we run on, and no loopback VPN lets it reach itself.
         public var needsVPN = false
+        /// This is the device we run on, and mobile data is on without Wi-Fi. iOS then refuses new
+        /// connections through the VPN, but keeps those that were made before.
+        public var needsMobileDataOff = false
+        /// This is the device we run on, reached without a VPN.
+        public var isDirect = false
     }
 
     public enum Error: LocalizedError {
@@ -72,15 +81,20 @@ public actor WiFiDeviceServer {
     private var port: Int?
     private var serving: Task<Void, Never>?
     private var tunnels: [String: any DeviceTunnel] = [:]
+    /// Whether this device can be reached without a VPN, for the person to read; nil before
+    /// looking, or when no device was paired over USB.
+    public private(set) var directStatus: String?
 
     public init() {}
 
     // MARK: - Pairing files
 
     public nonisolated func pairedDevices() -> [PairedDevice] {
-        let remote = RemotePairings.all().map(PairedDevice.init)
+        let wifi = WiFiPairings.all()
+        let withRecord = Set(wifi.map(\.udid))
+        let remote = RemotePairings.all().map { PairedDevice($0, hasPairRecord: withRecord.contains($0.udid)) }
         let known = Set(remote.map(\.udid))
-        return remote + WiFiPairings.all().filter { !known.contains($0.udid) }.map(PairedDevice.init)
+        return remote + wifi.filter { !known.contains($0.udid) }.map { PairedDevice($0) }
     }
 
     /// Remembers a pairing file made by `xtool wifi pair`, SideStore's tools or jitterbugpair.
@@ -163,14 +177,24 @@ public actor WiFiDeviceServer {
 
     /// Finds the paired devices on the network and serves the ones that answered, so
     /// XKit can connect to them by UDID.
-    public func findDevices() async throws -> [Location] {
-        let remote = RemotePairings.all()
-        let byTunnel = Set(remote.map(\.udid))
+    ///
+    /// `skippingDirect` are devices not to reach without a VPN, because it was tried.
+    public func findDevices(skippingDirect: Set<String> = []) async throws -> [Location] {
+        let direct = await findDirectly(WiFiPairings.all().filter { !skippingDirect.contains($0.udid) })
+        let remote = RemotePairings.all().filter { $0.udid != direct?.location.udid }
+        let served = Set(remote.map(\.udid) + [direct?.location.udid].compactMap { $0 })
+        // Something may still be using the tunnel to this device.
+        let ownTunnel = direct.flatMap { tunnels[$0.location.udid] }
         async let locatedByTunnel = openTunnels(to: remote)
-        let located = await WiFiPairings.locate(WiFiPairings.all().filter { !byTunnel.contains($0.udid) })
+        let located = await WiFiPairings.locate(WiFiPairings.all().filter { !served.contains($0.udid) })
         var locations = await locatedByTunnel
+        if let direct, let ownTunnel { tunnels[direct.location.udid] = ownTunnel }
         var devices: [NetworkMuxDevice] = []
-        for (udid, tunnel) in tunnels.sorted(by: { $0.key < $1.key }) {
+        if let direct {
+            devices.append(try direct.device(id: 1))
+            locations.append(direct.location)
+        }
+        for (udid, tunnel) in tunnels.sorted(by: { $0.key < $1.key }) where udid != direct?.location.udid {
             devices.append(try NetworkMuxDevice(id: devices.count + 1, udid: udid, tunnel: tunnel))
         }
         for result in located {
@@ -188,6 +212,71 @@ public actor WiFiDeviceServer {
         }
         try await serve(devices)
         return locations
+    }
+
+    /// Looks for just the device this process runs on. That's quick, so it can be repeated while
+    /// the person changes how the iPhone is connected. Other devices stay as they were.
+    public func findThisDevice(udid: String, skippingDirect: Bool = false) async throws -> Location? {
+        let known = mux?.currentDevices ?? []
+        let id = known.first { $0.udid == udid }?.id ?? (known.map(\.id).max() ?? 0) + 1
+        var found: (device: NetworkMuxDevice?, location: Location)?
+        let records = WiFiPairings.all().filter { $0.udid == udid }
+        if !skippingDirect, let direct = await findDirectly(records) {
+            found = (try direct.device(id: id), direct.location)
+        } else if let entry = RemotePairings.all().first(where: { $0.udid == udid && $0.isThisDevice }) {
+            let others = tunnels.filter { $0.key != udid }
+            let location = await openTunnels(to: [entry]).first
+            let tunnel = tunnels[udid]
+            tunnels.merge(others) { new, _ in new }
+            if let location {
+                found = (try tunnel.map { try NetworkMuxDevice(id: id, udid: udid, tunnel: $0) }, location)
+            }
+        }
+        guard let found else { return nil }
+        if let device = found.device {
+            try await serve(known.filter { $0.udid != udid } + [device])
+        }
+        return found.location
+    }
+
+    // MARK: - Without a VPN
+
+    private struct Direct {
+        var services: OwnServices
+        var entry: WiFiPairings.Entry
+        var location: Location
+
+        func device(id: Int) throws -> NetworkMuxDevice {
+            try NetworkMuxDevice(
+                id: id, route: .sockets { [services] in try await services.connect(to: $0) },
+                pairRecord: Data(contentsOf: entry.url), pairRecordURL: entry.url, udid: entry.udid
+            )
+        }
+    }
+
+    /// Finds the pairing file that's for the device this process runs on.
+    private func findDirectly(_ entries: [WiFiPairings.Entry]) async -> Direct? {
+        guard OwnServices.isSupported, !entries.isEmpty else { return nil }
+        guard let services = OwnServices.current() else {
+            directStatus = OwnServices.Error.noNetwork.localizedDescription
+            return nil
+        }
+        var problem: (any Swift.Error)?
+        for entry in entries {
+            do {
+                try await OwnServices.check(pairRecord: Data(contentsOf: entry.url)) {
+                    try await services.connect(to: Int(SockaddrLayout.lockdownPort))
+                }
+                directStatus = "Works at \(services.address)."
+                return Direct(services: services, entry: entry, location: Location(
+                    udid: entry.udid, address: services.address, method: "no VPN", isDirect: true
+                ))
+            } catch {
+                problem = error
+            }
+        }
+        directStatus = problem?.localizedDescription
+        return nil
     }
 
     /// Starts the server again if iOS closed its socket while the app was in the background.

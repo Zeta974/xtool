@@ -116,6 +116,9 @@ struct InstallView: View {
                     Text(stage).font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
+                if let step = devices.step {
+                    ConnectionStepLabel(step: step)
+                }
                 if let hint = install.hint {
                     Label(verbatim: hint, octicon: .info)
                 }

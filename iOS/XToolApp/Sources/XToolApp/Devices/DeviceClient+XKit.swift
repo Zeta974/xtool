@@ -37,14 +37,21 @@ extension DeviceClient {
         forget: { try server.forget(udid: $0) },
         setAddress: { try server.setAddress($0, udid: $1) },
         find: {
-            let locations = try await server.findDevices()
-            return await withTaskGroup(of: FoundDevice.self) { group in
-                for location in locations {
-                    group.addTask { await describe(location) }
-                }
-                return await group.reduce(into: []) { $0.append($1) }.sorted { $0.udid < $1.udid }
-            }
+            let devices = await describe(try await server.findDevices())
+            guard let failed = devices.first(where: { $0.isDirect && $0.problem != nil }) else { return devices }
+            // Reaching this iPhone without a VPN didn't work after all.
+            let others = await describe(try await server.findDevices(skippingDirect: [failed.udid]))
+            return others.contains { $0.udid == failed.udid } ? others : others + [failed]
         },
+        findThisDevice: { udid in
+            guard let location = try await server.findThisDevice(udid: udid) else { return nil }
+            let device = await describe(location)
+            guard device.isDirect, device.problem != nil,
+                  let other = try await server.findThisDevice(udid: udid, skippingDirect: true)
+            else { return device }
+            return await describe(other)
+        },
+        directStatus: { await server.directStatus },
         console: { udid in
             try await SyslogRelay(connection: connect(udid)).lines()
         },
@@ -135,18 +142,34 @@ extension DeviceClient {
         ) { _ in }
     }
 
+    private static func describe(_ locations: [WiFiDeviceServer.Location]) async -> [FoundDevice] {
+        await withTaskGroup(of: FoundDevice.self) { group in
+            for location in locations {
+                group.addTask { await describe(location) }
+            }
+            return await group.reduce(into: []) { $0.append($1) }.sorted { $0.udid < $1.udid }
+        }
+    }
+
     /// Asks a device its name, with its pairing file: this shows early if the file is no longer good.
     private static func describe(_ location: WiFiDeviceServer.Location) async -> FoundDevice {
-        var found = FoundDevice(udid: location.udid, address: location.address, method: location.method)
+        var found = FoundDevice(
+            udid: location.udid, address: location.address, method: location.method, isDirect: location.isDirect
+        )
         if let problem = location.problem {
             found.problem = problem
             found.needsVPN = location.needsVPN
+            found.needsMobileDataOff = location.needsMobileDataOff
             return found
         }
         do {
             let device = try Device(udid: location.udid, lookupMode: lookupMode)
             let lockdown = try LockdownClient(device: device, label: "xtool", performHandshake: true)
             found.name = try lockdown.deviceName()
+            if location.isDirect {
+                // iOS could still refuse the services themselves, which are at other ports.
+                _ = try AFCClient(device: device, service: .init(client: lockdown, type: AFCClient.self))
+            }
         } catch {
             found.problem = error.userMessage
         }
@@ -158,7 +181,7 @@ extension PairedDevice {
     fileprivate init(_ device: WiFiDeviceServer.PairedDevice) {
         self.init(
             udid: device.udid, lastAddress: device.lastAddress,
-            name: device.name, isThisDevice: device.isThisDevice
+            name: device.name, isThisDevice: device.isThisDevice, hasPairRecord: device.hasPairRecord
         )
     }
 }
