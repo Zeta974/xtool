@@ -22,16 +22,18 @@ struct LogView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ChipBar {
-                    ChipMenu(title: "Show", selection: $filter, options: [
-                        ChipOption(.all, String(localized: "All lines")),
-                        ChipOption(.errors, String(localized: "Errors")),
-                        ChipOption(.warnings, String(localized: "Warnings")),
-                    ], octicon: .filter, neutral: .all)
-                }
-                shareMenu.padding(.trailing)
+            // Not a ChipBar: the header above takes the width of a scroll view that touches it.
+            HStack(spacing: 8) {
+                ChipMenu(title: "Show", selection: $filter, options: [
+                    ChipOption(.all, String(localized: "All lines")),
+                    ChipOption(.errors, String(localized: "Errors")),
+                    ChipOption(.warnings, String(localized: "Warnings")),
+                ], octicon: .filter, neutral: .all)
+                Spacer()
+                shareMenu
             }
+            .padding(.horizontal)
+            .padding(.vertical, 6)
 
             ScrollView([.vertical, .horizontal]) {
                 LazyVStack(alignment: .leading, spacing: 1) {
@@ -46,6 +48,7 @@ struct LogView: View {
             }
             // Short logs would be in the middle otherwise.
             .defaultScrollAnchor(.topLeading, for: .alignment)
+            .scrollEdgeEffectHidden(true, for: .top)
             .background(Color(white: 0.11))
             .clipShape(.rect(cornerRadius: 16))
             .padding(.horizontal)

@@ -114,6 +114,7 @@ struct ConsoleView: View {
                 .textSelection(.enabled)
                 .padding(12)
             }
+            .scrollEdgeEffectHidden(true, for: .top)
             .onChange(of: lines.last?.id) { _, last in
                 if follows, let last { proxy.scrollTo(last, anchor: .bottom) }
             }
