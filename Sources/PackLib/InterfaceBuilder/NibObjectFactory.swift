@@ -29,9 +29,10 @@ final class NibObjectFactory {
     }
 
     /// A text the user sees. UIKit looks `key` up in the document's `.strings` for the user's language.
-    func text(_ value: String, key: String) -> Value {
+    /// `isShared`: one object for all such texts with the same value, with the first one's key.
+    func text(_ value: String, key: String, isShared: Bool = false) -> Value {
         guard isLocalizable, !value.isEmpty else { return string(value) }
-        return shared("text \(key)") {
+        return shared(isShared ? "shared text \(value)" : "text \(key)") {
             Object("NSLocalizableString", [
                 ("NS.bytes", .data(Data(value.utf8))), ("NSKey", string(key)), ("NSDev", string(value)),
             ])

@@ -153,7 +153,14 @@ extension InterfaceValues {
         let attributed = reader.child("attributedString", key: "attributed\(name.capitalized)")
         let font = reader.child("fontDescription", key: "\(name)FontDescription")
         let text = reader.text(name)
-        if let attributed { return try attributedString(attributed) }
+        if let attributed {
+            guard factory.isLocalizable else { return try attributedString(attributed) }
+            // Texts that could be translated lose their style, though this one can't be.
+            let text = attributed.children.compactMap { ElementReader($0).text("content") }.joined()
+            return .object(Object("NSAttributedString", [
+                ("NSString", factory.string(text)), ("NSAttributes", textAttributes([])),
+            ]))
+        }
         guard let text, !text.isEmpty else {
             return .object(Object("NSAttributedString", [("NSString", factory.string(""))]))
         }

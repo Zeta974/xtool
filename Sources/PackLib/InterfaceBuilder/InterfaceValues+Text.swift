@@ -16,10 +16,10 @@ extension InterfaceValues {
             values.append(("UIAdjustsFontForContentSizeCategory", .bool(true)))
         }
         values.append(("UIFont", factory.font(font)))
-        if let placeholder = text(reader, "placeholder") { values.append(("UIPlaceholder", placeholder)) }
+        if let placeholder = textFieldText(reader, "placeholder") { values.append(("UIPlaceholder", placeholder)) }
         let alignment = try reader.value("textAlignment", in: Self.textAlignments, default: isStyled ? 4 : 0)
         values.append(("UITextAlignment", .integer(Int64(alignment))))
-        if let text = textFieldText(reader), !isStyled { values.append(("UIText", text)) }
+        if let text = textFieldText(reader, "text", isMutable: true), !isStyled { values.append(("UIText", text)) }
         // ibtool drops a text field's styled text.
         _ = reader.child("attributedString", key: "attributedText")
         let color = try color(reader, "textColor", as: "UITextColor")
@@ -105,10 +105,12 @@ extension InterfaceValues {
         return values
     }
 
-    /// Unlike other texts a mutable string, except where it can be translated.
-    private func textFieldText(_ reader: ElementReader) -> Value? {
-        if factory.isLocalizable { return text(reader, "text") }
-        return reader.text("text").map { .object(Object("NSMutableString", [("NS.bytes", .data(Data($0.utf8)))])) }
+    /// The text of a field is a mutable string, unlike others, except where it can be translated. Empty texts
+    /// are left out there.
+    private func textFieldText(_ reader: ElementReader, _ name: String, isMutable: Bool = false) -> Value? {
+        if factory.isLocalizable { return reader.text(name)?.isEmpty == false ? text(reader, name) : nil }
+        guard isMutable else { return text(reader, name) }
+        return reader.text(name).map { .object(Object("NSMutableString", [("NS.bytes", .data(Data($0.utf8)))])) }
     }
 
     // MARK: UITextView
@@ -135,7 +137,11 @@ extension InterfaceValues {
         if isStyled { (color, alignment) = ([("UITextColor", factory.color(.label))], 4) }
         _ = reader.child("attributedString", key: "attributedText")
         if let text, !text.isEmpty, !isStyled {
-            values.append(("UIText", factory.text(text, key: "\(reader.element.attributes["id"] ?? "").text")))
+            // Short texts have no object of their own on 64-bit systems, so ibtool takes every use of one for the
+            // text of the first view with it.
+            let isTagged = text.isTaggedPointer
+            let string = factory.text(text, key: "\(reader.element.attributes["id"] ?? "").text", isShared: isTagged)
+            values.append(("UIText", string))
             var attributes: Values = []
             if let color = color.first { attributes.append(("NSColor", color.value)) }
             attributes.append(("NSFont", factory.font(font)))
@@ -143,7 +149,7 @@ extension InterfaceValues {
                 Object("NSMutableParagraphStyle", Self.paragraphAlignment(alignment) + [("NSTabStops", .nil)])
             )))
             values.append(("UIAttributedText", .object(Object("NSAttributedString", [
-                ("NSString", factory.string(text)), ("NSAttributes", textAttributes(attributes)),
+                ("NSString", isTagged ? string : factory.string(text)), ("NSAttributes", textAttributes(attributes)),
             ]))))
         }
         if !isStyled { values.append(("UIFont", factory.font(font))) }

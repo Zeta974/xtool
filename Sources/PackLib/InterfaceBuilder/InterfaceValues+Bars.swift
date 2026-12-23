@@ -271,7 +271,7 @@ extension InterfaceValues {
         if try reader.bool("enabled", default: true) { values.append(("UIEnabled", .bool(true))) }
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
         if let title = text(reader, "title") { values.append(("UITitle", title)) }
-        if let badge = reader.string("badgeValue") { values.append(("UIBadgeValue", factory.string(badge))) }
+        if let badge = text(reader, "badgeValue") { values.append(("UIBadgeValue", badge)) }
         values += try color(reader, "badgeColor", as: "UIBadgeColor")
         if let image = try image(reader, "image") { values.append(("UIImage", image)) }
         if case .object(let object)? = try image(reader, "selectedImage", catalog: "selectedImageCatalog") {

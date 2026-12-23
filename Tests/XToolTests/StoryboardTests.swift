@@ -87,11 +87,11 @@ private struct InterfaceProbe {
     }
 
     /// The files of an output that aren't like Xcode's.
-    func differences(_ output: String) throws -> [String] {
+    func differences(_ output: String, from folder: URL? = nil) throws -> [String] {
         let reference = Self.reference(name)
         let document = URL(fileURLWithPath: output).deletingPathExtension().lastPathComponent
         let isXIB = output.hasSuffix(".nib")
-        let source = repository.appendingPathComponent(".github/ibtool-probe/\(name)")
+        let source = (folder ?? repository.appendingPathComponent(".github/ibtool-probe/\(name)"))
             .appendingPathComponent("\(document).\(isXIB ? "xib" : "storyboard")")
         let files = try InterfaceDocument.compile(source, module: "Probe")
         let expected = isXIB ? [output]
@@ -121,6 +121,28 @@ func screenCompilesLikeXcode(output: String) throws {
         withKnownIssue("order of the settings of several switches") { #expect(differences.isEmpty) }
     default:
         #expect(differences.isEmpty)
+    }
+}
+
+/// The same documents in `Base.lproj`, where their texts can be translated.
+@Test func translatableScreensCompileLikeXcode() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("ibtool \(UUID().uuidString)")
+    let base = root.appendingPathComponent("Base.lproj")
+    try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
+    for folder in ["controls", "screens", "localized/Base.lproj"] {
+        let documents = repository.appendingPathComponent(".github/ibtool-probe/\(folder)")
+        for name in try fileManager.contentsOfDirectory(atPath: documents.path) {
+            try fileManager.copyItem(at: documents.appendingPathComponent(name), to: base.appendingPathComponent(name))
+        }
+    }
+    let probe = InterfaceProbe("base")
+    #expect(!probe.outputs.isEmpty)
+    // These have the numbers of an Intel Mac, see above.
+    let known: Set = ["AL-textField.storyboardc", "AT-paragraph.storyboardc", "EN-textView.storyboardc"]
+    for output in probe.outputs where !known.contains(output) {
+        #expect(try probe.differences(output, from: base).isEmpty, "\(output) differs from Xcode's")
     }
 }
 
