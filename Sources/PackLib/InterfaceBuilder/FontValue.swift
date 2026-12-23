@@ -1,0 +1,157 @@
+import Foundation
+
+/// A storyboard `<fontDescription>` as UIKit archives it (a `UIFont`).
+struct FontValue: Hashable {
+    enum Kind: Hashable {
+        /// `UIFont.systemFont(ofSize:weight:)`, by its CoreText usage.
+        case system(usage: String)
+        case boldSystem
+        case italicSystem
+        case textStyle(String)
+        case named
+    }
+
+    var kind: Kind
+    var name: String
+    /// nil for text styles, whose size depends on the user's settings.
+    var pointSize: Double?
+    /// `UIFontTraits`: 1 italic, 2 bold, 4 thin, 8 light, 16 ultra light.
+    var traits: Int
+    /// `NSSize`.
+    var archivedSize: Double
+    /// The size at the default content size category.
+    var nominalSize: Double
+
+    /// The font of a label that names none.
+    static let labelFont = FontValue(
+        kind: .system(usage: "CTFontRegularUsage"), name: ".SFUI-Regular", pointSize: 17, traits: 0, archivedSize: 17,
+        nominalSize: 17
+    )
+
+    /// Weight name → font name suffix, CoreText usage, traits.
+    private static let weights: [String: (suffix: String, usage: String, traits: Int)] = [
+        "ultraLight": ("Ultralight", "CTFontUltraLightUsage", 16),
+        "thin": ("Thin", "CTFontThinUsage", 4),
+        "light": ("Light", "CTFontLightUsage", 8),
+        "regular": ("Regular", "CTFontRegularUsage", 0),
+        "medium": ("Medium", "CTFontMediumUsage", 0),
+        "semibold": ("Semibold", "CTFontDemiUsage", 2),
+        "heavy": ("Heavy", "CTFontHeavyUsage", 2),
+        "black": ("Black", "CTFontBlackUsage", 2),
+    ]
+
+    /// Text style → size at the smallest content size category, which ibtool archives, and at the default one.
+    private static let textStyleSizes: [String: (smallest: Double, standard: Double)] = [
+        "UICTFontTextStyleTitle0": (31, 34), "UICTFontTextStyleTitle1": (25, 28), "UICTFontTextStyleTitle2": (19, 22),
+        "UICTFontTextStyleTitle3": (17, 20), "UICTFontTextStyleHeadline": (14, 17), "UICTFontTextStyleSubhead": (12, 15),
+        "UICTFontTextStyleBody": (14, 17), "UICTFontTextStyleCallout": (13, 16), "UICTFontTextStyleFootnote": (12, 13),
+        "UICTFontTextStyleCaption1": (11, 12), "UICTFontTextStyleCaption2": (11, 11),
+    ]
+
+    private init(kind: Kind, name: String, pointSize: Double?, traits: Int, archivedSize: Double, nominalSize: Double) {
+        self.kind = kind
+        self.name = name
+        self.pointSize = pointSize
+        self.traits = traits
+        self.archivedSize = archivedSize
+        self.nominalSize = nominalSize
+    }
+
+    init(_ element: CoreDataModel.Element) throws {
+        let attributes = AttributeReader(element, ignoring: ["key"])
+        if let style = attributes.string("style") {
+            guard let size = Self.textStyleSizes[style] else { throw StoryboardError.unsupported("text style \(style)") }
+            let isBold = style == "UICTFontTextStyleHeadline"
+            kind = .textStyle(style)
+            name = isBold ? ".SFUI-Semibold" : ".SFUI-Regular"
+            traits = isBold ? 2 : 0
+            archivedSize = size.smallest
+            nominalSize = size.standard
+            try attributes.finish()
+            return
+        }
+        guard let size = try attributes.number("pointSize") else {
+            throw StoryboardError.unsupported("a font without a size")
+        }
+        pointSize = size
+        archivedSize = size
+        nominalSize = size
+        let weight = attributes.string("weight")
+        switch attributes.string("type") {
+        case "boldSystem",
+             "system" where weight == "bold":
+            (kind, name, traits) = (.boldSystem, ".SFUI-Bold", 2)
+        case "italicSystem":
+            (kind, name, traits) = (.italicSystem, ".SFUI-RegularItalic", 1)
+        case "system":
+            guard let weight = Self.weights[weight ?? "regular"] else {
+                throw StoryboardError.unsupported("font weight \(weight ?? "")")
+            }
+            (kind, name, traits) = (.system(usage: weight.usage), ".SFUI-\(weight.suffix)", weight.traits)
+        case nil:
+            guard let fontName = attributes.string("name") else { throw StoryboardError.unsupported("a font without a name") }
+            _ = attributes.string("family")
+            guard let fontTraits = SystemFonts.traits[fontName] else {
+                throw StoryboardError.unsupported("the font \(fontName), which isn't part of iOS")
+            }
+            (kind, name, traits) = (.named, fontName, fontTraits)
+        case let type?:
+            throw StoryboardError.unsupported("font type \(type)")
+        }
+        try attributes.finish()
+    }
+}
+
+extension NibObjectFactory {
+    func font(_ font: FontValue) -> Value {
+        shared("font \(font)") {
+            var values: [(key: String, value: Value)] = [("UIFontName", string(font.name))]
+            if case .textStyle(let style) = font.kind {
+                values.append(("UIIBTextStyle", string(style)))
+            } else {
+                values.append(("UIFontDescriptor", fontDescriptor(font)))
+            }
+            var isSystem = true
+            if case .named = font.kind { isSystem = false }
+            values += [
+                ("UIFontPointSize", .double(font.pointSize ?? 0)),
+                ("UIFontTextStyleForScaling", .nil),
+                ("UIFontPointSizeForScaling", .double(0)),
+                ("UIFontMaximumPointSizeAfterScaling", .double(0)),
+                ("UIFontTraits", .integer(Int64(font.traits))),
+                ("UISystemFont", .bool(isSystem)),
+                ("NSName", string(font.name)),
+                ("NSSize", .double(font.archivedSize)),
+            ]
+            return Object("UIFont", values)
+        }
+    }
+
+    private func fontDescriptor(_ font: FontValue) -> Value {
+        // Dictionary entries in the order Foundation enumerates them.
+        var entries: [Value] = []
+        var mutable = false
+        var options: Int64 = 0x8000_8404
+        let usage = string("NSCTFontUIUsageAttribute")
+        switch font.kind {
+        case .system(let name):
+            entries = [usage, string(name)]
+        case .boldSystem:
+            mutable = true
+            entries = [usage, string("CTFontEmphasizedUsage"),
+                       string("NSCTFontUIUsageOverrideAttribute"), string("CTFontBoldUsage")]
+        case .italicSystem:
+            entries = [string("NSCTFontTraitsAttribute"),
+                       dictionary([string("NSCTFontSymbolicTrait"), number(integer: 1)]),
+                       usage, string("CTFontObliqueUsage")]
+        case .named, .textStyle:
+            options = 0x8000_0000
+            entries = [string("NSFontNameAttribute"), string(font.name)]
+        }
+        entries += [string("NSFontSizeAttribute"), number(font.archivedSize)]
+        return .object(Object("UIFontDescriptor", [
+            ("UIFontDescriptorAttributes", dictionary(entries, mutable: mutable)),
+            ("UIFontDescriptorOptions", .integer(options)),
+        ]))
+    }
+}

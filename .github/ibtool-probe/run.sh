@@ -11,13 +11,20 @@ mkdir -p "$out/compiled"
 while IFS= read -r -d '' sb; do
   name=$(basename "$sb" .storyboard)
   runs="1"
-  case "$name" in P*|LaunchScreen|Splash) runs="1 2" ;; esac
+  case "$name" in P2*|M0*|LaunchScreen|Splash|Brand) runs="1 2" ;; esac
   for run in $runs; do
     mkdir -p "$out/compiled/$run"
-    xcrun ibtool --errors --warnings --notices --module Probe \
-      --output-partial-info-plist "$out/compiled/$run/$name-SBPartialInfo.plist" --auto-activate-custom-fonts \
-      --target-device iphone --target-device ipad --minimum-deployment-target 18.0 \
-      --output-format human-readable-text "$sb" --compilation-directory "$out/compiled/$run" >> "$out/ibtool.log" 2>&1
+    # ibtool sometimes fails for no reason of the storyboard's; try up to 3 times.
+    for attempt in 1 2 3; do
+      echo "== $name run $run attempt $attempt" >> "$out/ibtool.log"
+      xcrun ibtool --errors --warnings --notices --module Probe \
+        --output-partial-info-plist "$out/compiled/$run/$name-SBPartialInfo.plist" --auto-activate-custom-fonts \
+        --target-device iphone --target-device ipad --minimum-deployment-target 18.0 \
+        --output-format human-readable-text "$sb" --compilation-directory "$out/compiled/$run" >> "$out/ibtool.log" 2>&1
+      code=$?
+      echo "-- exit $code" >> "$out/ibtool.log"
+      [ -d "$out/compiled/$run/$name.storyboardc" ] && break
+    done
   done
 done < <(find "$here/storyboards" "$GITHUB_WORKSPACE/Tests/XToolTests/Fixtures" -name '*.storyboard' \
   -not -path '*-Xcode/*' -print0)

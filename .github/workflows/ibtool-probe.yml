@@ -46,7 +46,7 @@ jobs:
     # Intel by default: GitHub's arm64 Macs often have no capacity for free accounts
     # ("job was not acquired by Runner of type hosted").
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version

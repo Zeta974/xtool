@@ -27,6 +27,7 @@ From the project, xtool takes:
 
 - The Swift files of each target, from its Sources build phase or its synchronized folders (Xcode 16 and later), minus excluded files.
 - Resources: asset catalogs, string catalogs, localized `.lproj` files and other files are copied into the app. Catalogs are compiled as described in <doc:Control>.
+- Names of assets in code: `Image(.logo)`, `Color(.brand)` and, if the target sets `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`, `Color.brand`. xtool generates the same `GeneratedAssetSymbols.swift` and `.h` as Xcode.
 - Build settings for the configuration, merged like Xcode does: project, `.xcconfig` files (with `#include` and conditions), target, and `$(inherited)`.
 - `Info.plist`: the file at `INFOPLIST_FILE`, plus the keys Xcode generates from `INFOPLIST_KEY_*` settings, `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, with `$(SETTING)` references expanded.
 - Entitlements from `CODE_SIGN_ENTITLEMENTS`.

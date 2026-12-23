@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="SCN-00-001">
+            <objects>
+                <viewController id="VC0-00-001" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="VW0-00-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S00-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.0" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S01-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.03125" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S02-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.0625" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S03-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.09375" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S04-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.125" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S05-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.15625" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S06-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.1875" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S07-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.21875" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S08-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.25" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S09-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.28125" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S10-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.3125" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S11-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.34375" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S12-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.375" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S13-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.40625" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S14-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.4375" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S15-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.46875" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S16-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.5" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S17-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.53125" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S18-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.5625" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S19-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.59375" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S20-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.625" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S21-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.65625" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S22-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.6875" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S23-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.71875" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S24-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.75" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S25-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.78125" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S26-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.8125" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S27-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.84375" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S28-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.875" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S29-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.90625" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S30-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.9375" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S31-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="0.96875" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S32-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<color key="backgroundColor" white="1.0" alpha="1" colorSpace="calibratedWhite"/>
+</view>
+
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+        <systemColor name="systemBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+    </resources>
+</document>
