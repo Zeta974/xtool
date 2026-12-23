@@ -5,6 +5,7 @@ import Dependencies
 import XKit
 import PackLib
 import XCLIUtils
+import XWiFi
 
 struct SetupCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(

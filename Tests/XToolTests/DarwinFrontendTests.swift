@@ -64,3 +64,12 @@ private func words(_ data: Data) -> [UInt32] {
     let found = try await DarwinFrontend.minimalSubset(of: [1, 2, 3]) { _ in false }
     #expect(found == nil)
 }
+
+@Test func toolsetUsesTheSDKsCXXHeaders() throws {
+    let data = try DarwinFrontend.toolsetContents(binDirectory: URL(fileURLWithPath: "/usr/libexec/x/bin"))
+    let toolset = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(toolset["schemaVersion"] as? String == "1.0")
+    #expect(toolset["rootPath"] as? String == "/usr/libexec/x/bin")
+    let cxx = try #require(toolset["cxxCompiler"] as? [String: [String]])
+    #expect(cxx["extraCLIOptions"] == ["-nostdinc++", "-iwithsysroot/usr/include/c++/v1"])
+}

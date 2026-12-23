@@ -4,10 +4,17 @@ import Dependencies
 private struct PersistentDirectoryProvider: DependencyKey, Sendable {
     var directory: URL
 
-    static let liveValue = PersistentDirectoryProvider(
-        directory: FileManager.default.xtoolHomeDirectory
-            .appendingPathComponent(".config/xtool")
-    )
+    static let liveValue: PersistentDirectoryProvider = {
+        #if os(iOS)
+        // An app can't write to the root of its container, which is its home directory.
+        PersistentDirectoryProvider(directory: .applicationSupportDirectory.appendingPathComponent("xtool"))
+        #else
+        PersistentDirectoryProvider(
+            directory: FileManager.default.xtoolHomeDirectory
+                .appendingPathComponent(".config/xtool")
+        )
+        #endif
+    }()
 }
 
 extension FileManager {
