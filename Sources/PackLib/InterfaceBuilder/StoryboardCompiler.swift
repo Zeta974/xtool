@@ -197,7 +197,9 @@ struct StoryboardCompiler {
             let viewNib = InterfaceNib(document: document, enclosing: nib)
             viewNib.firstResponderID = scene.firstResponderID
             let root = try viewNib.add(topLevel: view)
-            if let size = embeddedSize(of: scene.id) ?? freeformSize(of: element) { root.frame = CGRect(origin: root.documentFrame.origin, size: size) }
+            if let size = embeddedSize(of: scene.id) ?? freeformSize(of: element) {
+                root.frame = CGRect(origin: root.documentFrame.origin, size: size)
+            }
             for guide in element.child("layoutGuides")?.children ?? [] {
                 guard let id = guide.attributes["id"], let kind = LayoutGuide.Kind(rawValue: guide.attributes["type"] ?? "") else {
                     throw StoryboardError.unsupported("the layout guide \(guide.attributes["type"] ?? "")")

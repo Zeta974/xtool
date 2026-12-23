@@ -51,12 +51,11 @@ private let reorderedConstraints: Set<String> = ["O00-everyPair", "O01-everyPair
 @Test(arguments: referenceCases)
 func storyboardCompilesLikeXcode(name: String) throws {
     let (source, reference) = paths(name)
-    let compiler = try StoryboardCompiler(contentsOf: source)
     if let reason = refused[name] {
-        withKnownIssue("\(reason)") { _ = try compiler.compile() }
+        withKnownIssue("\(reason)") { _ = try InterfaceDocument.compile(source) }
         return
     }
-    let files = try compiler.compile()
+    let files = try StoryboardCompiler(document: InterfaceDocument(contentsOf: source)).compile()
     #expect(try files.keys.sorted() == FileManager.default.contentsOfDirectory(atPath: reference.path).sorted())
     let differing = try files.filter { path, data in
         let xcode = try Data(contentsOf: reference.appendingPathComponent(path))
@@ -69,6 +68,30 @@ func storyboardCompilesLikeXcode(name: String) throws {
         withKnownIssue { #expect(differing.isEmpty) }
     } else {
         #expect(differing.isEmpty, "\(name).storyboardc differs from Xcode's")
+    }
+}
+
+/// Storyboards and XIBs with controls, tables, bars, containers and segues (one feature each), and
+/// Xcode's output.
+private let controlDocuments = repository.appendingPathComponent(".github/ibtool-probe/controls")
+private let controlReference = testsDirectory.appendingPathComponent("Fixtures/IBToolControls-Xcode")
+
+@Test(arguments: try FileManager.default.contentsOfDirectory(atPath: controlReference.path).sorted())
+func interfaceCompilesLikeXcode(output: String) throws {
+    let reference = controlReference.appendingPathComponent(output)
+    let name = URL(fileURLWithPath: output).deletingPathExtension().lastPathComponent
+    let isXIB = output.hasSuffix(".nib")
+    let source = controlDocuments.appendingPathComponent("\(name).\(isXIB ? "xib" : "storyboard")")
+    if name == "VW-variation" {
+        withKnownIssue("variations by size class") { _ = try InterfaceDocument.compile(source, module: "Probe") }
+        return
+    }
+    let files = try InterfaceDocument.compile(source, module: "Probe")
+    let expected = isXIB ? [output]
+        : try FileManager.default.contentsOfDirectory(atPath: reference.path).map { "\(output)/\($0)" }
+    #expect(files.keys.sorted() == expected.sorted())
+    for (path, data) in files {
+        #expect(try data == Data(contentsOf: controlReference.appendingPathComponent(path)), "\(path) differs from Xcode's")
     }
 }
 
@@ -175,7 +198,11 @@ private final class WarningLog: @unchecked Sendable {
             }
         }
     }
-    #expect(throws: InterfaceBuilderTool.ToolError.self) {
-        try InterfaceBuilderTool(arguments: ["--compile", "A.nib", "A.xib"], workingDirectory: root).run()
-    }
+    let xib = "XB-gesture"
+    _ = try InterfaceBuilderTool(arguments: [
+        "--errors", "--module", "Probe", "--output-format", "human-readable-text",
+        "--compile", app.appendingPathComponent("\(xib).nib").path, controlDocuments.appendingPathComponent("\(xib).xib").path,
+    ], workingDirectory: root).run()
+    #expect(try Data(contentsOf: app.appendingPathComponent("\(xib).nib"))
+        == Data(contentsOf: controlReference.appendingPathComponent("\(xib).nib")))
 }

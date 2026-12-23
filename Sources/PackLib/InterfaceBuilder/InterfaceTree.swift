@@ -38,6 +38,7 @@ final class InterfaceTree {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func addChildren(to node: InterfaceNode) throws {
         for child in node.element.children {
             let key = child.attributes["key"]
@@ -45,7 +46,8 @@ final class InterfaceTree {
             case "subviews":
                 node.subviews += try child.children.map { try self.node($0, parent: node) }
             case "viewLayoutGuide":
-                guard let key, let id = child.attributes["id"], let kind = LayoutGuide.Kind(rawValue: key), kind != .top, kind != .bottom
+                guard let key, let id = child.attributes["id"], let kind = LayoutGuide.Kind(rawValue: key),
+                      kind != .top, kind != .bottom
                 else {
                     throw StoryboardError.unsupported("the layout guide \(key ?? "")")
                 }
@@ -69,7 +71,11 @@ final class InterfaceTree {
                 if child.attributes["id"] == nil { child.attributes["id"] = "\(node.id) \(key ?? "")" }
                 let object = try self.node(child, parent: node)
                 node.named[key ?? child.name] = object
-                if key == "contentView", node.className != "UIVisualEffectView" { node.subviews.append(object) } else { node.links.append(object) }
+                if key == "contentView", node.className != "UIVisualEffectView" {
+                    node.subviews.append(object)
+                } else {
+                    node.links.append(object)
+                }
             default:
                 continue
             }
@@ -96,7 +102,8 @@ final class InterfaceTree {
         case "UITableViewCell":
             guard let content = node.named["contentView"] else { throw StoryboardError.invalid("a cell without a content view") }
             for key in ["detailTextLabel", "imageView", "textLabel"] {
-                guard let id = node.element.attributes[key], let view = content.allViews.first(where: { $0.id == id }) else { continue }
+                guard let id = node.element.attributes[key], let view = content.allViews.first(where: { $0.id == id })
+                else { continue }
                 node.named[key] = view
                 node.links.append(view)
             }

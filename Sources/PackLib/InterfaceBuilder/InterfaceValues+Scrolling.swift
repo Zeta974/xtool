@@ -5,7 +5,6 @@ extension InterfaceValues {
     // MARK: UIScrollView
 
     // One branch per archived key, in UIScrollView's order.
-    // swiftlint:disable:next cyclomatic_complexity
     func scrollView(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         var values: Values = []
         func flag(_ key: String, _ name: String, default standard: Bool, archived: Bool) throws {
@@ -62,7 +61,6 @@ extension InterfaceValues {
     // MARK: UITableView
 
     // One branch per archived key, in UITableView's order.
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func tableView(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         _ = reader.string("dataMode")
         let style = try reader.value("style", in: ["plain": 0, "grouped": 1, "insetGrouped": 2], default: 0)
@@ -146,7 +144,7 @@ extension InterfaceValues {
         if let title = reader.string("footerTitle") ?? reader.child("string", key: "footerTitle")?.text {
             values.append(("UITableSectionFooterTitle", factory.string(title)))
         }
-        values.append(("UITableSectionRows", factory.array(try node.links.map { cell in
+        values.append(("UITableSectionRows", factory.array(node.links.map { cell in
             let height = cell.element.attributes["rowHeight"].flatMap(Double.init) ?? -1
             return .object(Object("UITableViewRow", [
                 ("UITableRowCell", .object(cell.object)), ("UITableRowHeight", .float(Float(height))),
@@ -171,7 +169,6 @@ extension InterfaceValues {
     }
 
     // One branch per archived key, in UITableViewCell's order.
-    // swiftlint:disable:next cyclomatic_complexity
     func tableCell(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         var values: Values = []
         if let identifier = reader.string("reuseIdentifier"), !identifier.isEmpty {
@@ -298,10 +295,10 @@ extension InterfaceValues {
         var effect = Value.nil
         if let element = reader.child("blurEffect") {
             let blur = try blurStyle(element)
-            effect = .object(Object("UIBlurEffect",
-                (blur.material.map { [("UIBlurEffectMaterialStyle", .integer($0))] } ?? [])
-                + (blur.automatic.map { [("UIBlurEffectAutomaticStyle", .integer($0))] } ?? [])
-                + [("UIBlurEffectStyle", .integer(blur.style))]))
+            var values: Values = []
+            if let material = blur.material { values.append(("UIBlurEffectMaterialStyle", .integer(material))) }
+            if let automatic = blur.automatic { values.append(("UIBlurEffectAutomaticStyle", .integer(automatic))) }
+            effect = .object(Object("UIBlurEffect", values + [("UIBlurEffectStyle", .integer(blur.style))]))
         } else if let element = reader.child("vibrancyEffect") {
             guard element.attributes["style"] == "label", let blur = try element.child("blurEffect").map(blurStyle) else {
                 throw StoryboardError.unsupported("the vibrancy effect \(element.attributes["style"] ?? "")")

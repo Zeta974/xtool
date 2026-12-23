@@ -233,7 +233,8 @@ extension InterfaceValues {
             ("scrollToTextFragmentIndicatorEnabled", .bool(true)), ("scrollToTextFragmentMarkingEnabled", .bool(true)),
             ("multiRepresentationHEICInsertionEnabled", .bool(false)),
         ]
-        try (configuration.finish(), preferences.finish())
+        try configuration.finish()
+        try preferences.finish()
         return try [
             ("configuration", .object(Object("WKWebViewConfiguration", values))),
             ("allowsBackForwardNavigationGestures", .bool(reader.bool("allowsBackForwardNavigationGestures", default: false))),

@@ -56,7 +56,8 @@ final class InterfaceNode {
 
     /// The controller a bar belongs to.
     var controllerOfBar: InterfaceNode? {
-        guard let parent, parent.controller != nil, ["navigationBar", "toolbar", "tabBar"].contains(element.attributes["key"]) else { return nil }
+        guard let parent, parent.controller != nil, ["navigationBar", "toolbar", "tabBar"].contains(element.attributes["key"])
+        else { return nil }
         return parent
     }
 
@@ -148,7 +149,9 @@ final class LayoutGuide {
         case .frame: "UIScrollView-frameLayoutGuide"
         default: "UIViewSafeAreaLayoutGuide"
         }
-        func system(_ first: NibArchive.Object, _ attribute: LayoutAttribute, _ second: NibArchive.Object, _ side: String) -> NibArchive.Value {
+        func system(
+            _ first: NibArchive.Object, _ attribute: LayoutAttribute, _ second: NibArchive.Object, _ side: String
+        ) -> NibArchive.Value {
             Self.constraint(first, attribute, second, archived: false, identifier: factory.string("\(name)-\(side)"))
         }
         let constraints = switch kind {

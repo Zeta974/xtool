@@ -39,16 +39,20 @@ final class NibObjectFactory {
         if usesUIKit, entries.isEmpty, !mutable {
             return shared("empty dictionary") { Object("NSDictionary", [("NSInlinedValue", .bool(true))]) }
         }
-        return .object(Object(mutable ? "NSMutableDictionary" : "NSDictionary",
-                       [("NSInlinedValue", .bool(true))] + entries.map { ("UINibEncoderEmptyKey", $0) }))
+        return .object(Object(
+            mutable ? "NSMutableDictionary" : "NSDictionary",
+            [("NSInlinedValue", .bool(true))] + entries.map { ("UINibEncoderEmptyKey", $0) }
+        ))
     }
 
     func array(_ items: [Value], mutable: Bool = false) -> Value {
         if usesUIKit, items.isEmpty, !mutable {
             return shared("empty array") { Object("NSArray", [("NSInlinedValue", .bool(true))]) }
         }
-        return .object(Object(mutable ? "NSMutableArray" : "NSArray",
-                       [("NSInlinedValue", .bool(true))] + items.map { ("UINibEncoderEmptyKey", $0) }))
+        return .object(Object(
+            mutable ? "NSMutableArray" : "NSArray",
+            [("NSInlinedValue", .bool(true))] + items.map { ("UINibEncoderEmptyKey", $0) }
+        ))
     }
 
     func proxy(_ identifier: String) -> Value {

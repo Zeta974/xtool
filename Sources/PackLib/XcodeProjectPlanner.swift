@@ -852,7 +852,8 @@ extension XcodeProjectPlanner {
             if !families.isEmpty { plist["UIDeviceFamily"] = families }
         }
 
-        // xtool refuses storyboards with something it can't compile like Xcode. A launch screen storyboard that isn't there would show a black screen,
+        // xtool refuses storyboards with something it can't compile like Xcode. A launch screen
+        // storyboard that isn't there would show a black screen,
         // so for the others fall back to a plain launch screen.
         for key in ["UILaunchStoryboardName", "UIMainStoryboardFile", "UILaunchStoryboardName~ipad",
                     "UIMainStoryboardFile~ipad", "UILaunchStoryboardName~iphone", "UIMainStoryboardFile~iphone"] {
@@ -968,7 +969,8 @@ extension XcodeProjectPlanner {
                 // What a Run Script phase writes is checked when it's compiled.
                 if !generated.contains(resource.source.standardizedFileURL.path),
                    let problem = interfaceProblem(resource.source) {
-                    warn("Skipping \(ext == "xib" ? "XIB" : "storyboard") \(resource.source.lastPathComponent) of '\(module.target.name)': \(problem).")
+                    let kind = ext == "xib" ? "XIB" : "storyboard"
+                    warn("Skipping \(kind) \(resource.source.lastPathComponent) of '\(module.target.name)': \(problem).")
                     continue
                 }
             case "xcmappingmodel", "mlmodel", "mlpackage",

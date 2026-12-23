@@ -5,7 +5,6 @@ extension InterfaceValues {
     // MARK: UITextField
 
     // One branch per archived key, in UITextField's order.
-    // swiftlint:disable:next cyclomatic_complexity
     func textField(_ reader: ElementReader) throws -> Values {
         let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .system(size: 17)
         var values: Values = [("UIFont", factory.font(font))]
@@ -18,7 +17,7 @@ extension InterfaceValues {
             values.append(("UIText", .object(Object("NSMutableString", [("NS.bytes", .data(Data(text.utf8)))]))))
         }
         // ibtool drops a text field's styled text.
-        reader.child("attributedString", key: "attributedText")
+        _ = reader.child("attributedString", key: "attributedText")
         let color = try color(reader, "textColor", as: "UITextColor")
         reader.all("nil")
         values += color.isEmpty ? [("UITextColor", factory.color(.label))] : color
@@ -40,7 +39,9 @@ extension InterfaceValues {
         values.append(("UIClearButtonOffset", NibObjectFactory.geometry(3, 1)))
         values += try textInputTraits(reader)
         values.append(("UIDisableTextColorUpdateOnTraitCollectionChange", .bool(true)))
-        if border == 3 || (border == 0 && reader.element.attributes["background"] != nil) { values.append(("UIRoundedRectBackgroundCornerRadius", .double(0))) }
+        if border == 3 || (border == 0 && reader.element.attributes["background"] != nil) {
+            values.append(("UIRoundedRectBackgroundCornerRadius", .double(0)))
+        }
         return values
     }
 
@@ -106,7 +107,7 @@ extension InterfaceValues {
         let color = try color(reader, "textColor", as: "UITextColor")
         let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
         let alignment = try reader.value("textAlignment", in: Self.textAlignments, default: 0)
-        reader.child("attributedString", key: "attributedText")
+        _ = reader.child("attributedString", key: "attributedText")
         if let text, !text.isEmpty, !isStyled {
             values.append(("UIText", factory.string(text)))
             var attributes: Values = []
@@ -161,7 +162,9 @@ extension InterfaceValues {
         if let element = reader.child("attributes") {
             let reader = ElementReader(element)
             attributes += try color(reader, "NSColor", as: "NSColor")
-            if let font = reader.child("font", key: "NSFont") { attributes.append(("NSFont", factory.font(try FontValue(textFont: font)))) }
+            if let font = reader.child("font", key: "NSFont") {
+                attributes.append(("NSFont", factory.font(try FontValue(textFont: font))))
+            }
             try reader.finish()
         }
         try reader.finish()

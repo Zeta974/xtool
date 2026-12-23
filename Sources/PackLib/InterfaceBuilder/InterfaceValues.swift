@@ -83,7 +83,7 @@ struct InterfaceValues {
     private static let firmViews: Set<String> = ["UISwitch", "UIActivityIndicatorView"]
 
     // One branch per archived key, in UIView's order.
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    // swiftlint:disable:next cyclomatic_complexity
     private func view(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         guard let sides = try reader.geometry("rect", key: "frame", ["x", "y", "width", "height"]) else {
             throw StoryboardError.invalid("<\(node.element.name)> without a frame")
@@ -111,7 +111,9 @@ struct InterfaceValues {
         let mask = try controllerBarMask(node, reader) ?? autoresizingMask(reader)
         if mask != 0 { values.append(("UIAutoresizingMask", .integer(mask))) }
         if let alpha = try reader.number("alpha"), alpha != 1 { values.append(("UIAlpha", .float(Float(alpha)))) }
-        if ["UIVisualEffectView", "_UIVisualEffectContentView"].contains(node.className) { values.append(("UIShouldNotAdaptToMaterials", .bool(true))) }
+        if ["UIVisualEffectView", "_UIVisualEffectContentView"].contains(node.className) {
+            values.append(("UIShouldNotAdaptToMaterials", .bool(true)))
+        }
         if let identifier = reader.string("restorationIdentifier") {
             values.append(("UIRestorationIdentifier", factory.string(identifier)))
         }
@@ -210,7 +212,8 @@ struct InterfaceValues {
         }
     }
 
-    /// The frame UIKit gives views that decide on their own size.
+    // UISwitch and the like decide on their own size.
+    // swiftlint:disable:next cyclomatic_complexity
     private func frame(_ node: InterfaceNode, _ frame: CGRect) throws -> CGRect {
         var frame = frame
         if node.parent?.controller != nil {
@@ -272,7 +275,7 @@ struct InterfaceValues {
     private func backgroundColor(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         let color = try color(reader, "backgroundColor", as: "UIBackgroundColor")
         if node.className == "UITableViewCell", node.element.attributes["selectionStyle"] == "none" {
-            return try (color.isEmpty ? [("UIBackgroundColor", factory.color(Self.cellColor))] : color)
+            return (color.isEmpty ? [("UIBackgroundColor", factory.color(Self.cellColor))] : color)
                 + [("UIDidEncodeCompatibilityBackgroundColor", .bool(true))]
         }
         guard node.className == "UITableView", node.element.attributes["style"] ?? "plain" == "plain",
@@ -452,6 +455,7 @@ struct InterfaceValues {
     /// `%.17g`, as `NSStringFromCGRect` writes numbers.
     static func short(_ value: Double) -> String { String(format: "%.17g", value) }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func runtimeValue(_ element: Element) throws -> Value {
         func fields(_ name: String, _ keys: [String]) throws -> [Double] {
             guard let values = try ElementReader(element).geometry(name, key: "value", keys) else {

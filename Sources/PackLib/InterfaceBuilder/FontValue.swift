@@ -37,7 +37,10 @@ struct FontValue: Hashable {
         }
         switch element.attributes["metaFont"] {
         case "system": self = .system(size: size)
-        case "systemBold": self = FontValue(kind: .boldSystem, name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size)
+        case "systemBold":
+            self = FontValue(
+                kind: .boldSystem, name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size
+            )
         case nil:
             guard let name = element.attributes["name"], let traits = SystemFonts.traits[name] else {
                 throw StoryboardError.unsupported("the font \(element.attributes["name"] ?? "none"), which isn't part of iOS")

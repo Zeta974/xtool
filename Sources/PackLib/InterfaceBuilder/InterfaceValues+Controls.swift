@@ -61,8 +61,10 @@ extension InterfaceValues {
         var values: Values = []
         if try !reader.bool("continuous", default: true) { values.append(("UIContinuous", .bool(false))) }
         if try !reader.bool("autorepeat", default: true) { values.append(("UIAutorepeat", .bool(false))) }
-        for (key, name, standard) in [("UIValue", "value", 0), ("UIMinimumValue", "minimumValue", 0),
-                                      ("UIMaximumValue", "maximumValue", 100), ("UIStepValue", "stepValue", 1)] as [(String, String, Double)] {
+        for (key, name, standard) in [
+            ("UIValue", "value", 0), ("UIMinimumValue", "minimumValue", 0), ("UIMaximumValue", "maximumValue", 100),
+            ("UIStepValue", "stepValue", 1),
+        ] as [(String, String, Double)] {
             if let value = try reader.number(name), value != standard { values.append((key, .double(value))) }
         }
         if try reader.bool("wraps", default: false) { values.append(("UIWraps", .bool(true))) }

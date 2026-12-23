@@ -11,7 +11,7 @@ extension InterfaceValues {
     ]
 
     // One branch per archived key, in UIViewController's order.
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    // swiftlint:disable:next cyclomatic_complexity
     func controller(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         let context = node.controller
         if node.className == "UIStoryboardViewControllerPlaceholder" {
@@ -88,13 +88,15 @@ extension InterfaceValues {
         // Only for Interface Builder's canvas, or left out by ibtool.
         _ = reader.string("modalInPresentation")
         reader.skip(keys: [
-            "freeformSize", "simulatedStatusBarMetrics", "simulatedNavigationBarMetrics", "simulatedTabBarMetrics", "simulatedToolbarMetrics",
-            "simulatedTopBarMetrics", "simulatedBottomBarMetrics", "simulatedOrientationMetrics", "simulatedScreenMetrics",
-            "simulatedDestinationMetrics", "simulatedInterfaceOrientationMetrics",
+            "freeformSize", "simulatedStatusBarMetrics", "simulatedNavigationBarMetrics", "simulatedTabBarMetrics",
+            "simulatedToolbarMetrics", "simulatedTopBarMetrics", "simulatedBottomBarMetrics",
+            "simulatedOrientationMetrics", "simulatedScreenMetrics", "simulatedDestinationMetrics",
+            "simulatedInterfaceOrientationMetrics",
         ])
         return try values + containerValues(node, reader, children: children)
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func containerValues(_ node: InterfaceNode, _ reader: ElementReader, children: [Value]) throws -> Values {
         var values: Values = []
         func flag(_ key: String, _ name: String) throws {
@@ -154,7 +156,9 @@ extension InterfaceValues {
         let presentation = node.element.attributes["modalPresentationStyle"] != nil
             ? try reader.value("modalPresentationStyle", in: Self.presentations, default: 0) : nil
         if kind == "custom" {
-            guard let name = try nib.document.customClassName(of: node.element) else { throw StoryboardError.unsupported("custom segues without a class") }
+            guard let name = try nib.document.customClassName(of: node.element) else {
+                throw StoryboardError.unsupported("custom segues without a class")
+            }
             values.append(("UISegueClassName", factory.string(name)))
         }
         if let identifier = reader.string("identifier"), !identifier.isEmpty {
