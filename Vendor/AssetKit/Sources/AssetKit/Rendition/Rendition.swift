@@ -29,12 +29,15 @@ struct BitmapBody: Sendable {
     /// value -- actool picks different codes for appicons vs. generic images,
     /// and UIImage(named:) only finds renditions whose part matches the
     /// expected category for the lookup path.
-    enum Kind: Sendable {
+    enum Kind: Sendable, Equatable {
         /// `element=85, part=220`. Used by SpringBoard's icon-render pipeline.
         case appIcon
         /// `element=85, part=181`. Used by UIImage(named:) for generic image
         /// assets from an `.imageset`.
         case image
+        /// An atlas of small images, see `Atlases`. The free pixels of an opaque one are
+        /// transparent, so its pixels don't tell whether it's opaque.
+        case atlas(isOpaque: Bool)
     }
 
     var width: UInt32
@@ -132,8 +135,12 @@ struct MultiSizedBody: Sendable {
 }
 
 extension BitmapBody {
+    /// Whether actool treats the bitmap as one without transparency. Those drawn from a PDF,
+    /// an SVG or a symbol never are, even when every pixel is opaque.
     var isOpaque: Bool {
-        stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
+        if case .atlas(let isOpaque) = kind { return isOpaque }
+        guard !derivedFromVector else { return false }
+        return stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
     }
 
     /// The pixels as gray and alpha bytes when every one of them is gray, which is how

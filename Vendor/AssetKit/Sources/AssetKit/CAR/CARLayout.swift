@@ -23,7 +23,7 @@ struct CARLayout {
     let assets: [AssetFacts]
     let usedAppearances: Set<UInt16>
     /// Every rendition with its key, in the order actool writes them.
-    let renditions: [(key: RenditionKey, rendition: Rendition)]
+    let renditions: [KeyedRendition]
     /// The numbers of the languages some renditions are for.
     let localizations: [String: UInt16]
     /// The attributes in the catalog's rendition keys.
@@ -37,7 +37,7 @@ struct CARLayout {
             var key = RenditionKey(rendition: rendition)
             key.identifier = identifiers[rendition.name]!
             if let locale = rendition.variant.locale { key.localization = localizations[locale]! }
-            return (key: key, rendition: rendition)
+            return KeyedRendition(key: key, rendition: rendition)
         }
         let grouped = Dictionary(grouping: keyed, by: \.rendition.name)
         self.assets = grouped.keys.sorted(by: NameIdentifiers.isBefore).map { name in
@@ -57,9 +57,11 @@ struct CARLayout {
 
         self.usedAppearances = Set(renditions.map(\.appearance)).union([AppearanceKeys.any])
 
-        let attributes = keyFormat(for: keyed.map(\.key))
+        // Atlases aren't assets: only this list has them.
+        let all = Atlases.pack(keyed)
+        let attributes = keyFormat(for: all.map(\.key))
         self.attributes = attributes
-        let sorted = keyed
+        let sorted = all
             .map { (tokens: attributes.map($0.key.value(for:)), item: $0) }
             .sorted { $0.tokens.lexicographicallyPrecedes($1.tokens) }
         self.renditions = Self.treeOrder(sorted.map(\.item)[...])
@@ -82,7 +84,7 @@ struct CARLayout {
         case .bitmap(let body):
             switch body.kind {
             case .appIcon: return .appIcon
-            case .image: return .image
+            case .image, .atlas: return .image
             }
         case .color: return .color
         // Preserved-source renditions live in the `.image` category at every

@@ -13,7 +13,8 @@ struct CARWriter: Sendable {
         let layout = CARLayout(renditions: renditions)
         var bom = BOMWriter()
 
-        bom.setVariable("CARHEADER", blockID: bom.addBlock(CARHeaderBlock.data(renditionCount: UInt32(renditions.count))))
+        let header = CARHeaderBlock.data(renditionCount: UInt32(layout.renditions.count))
+        bom.setVariable("CARHEADER", blockID: bom.addBlock(header))
 
         let renditionTree = BOMTree(in: &bom)
         bom.setVariable("RENDITIONS", blockID: renditionTree.headerID)
@@ -37,8 +38,8 @@ struct CARWriter: Sendable {
             )
         }, in: &bom)
         bom.setVariable("KEYFORMAT", blockID: bom.addBlock(KeyFormatBlock.data(attributes: layout.attributes)))
-        renditionTree.fill(layout.renditions.map { key, rendition in
-            BOMTree.Entry(key: key.encode(attributes: layout.attributes), value: csiData(for: rendition))
+        renditionTree.fill(layout.renditions.map { item in
+            BOMTree.Entry(key: item.key.encode(attributes: layout.attributes), value: csiData(for: item))
         }, in: &bom)
         bom.setVariable(
             "EXTENDED_METADATA",
@@ -50,7 +51,7 @@ struct CARWriter: Sendable {
             bom.setVariable("BITMAPKEYS", blockID: bitmapTree.headerID)
             let keys = Dictionary(uniqueKeysWithValues: layout.assets.map { ($0.identifier, $0.keys) })
             var seen: Set<UInt16> = []
-            let identifiers = layout.renditions.map(\.key.identifier).filter { seen.insert($0).inserted }
+            let identifiers = layout.renditions.map(\.key.identifier).filter { $0 != 0 && seen.insert($0).inserted }
             bitmapTree.fill(BitmapKeys.order(of: identifiers).map { identifier in
                 BOMTree.InlineKeyEntry(
                     key: UInt32(identifier),
@@ -62,10 +63,21 @@ struct CARWriter: Sendable {
         return bom.finalize()
     }
 
-    private func csiData(for rendition: Rendition) -> Data {
+    private func csiData(for item: KeyedRendition) -> Data {
+        let rendition = item.rendition
         switch rendition.body {
         case .bitmap(let body):
             let scaleFactor = UInt32(rendition.scale?.factor ?? 1) * 100
+            if let link = item.link {
+                return CSIWriter.packedBitmap(
+                    body: body,
+                    link: link,
+                    scaleFactor: scaleFactor,
+                    templateMode: rendition.templateMode,
+                    isMirrored: rendition.variant.isMirrored,
+                    isSymbol: rendition.symbol != nil
+                )
+            }
             return CSIWriter.bitmap(
                 name: rendition.name,
                 body: body,

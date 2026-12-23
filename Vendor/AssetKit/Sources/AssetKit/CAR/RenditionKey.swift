@@ -11,6 +11,8 @@ struct RenditionKey: Hashable, Sendable {
     var idiom: UInt16
     var subtype: UInt16
     var dimension2: UInt16
+    /// Tells atlases apart whose keys are the same otherwise.
+    var dimension1: UInt16 = 0
     var displayGamut: UInt16
     var identifier: UInt16
     var element: UInt16
@@ -31,6 +33,8 @@ struct RenditionKey: Hashable, Sendable {
         /// Element used by `.image`, `.appIcon` and `.color` renditions. The
         /// category is differentiated by `Part` below.
         case bitmap = 85
+        /// An image that others are packed in.
+        case atlas = 9
     }
 
     /// CoreUI part IDs that v1 emits.
@@ -89,6 +93,11 @@ struct RenditionKey: Hashable, Sendable {
                 // Generic image assets don't use Dimension2 at all.
                 self.dimension2 = 0
                 self.scale = Self.bitmapScale(rendition.scale)
+            case .atlas:
+                // `Atlases` makes the key.
+                self.element = Element.atlas.rawValue
+                self.part = Part.image.rawValue
+                self.dimension2 = 0
             }
         case .data:
             // Same category as an image set's files, at scale 1.
@@ -174,7 +183,7 @@ struct RenditionKey: Hashable, Sendable {
         case .scale: return scale
         case .idiom: return idiom
         case .subtype: return subtype
-        case .dimension1: return 0 // tells packed atlases apart, which aren't written yet
+        case .dimension1: return dimension1
         case .dimension2: return dimension2
         case .state: return 0
         case .displayGamut: return displayGamut

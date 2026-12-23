@@ -23,7 +23,7 @@ enum CSIWriter {
         let layout: Deepmap2.PixelLayout = body.widePixels != nil ? .wideColor : bytesPerPixel == 2 ? .grayAlpha : .color
         let payload: Data
         let describedBytesPerPixel: Int
-        if body.kind == .image, let deepmap = MLECBody.deepmap2(
+        if body.kind != .appIcon, let deepmap = MLECBody.deepmap2(
             width: Int(body.width), height: Int(body.height), pixels: pixels, layout: layout, isOpaque: body.isOpaque
         ) {
             payload = deepmap
@@ -41,14 +41,77 @@ enum CSIWriter {
             )
             describedBytesPerPixel = bytesPerPixel
         }
-        let tvl = CSITVL.encode([
-            body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height),
+        let isAtlas = if case .atlas = body.kind { true } else { false }
+        // An atlas gives no size here.
+        let geometry: [TVLEntry] = isAtlas ? [.bitmapDescriptor(width: 0, height: 0)] : [
+            slices(of: body),
             .alignedRect(width: body.width, height: body.height, insets: body.alignment),
+        ]
+        let tvl = CSITVL.encode(geometry + [
             .sliceScale,
             .bitmapFlag,
             .bytesPerRow(width: body.width, bytesPerPixel: describedBytesPerPixel),
         ])
 
+        let header = CSIHeader.encode(
+            renditionFlags: renditionFlags(of: body, templateMode: templateMode, isMirrored: isMirrored),
+            width: body.width,
+            height: body.height,
+            scaleFactor: scaleFactor,
+            pixelFormat: pixelFormat,
+            colorSpace: colorSpace,
+            layoutValue: isAtlas
+                ? CSIHeader.Layout.atlas.rawValue
+                : body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue,
+            name: body.renditionName,
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: UInt32(payload.count)
+        )
+        return header + tvl + payload
+    }
+
+    /// An image whose pixels are in an atlas: its metadata and where to find it.
+    static func packedBitmap(
+        body: BitmapBody,
+        link: AtlasLink,
+        scaleFactor: UInt32,
+        templateMode: TemplateRenderingMode = .automatic,
+        isMirrored: Bool = false,
+        isSymbol: Bool = false
+    ) -> Data {
+        let stored = storedPixels(of: body)
+        // The layout the image would have outside of an atlas; actool writes 0 for symbols.
+        let layout = isSymbol ? 0 : body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue
+        let tvl = CSITVL.encode([
+            slices(of: body),
+            .alignedRect(width: body.width, height: body.height, insets: body.alignment),
+            .atlasLink(link, width: body.width, height: body.height, layout: layout),
+            .sliceScale,
+            .bitmapFlag,
+        ])
+        return CSIHeader.encode(
+            renditionFlags: renditionFlags(of: body, templateMode: templateMode, isMirrored: isMirrored),
+            width: body.width,
+            height: body.height,
+            scaleFactor: scaleFactor,
+            pixelFormat: stored.pixelFormat,
+            colorSpace: stored.colorSpace,
+            layout: .packed,
+            name: body.renditionName,
+            tvlLength: UInt32(tvl.count),
+            bitmapCount: 1,
+            renditionLength: 0
+        ) + tvl
+    }
+
+    private static func slices(of body: BitmapBody) -> TVLEntry {
+        body.slicing.map { .slices($0.rects) } ?? .bitmapDescriptor(width: body.width, height: body.height)
+    }
+
+    private static func renditionFlags(
+        of body: BitmapBody, templateMode: TemplateRenderingMode, isMirrored: Bool
+    ) -> UInt32 {
         // Bits 3...5: the template rendering mode (see TemplateRenderingMode):
         // 2 << 3 = 0x10 ("automatic") for a default image, 1 << 3 = 0x08 for a
         // template image, 0 for app icons. Matches actool (Xcode 26.6).
@@ -68,21 +131,7 @@ enum CSIWriter {
         if body.derivedFromVector {
             renditionFlags |= body.preservesVectorRepresentation ? 0x104 : 0x04
         }
-
-        let header = CSIHeader.encode(
-            renditionFlags: renditionFlags,
-            width: body.width,
-            height: body.height,
-            scaleFactor: scaleFactor,
-            pixelFormat: pixelFormat,
-            colorSpace: colorSpace,
-            layoutValue: body.slicing?.layout ?? CSIHeader.Layout.bitmapIcon.rawValue,
-            name: body.renditionName,
-            tvlLength: UInt32(tvl.count),
-            bitmapCount: 1,
-            renditionLength: UInt32(payload.count)
-        )
-        return header + tvl + payload
+        return renditionFlags
     }
 
     /// A bitmap's bytes as actool stores them: the wide copy as is, an all-gray image as
