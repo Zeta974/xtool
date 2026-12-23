@@ -143,3 +143,26 @@ private final class Fixture {
     #expect(throws: ProfileIdentity.Error.noProfiles) { try ProfileIdentity(signingInfo: fixture.info, profiles: []) }
     #expect(throws: ProfileIdentity.Error.unreadableProfile) { try ProfileIdentity.Profile(data: Data("no".utf8)) }
 }
+
+@Test func signsForTheRunningAppWithItsOwnCertificate() throws {
+    let fixture = try Fixture(bundles: [:])
+    let signing = MemoryBackedSigningInfoManager()
+    try signing.setInfo(fixture.info, forIdentityID: "TEAM")
+    try withDependencies {
+        $0.signingInfoManager = signing
+    } operation: {
+        _ = try RunningAppSigner(profile: fixture.profile("app"), certificates: [])
+        #expect(throws: RunningAppSigner.Error.noCertificate) {
+            try RunningAppSigner(profile: fixture.profile("app", certificate: Data([1])), certificates: [])
+        }
+    }
+    try withDependencies {
+        $0.signingInfoManager = MemoryBackedSigningInfoManager()
+    } operation: {
+        let file = Data(try fixture.info.pemRepresentation().utf8)
+        _ = try RunningAppSigner(profile: fixture.profile("app"), certificates: [file])
+        #expect(throws: RunningAppSigner.Error.noCertificate) {
+            try RunningAppSigner(profile: fixture.profile("app"), certificates: [])
+        }
+    }
+}

@@ -27,7 +27,7 @@ final class AccountController {
     @ObservationIgnored private var codeReply: CheckedContinuation<String?, Never>?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
 
-    private struct Saved: Codable {
+    private nonisolated struct Saved: Codable {
         var accounts: [AppleAccount]
         var certificates: [ProfileCertificate]?
         var selectedID: String?
@@ -51,6 +51,13 @@ final class AccountController {
 
     private func read<Value: Decodable>(_ key: String) -> Value? {
         keychain.read(key).flatMap { try? JSONDecoder().decode(Value.self, from: Data($0.utf8)) }
+    }
+
+    /// The imported certificates with their keys, as PEM
+    static func savedCertificates() -> [Data] {
+        @Dependency(\.keychain) var keychain
+        let saved = keychain.read(key).flatMap { try? JSONDecoder().decode(Saved.self, from: Data($0.utf8)) }
+        return saved?.certificates?.map(\.certificate) ?? []
     }
 
     /// Who signs

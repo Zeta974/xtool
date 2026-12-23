@@ -1,5 +1,6 @@
 import Foundation
 #if canImport(XKit)
+import XKit
 
 extension BuildEngine {
     /// Gets the project from GitHub and builds it with ``BuildLibrary``.
@@ -44,6 +45,7 @@ extension BuildEngine {
         }
 
         let url = source.appendingPathComponent(file)
+        let certificates = await AccountController.savedCertificates()
         let app = try await step("build", String(localized: "Build \(file)"), send) {
             let root = url.deletingLastPathComponent()
             let product = try await BuildLibrary().build(.init(
@@ -52,7 +54,10 @@ extension BuildEngine {
                 scheme: project.scheme,
                 configuration: request.configuration.rawValue.lowercased(),
                 output: root.appendingPathComponent("xtool", isDirectory: true).path
-            )) { data in
+            ), sign: { library in
+                // Only projects with Swift packages come here.
+                try RunningAppSigner(certificates: certificates).sign(library: library)
+            }, log: { data in
                 let text = String(decoding: data, as: UTF8.self)
                 if let progress = BuildProgress(text) {
                     send(.progress(progress.fraction, progress.message))
@@ -60,7 +65,7 @@ extension BuildEngine {
                 } else {
                     send(.log(text))
                 }
-            }
+            })
             return (URL(fileURLWithPath: product.app, isDirectory: true), nil)
         }
         send(.built(app))

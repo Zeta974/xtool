@@ -48,7 +48,7 @@ public struct ProfileIdentity: Sendable {
         fileprivate let prefix: String
         fileprivate let devices: Set<String>
         fileprivate let allowsAllDevices: Bool
-        fileprivate let certificates: [Data]
+        let certificates: [Data]
         fileprivate let entitlements: Data
 
         public init(data: Data) throws {

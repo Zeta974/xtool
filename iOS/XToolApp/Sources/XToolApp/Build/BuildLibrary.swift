@@ -14,6 +14,8 @@ struct BuildLibrary: Sendable {
         var configurationDirectory = URL.applicationSupportDirectory.path
         var compiler = BuildLibrary.file("XToolCompiler").path
         var macros: String? = BuildLibrary.file("XToolMacros").path
+        var manifests: String? = BuildLibrary.file("XToolManifests").path
+        var cache: String? = URL.cachesDirectory.appendingPathComponent("SwiftPackages").path
         var resources = BuildLibrary.file("XToolBuild").deletingLastPathComponent().path
     }
 
@@ -28,6 +30,7 @@ struct BuildLibrary: Sendable {
 
     private typealias Start = @convention(c) (
         UnsafePointer<CChar>, UnsafeMutableRawPointer?,
+        @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?,
         @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>, Int) -> Void,
         @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     ) -> UnsafeMutableRawPointer
@@ -37,7 +40,7 @@ struct BuildLibrary: Sendable {
     private let cancel: Use
     private let release: Use
 
-    static let isIncluded = ["XToolBuild", "XToolCompiler"].allSatisfy {
+    static let isIncluded = ["XToolBuild", "XToolCompiler", "XToolManifests"].allSatisfy {
         FileManager.default.fileExists(atPath: file($0).path)
     }
 
@@ -65,13 +68,16 @@ struct BuildLibrary: Sendable {
 
     /// What the C functions get back as `context`.
     private final class Callbacks: Sendable {
+        let sign: @Sendable (URL) throws -> Void
         let log: @Sendable (Data) -> Void
         let finished: AsyncStream<Result<Product, any Error>>.Continuation
 
         init(
+            sign: @escaping @Sendable (URL) throws -> Void,
             log: @escaping @Sendable (Data) -> Void,
             finished: AsyncStream<Result<Product, any Error>>.Continuation
         ) {
+            self.sign = sign
             self.log = log
             self.finished = finished
         }
@@ -79,11 +85,26 @@ struct BuildLibrary: Sendable {
 
     private struct Build: @unchecked Sendable { var pointer: UnsafeMutableRawPointer }
 
-    func build(_ request: Request, log: @escaping @Sendable (Data) -> Void) async throws -> Product {
+    /// - Parameter sign: Signs a library that the app is about to load, on any thread
+    func build(
+        _ request: Request,
+        sign: @escaping @Sendable (URL) throws -> Void,
+        log: @escaping @Sendable (Data) -> Void
+    ) async throws -> Product {
         let request = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
         let (results, finished) = AsyncStream.makeStream(of: Result<Product, any Error>.self)
-        let callbacks = Unmanaged.passRetained(Callbacks(log: log, finished: finished))
-        let build = Build(pointer: start(request, callbacks.toOpaque(), { context, text, size in
+        let callbacks = Unmanaged.passRetained(Callbacks(sign: sign, log: log, finished: finished))
+        let build = Build(pointer: start(request, callbacks.toOpaque(), { context, file in
+            guard let context else { return nil }
+            let callbacks = Unmanaged<Callbacks>.fromOpaque(context).takeUnretainedValue()
+            do {
+                try callbacks.sign(URL(fileURLWithPath: String(cString: file)))
+                return nil
+            } catch {
+                // XToolBuild frees it.
+                return strdup(error.localizedDescription)
+            }
+        }, { context, text, size in
             guard let context else { return }
             Unmanaged<Callbacks>.fromOpaque(context).takeUnretainedValue().log(Data(bytes: text, count: size))
         }, { context, result, error in
