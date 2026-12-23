@@ -15,3 +15,5 @@ DerivedData/
 /.tmp
 /xtool
 Packages/
+/iOS/XToolApp/XToolApp.xcodeproj
+/iOS/XToolApp/.build

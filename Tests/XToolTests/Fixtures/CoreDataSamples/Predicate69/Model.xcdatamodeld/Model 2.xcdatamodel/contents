@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="23605" systemVersion="24G84" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+<entity name="A" representedClassName="A" syncable="YES"><attribute name="x" optional="YES" attributeType="Integer 32"></attribute><attribute name="s" optional="YES" attributeType="String"></attribute><attribute name="b" optional="YES" attributeType="Boolean"></attribute><attribute name="d" optional="YES" attributeType="Date"></attribute><relationship name="c" optional="YES" deletionRule="Nullify" destinationEntity="A" inverseName="cs" inverseEntity="A" maxCount="1"></relationship><relationship name="cs" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="A" inverseName="c" inverseEntity="A"></relationship></entity>
+<fetchRequest name="Q" entity="A" predicateString="x * 2 &gt; 3 - 1"></fetchRequest>
+</model>

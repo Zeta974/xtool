@@ -33,6 +33,16 @@ public struct Packer: Sendable {
             )
         }
 
+        // We build without resolving again (see below). For packages pinned to a branch, SwiftPM
+        // then insists on a lockfile, so give the builder package the root package's.
+        let lockfile = URL(fileURLWithPath: "Package.resolved")
+        if lockfile.exists {
+            try FileManager.default.copyItem(
+                at: lockfile,
+                to: packageDir.appendingPathComponent("Package.resolved")
+            )
+        }
+
         let packageSwift = packageDir.appendingPathComponent("Package.swift")
         let platformFlags = Dictionary(uniqueKeysWithValues: plan.allProducts.map {
             let flags = Packer.platformVersionFlags(

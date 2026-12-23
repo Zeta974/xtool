@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="23605" systemVersion="24G84" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+<entity name="Dog" representedClassName="Dog" syncable="YES"><attribute name="x" optional="YES" attributeType="String"></attribute></entity>
+<entity name="Cat" representedClassName="Cat" syncable="YES"><attribute name="x" optional="YES" attributeType="String"></attribute></entity>
+<entity name="Bird" representedClassName="Bird" syncable="YES"><attribute name="x" optional="YES" attributeType="String"></attribute></entity>
+<entity name="Fish" representedClassName="Fish" syncable="YES"><attribute name="x" optional="YES" attributeType="String"></attribute></entity>
+<entity name="Ant" representedClassName="Ant" syncable="YES"><attribute name="x" optional="YES" attributeType="String"></attribute></entity>
+<configuration name="Local"><memberEntity name="Fish"/><memberEntity name="Dog"/><memberEntity name="Ant"/></configuration>
+<configuration name="Cloud"><memberEntity name="Ant"/><memberEntity name="Bird"/><memberEntity name="Cat"/><memberEntity name="Dog"/><memberEntity name="Fish"/></configuration>
+<configuration name="Shared"><memberEntity name="Cat"/></configuration>
+<configuration name="Private"><memberEntity name="Bird"/><memberEntity name="Ant"/></configuration>
+<configuration name="Archive"></configuration>
+<configuration name="zeta"><memberEntity name="Dog"/><memberEntity name="Bird"/></configuration>
+<configuration name="Beta"><memberEntity name="Fish"/><memberEntity name="Cat"/></configuration>
+</model>
