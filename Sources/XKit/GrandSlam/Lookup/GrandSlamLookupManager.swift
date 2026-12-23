@@ -42,9 +42,22 @@ actor GrandSlamLookupManager {
             request.headerFields[.init(key)!] = value
         }
 
-        let (_, body) = try await httpClient.makeRequest(request, ephemeral: true)
+        let body = try await fetch(request)
 
         return try self.decoder.decode(Response.self, from: body).urls
+    }
+
+    /// Apple's lookup server sometimes answers 503 for a moment (upstream xtool #540).
+    private func fetch(_ request: HTTPRequest) async throws -> Data {
+        var delay: Duration = .milliseconds(400)
+        while true {
+            do {
+                return try await httpClient.makeRequest(request, ephemeral: true).body
+            } catch let error as HTTPResponseError where error.status.code == 503 && delay <= .seconds(4) {
+                try await Task.sleep(for: delay)
+                delay *= 2
+            }
+        }
     }
 
     private func fetchEndpoints() async throws -> GrandSlamEndpoints {
