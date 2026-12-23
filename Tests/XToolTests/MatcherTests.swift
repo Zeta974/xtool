@@ -1,5 +1,5 @@
 import Testing
-@testable import XToolSupport
+@testable import XcodeSDK
 
 extension SDKEntry {
     fileprivate static let test = E("Root", [

@@ -244,10 +244,13 @@ let package = Package(
             dependencies: ["XKit"],
             swiftSettings: swiftSettings,
         ),
+        // Makes iPhone SDKs from Xcode, also in the iPhone app
+        .target(name: "XcodeSDK", swiftSettings: swiftSettings),
         .testTarget(
             name: "XToolTests",
             dependencies: [
                 "AppParity",
+                "XcodeSDK",
                 "XKit",
                 "XWiFi",
                 "XToolSupport",
@@ -298,6 +301,7 @@ let package = Package(
                 "XWiFi",
                 "XCLIUtils",
                 "PackLib",
+                "XcodeSDK",
                 .product(name: "AssetKit", package: "AssetKit"),
                 "StringCatalogs",
                 "XcodeProjects",

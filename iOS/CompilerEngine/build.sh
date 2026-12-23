@@ -102,7 +102,7 @@ configure() {
 
 build() {
     cmake --build "$native" --target llvm-tblgen clang-tblgen
-    cmake --build "$build" --target XToolCompiler
+    cmake --build "$build" --target XToolCompiler clang-resource-headers
     swift build --package-path Macros --scratch-path "$work/macros" -c release \
         --product XToolMacros --triple "$target" --sdk "$sdk"
 }
@@ -116,6 +116,9 @@ package() {
     mkdir -p "$out/XToolCompiler.framework"/{Headers,Modules}
     cp include/XToolCompiler.h "$out/XToolCompiler.framework/Headers/"
     cp include/module.modulemap "$out/XToolCompiler.framework/Modules/"
+    # Clang's own headers (stdarg.h, arm_neon.h, ...) have to be of the same version as Clang.
+    mkdir "$out/XToolCompiler.framework/clang"
+    cp -R "$build"/lib/clang/*/include "$out/XToolCompiler.framework/clang/"
     framework XToolCompiler "$build/xtool/XToolCompiler"
     framework XToolMacros "$work/macros/release/libXToolMacros.dylib"
     shasum -a 256 "$out"/*.zip
