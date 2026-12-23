@@ -44,6 +44,7 @@ the app shows. Both devices must be on the same Wi-Fi.
 
 1. Open Settings › Privacy & Security › Developer Mode and leave it open.
 2. In xtool, tap **Pair without a cable**, and switch back to Settings within 30 seconds.
+3. Tap **xtool**, and type the code from the notification.
 4. Install LocalDevVPN, from the [App Store](https://apps.apple.com/app/id6755608044) (only if you had
    it before December 2026) or its [project page](https://github.com/jkcoxson/LocalDevVPN). iOS
    doesn't let apps connect to its services directly, so xtool turns this VPN on when you install on
