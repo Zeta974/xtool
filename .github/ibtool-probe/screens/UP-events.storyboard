@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+<scenes>
+<scene sceneID="SCN-00-001">
+<objects>
+<viewController  id="VC0-00-001" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="VW0-00-001">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<switch opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="CTL-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<connections><action selector="touchDown:" destination="VC0-00-001" eventType="touchDown" id="AUT-00-464"/><action selector="touchDownRepeat:" destination="VC0-00-001" eventType="touchDownRepeat" id="AUT-00-465"/><action selector="touchDragInside:" destination="VC0-00-001" eventType="touchDragInside" id="AUT-00-466"/><action selector="touchDragOutside:" destination="VC0-00-001" eventType="touchDragOutside" id="AUT-00-467"/><action selector="touchDragEnter:" destination="VC0-00-001" eventType="touchDragEnter" id="AUT-00-468"/><action selector="touchDragExit:" destination="VC0-00-001" eventType="touchDragExit" id="AUT-00-469"/><action selector="touchUpInside:" destination="VC0-00-001" eventType="touchUpInside" id="AUT-00-470"/><action selector="touchUpOutside:" destination="VC0-00-001" eventType="touchUpOutside" id="AUT-00-471"/><action selector="touchCancel:" destination="VC0-00-001" eventType="touchCancel" id="AUT-00-472"/><action selector="valueChanged:" destination="VC0-00-001" eventType="valueChanged" id="AUT-00-473"/><action selector="primaryActionTriggered:" destination="VC0-00-001" eventType="primaryActionTriggered" id="AUT-00-474"/><action selector="menuActionTriggered:" destination="VC0-00-001" eventType="menuActionTriggered" id="AUT-00-475"/><action selector="editingDidBegin:" destination="VC0-00-001" eventType="editingDidBegin" id="AUT-00-476"/><action selector="editingChanged:" destination="VC0-00-001" eventType="editingChanged" id="AUT-00-477"/><action selector="editingDidEnd:" destination="VC0-00-001" eventType="editingDidEnd" id="AUT-00-478"/><action selector="editingDidEndOnExit:" destination="VC0-00-001" eventType="editingDidEndOnExit" id="AUT-00-479"/></connections>
+</switch>
+
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="900" y="0.0"/>
+</scene>
+</scenes>
+<resources>
+<systemColor name="systemBackgroundColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+</resources>
+</document>

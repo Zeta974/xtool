@@ -7,7 +7,7 @@ out=$GITHUB_WORKSPACE/out
 mkdir -p "$out/compiled" "$out/log"
 # 1. Compile every document as Xcode does (some twice: is the output deterministic?), and print
 #    the partial Info.plist and messages. PROBE names the folders; the results of `storyboards`
-#    are already in Tests/XToolTests/Fixtures/IBToolProbe-Xcode.
+#    and `controls` are already known.
 compile() {
   document=$1 out=$2
   name=$(basename "${document%.*}")
@@ -28,7 +28,7 @@ compile() {
   done > "$out/log/$name.txt"
 }
 export -f compile
-for folder in ${PROBE:-controls}; do
+for folder in ${PROBE:-screens}; do
   find "$here/$folder" \( -name '*.storyboard' -o -name '*.xib' \) -print0
 done | xargs -0 -P 3 -I {} bash -c 'compile "$1" "$2"' _ {} "$out"
 cat "$out"/log/*.txt > "$out/ibtool.log"
