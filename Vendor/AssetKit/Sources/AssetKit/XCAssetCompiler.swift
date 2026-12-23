@@ -92,22 +92,20 @@ public struct XCAssetCompiler: Sendable {
 
         var renditions: [Rendition] = []
 
-        for imageSet in loaded.imageSets {
-            renditions.append(contentsOf: try ImageRenderer.renditions(
+        renditions += try await loaded.imageSets.parallelMap { [svgRasterizer, pdfRasterizer] imageSet in
+            try ImageRenderer.renditions(
                 for: imageSet,
                 svgRasterizer: svgRasterizer,
                 pdfRasterizer: pdfRasterizer
-            ))
-        }
+            )
+        }.flatMap { $0 }
         for colorSet in loaded.colorSets {
             renditions.append(contentsOf: try ColorRenderer.renditions(for: colorSet))
         }
         for dataSet in loaded.dataSets {
             renditions.append(contentsOf: try DataRenderer.renditions(for: dataSet))
         }
-        for symbolSet in loaded.symbolSets {
-            renditions.append(contentsOf: try SymbolRenderer.renditions(for: symbolSet))
-        }
+        renditions += try await loaded.symbolSets.parallelMap(SymbolRenderer.renditions(for:)).flatMap { $0 }
 
         var appIconBundle: AppIconBundle?
         if let appIcon = loaded.appIcon {
@@ -139,7 +137,7 @@ public struct XCAssetCompiler: Sendable {
         }
 
         let writer = CARWriter(deploymentTarget: deploymentTarget, renditions: renditions)
-        let bytes = try writer.write()
+        let bytes = try await writer.write()
 
         return CompileResult(carData: bytes, appIconBundle: appIconBundle)
     }

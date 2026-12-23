@@ -47,3 +47,7 @@ upstream tag 1.2.0 (9947a90), so SwiftBuild's `actool` invocations can be emulat
 (`xtool dev build --swiftbuild`). `ACTool.compiler` is injectable (upstream compiles with
 `XCAssetCompiler` directly): xtool passes PackLib's `AssetCatalogBuilder`. `CatalogLoader`
 gained upstream's `relativePath`, which the asset symbol index needs.
+
+Local change (xtool): image and symbol sets, and the compression of their renditions, are
+processed on all cores (`Array.parallelMap`, which keeps the order, so `Assets.car` is
+byte-identical to the serial version). `CARWriter.write()` is therefore `async`.
