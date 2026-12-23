@@ -59,6 +59,14 @@ struct CompilerLibrary: Sendable {
 
     func execute(_ command: ToolRunner.Command) async throws -> EmulatedToolResult {
         let name = URL(fileURLWithPath: command.name ?? command.executable).lastPathComponent
+        if name == "swiftc", command.arguments == ["--version"] {
+            // The driver isn't in the library: SwiftBuild has its own. The frontend wants a target.
+            var query = command
+            query.executable = "swift-frontend"
+            query.name = nil
+            query.arguments += ["-target", "arm64-apple-ios"]
+            return try await execute(query)
+        }
         guard let tool = Self.tools[name] else {
             return .result(
                 status: .exit(127), stdout: Data(),

@@ -32,12 +32,10 @@ public struct DeviceBuild: Codable, Sendable {
             throw Failure(description: "Unknown configuration '\(configuration)'")
         }
         setenv("XDG_CONFIG_HOME", configurationDirectory, 1)
-        // swift-driver asks this library which modules a target needs.
-        setenv("SWIFT_DRIVER_SWIFTSCAN_LIB", compiler, 1)
         guard let sdk = try DarwinSDK.current() else {
             throw Failure(description: "Get an SDK in Settings › SDK first.")
         }
-        let toolchain = try DeviceToolchain(sdk: sdk)
+        let toolchain = try DeviceToolchain(sdk: sdk, compiler: compiler)
         let library = try CompilerLibrary(library: compiler, macros: macros, toolchain: toolchain.root)
         guard let version = SwiftVersion(library.version) else {
             throw Failure(description: "The compiler has the unknown version '\(library.version)'")
@@ -72,13 +70,25 @@ public struct DeviceBuild: Codable, Sendable {
 struct DeviceToolchain {
     let root: URL
 
-    init(sdk: DarwinSDK) throws {
+    /// - Parameter compiler: The path of the compiler library
+    init(sdk: DarwinSDK, compiler: String) throws {
         root = sdk.developerDirectory.appendingPathComponent("Toolchains/XcodeDefault.xctoolchain")
         let programs = [
             "swift", "swiftc", "swift-frontend", "clang", "clang++", "ld", "ld.lld", "libtool", "strip", "ar", "nm", "lipo",
         ]
         try Self.addPrograms(programs, to: root.appendingPathComponent("usr/bin"))
         try Self.addPrograms(["llvm-lib", "ld64.lld"], to: sdk.bundle.appendingPathComponent("toolset/bin"))
+        try Self.addScanner(compiler, to: root.appendingPathComponent("usr/lib/swift/host"))
+    }
+
+    /// swift-driver asks this library about targets and modules, instead of starting swift-frontend.
+    /// The link is made for every build, since updates move the app.
+    private static func addScanner(_ library: String, to folder: URL) throws {
+        let files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let link = folder.appendingPathComponent("lib_InternalSwiftScan.dylib")
+        try? files.removeItem(at: link)
+        try files.createSymbolicLink(atPath: link.path, withDestinationPath: library)
     }
 
     private static func addPrograms(_ names: [String], to folder: URL) throws {

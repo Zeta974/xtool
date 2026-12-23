@@ -33,6 +33,6 @@ const char *xtool_compiler_version(void);
 #endif
 
 // The library also is Swift's `lib_InternalSwiftScan` (swift-c/DependencyScan/DependencyScan.h),
-// which swift-driver loads by itself: SWIFT_DRIVER_SWIFTSCAN_LIB tells it where.
+// which swift-driver loads by itself from the toolchain's usr/lib/swift/host.
 
 #endif

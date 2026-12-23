@@ -15,6 +15,7 @@
 #include "lld/Common/Driver.h"
 #include "swift/Basic/InitializeSwiftModules.h"
 #include "swift/FrontendTool/FrontendTool.h"
+#include "swift/SIL/SILBridging.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Allocator.h"
@@ -77,9 +78,17 @@ void addResourceDirectory(Arguments &args, const char *tool, StringRef name, std
   args.push_back(path.c_str());
 }
 
-int runSwiftFrontend(ArrayRef<const char *> args) {
+/// Prepares the parts of the compiler that are written in Swift, which works only once per process.
+/// `swiftscan_scanner_create` does the same if it's first.
+void initializeSwiftOnce() {
   static std::once_flag once;
-  std::call_once(once, [] { initializeSwiftModules(); });
+  std::call_once(once, [] {
+    if (!swiftModulesInitialized()) initializeSwiftModules();
+  });
+}
+
+int runSwiftFrontend(ArrayRef<const char *> args) {
+  initializeSwiftOnce();
 
   BumpPtrAllocator allocator;
   StringSaver saver(allocator);
@@ -253,4 +262,8 @@ extern "C" int32_t xtool_compiler_run(
 
 extern "C" int32_t xtool_compiler_can_link(void) { return canLink; }
 
-extern "C" const char *xtool_compiler_version(void) { return XTOOL_SWIFT_VERSION; }
+extern "C" const char *xtool_compiler_version(void) {
+  // Callers ask for this first: later, a scanner and a compiler could start at the same time.
+  initializeSwiftOnce();
+  return XTOOL_SWIFT_VERSION;
+}
