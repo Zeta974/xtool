@@ -335,7 +335,11 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
         abstract: "List paired Wi-Fi devices and where they are on the network"
     )
 
+    @Flag(help: "Show what answers Bonjour on this network, to find out why a device isn't found")
+    var diagnose = false
+
     func run() async throws {
+        if diagnose { return try await printDiagnosis() }
         let entries = WiFiPairings.all()
         guard !entries.isEmpty else {
             d.out.print("No paired devices. Pair one over USB with `xtool wifi pair`.")
@@ -349,6 +353,26 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
         }
         if located.contains(where: { $0.address == nil }) {
             d.out.print(WiFiServeCommand.notFoundHint)
+        }
+    }
+
+    private func printDiagnosis() async throws {
+        d.out.print("Asking everything on the network over Bonjour...")
+        let report = try await DeviceDiscovery.report()
+        d.out.print("Networks: \(report.networks.isEmpty ? "none" : report.networks.joined(separator: ", "))")
+        let paired = Set(WiFiPairings.all().map(\.udid))
+        for device in report.devices {
+            let kind = device.udid.map { paired.contains($0) ? "paired device \($0)" : "iOS device, not paired" }
+            d.out.print("\(device.address): \(kind ?? "another device")")
+            d.out.print("  answered: \(device.answer.ways.map(\.rawValue).sorted().joined(separator: ", "))")
+            // Only what iOS devices offer: other devices are none of our business.
+            if device.udid != nil {
+                d.out.print("  offers: \(device.answer.services.sorted().joined(separator: ", "))")
+            }
+        }
+        for way in DeviceDiscovery.Way.allCases {
+            let count = report.devices.count { $0.answer.ways.contains(way) }
+            d.out.print("\(way.rawValue): \(count) device(s) answered")
         }
     }
 }
