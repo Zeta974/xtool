@@ -18,7 +18,7 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
   SDK first: see "Building on the iPhone" below. **Parity** compares two
   builds (from Files or GitHub releases) file by file, like `compare-app.py` in xtool-android-port.
 - **Install** an `.ipa` on another iPhone over Wi-Fi, or on this one (iOS 27, below): from Files, the share sheet or a GitHub
-  release. The app signs it with your Apple ID (sign-in with two-factor code, team picker) and
+  release. The app signs it with one of your Apple IDs (sign-in with two-factor code, team picker) and
   installs it like `xtool install`, with XKit.
 - **Shared certificate**: a free team can only have one tool's certificate, so the app and xtool
   elsewhere revoke each other's unless they share it. Run `xtool ds certificates export <file>`
@@ -27,7 +27,7 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
   (`Vendor/AppleADI`), with no server. Settings › Apple ID › Device token can use your own
   `xtool-adi serve --host 0.0.0.0` instead (by address, or found on the Wi-Fi), or public servers.
 - **Debug**: a paired device's live console, its crash logs, and the last build's log.
-- **Settings**: Apple ID and team, paired devices, and the team's certificates, app IDs, devices
+- **Settings**: Apple IDs and their teams, paired devices, and the team's certificates, app IDs, devices
   and profiles.
 - **Search**: your projects, code in them (signed in) and repos on GitHub.
 

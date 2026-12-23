@@ -81,10 +81,13 @@ struct InstallView: View {
 
     private var accountSection: some View {
         Section {
+            if account.accounts.count > 1 {
+                AccountPicker(title: "Sign with").disabled(install.isWorking)
+            }
             NavigationLink {
                 AppleAccountView()
             } label: {
-                LabeledContent("Signed by") {
+                LabeledContent("Team") {
                     Text(account.account?.team?.name ?? String(localized: "Not signed in"))
                 }
             }

@@ -27,7 +27,7 @@ struct SettingsView: View {
                         LabeledContent {
                             Text(account.account?.appleID ?? String(localized: "Not signed in"))
                         } label: {
-                            Label("Apple ID for signing", systemImage: "person.badge.key")
+                            Label("Apple IDs for signing", systemImage: "person.badge.key")
                         }
                     }
                 }

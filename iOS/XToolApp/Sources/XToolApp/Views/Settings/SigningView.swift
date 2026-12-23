@@ -19,6 +19,9 @@ struct SigningView: View {
             if let error {
                 ErrorRow(message: error) { await load() }
             }
+            if controller.accounts.count > 1 {
+                Section { AccountPicker(title: "Apple ID") }
+            }
             if controller.account != nil { sharingSection }
             if let overview {
                 section("Certificates", overview.certificates)
@@ -42,7 +45,12 @@ struct SigningView: View {
         }
         .navigationTitle("Signing")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: controller.account) { await load() }
+        .task(id: controller.account) {
+            overview = nil
+            importError = nil
+            didImport = false
+            await load()
+        }
         .refreshable { await load() }
         .fileImporter(isPresented: $isPickingCertificate, allowedContentTypes: Self.certificateTypes) { result in
             switch result {

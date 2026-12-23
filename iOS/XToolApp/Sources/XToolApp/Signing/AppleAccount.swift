@@ -2,12 +2,16 @@ import Dependencies
 import Foundation
 
 /// The Apple ID that signs apps, and the team it signs with.
-struct AppleAccount: Codable, Hashable, Sendable {
+struct AppleAccount: Codable, Hashable, Sendable, Identifiable {
     var appleID: String
     var adsid: String
     var token: String
     var expiresAt: Date
     var team: AppleTeam?
+
+    /// Stays the same when the person changes the account's email address.
+    var id: String { adsid }
+    var isExpired: Bool { expiresAt < .now }
 }
 
 struct AppleTeam: Codable, Hashable, Sendable, Identifiable {

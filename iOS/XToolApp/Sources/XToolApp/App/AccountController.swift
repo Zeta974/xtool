@@ -2,12 +2,15 @@ import Dependencies
 import Foundation
 import Observation
 
-/// The Apple ID used for signing: sign-in, two-factor code, team.
+/// The Apple IDs used for signing: sign-in, two-factor code, teams.
 @MainActor
 @Observable
 final class AccountController {
-    private(set) var account: AppleAccount?
-    private(set) var teams: [AppleTeam] = []
+    /// Everyone signed in, in the order they signed in.
+    private(set) var accounts: [AppleAccount] = []
+    private(set) var selectedID: AppleAccount.ID?
+    /// Each account's teams, once Apple has sent them.
+    private var teams: [AppleAccount.ID: [AppleTeam]] = [:]
     private(set) var isSigningIn = false
     /// True while Apple waits for the code it sent to the account's devices.
     private(set) var needsCode = false
@@ -21,16 +24,38 @@ final class AccountController {
     @ObservationIgnored private var codeReply: CheckedContinuation<String?, Never>?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
 
-    private static let key = "apple.account"
+    private struct Saved: Codable {
+        var accounts: [AppleAccount]
+        var selectedID: AppleAccount.ID?
+    }
+
+    private static let key = "apple.accounts"
+    /// Where older versions kept their only account
+    private static let oldKey = "apple.account"
 
     init() {
-        if let saved = keychain.read(Self.key) {
-            account = try? JSONDecoder().decode(AppleAccount.self, from: Data(saved.utf8))
+        if let saved: Saved = read(Self.key) {
+            accounts = saved.accounts
+            selectedID = saved.selectedID
+        } else if let account: AppleAccount = read(Self.oldKey) {
+            accounts = [account]
+            selectedID = account.id
+            save()
         }
     }
 
-    var isExpired: Bool { account.map { $0.expiresAt < .now } ?? false }
+    private func read<Value: Decodable>(_ key: String) -> Value? {
+        keychain.read(key).flatMap { try? JSONDecoder().decode(Value.self, from: Data($0.utf8)) }
+    }
 
+    /// The account that signs.
+    var account: AppleAccount? { accounts.first { $0.id == selectedID } }
+
+    func teams(of account: AppleAccount) -> [AppleTeam] {
+        teams[account.id] ?? [account.team].compactMap { $0 }
+    }
+
+    /// Signs in one more account, or an expired one again, and signs with it from now on.
     func signIn(appleID: String, password: String) {
         guard signInTask == nil else { return }
         error = nil
@@ -40,10 +65,18 @@ final class AccountController {
                 var account = try await client.signIn(appleID, password) {
                     await self.askForCode()
                 }
-                teams = try await client.teams(account)
+                let teams = try await client.teams(account)
+                let old = accounts.first { $0.id == account.id }?.team
                 // One team: nothing to pick. Several: a paid one can do more.
-                account.team = teams.first { !$0.isFree } ?? teams.first
-                save(account)
+                account.team = teams.first { $0.id == old?.id } ?? teams.first { !$0.isFree } ?? teams.first
+                self.teams[account.id] = teams
+                if let index = accounts.firstIndex(where: { $0.id == account.id }) {
+                    accounts[index] = account
+                } else {
+                    accounts.append(account)
+                }
+                selectedID = account.id
+                save()
             } catch {
                 if !Task.isCancelled { self.error = error.userMessage }
             }
@@ -73,42 +106,63 @@ final class AccountController {
         codeReply = nil
     }
 
-    func loadTeams() async {
-        guard let account else { return }
+    func loadTeams(of account: AppleAccount) async {
+        guard teams[account.id] == nil else { return }
         do {
-            teams = try await client.teams(account)
+            teams[account.id] = try await client.teams(account)
             error = nil
         } catch {
-            self.error = error.userMessage
+            if !Task.isCancelled { self.error = error.userMessage }
         }
     }
 
-    func select(_ team: AppleTeam) {
-        guard var account else { return }
-        account.team = team
-        save(account)
+    func select(_ id: AppleAccount.ID) {
+        selectedID = id
+        save()
     }
 
-    func signOut(resetDevice: Bool = false) async {
-        save(nil)
-        teams = []
+    func select(_ team: AppleTeam, for account: AppleAccount) {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        accounts[index].team = team
+        save()
+    }
+
+    func signOut(_ account: AppleAccount) {
+        accounts.removeAll { $0.id == account.id }
+        teams[account.id] = nil
+        if selectedID == account.id { selectedID = accounts.first?.id }
         error = nil
-        if resetDevice { await client.resetDevice() }
+        save()
     }
 
-    /// Apple sees another device with some sources; the sign-in ends then.
-    func use(_ source: AnisetteChoice) async {
+    /// Ends every sign-in: they all belong to the same device.
+    func forgetDevice() async {
+        signOutAll()
+        await client.resetDevice()
+    }
+
+    private func signOutAll() {
+        accounts = []
+        teams = [:]
+        selectedID = nil
+        error = nil
+        save()
+    }
+
+    /// Apple sees another device with some sources; the sign-ins end then.
+    func use(_ source: AnisetteChoice) {
         guard source != anisetteSource else { return }
         let keepsLogin = anisette.sharesLogin(anisetteSource, source)
         anisetteSource = source
         source.save()
         anisette.use(source)
-        if !keepsLogin, account != nil { await signOut() }
+        if !keepsLogin { signOutAll() }
     }
 
-    private func save(_ account: AppleAccount?) {
-        self.account = account
-        let data = account.flatMap { try? JSONEncoder().encode($0) }
+    private func save() {
+        let saved = Saved(accounts: accounts, selectedID: selectedID)
+        let data = accounts.isEmpty ? nil : try? JSONEncoder().encode(saved)
         keychain.write(Self.key, data.map { String(decoding: $0, as: UTF8.self) })
+        keychain.write(Self.oldKey, nil)
     }
 }
