@@ -283,6 +283,81 @@ for number in range(140):
         rng.shuffle(parts[n])
     model(f"Random{number}", *[e(n, *parts[n], parentEntity=parent.get(n), isAbstract="YES" if rng.random() < .1 else None) for n in names])
 
+# Long names: the archiver only shares equal strings when they are the same object, which short
+# (tagged) strings always are.
+LONG = "lastModificationTimestamp"
+model("LongAttribute", e("DocumentCollectionEntry", a(LONG, "Date"), a("aSecondVeryLongAttributeName", elementID="anOldAndVeryLongAttributeName")))
+model("LongRelations", e("DocumentCollectionEntry", r("belongsToTheCollection", "DocumentCollectionFolder", "containsTheseEntries")),
+      e("DocumentCollectionFolder", r("containsTheseEntries", "DocumentCollectionEntry", "belongsToTheCollection", True)))
+model("LongInherited", e("DocumentCollectionEntry", a(LONG, "Date")), e("SpecialDocumentCollectionEntry", a("aSecondVeryLongAttributeName"),
+      parentEntity="DocumentCollectionEntry"))
+model("LongIndexes", e("DocumentCollectionEntry", a(LONG, "Integer 16"), a("identifierOfTheDocument"),
+      index("byLastModificationTimestamp", (LONG, "Binary", "ascending", None), ("identifierOfTheDocument", "Binary", "descending", None),
+            partialIndexPredicate=LONG + " != nil"),
+      index("byLowercaseIdentifier", ("lowercase:(identifierOfTheDocument)", "Binary", "ascending", "String")),
+      unique(["identifierOfTheDocument"], [LONG, "identifierOfTheDocument"])))
+model("LongRequests", e("DocumentCollectionEntry", a(LONG, "Integer 16"), a("identifierOfTheDocument"),
+      tag("fetchedProperty", "newerDocumentsInTheCollection", '<fetchRequest name="fetchedPropertyFetchRequest" entity="DocumentCollectionEntry" '
+          f'predicateString="{LONG} &gt; $FETCH_SOURCE.{LONG}"/>', optional="YES")),
+      fr("RecentlyModifiedDocuments", "DocumentCollectionEntry", predicateString=LONG + " == 12"),
+      fr("DocumentsWithTheIdentifier", "DocumentCollectionEntry", predicateString="identifierOfTheDocument == $identifierOfTheDocument"),
+      config("LocalConfigurationName", "DocumentCollectionEntry"), config("CloudConfigurationName", "DocumentCollectionEntry"))
+model("LongInfo", e("DocumentCollectionEntry", a(LONG, defaultValueString="identifierOfTheDocument", body=info(identifierOfTheDocument="identifierOfTheDocument")),
+      a("identifierOfTheDocument", defaultValueString="identifierOfTheDocument", versionHashModifier="aVeryLongModifierString"),
+      a("transformedPropertyValue", "Transformable", valueTransformerName="NSSecureUnarchiveFromData", customClassName="DocumentCollectionEntry"),
+      a("anotherTransformedValue", "Transformable", valueTransformerName="NSSecureUnarchiveFromData", customClassName="DocumentCollectionEntry"),
+      info(identifierOfTheDocument="aVeryLongModifierString"), versionHashModifier="aVeryLongModifierString"))
+model("LongDerived", e("DocumentCollectionEntry", a("identifierOfTheDocument"), tag("attribute", "lowercaseIdentifierOfTheDocument", optional="YES",
+      attributeType="String", derived="YES", derivationExpression="lowercase:(identifierOfTheDocument)")))
+model("StringLimits", e("A", a("aVeryLongStringAttribute", minValueString="3", maxValueString="30", regularExpressionString="[a-z]+[0-9]+[A-Z]*", body=info(k="v"),
+                                elementID="old", versionHashModifier="m", defaultValueString="abc"),
+                        a("anotherLongStringAttribute", maxValueString="30", regularExpressionString="[a-z]+[0-9]+[A-Z]*")))
+model("AttributeEverything", e("A", a("d", "Date", minDateTimeInterval="600000000", maxDateTimeInterval="800000000", defaultDateTimeInterval="700000000",
+                                      body=info(k="v"), elementID="old", versionHashModifier="m", spotlightIndexingEnabled="YES", allowsCloudEncryption="YES"),
+                               a("n", "Decimal", minValueString="1.5", maxValueString="99.25", defaultValueString="2.75"),
+                               a("i", "Integer 32", minValueString="1", maxValueString="1", defaultValueString="1"),
+                               a("f", "Float", minValueString="0.1", maxValueString="2.5", defaultValueString="0.1"),
+                               a("g", "Double", minValueString="0.1", maxValueString="1e10", defaultValueString="-0")))
+model("IndexEverything", e("A", a("x"), a("y", "Double"), a("z", "Double"), info(k="v"),
+                           index("byX", ("x", "Binary", "ascending", None), partialIndexPredicate="y &gt; 1"),
+                           index("byLow", ("lowercase:(x)", "Binary", "ascending", "String"), ("y", "Binary", "descending", None)),
+                           index("byUp", ("uppercase:(x)", "Binary", "descending", "String"), ("lowercase:(x)", "Binary", "descending", "String"),
+                                 partialIndexPredicate="x != nil"), unique(["x"], ["y", "z"], ["z"]), versionHashModifier="m"),
+      e("B", a("s", "Float"), a("t", "Float"), index("geo", ("s", "RTree", "ascending", None), ("t", "RTree", "ascending", None)), parentEntity="A"))
+model("DerivedFunctions", e("A", a("s"), a("n", "Double"), r("bs", "B", "a", True),
+      *[tag("attribute", f"d{i}", optional="YES", attributeType=t, derived="YES", derivationExpression=x) for i, (t, x) in enumerate((
+          ("String", "uppercase:(s)"), ("String", "canonical:(s)"), ("Double", "bs.@sum.v"), ("Double", "bs.@max.v"), ("Integer 64", "bs.@count"), ("String", "s"),
+          ("Double", "bs.@avg.v"), ("Double", "bs.@min.v")))]), e("B", a("v", "Double"), r("a", "A", "bs")))
+
+# Predicates and expressions, one model each so that one momc refuses doesn't hide the others.
+for i, text in enumerate((
+        'x == 1 AND s == "a"', 'x == 1 && s == "a"', 'x == 1 AND s == "a" AND b == YES', 'x == 1 OR s == "a"', 'x == 1 OR s == "a" OR x == 2', 'NOT x == 1',
+        'x == 1 AND (s == "a" OR s == "b")', '(x == 1 AND s == "a") OR s == "b"', 'x == 1 OR s == "a" AND b == YES', '!(x == 1)', 'NOT (x == 1 AND x == 2)',
+        's CONTAINS "a"', 's CONTAINS[cd] "a"', 's CONTAINS[c] $TEXT', 's BEGINSWITH "a"', 's BEGINSWITH[cd] "a"', 's ENDSWITH "a"', 's ENDSWITH[c] "a"',
+        's LIKE "a*"', 's LIKE[c] "a*"', 's MATCHES "a+"', 's MATCHES[c] "a+"', 's ==[c] "a"', 's ==[cd] "a"', 's !=[c] "a"',
+        'x IN {1, 2, 3}', 's IN {"a", "b"}', 'x IN $LIST', 'x BETWEEN {1, 10}', 'NOT x IN {1, 2}', 'x == nil', 'x != nil', 'x == NULL', 'x == NIL',
+        'ANY cs.x == 1', 'ALL cs.x > 1', 'SOME cs.x == 1', 'NONE cs.x == 1', 'cs.@count > 0', 'cs.@count == 0', 'c.x == 1', 'c.c.x == 1', 'c == nil', 'c == $C',
+        'x > 1', 'x >= 1', 'x < 1', 'x <= 1', 'x != 1', 'x <> 1', 'x = 1', 'x => 1', 'x =< 1', '1 < x', 'x == 1.5', 'x == -1', 'x == -1.5', 'x == 10000000000', 'x == 0x10',
+        'b == YES', 'b == NO', 'b == TRUE', 'b == false', 'b == 1', "s == 'a'", 's == "it\\"s"', 's == ""', 'x == x', 'x + 1 == 2', 'x * 2 > 3 - 1', 'x / 2 == 1', 'x ** 2 == 4',
+        '-x == 1', '(x) == 1', 'SUBQUERY(cs, $c, $c.x == 1).@count > 0', 'TRUEPREDICATE', 'FALSEPREDICATE', 'self == $X', 'SELF.x == 1', 'x == $FETCH_SOURCE.x',
+        's == $FETCHED_PROPERTY.name', 'd > now()', 'd > CAST(1, "NSDate")', 'lowercase:(s) == "a"', 'sum:({1, 2}) == 3', 'length:(s) == 3', '$x == 1', 'x == $y AND s CONTAINS $z',
+        's==\"a\"', 'x==1', ' x == 1 ', 'x == 1 and s == "a"', 'not x == 1', '#x == 1', 's == "é"', 's.length > 3', 'cs.@max.x == 1', 'cs.x CONTAINS 1', 'ANY cs.x IN {1, 2}',
+        'x == 1 AND x == 2 OR x == 3 AND x == 4', 'x==1&&b==NO||s=="a"')):
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('\\"', "\\&quot;").replace('"', "&quot;")
+    model(f"Predicate{i}", e("A", a("x", "Integer 32"), a("s"), a("b", "Boolean"), a("d", "Date"), r("c", "A", "cs"), r("cs", "A", "c", True)),
+          fr("Q", predicateString=text))
+
+# Fetch request options, spelled as momc's own code spells them (see momc-strings.txt).
+for n, kw in {
+    "Subentities": {"includeSubentities": "NO"}, "Values": {"includePropertyValues": "NO"}, "Faults": {"returnObjectsAsFaults": "NO"},
+    "Faults2": {"returnsObjectsAsFaults": "NO"}, "Pending": {"includePendingChanges": "NO"}, "Pending2": {"includesPendingChanges": "NO"},
+    "Distinct": {"returnDistinctResults": "YES"}, "Distinct2": {"returnsDistinctResults": "YES"}, "Values2": {"includesPropertyValues": "NO"},
+    "Offset": {"fetchOffset": "3"}, "Refresh": {"shouldRefreshRefetchedObjects": "YES"}, "Type4": {"resultType": "4"}, "All": {
+        "includeSubentities": "NO", "includePropertyValues": "NO", "returnObjectsAsFaults": "NO", "returnDistinctResults": "YES", "resultType": "2",
+        "fetchLimit": "4", "fetchBatchSize": "5"},
+}.items():
+    model("Option" + n, e("A", a("x")), fr("Q", **kw))
+
 # The older one-version models.
 for folder in sorted(source.iterdir()):
     old = folder / "Model.xcdatamodeld"

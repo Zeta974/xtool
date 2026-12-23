@@ -34,7 +34,7 @@ cmp "$out/again/Model.momd/Model 2.omo" "$out/compiled/TwoVersions-Model/Model.m
 swiftc -O "$here/probe.swift" -o "$out/probe" -sdk "$sdk"
 "$out/probe" "${compiled[@]}" > "$out/hashes.txt"
 traced=()
-for c in "${compiled[@]}"; do [[ $c == */GRandom* ]] || traced+=("$c"); done
+for c in "${compiled[@]}"; do [[ $c == */GRandom* || $c == */GPredicate* ]] || traced+=("$c"); done
 lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "${traced[@]}" > "$out/trace.txt" 2>&1 || true
 grep -c '^HASH' "$out/trace.txt" || true
 # Which Core Data / momc functions read and write the optimized model (.omo)?
@@ -45,6 +45,16 @@ grep -c '^HASH' "$out/trace.txt" || true
   echo "$momc"
   otool -L "$momc" 2>&1 | head -40
 } > "$out/omo-disassembly.txt" 2>&1 || true
+# The names of the XML attributes momc reads.
+{
+  momc=$(xcrun -f momc)
+  for f in "$momc" $(otool -L "$momc" | awk '/@rpath|Xcode/ {print $1}'); do
+    for path in "$f" "$(xcode-select -p)/../SharedFrameworks/${f#@rpath/}" "$(xcode-select -p)/../Frameworks/${f#@rpath/}" \
+      "$(xcode-select -p)/../PlugIns/${f#@rpath/}"; do
+      [ -f "$path" ] && echo "== $path" && strings -a "$path" | grep -E '^[A-Za-z_:. %@-]{4,80}$'
+    done
+  done
+} > "$out/momc-strings.txt" 2>&1 || true
 # Core Data's own debug output for the optimized model layout (an override it reads at startup).
 {
   defaults write -g com.apple.CoreData.OptimizedModelLayoutDebug -int 9
