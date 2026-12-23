@@ -124,7 +124,7 @@ extension DeviceClient {
             found.name = try lockdown.deviceName()
             if location.isDirect {
                 // iOS could still refuse the services themselves, which are at other ports.
-                _ = try AFCClient(device: device, service: .init(client: lockdown))
+                _ = try AFCClient(device: device, service: .init(client: lockdown, type: AFCClient.self))
             }
         } catch {
             found.problem = error.userMessage
