@@ -1,5 +1,9 @@
 #if canImport(DeviceLink)
 import DeviceLink
+#endif
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 
 /// A ``DeviceTunnel`` through iOS/DeviceLink.
@@ -31,7 +35,7 @@ actor RemoteDeviceTunnel: DeviceTunnel {
     }
 
     nonisolated let address: String
-    private let port: Int
+    nonisolated let port: Int
     private let pairing: Data
     private var handle: Handle?
     private var opening: Task<Handle, any Swift.Error>?
@@ -82,7 +86,8 @@ actor RemoteDeviceTunnel: DeviceTunnel {
     }
 
     private static func open(address: String, port: Int, pairing: Data, timeout: Int) async throws -> Handle {
-        try await DeviceLinkCall.run {
+        try DeviceLinkCall.prepare()
+        return try await DeviceLinkCall.run {
             var info: UnsafeMutablePointer<CChar>?
             var refused = false
             var error: UnsafeMutablePointer<CChar>?
@@ -129,10 +134,16 @@ enum DeviceLinkCall {
         }
     }
 
+    /// Call before anything in the library. Throws if this copy of xtool came without it.
+    static func prepare() throws {
+        #if !canImport(DeviceLink)
+        _ = try DeviceLinkLibrary.shared()
+        #endif
+    }
+
     static func take(_ string: UnsafeMutablePointer<CChar>?) -> String? {
         guard let string else { return nil }
         defer { xdl_free(string) }
         return String(cString: string)
     }
 }
-#endif

@@ -1,4 +1,16 @@
+#if canImport(Darwin)
+import Darwin
+import dnssd
+#elseif canImport(Android)
+import Android
+#elseif canImport(Glibc)
+import Glibc
+#endif
+#if canImport(DeviceLink)
+import DeviceLink
+#endif
 import Foundation
+import NIOCore
 
 /// How pairing from a device's settings is going.
 public enum PairingEvent: Sendable, Hashable {
@@ -11,14 +23,12 @@ public enum PairingEvent: Sendable, Hashable {
     case paired(WiFiDeviceServer.PairedDevice)
 }
 
-#if canImport(DeviceLink)
-import Darwin
-import DeviceLink
-import dnssd
-import NIOCore
+
+// `PairingHost.listen` hides the system's.
+private func systemListen(_ socket: CInt, _ backlog: CInt) -> CInt { listen(socket, backlog) }
 
 /// Shows up as a computer in the Developer Mode settings of the iPhones on this Wi-Fi,
-/// including this one, and pairs with the one that picks it.
+/// including the one this runs on, and pairs with the one that picks it.
 final class PairingHost: @unchecked Sendable {
     enum Error: LocalizedError {
         case localNetworkDenied
@@ -83,7 +93,7 @@ final class PairingHost: @unchecked Sendable {
     private func cancel() {
         lock.withLock {
             isCancelled = true
-            if let peerSocket { shutdown(peerSocket, SHUT_RDWR) }
+            if let peerSocket { shutdown(peerSocket, CInt(SHUT_RDWR)) }
         }
     }
 
@@ -92,6 +102,7 @@ final class PairingHost: @unchecked Sendable {
     // MARK: - Waiting for a device
 
     private func run() throws {
+        try DeviceLinkCall.prepare()
         var rawInfo: UnsafeMutablePointer<CChar>?
         var rawError: UnsafeMutablePointer<CChar>?
         let host = xdl_host_create(name, &rawInfo, &rawError)
@@ -174,28 +185,44 @@ final class PairingHost: @unchecked Sendable {
 
     // MARK: - Sockets
 
-    /// A socket for connections over IPv4 and IPv6, at a port of the system's choice.
+    /// A socket for connections at a port of the system's choice: over IPv4 and IPv6 with the
+    /// system's Bonjour, else just the IPv4 that ``BonjourAdvertisement`` tells devices about.
     private static func listen() throws -> (socket: CInt, port: UInt16) {
         func check(_ result: CInt) throws {
             if result < 0 { throw Error.system(String(cString: strerror(errno))) }
         }
+        #if canImport(Darwin)
         let listener = socket(AF_INET6, SOCK_STREAM, 0)
+        #elseif canImport(Android)
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        #else
+        let listener = socket(AF_INET, CInt(SOCK_STREAM.rawValue), 0)
+        #endif
         try check(listener)
         do {
+            #if canImport(Darwin)
             var off: CInt = 0
             try check(setsockopt(listener, IPPROTO_IPV6, IPV6_V6ONLY, &off, socklen_t(MemoryLayout<CInt>.size)))
             var address = sockaddr_in6()
             address.sin6_family = sa_family_t(AF_INET6)
-            var length = socklen_t(MemoryLayout<sockaddr_in6>.size)
-            address.sin6_len = UInt8(length)
+            address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            #else
+            var address = sockaddr_in()
+            address.sin_family = sa_family_t(AF_INET)
+            #endif
+            var length = socklen_t(MemoryLayout.size(ofValue: address))
             try withUnsafeMutablePointer(to: &address) { pointer in
                 try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
                     try check(bind(listener, address, length))
                     try check(getsockname(listener, address, &length))
                 }
             }
-            try check(Darwin.listen(listener, 4))
+            try check(systemListen(listener, 4))
+            #if canImport(Darwin)
             return (listener, UInt16(bigEndian: address.sin6_port))
+            #else
+            return (listener, UInt16(bigEndian: address.sin_port))
+            #endif
         } catch {
             close(listener)
             throw error
@@ -225,6 +252,7 @@ final class PairingHost: @unchecked Sendable {
     }
 }
 
+#if canImport(Darwin)
 /// A Bonjour service, for as long as this exists.
 private final class Advertisement: @unchecked Sendable {
     private var service: DNSServiceRef?
@@ -273,4 +301,6 @@ private final class Advertisement: @unchecked Sendable {
         code == Int32(kDNSServiceErr_PolicyDenied) ? .localNetworkDenied : .advertising(code)
     }
 }
+#else
+private typealias Advertisement = BonjourAdvertisement
 #endif

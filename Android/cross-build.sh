@@ -115,6 +115,16 @@ if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
         && cp "$out_dir/prebuilt-idevice/libidevice_ffi.so" "$out_dir/xtool-android-aarch64/lib/" \
         || echo "warning: building libidevice_ffi failed; iOS 17+ launch left out" >&2
 fi
+# Cable-free pairing (iOS 27) and the devices paired that way (see build-devicelink.sh); optional
+if [[ -n "${ANDROID_NDK_HOME:-}" ]]; then
+    "$here/prebuilt.sh" devicelink-android "$out_dir/prebuilt-devicelink" \
+        --input Android/build-devicelink.sh --input iOS/DeviceLink/Cargo.toml --input iOS/DeviceLink/Cargo.lock \
+        --input iOS/DeviceLink/rust-toolchain.toml --input iOS/DeviceLink/src --salt "api $api" \
+        -- "$here/build-devicelink.sh" "$out_dir/prebuilt-devicelink" \
+        && mkdir -p "$out_dir/xtool-android-aarch64/lib" \
+        && cp "$out_dir/prebuilt-devicelink/libdevicelink.so" "$out_dir/xtool-android-aarch64/lib/" \
+        || echo "warning: building libdevicelink failed; pairing without a cable left out" >&2
+fi
 cp "$here/install-in-termux.sh" "$here/adopt-sdk.sh" "$here/xtool-update" "$here/xtool-usb" "$here/xtool-link" "$here/xtool-coredevice-test" "$out_dir/xtool-android-aarch64/"
 printf "xtool %s (commit %s, built %s)\n" "${XTOOL_VERSION:-dev}" "$(git -C "$xtool_dir" rev-parse --short HEAD 2>/dev/null)" "$(date -u +%FT%TZ)" > "$out_dir/xtool-android-aarch64/BUILD_INFO"
 # The SwiftBuild helper: CI adds it in a later job (android.yml); local builds build it here.

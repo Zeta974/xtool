@@ -22,10 +22,10 @@ enum WiFiAutoConnect {
            await WiFiServeCommand.isReachable(socket) {
             return
         }
-        guard !WiFiPairings.all().isEmpty else {
+        guard !WiFiPairings.all().isEmpty || !RemotePairings.all().isEmpty else {
             d.out.print("""
             No device connection: run `xtool-usb` for USB, or pair once with `xtool wifi pair` \
-            (or `xtool wifi import <pairing file>`) for Wi-Fi.
+            (`xtool wifi pair --wireless` needs no cable, on iOS 27 or later) for Wi-Fi.
             """, stream: .stderr)
             return
         }
@@ -38,7 +38,8 @@ enum WiFiAutoConnect {
             let server = try await mux.bind(to: SocketAddress(unixDomainSocketPath: path))
             Task { try? await mux.serve(server) }
             for device in devices {
-                d.out.print("Connecting over Wi-Fi to \(device.udid) at \(device.address?.ipAddress ?? "?")")
+                let place = device.address?.ipAddress.map { " at \($0)" } ?? ""
+                d.out.print("Connecting over Wi-Fi to \(device.udid)\(place)")
             }
         } catch {
             // Lost a race with a server started at the same moment (e.g. `xtool wifi serve &`)?

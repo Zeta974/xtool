@@ -32,6 +32,8 @@ done
 [[ -f "$here/bin/xtool-adi" ]] && install -m 755 "$here/bin/xtool-adi" "$PREFIX/bin/xtool-adi"
 # CoreDevice library for iOS 17+ launch and developer disk image mounting (loaded at runtime)
 [[ -f "$here/lib/libidevice_ffi.so" ]] && install -m 644 "$here/lib/libidevice_ffi.so" "$PREFIX/lib/libidevice_ffi.so"
+# Pairing with iPhones without a cable (`xtool wifi pair --wireless`, loaded at runtime)
+[[ -f "$here/lib/libdevicelink.so" ]] && install -m 644 "$here/lib/libdevicelink.so" "$PREFIX/lib/libdevicelink.so"
 [[ -f "$here/BUILD_INFO" ]] && cat "$here/BUILD_INFO"
 echo "Installed: $(command -v xtool)"
 xtool --version || true

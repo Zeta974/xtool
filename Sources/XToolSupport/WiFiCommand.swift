@@ -13,8 +13,9 @@ struct WiFiCommand: AsyncParsableCommand {
         abstract: "Talk to devices over Wi-Fi with a pairing file",
         discussion: """
         Useful where usbmuxd can't see devices on the network, e.g. on Android (Termux) or \
-        in containers. Pair once over USB with `xtool wifi pair` (or bring a pairing file \
-        made elsewhere with `xtool wifi import`). xtool remembers it and finds the device \
+        in containers. Pair once over USB with `xtool wifi pair`, without a cable with \
+        `xtool wifi pair --wireless` (iOS 27 or later), or bring a pairing file made \
+        elsewhere with `xtool wifi import`. xtool remembers it and finds the device \
         on the network over Bonjour, like Xcode. On Android, `xtool dev` and `xtool install` \
         then connect over Wi-Fi by themselves; elsewhere run `xtool wifi serve`.
         """,
@@ -30,9 +31,14 @@ struct WiFiCommand: AsyncParsableCommand {
 struct WiFiPairCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "pair",
-        abstract: "Create a Wi-Fi pairing file for a device connected over USB",
+        abstract: "Create a Wi-Fi pairing file for a device, over USB or without a cable",
         discussion: """
-        Turns on Wi-Fi connections on the device ("Show this iPhone when on Wi-Fi") and \
+        With --wireless, xtool shows up in the Developer Mode settings of iPhones and iPads \
+        with iOS 27 or later on the same Wi-Fi. Pick it there, and type the code xtool shows. \
+        This needs no cable, and Developer Mode has to be on.
+
+        Without it, the device has to be connected over USB. xtool then \
+        turns on Wi-Fi connections on the device ("Show this iPhone when on Wi-Fi") and \
         registers a new host identity with it. The resulting file lets another machine \
         connect to the device over Wi-Fi with `xtool wifi serve`, netmuxd, or SideStore. \
         Keep it private: it grants the same access as a trusted computer.
@@ -46,7 +52,28 @@ struct WiFiPairCommand: AsyncParsableCommand {
         help: "Also write the pairing file here, e.g. to copy it to another machine."
     ) var output: String?
 
+    @Flag(help: "Pair without a cable, from the device's Developer Mode settings (iOS 27 or later).")
+    var wireless = false
+
+    @Option(help: "With --wireless: what this computer is called on the device.")
+    var name = WiFiPairCommand.defaultName
+
+    static var defaultName: String {
+        #if os(Android)
+        "xtool on Android"
+        #else
+        "xtool on \(ProcessInfo.processInfo.hostName)"
+        #endif
+    }
+
+    func validate() throws {
+        if wireless, connection.udid != nil {
+            throw ValidationError("--udid can't be used with --wireless: you pick this computer on the device.")
+        }
+    }
+
     func run() async throws {
+        if wireless { return try await pairWirelessly() }
         let client = try await connection.client(searchMode: .usb)
         let udid = client.udid
         d.out.print("Creating a Wi-Fi pairing file for \(client.deviceName) (udid: \(udid))")
@@ -66,11 +93,7 @@ struct WiFiPairCommand: AsyncParsableCommand {
         let mac = try? lockdown.value(ofType: String.self, forDomain: nil, key: "WiFiAddress")
 
         let entry = try WiFiPairings.save(record.fileData, udid: udid, macAddress: mac)
-        if let output {
-            let url = URL(fileURLWithPath: output)
-            try FileManager.default.copyItem(at: entry.url, to: url)
-            d.out.print("Wrote \(url.path)")
-        }
+        try copyPairingFile(at: entry.url)
 
         d.out.print("""
         Saved the pairing in \(entry.url.path).
@@ -79,6 +102,41 @@ struct WiFiPairCommand: AsyncParsableCommand {
         when both are on the same Wi-Fi (see `xtool wifi devices`).
         On another machine: copy the pairing file there and run `xtool wifi import <file>`.
         """)
+    }
+
+    private func copyPairingFile(at source: URL) throws {
+        guard let output else { return }
+        let url = URL(fileURLWithPath: output)
+        try FileManager.default.copyItem(at: source, to: url)
+        d.out.print("Wrote \(url.path)")
+    }
+
+    private func pairWirelessly() async throws {
+        for try await event in WiFiDeviceServer.shared.pair(as: name) {
+            switch event {
+            case .waiting(let name):
+                d.out.print("""
+                On the iPhone, on the same Wi-Fi: open Settings > Privacy & Security > Developer Mode \
+                and pick "\(name)". Needs iOS 27 or later, with Developer Mode on.
+                Waiting for the iPhone... (Ctrl-C to stop)
+                """)
+            case .code(let code):
+                d.out.print("""
+
+                Code: \(code)
+                Type it on the iPhone. If the iPhone asks for its own passcode first, enter that before.
+                """)
+            case .failed(let reason):
+                d.out.print("\(reason) Pick this computer on the iPhone again to retry.")
+            case .paired(let device):
+                d.out.print("\nPaired with \(device.name ?? "the device") (udid: \(device.udid)).")
+                if let entry = RemotePairings.all().first(where: { $0.udid == device.udid }) {
+                    d.out.print("Saved the pairing in \(entry.url.path).")
+                    try copyPairingFile(at: entry.url)
+                }
+                d.out.print("xtool finds the device when both are on the same Wi-Fi (see `xtool wifi devices`).")
+            }
+        }
     }
 
     private static func retryingUntilTrusted<T>(_ block: () throws -> T) async throws -> T {
@@ -151,15 +209,17 @@ struct WiFiServeCommand: AsyncParsableCommand {
         let server = try await mux.bind(to: endpoint)
 
         for device in devices {
-            d.out.print("Serving \(device.udid) at \(device.address?.ipAddress ?? "?") on \(Self.describe(endpoint))")
+            let place = device.address?.ipAddress ?? "the other end of a tunnel"
+            d.out.print("Serving \(device.udid) at \(place) on \(Self.describe(endpoint))")
         }
         if Self.defaultSocketPath == nil || listen != nil {
             d.out.print("In other shells: export USBMUXD_SOCKET_ADDRESS=\(Self.environmentValue(for: endpoint))")
         }
         for device in devices {
-            if let address = device.address, await Self.isReachable(address) { continue }
+            // A device without an address is behind a tunnel, which is open by now.
+            guard let address = device.address, await !Self.isReachable(address) else { continue }
             d.out.print("""
-            Warning: can't reach lockdown on \(device.address?.ipAddress ?? "?"):\(SockaddrLayout.lockdownPort) yet. \
+            Warning: can't reach lockdown on \(address.ipAddress ?? "?"):\(SockaddrLayout.lockdownPort) yet. \
             Make sure the device is unlocked and on the same Wi-Fi network. Serving anyway.
             """)
         }
@@ -197,13 +257,21 @@ struct WiFiServeCommand: AsyncParsableCommand {
         let port = Int(SockaddrLayout.lockdownPort)
         var entries = WiFiPairings.all()
         if let udid { entries = entries.filter { $0.udid == udid } }
+        let tunnels = await devicesPairedWirelessly(address: address, udid: udid)
+        let reached = Set(tunnels.map(\.udid))
+        entries.removeAll { reached.contains($0.udid) }
         guard !entries.isEmpty else {
+            if !tunnels.isEmpty { return tunnels }
+            guard RemotePairings.all().allSatisfy({ udid != nil && $0.udid != udid }) else {
+                throw ValidationError("No paired device found on the network.\n" + notFoundHint)
+            }
             throw ValidationError("""
-            No paired devices. Pair one over USB with `xtool wifi pair`, or import a pairing \
-            file with `xtool wifi import`.
+            No paired devices. Pair one over USB with `xtool wifi pair`, without a cable with \
+            `xtool wifi pair --wireless` (iOS 27 or later), or import a pairing file with \
+            `xtool wifi import`.
             """)
         }
-        if let address, entries.count == 1 {
+        if let address, entries.count == 1, tunnels.isEmpty {
             WiFiPairings.remember(address: address, for: entries[0])
             return [try NetworkMuxDevice(
                 id: 1, address: try SocketAddress.makeAddressResolvingHost(address, port: port),
@@ -211,20 +279,44 @@ struct WiFiServeCommand: AsyncParsableCommand {
             )]
         }
         d.out.print("Looking for paired devices on the network...")
-        var devices: [NetworkMuxDevice] = []
-        for (index, located) in await WiFiPairings.locate(entries).enumerated() {
+        var devices = tunnels
+        for located in await WiFiPairings.locate(entries) {
             guard let host = located.address else {
                 d.out.print("Not found on the network: \(located.entry.udid)")
                 continue
             }
             d.out.print("Found \(located.entry.udid) at \(host) via \(located.method ?? "?")")
             devices.append(try NetworkMuxDevice(
-                id: index + 1, address: try SocketAddress.makeAddressResolvingHost(host, port: port),
+                id: devices.count + 1, address: try SocketAddress.makeAddressResolvingHost(host, port: port),
                 pairRecord: Data(contentsOf: located.entry.url), pairRecordURL: located.entry.url
             ))
         }
         guard !devices.isEmpty else {
             throw ValidationError("No paired device found on the network.\n" + notFoundHint)
+        }
+        return devices
+    }
+
+    /// The devices paired with `xtool wifi pair --wireless`. Those that were also paired over USB
+    /// can still be found the other way when they aren't found here.
+    private static func devicesPairedWirelessly(address: String?, udid: String?) async -> [NetworkMuxDevice] {
+        var entries = RemotePairings.all()
+        if let udid { entries = entries.filter { $0.udid == udid } }
+        guard !entries.isEmpty else { return [] }
+        if let address, entries.count == 1 {
+            RemotePairings.remember(address: address, for: entries[0])
+            entries = RemotePairings.all().filter { $0.udid == entries[0].udid }
+        }
+        d.out.print("Looking for devices paired without a cable...")
+        var devices: [NetworkMuxDevice] = []
+        for located in await RemotePairings.locate(entries) {
+            let location = located.location
+            if let device = located.device {
+                d.out.print("Found \(location.udid) at \(location.address) via \(location.method)")
+                devices.append(device)
+            } else {
+                d.out.print("\(location.udid): \(location.problem ?? "can't be used")")
+            }
         }
         return devices
     }
@@ -333,17 +425,28 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
 
     func run() async throws {
         let entries = WiFiPairings.all()
-        guard !entries.isEmpty else {
-            d.out.print("No paired devices. Pair one over USB with `xtool wifi pair`.")
+        let remote = RemotePairings.all()
+        guard !entries.isEmpty || !remote.isEmpty else {
+            d.out.print("""
+            No paired devices. Pair one over USB with `xtool wifi pair`, or without a cable with \
+            `xtool wifi pair --wireless` (iOS 27 or later).
+            """)
             return
         }
         d.out.print("Looking for paired devices on the network...")
+        async let locatedByTunnel = RemotePairings.locate(remote)
         let located = await WiFiPairings.locate(entries)
+        let locations = await locatedByTunnel.map(\.location)
+        for entry in remote {
+            let location = locations.first { $0.udid == entry.udid }
+            let place = location.map { "\($0.address) (\($0.method))\($0.problem.map { ": \($0)" } ?? "")" } ?? "not found"
+            d.out.print("\(entry.udid)  \(place), paired without a cable")
+        }
         for located in located {
             let place = located.address.map { "\($0) (\(located.method ?? "?"))" } ?? "not found"
             d.out.print("\(located.entry.udid)  \(place)")
         }
-        if located.contains(where: { $0.address == nil }) {
+        if located.contains(where: { $0.address == nil }) || locations.count < remote.count {
             d.out.print(WiFiServeCommand.notFoundHint)
         }
     }
@@ -361,8 +464,13 @@ struct WiFiImportCommand: AsyncParsableCommand {
     var macAddress: String?
 
     func run() async throws {
+        let data = try Data(contentsOf: URL(fileURLWithPath: pairingFile))
+        if let entry = try RemotePairings.importFile(data, udid: udid) {
+            d.out.print("Saved \(entry.udid) in \(entry.url.path)")
+            return
+        }
         let entry = try WiFiPairings.save(
-            Data(contentsOf: URL(fileURLWithPath: pairingFile)), udid: udid, macAddress: macAddress
+            data, udid: udid, macAddress: macAddress
         )
         d.out.print("Saved \(entry.udid) in \(entry.url.path)")
         if entry.macAddress == nil {

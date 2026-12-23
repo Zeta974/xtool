@@ -116,12 +116,16 @@ enum CoreDeviceSupport {
     /// A session for the device. Wi-Fi devices with a remembered pairing and address talk to
     /// lockdown over TCP directly; `XTL_COREDEVICE_VIA_USBMUXD=1` forces usbmuxd.
     static func session(for client: ClientDevice) async throws -> CoreDeviceSession {
-        var direct: (address: String, pairingFile: URL)?
-        if client.connectionType == .network,
+        var direct: CoreDeviceSession.Direct?
+        if let record = try? USBMux.pairRecord(forUDID: client.udid), TunnelLockdown.isPairRecord(record),
+           let entry = RemotePairings.all().first(where: { $0.udid == client.udid }),
+           let address = entry.lastAddress {
+            direct = .remotePairing(address: address, port: entry.lastPort, pairingFile: entry.url)
+        } else if client.connectionType == .network,
            ProcessInfo.processInfo.environment["XTL_COREDEVICE_VIA_USBMUXD"] != "1",
            let entry = WiFiPairings.all().first(where: { $0.udid.caseInsensitiveCompare(client.udid) == .orderedSame }),
            let address = entry.lastAddress?.trimmingCharacters(in: .whitespacesAndNewlines), !address.isEmpty {
-            direct = (address, entry.url)
+            direct = .lockdown(address: address, pairingFile: entry.url)
         }
         let session = try CoreDeviceSession(
             udid: client.udid, usbmuxdSocket: CoreDeviceSession.defaultUsbmuxdSocket, direct: direct
