@@ -96,6 +96,72 @@ struct SwiftPMBuildDescriberTests {
         }
     }
 
+    /// Catalogs of the app's own target and of xtool.yml go into the app; a dependency's don't.
+    @Test(arguments: [false, true])
+    func compilesCatalogsIntoTheApp(hasIconFile: Bool) async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = [
+            "Package.swift": """
+            // swift-tools-version:6.0
+            import PackageDescription
+            let package = Package(
+                name: "Sample", platforms: [.iOS(.v17)],
+                products: [.library(name: "Sample", targets: ["Sample"])],
+                targets: [
+                    .target(name: "Sample", dependencies: ["Helper"], resources: [.process("Media.xcassets")]),
+                    .target(name: "Helper", resources: [.process("Helper.xcassets")]),
+                ]
+            )
+            """,
+            "Sources/Sample/Sample.swift": "public struct Sample {}",
+            "Sources/Sample/Media.xcassets/Brand.appiconset/Contents.json": "{}",
+            "Sources/Sample/Media.xcassets/Night.appiconset/Contents.json": "{}",
+            "Sources/Helper/Helper.swift": "public struct Helper {}",
+            "Sources/Helper/Helper.xcassets/AppIcon.appiconset/Contents.json": "{}",
+            "Colors.xcassets/AccentColor.colorset/Contents.json": "{}",
+            "Notes.txt": "",
+            "Icon.png": "",
+        ]
+        for (path, contents) in files {
+            let url = root.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(contents.utf8).write(to: url)
+        }
+        let schema = try PackSchema(validating: .init(
+            version: .v1, orgID: "com.example", iconPath: hasIconFile ? "Icon.png" : nil,
+            resources: ["Colors.xcassets", "Notes.txt"],
+            appIcons: .init(primary: "Brand", alternates: ["Night"])
+        ))
+        let description = try await withDependencies {
+            $0.out = .liveValue
+        } operation: {
+            try await describer(schema: schema, root: root).describe()
+        }
+        let project = try #require(description.workspace.projects.first { $0.id != "AGGREGATE" })
+        let app = try #require(project.targets.first { $0.id == "xtool:main-app" })
+        func names(_ files: [XPIF.BuildFile]) -> [String] {
+            files.compactMap { file in
+                project.mainGroup.subitems.compactMap { item -> String? in
+                    guard case .file(let reference) = item, file.ref == .reference(id: reference.common.id) else { return nil }
+                    return "\(URL(filePath: reference.common.path).lastPathComponent) \(reference.fileType)"
+                }.first
+            }
+        }
+        var compiled: [String] = []
+        var copied: [String] = []
+        for phase in app.common.buildPhases {
+            if case .copyBundleResources(let resources) = phase { compiled += names(resources.files) }
+            if case .copyFiles(let resources) = phase { copied += names(resources.files) }
+        }
+        expectNoDifference(compiled, ["Colors.xcassets folder.assetcatalog", "Media.xcassets folder.assetcatalog"])
+        expectNoDifference(copied.map { $0.split(separator: " ")[0] }, hasIconFile ? ["Notes.txt", "Icon.png"] : ["Notes.txt"])
+        let settings = try #require(app.common.buildConfigs.first).settings
+        #expect(settings[single: "ASSETCATALOG_COMPILER_APPICON_NAME"] == (hasIconFile ? nil : "Brand"))
+        #expect(settings[multiple: "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES"] == (hasIconFile ? nil : ["Night"]))
+        #expect(settings[single: "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME"] == "AccentColor")
+    }
+
     @Test(arguments: [nil, "App"] as [String?])
     func selectsPrimaryProductAndPreservesDynamicVariant(expected: String?) async throws {
         let root = try temporaryDirectory()
