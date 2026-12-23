@@ -16,8 +16,8 @@ concurrency:
 
 jobs:
   build-engine:
-    runs-on: macos-26
-    timeout-minutes: 90
+    runs-on: macos-26-intel
+    timeout-minutes: 180
     permissions:
       contents: write
     defaults:
@@ -40,23 +40,6 @@ jobs:
           name: XToolBuild
           path: iOS/BuildEngine/out/XToolBuild.xcframework.zip
 
-      # The compilers come from their newest release: see iOS/CompilerEngine.
-      - name: Build an app with it in the simulator
-        env:
-          GH_TOKEN: ${{ github.token }}
-          # The newest SDK that these compilers can read
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-        run: |
-          source ../CompilerEngine/versions.env
-          if ! gh release download "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/compilers"; then
-            echo "::warning::Not tested: compiler engine $version isn't published yet."
-            exit 0
-          fi
-          cd "$RUNNER_TEMP/compilers"
-          for archive in *.zip; do unzip -q "$archive"; done
-          set -o pipefail
-          "$GITHUB_WORKSPACE/iOS/BuildEngine/test/run.sh" . 2>&1 | tee -a "$RUNNER_TEMP/build.log"
-
       - name: Show errors
         if: failure()
         run: |
@@ -78,3 +61,36 @@ jobs:
           gh release create "$tag" out/XToolBuild.xcframework.zip --prerelease \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Build engine $version" \
             --notes "SwiftBuild as a library for the xtool iPhone app. Checksum: \`$checksum\`"
+
+  # Not on an Intel Mac: the simulator has to run the iPhone's code.
+  test:
+    needs: build-engine
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: iOS/BuildEngine
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: XToolBuild
+          path: iOS/BuildEngine/out
+
+      # The compilers come from their newest release: see iOS/CompilerEngine.
+      - name: Build an app with it in the simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The newest SDK that these compilers can read
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          (cd out && unzip -q XToolBuild.xcframework.zip)
+          source ../CompilerEngine/versions.env
+          if ! gh release download "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/compilers"; then
+            echo "::warning::Not tested: compiler engine $version isn't published yet."
+            exit 0
+          fi
+          cd "$RUNNER_TEMP/compilers"
+          for archive in *.zip; do unzip -q "$archive"; done
+          "$GITHUB_WORKSPACE/iOS/BuildEngine/test/run.sh" .

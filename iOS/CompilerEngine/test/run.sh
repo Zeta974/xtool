@@ -11,7 +11,7 @@ work=$(mktemp -d)
 
 for library in XToolCompiler XToolMacros; do
     vtool -arch arm64 -set-build-version iossim 26.0 26.0 -replace \
-        -output "$work/$library" "$out/$library.framework/$library"
+        -output "$work/$library" "$out/$library.xcframework/ios-arm64/$library.framework/$library"
     codesign -f -s - "$work/$library"
 done
 modules=ObservationMacros,SwiftMacros,FoundationMacros,FoundationModelsMacros,PreviewsMacros,SwiftDataMacros,SwiftUIMacros
@@ -63,4 +63,4 @@ echo "Took $((SECONDS - started)) seconds"
 
 xcrun vtool -show-build "$work/Hello"
 xcrun nm "$work/Hello" | grep ' _number$'
-xcrun nm -gU "$out/XToolCompiler.framework/XToolCompiler" | grep -c " _swiftscan_"
+xcrun nm -gU "$out/XToolCompiler.xcframework/ios-arm64/XToolCompiler.framework/XToolCompiler" | grep -c " _swiftscan_"

@@ -2,6 +2,8 @@ name: Compiler engine
 
 # Builds iOS/CompilerEngine (Swift, Clang and LLD as a library for the iPhone app), and publishes
 # new versions. One job may take 6 hours at most, so the first one hands what it compiled to the next.
+# Both use Intel Macs, which GitHub has more of. Only the test needs the other kind: the simulator
+# has to run the iPhone's code.
 on:
   push:
     branches-ignore:
@@ -30,7 +32,7 @@ defaults:
 
 jobs:
   compile:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +82,7 @@ jobs:
 
   library:
     needs: compile
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 350
     permissions:
       contents: write
@@ -105,11 +107,6 @@ jobs:
           name: XToolCompiler
           path: iOS/CompilerEngine/out/*.zip
 
-      - name: Compile an app with it in the simulator
-        run: |
-          set -o pipefail
-          ./test/run.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"
-
       - name: Show errors
         if: failure()
         run: |
@@ -133,3 +130,20 @@ jobs:
             --notes "Swift $swift, Clang, LLD and Xcode's macros as libraries for the xtool iPhone app.
 
           $checksums"
+
+  test:
+    needs: library
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: XToolCompiler
+          path: iOS/CompilerEngine/out
+
+      - name: Compile an app with it in the simulator
+        run: |
+          (cd out && for archive in *.zip; do unzip -q "$archive"; done)
+          ./test/run.sh
