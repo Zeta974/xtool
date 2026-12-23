@@ -54,7 +54,7 @@ extension PackOperation {
         if let xtool = Self.xtoolExecutable() {
             environment["XTL_XTOOL_PATH"] = xtool.path
         }
-        try await StepTimer.measure("Build with SwiftBuild") {
+        _ = try await StepTimer.measure("Build with SwiftBuild") {
             try await Subprocess.run(
                 .path(FilePath(helper.path)),
                 arguments: Arguments(arguments),
