@@ -97,7 +97,7 @@ extension InterfaceValues {
     func segments(_ node: InterfaceNode, _ reader: ElementReader, size: CGSize) throws -> [Object] {
         let elements = reader.child("segments")?.children ?? []
         let segments = try elements.enumerated().map { index, element in
-            try segment(element, position: index == 0 ? 0 : index == 1 ? 3 : 1)
+            try segment(element, position: index == 0 ? 0 : index == 1 ? 3 : 1, key: "\(node.id).segmentTitles[\(index)]")
         }
         node.companions = segments
         let frame = CGRect(origin: .zero, size: size)
@@ -108,7 +108,7 @@ extension InterfaceValues {
         ]
     }
 
-    private func segment(_ element: Element, position: Int64) throws -> Object {
+    private func segment(_ element: Element, position: Int64, key: String) throws -> Object {
         let reader = ElementReader(element)
         var values: Values = [
             ("UIBounds", NibObjectFactory.geometry(0, 0, 0, 32)), ("UICenter", NibObjectFactory.geometry(0, 16)),
@@ -121,7 +121,7 @@ extension InterfaceValues {
         ]
         let title = reader.string("title") ?? ""
         let image = try image(reader, "image")
-        values.append(("UISegmentInfo", image ?? factory.string(title)))
+        values.append(("UISegmentInfo", image ?? factory.text(title, key: key)))
         if let width = try reader.number("width"), width != 0 { values.append(("UISegmentWidth", .float(Float(width)))) }
         if let offset = try reader.geometry("size", key: "contentOffset", ["width", "height"]) {
             values.append(("UISegmentContentOffset", NibObjectFactory.geometry(offset)))

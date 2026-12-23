@@ -11,13 +11,19 @@ struct InterfaceDocument {
     let resources: Resources
     /// The app's module (`ibtool --module`), for custom classes that belong to the target.
     let module: String?
+    /// Whether this is the document in `Base.lproj`, whose texts the `.strings` of other languages translate.
+    let isBase: Bool
 
     init(contentsOf url: URL, module: String? = nil) throws {
-        try self.init(element: XMLTree.parse(Data(contentsOf: url)), module: module)
+        try self.init(
+            element: XMLTree.parse(Data(contentsOf: url)), module: module,
+            isBase: url.deletingLastPathComponent().lastPathComponent == "Base.lproj"
+        )
     }
 
-    init(element: Element, module: String? = nil) throws {
+    init(element: Element, module: String? = nil, isBase: Bool = false) throws {
         self.element = element
+        self.isBase = isBase
         self.module = module
         switch element.attributes["type"] {
         case "com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" where element.name == "document": kind = .storyboard
@@ -148,6 +154,11 @@ final class ElementReader {
     func string(_ name: String) -> String? {
         remaining.remove(name)
         return element.attributes[name]
+    }
+
+    /// A text: an attribute or, if it has line breaks, a `<string>` element.
+    func text(_ name: String) -> String? {
+        string(name) ?? child("string", key: name)?.text
     }
 
     func number(_ name: String) throws -> Double? {

@@ -95,6 +95,55 @@ func interfaceCompilesLikeXcode(output: String) throws {
     }
 }
 
+private let localizedDocuments = repository.appendingPathComponent(".github/ibtool-probe/localized")
+private let localizedReference = testsDirectory.appendingPathComponent("Fixtures/IBToolLocalized-Xcode")
+
+/// SwiftBuild's `ibtool` steps for documents in `Base.lproj`, with French translations, and in `en.lproj`,
+/// without any: the texts of the first can be translated.
+@Test(arguments: ["Base", "en"])
+func localizedInterfacesCompileLikeXcode(language: String) throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("ibtool \(UUID().uuidString)")
+    try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let reference = localizedReference.appendingPathComponent("\(language).lproj")
+    let compiled = root.appendingPathComponent("compiled/\(language).lproj")
+    let product = root.appendingPathComponent("Hello.app")
+    func ibtool(_ arguments: [String]) throws {
+        #expect(try InterfaceBuilderTool(arguments: arguments, workingDirectory: root).run().warnings.isEmpty)
+    }
+    for output in try fileManager.contentsOfDirectory(atPath: reference.path) {
+        let name = URL(fileURLWithPath: output).deletingPathExtension().lastPathComponent
+        let french = localizedDocuments.appendingPathComponent("fr.lproj/\(name).strings")
+        let translations = language == "Base" ? ["--companion-strings-file", "fr:\(french.path)"] : []
+        let isXIB = output.hasSuffix(".nib")
+        let source = localizedDocuments.appendingPathComponent("\(language).lproj/\(name).\(isXIB ? "xib" : "storyboard")")
+        if isXIB {
+            try ibtool(["--module", "Probe"] + translations + [
+                "--compile", product.appendingPathComponent("\(language).lproj/\(output)").path, source.path,
+            ])
+        } else {
+            try ibtool(["--module", "Probe"] + translations + ["--compilation-directory", compiled.path, source.path])
+            try ibtool(["--link", product.path, compiled.appendingPathComponent(output).path])
+        }
+        let copy = product.appendingPathComponent("fr.lproj/\(name).strings")
+        if language == "Base" {
+            #expect(try Data(contentsOf: copy) == Data(contentsOf: french))
+        } else {
+            #expect(!fileManager.fileExists(atPath: copy.path))
+        }
+    }
+    let files = { (folder: URL) in try fileManager.subpathsOfDirectory(atPath: folder.path).sorted() }
+    let result = product.appendingPathComponent("\(language).lproj")
+    #expect(try files(result) == files(reference))
+    for path in try files(reference) where path.contains(".nib") || path.hasSuffix(".plist") {
+        #expect(
+            try Data(contentsOf: result.appendingPathComponent(path)) == Data(contentsOf: reference.appendingPathComponent(path)),
+            "\(path) differs from Xcode's"
+        )
+    }
+}
+
 /// The launch screen probe app, planned and built like an Xcode project: LaunchScreen.storyboard
 /// (Xcode's template), Splash.storyboard (a label and a symbol) and Brand.storyboard (a logo and a
 /// color from the asset catalog) are compiled like Xcode, and the first stays the launch screen.

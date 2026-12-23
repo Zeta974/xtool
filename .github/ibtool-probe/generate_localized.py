@@ -54,6 +54,19 @@ folder('Base.lproj')
 documents('')  # no translations at all
 documents('One')
 documents('Two')
+# Which texts are for translation, beyond what the documents of the other rounds show.
+PLAIN = 'contentMode="scaleToFill"'
+storyboard('TX-title', scene(controller(attributes='title="Title"')))
+screen('TX-same', LABEL % ('In', 'LBL-00-001') + LABEL % ('In', 'LBL-00-002') + button('<state key="normal" title="In"/>'))
+screen('TX-empty', LABEL % ('', 'LBL-00-001') + button('<state key="normal" title=""/>') + field('text="" placeholder=""'))
+screen('TX-identifiers', table(cell('reuseIdentifier="In"', '<subviews>%s</subviews>' % (LABEL % ('In', 'LBL-00-001')))),
+       attributes='title="In" storyboardIdentifier="In" restorationIdentifier="In"')
+screen('TX-states', button('<state key="normal" title="A"/><state key="disabled" title="B"/><state key="selected" title="C"/><state key="highlighted" title="D"/>'))
+screen('TX-lines', element('label', PLAIN + ' numberOfLines="0"', '<string key="text">One\nTwo</string><fontDescription key="fontDescription" type="system" pointSize="17"/>', 'LBL-00-001')
+       + button('<state key="normal"><string key="title">One\nTwo</string></state>'))
+screen('TX-runtime', element('view', PLAIN, '<userDefinedRuntimeAttributes><userDefinedRuntimeAttribute type="string" keyPath="a" value="Text"/>'
+                             '<userDefinedRuntimeAttribute type="localizedString" keyPath="b" value="Other"/></userDefinedRuntimeAttributes>', 'PLN-00-001'))
+screen('TX-identifier', element('view', PLAIN, '<accessibility key="accessibilityConfiguration" identifier="I" label="I"/>', 'PLN-00-001'))
 folder('en.lproj')
 documents('Own')  # localized as a whole, not with strings
 for kind in ('everything', 'label', 'blank', 'table', 'xibEverything', 'xibLabel', 'xibPlain'):

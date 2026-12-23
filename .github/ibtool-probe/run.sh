@@ -7,7 +7,8 @@ out=$GITHUB_WORKSPACE/out
 mkdir -p "$out/compiled" "$out/log"
 # 1. Compile every document as Xcode does (some twice: is the output deterministic?), and print
 #    the partial Info.plist and messages. PROBE names the folders; the results of `storyboards`,
-#    `controls` and `screens` are already known.
+#    `controls`, `screens` and `localized` are already known. `base` stands for those of all three with
+#    texts, as the documents in a Base.lproj, whose texts can be translated.
 compile() {
   document=$1 out=$2
   name=$(basename "${document%.*}")
@@ -38,7 +39,15 @@ compile() {
   done > "$out/log/$name.txt"
 }
 export -f compile
-for folder in ${PROBE:-localized}; do
+for folder in ${PROBE:-base}; do
+  if [ "$folder" = base ]; then
+    base=${RUNNER_TEMP:-/tmp}/base/Base.lproj
+    mkdir -p "$base"
+    grep -lE ' (title|text|placeholder|prompt|label|content|headerTitle|badgeValue)="|<string' \
+      "$here"/{controls,screens,localized/Base.lproj}/*.{storyboard,xib} | grep -v /LO- | xargs -I {} cp {} "$base"
+    find "$base" -type f -print0
+    continue
+  fi
   find "$here/$folder" \( -name '*.storyboard' -o -name '*.xib' \) -print0
 done | xargs -0 -P 3 -I {} bash -c 'compile "$1" "$2"' _ {} "$out"
 # Then Xcode links the storyboards into the app.

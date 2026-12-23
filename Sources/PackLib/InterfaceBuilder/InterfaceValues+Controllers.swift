@@ -27,11 +27,11 @@ extension InterfaceValues {
         }
         reader.all("layoutGuides")
         object("UIView", node.named["view"]?.object)
-        if let title = reader.string("title") { values.append(("UITitle", factory.string(title))) }
+        if let title = text(reader, "title") { values.append(("UITitle", title)) }
+        object("UITabBarItem", node.named["tabBarItem"]?.object)
         object("UINavigationItem", node.named["navigationItem"]?.object ?? node.navigationBar.map {
             navigationItem(of: node, bar: $0.object)
         })
-        object("UITabBarItem", node.named["tabBarItem"]?.object)
         if let viewNib = context?.viewNib, let viewNibName = context?.viewNibName {
             values.append(("UIExternalObjectsTableForViewLoading", try nib.externalObjects(
                 of: viewNib, factory: factory, mutable: false

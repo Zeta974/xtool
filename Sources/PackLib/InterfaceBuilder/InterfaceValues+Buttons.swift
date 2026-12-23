@@ -19,7 +19,7 @@ extension InterfaceValues {
         let configuration = configurationElement.flatMap { Self.buttonStyles[$0.attributes["style"] ?? "plain"] == nil ? nil : $0
         }
         let states = reader.all("state")
-        if configurationElement == nil { try values += statefulContent(states) }
+        if configurationElement == nil { try values += statefulContent(states, of: reader.element) }
         let lineBreakMode = try reader.value("lineBreakMode", in: Self.lineBreakModes, default: 5)
         if lineBreakMode != 5 { values.append(("UILineBreakMode", .integer(Int64(lineBreakMode)))) }
         if try reader.bool("reversesTitleShadowWhenHighlighted", default: false) {
@@ -45,7 +45,7 @@ extension InterfaceValues {
                   inset.contains(where: { $0 != 0 }) else { continue }
             values.append(("UI\(key.capitalized)EdgeInsets", NibObjectFactory.geometry(inset)))
         }
-        let configured = try configuration.map(buttonConfiguration)
+        let configured = try configuration.map { try buttonConfiguration($0, of: reader.element) }
         values.append(("UIButtonConfiguration", configured ?? .nil))
         return values
     }
@@ -55,14 +55,15 @@ extension InterfaceValues {
     ]
 
     /// `UIButtonStatefulContent`: the button's contents by state.
-    private func statefulContent(_ elements: [Element]) throws -> Values {
+    private func statefulContent(_ elements: [Element], of button: Element) throws -> Values {
         var entries: [Value] = []
         for state in Self.states {
             guard let element = elements.first(where: { $0.attributes["key"] == state.name }) else { continue }
             let reader = ElementReader(element)
             var content: Values = []
-            if let title = reader.string("title") ?? reader.child("string", key: "title")?.text {
-                content.append(("UITitle", factory.string(title)))
+            if let title = reader.text("title") {
+                let key = "\(button.attributes["id"] ?? "").\(state.name)Title"
+                content.append(("UITitle", factory.text(title, key: key)))
             }
             try content += color(reader, "titleColor", as: "UITitleColor")
             try content += color(reader, "titleShadowColor", as: "UIShadowColor")
@@ -92,7 +93,7 @@ extension InterfaceValues {
     private static let imagePlacements = ["top": 1, "leading": 2, "bottom": 4, "trailing": 8]
     private static let titleAlignments = ["automatic": 0, "leading": 1, "center": 2, "trailing": 3]
 
-    private func buttonConfiguration(_ element: Element) throws -> Value {
+    private func buttonConfiguration(_ element: Element, of button: Element) throws -> Value {
         let reader = ElementReader(element)
         let style = try reader.value("style", in: Self.buttonStyles, default: 0)
         let size = try reader.value("buttonSize", in: Self.buttonSizes, default: 0)
@@ -103,8 +104,8 @@ extension InterfaceValues {
             reader.child("backgroundConfiguration", key: "background"), style: style, size: size, corners: corners,
             base: element.child("color", key: "baseBackgroundColor")
         )
-        let title = try configurationText(reader, "title", font: reader.child("fontDescription", key: "titleFontDescription"))
-        let subtitle = try configurationText(reader, "subtitle", font: reader.child("fontDescription", key: "subtitleFontDescription"))
+        let title = try configurationText(reader, "title", of: button)
+        let subtitle = try configurationText(reader, "subtitle", of: button)
         var values: Values = [
             ("ButtonStyle", .integer(Int64(style))),
             ("Background", background),
@@ -136,16 +137,18 @@ extension InterfaceValues {
         return .object(Object("UIButtonConfiguration", values.map { ("UIButtonConfiguration\($0.key)", $0.value) }))
     }
 
-    private func configurationText(_ reader: ElementReader, _ name: String, font: Element?) throws -> Value {
+    private func configurationText(_ reader: ElementReader, _ name: String, of button: Element) throws -> Value {
         let attributed = reader.child("attributedString", key: "attributed\(name.capitalized)")
-        let text = reader.string(name) ?? reader.child("string", key: name)?.text
+        let font = reader.child("fontDescription", key: "\(name)FontDescription")
+        let text = reader.text(name)
         if let attributed { return try attributedString(attributed) }
         guard let text, !text.isEmpty else {
             return .object(Object("NSAttributedString", [("NSString", factory.string(""))]))
         }
         let attributes = try font.map { [("NSFont", factory.font(try FontValue($0)))] } ?? []
         return .object(Object("NSAttributedString", [
-            ("NSString", factory.string(text)), ("NSAttributes", textAttributes(attributes)),
+            ("NSString", factory.text(text, key: "\(button.attributes["id"] ?? "").configuration.\(name)")),
+            ("NSAttributes", textAttributes(attributes)),
         ]))
     }
 

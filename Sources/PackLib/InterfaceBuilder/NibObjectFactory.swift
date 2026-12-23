@@ -8,10 +8,13 @@ final class NibObjectFactory {
 
     /// Whether UIKit archives the nib in a simulator, rather than Xcode's local nib encoder.
     let usesUIKit: Bool
+    /// Whether the texts can be translated: the document is the one in `Base.lproj`.
+    let isLocalizable: Bool
     private var sharedObjects: [String: Object] = [:]
 
-    init(usesUIKit: Bool = false) {
+    init(usesUIKit: Bool = false, isLocalizable: Bool = false) {
         self.usesUIKit = usesUIKit
+        self.isLocalizable = isLocalizable
     }
 
     func shared(_ key: String, _ make: () -> Object) -> Value {
@@ -23,6 +26,16 @@ final class NibObjectFactory {
 
     func string(_ value: String) -> Value {
         shared("string \(value)") { Object("NSString", [("NS.bytes", .data(Data(value.utf8)))]) }
+    }
+
+    /// A text the user sees. UIKit looks `key` up in the document's `.strings` for the user's language.
+    func text(_ value: String, key: String) -> Value {
+        guard isLocalizable, !value.isEmpty else { return string(value) }
+        return shared("text \(key)") {
+            Object("NSLocalizableString", [
+                ("NS.bytes", .data(Data(value.utf8))), ("NSKey", string(key)), ("NSDev", string(value)),
+            ])
+        }
     }
 
     func number(_ value: Double) -> Value {

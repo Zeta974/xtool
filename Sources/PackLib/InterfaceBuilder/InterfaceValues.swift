@@ -381,13 +381,22 @@ struct InterfaceValues {
         }
     }
 
+    /// An attribute's text, which can also be a `<string>` element, as something to translate.
+    func text(_ reader: ElementReader, _ name: String) -> Value? {
+        guard let text = reader.text(name) else { return nil }
+        return factory.text(text, key: "\(reader.element.attributes["id"] ?? "").\(name)")
+    }
+
     // MARK: Lists by object
 
     func accessibility(_ element: Element, of node: InterfaceNode) throws -> Value {
         let reader = ElementReader(element)
         var values: Values = [("UIAccessibileObject", .object(node.object))]
         for (key, name) in [("Hint", "hint"), ("Identifier", "identifier"), ("Label", "label")] {
-            if let text = reader.string(name) { values.append(("UIAccessibility\(key)", factory.string(text))) }
+            if let text = reader.string(name) {
+                values.append(("UIAccessibility\(key)", name == "identifier"
+                    ? factory.string(text) : factory.text(text, key: "\(node.id).accessibility\(key)")))
+            }
         }
         // ibtool leaves the value out.
         _ = reader.string("value")

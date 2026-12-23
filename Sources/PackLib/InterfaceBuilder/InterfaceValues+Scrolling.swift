@@ -138,12 +138,8 @@ extension InterfaceValues {
 
     func tableSection(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         var values: Values = []
-        if let title = reader.string("headerTitle") ?? reader.child("string", key: "headerTitle")?.text {
-            values.append(("UITableSectionHeaderTitle", factory.string(title)))
-        }
-        if let title = reader.string("footerTitle") ?? reader.child("string", key: "footerTitle")?.text {
-            values.append(("UITableSectionFooterTitle", factory.string(title)))
-        }
+        if let title = text(reader, "headerTitle") { values.append(("UITableSectionHeaderTitle", title)) }
+        if let title = text(reader, "footerTitle") { values.append(("UITableSectionFooterTitle", title)) }
         values.append(("UITableSectionRows", factory.array(node.links.map { cell in
             let height = cell.element.attributes["rowHeight"].flatMap(Double.init) ?? -1
             return .object(Object("UITableViewRow", [

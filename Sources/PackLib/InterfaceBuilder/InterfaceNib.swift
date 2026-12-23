@@ -207,7 +207,7 @@ final class InterfaceNib {
     }
 
     func archive() throws -> NibArchive {
-        let factory = NibObjectFactory(usesUIKit: usesUIKit)
+        let factory = NibObjectFactory(usesUIKit: usesUIKit, isLocalizable: document.isBase)
         let proxies = leadingProxies + [(filesOwner, "IBFilesOwner"), (firstResponder, "IBFirstResponder")]
             + upstream.enumerated().map { ($1.object, "UpstreamPlaceholder-\($0 + 1)") } + trailingProxies
         for proxy in proxies { proxy.object.values = [("UIProxiedObjectIdentifier", factory.string(proxy.identifier))] }

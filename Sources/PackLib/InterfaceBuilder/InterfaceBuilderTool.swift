@@ -25,9 +25,17 @@ package struct InterfaceBuilderTool: Sendable {
         }
         let module = option("--module")
         var warnings: [String] = []
+        let translations = translations()
         if let directory = value(of: "--compilation-directory") {
             for storyboard in inputs(["storyboard"]) {
                 if let warning = try Self.compile(storyboard, into: directory, module: module) { warnings.append(warning) }
+                // `--link` puts them into the product.
+                if !translations.isEmpty {
+                    let name = storyboard.deletingPathExtension().lastPathComponent
+                    try PropertyListSerialization.data(
+                        fromPropertyList: translations.mapValues(\.path), format: .binary, options: 0
+                    ).write(to: directory.appendingPathComponent("\(name).storyboardc/\(Self.translationsFile)"))
+                }
             }
         } else if let output = value(of: "--compile"), let xib = inputs(["xib"]).first {
             do {
@@ -35,14 +43,11 @@ package struct InterfaceBuilderTool: Sendable {
             } catch {
                 throw ToolError("\(xib.lastPathComponent): \(error)")
             }
+            try Self.copy(
+                translations, named: xib.deletingPathExtension().lastPathComponent, nextTo: output.deletingLastPathComponent()
+            )
         } else {
             throw ToolError("xtool's ibtool only compiles storyboards and XIBs, and links compiled storyboards")
-        }
-        if arguments.contains("--companion-strings-file") {
-            warnings.append("""
-            \(inputs(["storyboard", "xib"]).first?.lastPathComponent ?? "document"): its translations (.strings) are left \
-            out, xtool doesn't compile them yet
-            """)
         }
         if let info = value(of: "--output-partial-info-plist") {
             try FileManager.default.createDirectory(
@@ -64,6 +69,29 @@ package struct InterfaceBuilderTool: Sendable {
     }
 
     private func value(of name: String) -> URL? { option(name).map(url) }
+
+    /// The document's `.strings` files by language: `--companion-strings-file fr:<path>`, once for each.
+    private func translations() -> [String: URL] {
+        var translations: [String: URL] = [:]
+        for (option, value) in zip(arguments, arguments.dropFirst()) where option == "--companion-strings-file" {
+            guard let colon = value.firstIndex(of: ":") else { continue }
+            translations[String(value[..<colon])] = url(String(value[value.index(after: colon)...]))
+        }
+        return translations
+    }
+
+    /// Where a compiled storyboard says which translations it has, until it's linked.
+    private static let translationsFile = "StringsFiles.plist"
+
+    /// Copies translations as they are to `<lang>.lproj/<name>.strings`, beside the `Base.lproj` at `folder`.
+    private static func copy(_ translations: [String: URL], named name: String, nextTo folder: URL) throws {
+        let root = folder.pathExtension == "lproj" ? folder.deletingLastPathComponent() : folder
+        for (language, strings) in translations {
+            let directory = root.appendingPathComponent("\(language).lproj", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(contentsOf: strings).write(to: directory.appendingPathComponent("\(name).strings"))
+        }
+    }
 
     /// The files to compile or link; option values never have these extensions.
     private func inputs(_ extensions: Set<String>) -> [URL] {
@@ -104,6 +132,14 @@ package struct InterfaceBuilderTool: Sendable {
             let output = destination.appendingPathComponent(storyboard.lastPathComponent)
             if fileManager.fileExists(atPath: output.path) { try fileManager.removeItem(at: output) }
             try fileManager.copyItem(at: storyboard, to: output)
+            let translationsFile = output.appendingPathComponent(Self.translationsFile)
+            guard let data = try? Data(contentsOf: translationsFile) else { continue }
+            let paths = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String] ?? [:]
+            try Self.copy(
+                paths.mapValues { URL(fileURLWithPath: $0) },
+                named: storyboard.deletingPathExtension().lastPathComponent, nextTo: destination
+            )
+            try fileManager.removeItem(at: translationsFile)
         }
     }
 
@@ -177,6 +213,6 @@ extension InterfaceDocument {
             ],
             children: [Element(name: "scenes", attributes: [:], children: [scene])]
                 + document.children.filter { $0.name == "resources" }
-        ))
+        ), isBase: isBase)
     }
 }

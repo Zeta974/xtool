@@ -8,8 +8,7 @@ extension InterfaceValues {
     // swiftlint:disable:next cyclomatic_complexity
     func label(_ attributes: ElementReader) throws -> Values {
         var values: Values = []
-        let text = attributes.string("text") ?? attributes.child("string", key: "text")?.text
-        if let text { values.append(("UIText", factory.string(text))) }
+        if let text = text(attributes, "text") { values.append(("UIText", text)) }
         if try attributes.bool("adjustsFontForContentSizeCategory", default: false) {
             values.append(("UIAdjustsFontForContentSizeCategory", .bool(true)))
         }

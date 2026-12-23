@@ -8,14 +8,10 @@ extension InterfaceValues {
     func textField(_ reader: ElementReader) throws -> Values {
         let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) } ?? .system(size: 17)
         var values: Values = [("UIFont", factory.font(font))]
-        if let placeholder = reader.string("placeholder") ?? reader.child("string", key: "placeholder")?.text {
-            values.append(("UIPlaceholder", factory.string(placeholder)))
-        }
+        if let placeholder = text(reader, "placeholder") { values.append(("UIPlaceholder", placeholder)) }
         let alignment = try reader.value("textAlignment", in: Self.textAlignments, default: 0)
         if alignment != 0 { values.append(("UITextAlignment", .integer(Int64(alignment)))) }
-        if let text = reader.string("text") ?? reader.child("string", key: "text")?.text {
-            values.append(("UIText", .object(Object("NSMutableString", [("NS.bytes", .data(Data(text.utf8)))]))))
-        }
+        if let text = textFieldText(reader) { values.append(("UIText", text)) }
         // ibtool drops a text field's styled text.
         _ = reader.child("attributedString", key: "attributedText")
         let color = try color(reader, "textColor", as: "UITextColor")
@@ -90,6 +86,12 @@ extension InterfaceValues {
         return values
     }
 
+    /// Unlike other texts a mutable string, except where it can be translated.
+    private func textFieldText(_ reader: ElementReader) -> Value? {
+        if factory.isLocalizable { return text(reader, "text") }
+        return reader.text("text").map { .object(Object("NSMutableString", [("NS.bytes", .data(Data($0.utf8)))])) }
+    }
+
     // MARK: UITextView
 
     private static let dataDetectors: [(name: String, bit: Int64)] = [
@@ -103,13 +105,13 @@ extension InterfaceValues {
         if isStyled {
             values.append(("UIAllowsEditingTextAttributes", .bool(true)))
         }
-        let text = reader.string("text") ?? reader.child("string", key: "text")?.text
+        let text = reader.text("text")
         let color = try color(reader, "textColor", as: "UITextColor")
         let font = try reader.child("fontDescription", key: "fontDescription").map { try FontValue($0) }
         let alignment = try reader.value("textAlignment", in: Self.textAlignments, default: 0)
         _ = reader.child("attributedString", key: "attributedText")
         if let text, !text.isEmpty, !isStyled {
-            values.append(("UIText", factory.string(text)))
+            values.append(("UIText", factory.text(text, key: "\(reader.element.attributes["id"] ?? "").text")))
             var attributes: Values = []
             if let color = color.first { attributes.append(("NSColor", color.value)) }
             if let font { attributes.append(("NSFont", factory.font(font))) }
@@ -157,7 +159,7 @@ extension InterfaceValues {
             throw StoryboardError.unsupported("styled text with several parts")
         }
         let reader = ElementReader(fragment)
-        let text = reader.string("content") ?? reader.child("string", key: "content")?.text ?? ""
+        let text = reader.text("content") ?? ""
         var attributes: Values = []
         if let element = reader.child("attributes") {
             let reader = ElementReader(element)
@@ -183,12 +185,14 @@ extension InterfaceValues {
         where try reader.bool(name, default: false) { values.append((key, .bool(true))) }
         values += try barStyle(reader)
         values.append(("UISearchBarTranslucence", .integer(try reader.bool("translucent", default: true) ? 1 : 2)))
-        if let prompt = reader.string("prompt") { values.append(("UIPrompt", factory.string(prompt))) }
+        if let prompt = text(reader, "prompt") { values.append(("UIPrompt", prompt)) }
         if let titles = reader.child("scopeButtonTitles")?.children, !titles.isEmpty {
-            values.append(("UIScopeButtonTitles", factory.array(titles.map { factory.string($0.text) })))
+            values.append(("UIScopeButtonTitles", factory.array(titles.enumerated().map {
+                factory.text($1.text, key: "\(reader.element.attributes["id"] ?? "").scopeButtonTitles[\($0)]")
+            })))
         }
         values.append(("UIText", factory.string(reader.string("text") ?? "")))
-        if let placeholder = reader.string("placeholder") { values.append(("UIPlaceholder", factory.string(placeholder))) }
+        if let placeholder = text(reader, "placeholder") { values.append(("UIPlaceholder", placeholder)) }
         if let color = reader.child("color", key: "barTintColor") {
             // The bar keeps the color with adjustments, all of them off.
             let base = try ColorValue(color, resources: resources).uiKitValue

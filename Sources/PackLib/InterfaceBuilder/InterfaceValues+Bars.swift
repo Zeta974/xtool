@@ -104,25 +104,25 @@ extension InterfaceValues {
         _ = reader.string("selected")
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
         if let image = try image(reader, "image") { values.append(("UIImage", image)) }
-        if let title = reader.string("title") { values.append(("UITitle", factory.string(title))) }
+        if let title = text(reader, "title") { values.append(("UITitle", title)) }
         if let width = try reader.number("width"), width != 0 { values.append(("UIWidth", .float(Float(width)))) }
         return try values + color(reader, "tintColor", as: "UITintColor")
     }
 
     func navigationItem(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
         var values: Values = []
-        let title = reader.string("title")
-        if let title { values.append(("UITitle", factory.string(title))) }
+        let title = text(reader, "title")
+        if let title { values.append(("UITitle", title)) }
         if let view = node.named["titleView"] { values.append(("UITitleView", .object(view.object))) }
         if let title {
             values.append(("UIAttributedTitle", .object(Object("NSAttributedString", [
-                ("NSString", factory.string(title)), ("NSAttributes", textAttributes([])),
+                ("NSString", title), ("NSAttributes", textAttributes([])),
             ]))))
         }
         if try reader.bool("leftItemsSupplementBackButton", default: false) {
             values.append(("UILeftItemsSupplementBackButton", .bool(true)))
         }
-        if let prompt = reader.string("prompt") { values.append(("UIPrompt", factory.string(prompt))) }
+        if let prompt = text(reader, "prompt") { values.append(("UIPrompt", prompt)) }
         func items(_ side: String) -> [Object] {
             if let item = node.named["\(side)BarButtonItem"] { return [item.object] }
             let ids = Set((node.element.child("\(side)BarButtonItems")?.children ?? []).compactMap { $0.attributes["id"] })
@@ -152,7 +152,7 @@ extension InterfaceValues {
         if system >= 0 { values.append(("UISystemItem", .integer(Int64(system)))) }
         values.append(("UIEnabled", .bool(try reader.bool("enabled", default: true))))
         if let tag = try reader.integer("tag"), tag != 0 { values.append(("UITag", .integer(tag))) }
-        if let title = reader.string("title") { values.append(("UITitle", factory.string(title))) }
+        if let title = text(reader, "title") { values.append(("UITitle", title)) }
         if let badge = reader.string("badgeValue") { values.append(("UIBadgeValue", factory.string(badge))) }
         if let image = try image(reader, "image") { values.append(("UIImage", image)) }
         if let image = try image(reader, "selectedImage", catalog: "selectedImageCatalog") {
