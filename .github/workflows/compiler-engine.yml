@@ -37,8 +37,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Not from Homebrew: it has no builds for Intel Macs any more, and would spend hours compiling.
       - name: Install ccache
-        run: brew install --quiet ccache
+        timeout-minutes: 5
+        run: |
+          name=ccache-4.13.6-darwin
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v4.13.6/$name.tar.gz"
+          echo "0274210ec9c9936ed5711d59b0de3167a51216a588ddde35f6bc828f366fe6d9  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
 
       - uses: actions/cache/restore@v4
         with:
@@ -89,8 +97,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Not from Homebrew: it has no builds for Intel Macs any more, and would spend hours compiling.
       - name: Install ccache
-        run: brew install --quiet ccache
+        timeout-minutes: 5
+        run: |
+          name=ccache-4.13.6-darwin
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v4.13.6/$name.tar.gz"
+          echo "0274210ec9c9936ed5711d59b0de3167a51216a588ddde35f6bc828f366fe6d9  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
 
       - uses: actions/cache/restore@v4
         with:
