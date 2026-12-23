@@ -19,12 +19,14 @@ struct BuildStep: Sendable, Hashable, Identifiable {
     var title: String
     var state: State
     var detail: String?
+    var time = StepTime()
 }
 
 enum BuildEvent: Sendable {
     case step(BuildStep)
     /// How far SwiftBuild is, from 0 to 1, and what it's doing
     case progress(Double, String)
+    /// Text for the log: whole lines
     case log(String)
     /// The repo has several projects, so the person has to pick one.
     case choices([String])

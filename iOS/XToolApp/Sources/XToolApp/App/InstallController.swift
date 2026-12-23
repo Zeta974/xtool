@@ -23,6 +23,7 @@ final class InstallController {
     private(set) var source: Source?
     private(set) var phase: Phase = .ready
     private(set) var hint: String?
+    private(set) var time = StepTime()
     /// Entitlements that the installed app was signed without
     private(set) var leftOut: [String] = []
     private(set) var warning: String?
@@ -89,6 +90,8 @@ final class InstallController {
         guard let source, !isWorking else { return }
         phase = .working(stage: String(localized: "Looking for the device"), progress: nil)
         hint = nil
+        time = StepTime()
+        time.start()
         leftOut = []
         warning = nil
         // Going to the background would cut the connection; at least don't let the screen lock.
@@ -119,6 +122,7 @@ final class InstallController {
             }
             answerRevocation(false)
             hint = nil
+            time.stop()
             UIApplication.shared.isIdleTimerDisabled = false
             task = nil
         }

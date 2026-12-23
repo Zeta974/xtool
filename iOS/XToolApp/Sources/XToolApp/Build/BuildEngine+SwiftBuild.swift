@@ -1,4 +1,5 @@
 import Foundation
+import os
 #if canImport(XKit)
 import XKit
 
@@ -46,7 +47,10 @@ extension BuildEngine {
 
         let url = source.appendingPathComponent(file)
         let certificates = await AccountController.savedCertificates()
-        let app = try await step("build", String(localized: "Build \(file)"), send) {
+        let phases = BuildPhases(send: send)
+        phases.enter("read", String(localized: "Read \(file)"))
+        let app: URL
+        do {
             let root = url.deletingLastPathComponent()
             let product = try await BuildLibrary().build(.init(
                 project: url.path,
@@ -58,15 +62,13 @@ extension BuildEngine {
                 // Only projects with Swift packages come here.
                 try RunningAppSigner(certificates: certificates).sign(library: library)
             }, log: { data in
-                let text = String(decoding: data, as: UTF8.self)
-                if let progress = BuildProgress(text) {
-                    send(.progress(progress.fraction, progress.message))
-                    send(.log("\(progress.message)\n"))
-                } else {
-                    send(.log(text))
-                }
+                phases.receive(String(decoding: data, as: UTF8.self))
             })
-            return (URL(fileURLWithPath: product.app, isDirectory: true), nil)
+            app = URL(fileURLWithPath: product.app, isDirectory: true)
+            phases.end(failed: false)
+        } catch {
+            phases.end(failed: true)
+            throw error
         }
         send(.built(app))
     }
@@ -87,7 +89,92 @@ extension BuildEngine {
         }
     }
 }
+
+/// Turns what the build library prints into steps and lines for the log.
+private final class BuildPhases: Sendable {
+    private struct State {
+        var current: BuildStep?
+        /// The library said which phase it's in: newer ones do.
+        var hasPhases = false
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    private let send: @Sendable (BuildEvent) -> Void
+
+    init(send: @escaping @Sendable (BuildEvent) -> Void) { self.send = send }
+
+    func receive(_ text: String) {
+        if let phase = BuildPhaseLine(text) {
+            state.withLock { state in
+                if !state.hasPhases { finish(&state, as: .done) }
+                state.hasPhases = true
+            }
+            send(.step(BuildStep(id: phase.id, title: phase.title, state: phase.state)))
+        } else if let progress = BuildProgress(text) {
+            if !state.withLock({ $0.hasPhases }) {
+                if progress.fraction > 0 {
+                    enter("compile", String(localized: "Compile and link"))
+                } else {
+                    enter("plan", String(localized: "Plan the build"))
+                }
+            }
+            send(.progress(progress.fraction, progress.message))
+            send(.log(progress.message))
+        } else {
+            send(.log(text))
+        }
+    }
+
+    /// Ends the step that's running, and starts this one.
+    func enter(_ id: String, _ title: String) {
+        state.withLock { state in
+            guard state.current?.id != id else { return }
+            finish(&state, as: .done)
+            let step = BuildStep(id: id, title: title, state: .running)
+            state.current = step
+            send(.step(step))
+        }
+    }
+
+    func end(failed: Bool) {
+        state.withLock { finish(&$0, as: failed ? .failed : .done) }
+    }
+
+    private func finish(_ state: inout State, as result: BuildStep.State) {
+        guard var step = state.current else { return }
+        step.state = result
+        state.current = nil
+        send(.step(step))
+    }
+}
 #endif
+
+/// What the build library prints when a phase of the build starts or ends (`DeviceBuild` in Sources/XToolBuild).
+struct BuildPhaseLine: Equatable {
+    var id: String
+    var state: BuildStep.State
+
+    init?(_ output: String) {
+        guard let match = output.wholeMatch(of: /\x{1B}\]xtool;([a-z]+);([a-z]+)\x{07}/) else { return nil }
+        id = String(match.1)
+        state = switch match.2 {
+        case "started": .running
+        case "failed": .failed
+        default: .done
+        }
+    }
+
+    var title: String {
+        switch id {
+        case "scripts": String(localized: "Run scripts")
+        case "compile": String(localized: "Compile")
+        case "resources": String(localized: "Assets and resources")
+        case "link": String(localized: "Link")
+        case "sign": String(localized: "Prepare signing")
+        default: id.capitalized
+        }
+    }
+}
 
 /// The line that xtool rewrites in a terminal while it builds: "[12.50%] MyApp Compiling …".
 struct BuildProgress: Equatable {

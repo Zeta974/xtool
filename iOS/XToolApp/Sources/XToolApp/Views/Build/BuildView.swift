@@ -137,10 +137,13 @@ private struct BuildRunView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
                             progressBar.tint(hasFailed ? Primer.danger : Primer.success)
-                            Text(statusLine)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(statusLine).lineLimit(2)
+                                Spacer(minLength: 8)
+                                StepTimeText(time: isInstalling ? install.time : build.time)
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
                     }
@@ -158,6 +161,10 @@ private struct BuildRunView: View {
                                         Text(detail).font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
+                                Spacer(minLength: 0)
+                                StepTimeText(time: step.time)
+                                    .font(.subheadline)
+                                    .foregroundStyle(step.state == .running ? Primer.attention : Primer.muted)
                             }
                         }
                     }
@@ -175,7 +182,7 @@ private struct BuildRunView: View {
 
                 if build.isRunning || !build.log.isEmpty {
                     Section {
-                        LogBox(log: build.log)
+                        LogBox(entries: build.log)
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(LogBox.background)
                     } header: {
@@ -228,9 +235,9 @@ private struct BuildRunView: View {
     private var steps: [BuildStep] {
         let title = String(localized: "Sign and install")
         let step: BuildStep? = switch installPhase {
-        case .working: BuildStep(id: "install", title: title, state: .running, detail: install.hint)
-        case .installed: BuildStep(id: "install", title: title, state: .done)
-        case .failed: BuildStep(id: "install", title: title, state: .failed)
+        case .working: BuildStep(id: "install", title: title, state: .running, detail: install.hint, time: install.time)
+        case .installed: BuildStep(id: "install", title: title, state: .done, time: install.time)
+        case .failed: BuildStep(id: "install", title: title, state: .failed, time: install.time)
         case .ready, nil: nil
         }
         return build.steps + [step].compactMap { $0 }

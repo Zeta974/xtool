@@ -8,15 +8,14 @@ struct LogView: View {
 
     enum Filter: Hashable { case all, errors, warnings }
 
-    private var lines: [(offset: Int, element: Substring)] {
-        Array(build.log.split(separator: "\n", omittingEmptySubsequences: false).enumerated()).filter { _, line in
-            let lower = line.lowercased()
-            let kept = switch filter {
+    private var lines: [LogEntry] {
+        build.log.filter { entry in
+            let isKept = switch filter {
             case .all: true
-            case .errors: lower.contains("error")
-            case .warnings: lower.contains("warning")
+            case .errors: entry.kind == .error
+            case .warnings: entry.kind == .warning
             }
-            return kept && (query.isEmpty || line.localizedCaseInsensitiveContains(query))
+            return isKept && (query.isEmpty || entry.contains(query))
         }
     }
 
@@ -39,18 +38,13 @@ struct LogView: View {
             // come into view.
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 5) {
-                    ForEach(lines, id: \.offset) { _, line in
-                        LogLine(
-                            text: Self.clean(line), color: Self.color(for: line),
-                            isWhole: line.localizedCaseInsensitiveContains("error:")
-                        )
-                    }
+                    ForEach(lines) { LogLine(entry: $0) }
                 }
                 .font(.system(size: 11.5, design: .monospaced))
                 .padding(12)
             }
             .scrollEdgeEffectHidden(true, for: .top)
-            .background(Color(white: 0.11))
+            .logBackground()
             .clipShape(.rect(cornerRadius: 16))
             .padding(.horizontal)
             .overlay {
@@ -66,62 +60,10 @@ struct LogView: View {
     }
 
     private var shareMenu: some View {
-        ShareLink(item: build.log) {
+        ShareLink(item: build.log.map(\.line).joined(separator: "\n")) {
             Image(octicon: .share)
         }
         .disabled(build.log.isEmpty)
         .accessibilityLabel("Share log")
-    }
-
-    /// Drops the timestamp GitHub puts on every line.
-    static func clean(_ line: Substring) -> String {
-        let text = String(line)
-        if text.count > 29, text.dropFirst(10).hasPrefix("T"), text.dropFirst(28).hasPrefix(" ") {
-            return String(text.dropFirst(29))
-        }
-        return text
-    }
-
-    static func color(for line: Substring) -> Color {
-        let lower = line.lowercased()
-        if lower.contains("error") { return Color(red: 1, green: 0.41, blue: 0.38) }
-        if lower.contains("warning") { return Color(red: 1, green: 0.84, blue: 0.04) }
-        if line.contains("##[group]") { return Color(red: 0.39, green: 0.82, blue: 1) }
-        return Color(white: 0.9)
-    }
-}
-
-/// The end of the log, as a row of the Build page.
-struct LogBox: View {
-    static let background = Color(white: 0.11)
-    var log: String
-
-    private static let lineCount = 80
-
-    /// One text, so that it grows without its lines being laid out one by one.
-    private var end: AttributedString {
-        // Lines can be long commands: don't go through the whole log for a few of them.
-        let lines = log.suffix(20_000).split(separator: "\n").suffix(Self.lineCount)
-        return lines.reduce(into: AttributedString()) { text, line in
-            if !text.characters.isEmpty { text += AttributedString("\n") }
-            var part = AttributedString(String(LogView.clean(line).prefix(300)))
-            part.foregroundColor = LogView.color(for: line)
-            text += part
-        }
-    }
-
-    var body: some View {
-        ScrollView {
-            Text(end)
-                .font(.system(size: 11, design: .monospaced))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-        }
-        // Starts at the top, then follows the newest line.
-        .defaultScrollAnchor(.top, for: .alignment)
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
-        .frame(height: 260)
-        .background(Self.background)
     }
 }

@@ -34,8 +34,8 @@ struct ConsoleView: View {
     @Environment(DeviceController.self) private var devices
     @State private var follows = true
 
-    private var lines: [ConsoleController.Line] {
-        query.isEmpty ? console.lines : console.lines.filter { $0.text.localizedCaseInsensitiveContains(query) }
+    private var lines: [LogEntry] {
+        query.isEmpty ? console.lines : console.lines.filter { $0.contains(query) }
     }
 
     var body: some View {
@@ -103,9 +103,7 @@ struct ConsoleView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(lines) { line in
-                        LogLine(text: line.text, color: Self.color(for: line.text))
-                    }
+                    ForEach(lines) { LogLine(entry: $0) }
                 }
                 .font(.system(size: 11.5, design: .monospaced))
                 .padding(12)
@@ -115,7 +113,7 @@ struct ConsoleView: View {
                 if follows, let last { proxy.scrollTo(last, anchor: .bottom) }
             }
         }
-        .background(Color(white: 0.11))
+        .logBackground()
         .clipShape(.rect(cornerRadius: 16))
         .padding(.horizontal)
         .overlay {
@@ -140,12 +138,6 @@ struct ConsoleView: View {
         .foregroundStyle(.white.opacity(0.8))
         .multilineTextAlignment(.center)
         .padding(40)
-    }
-
-    private static func color(for line: String) -> Color {
-        if line.contains("<Error>") || line.contains("<Fault>") { return Color(red: 1, green: 0.41, blue: 0.38) }
-        if line.contains("<Warning>") { return Color(red: 1, green: 0.84, blue: 0.04) }
-        return Color(white: 0.9)
     }
 }
 

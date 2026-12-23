@@ -9,7 +9,9 @@ final class BuildController {
     private(set) var project: Project?
     var configuration: BuildRequest.Configuration = .debug
     private(set) var steps: [BuildStep] = []
-    private(set) var log: String = ""
+    private(set) var log: [LogEntry] = []
+    /// How long the whole build has taken
+    private(set) var time = StepTime()
     private(set) var progress: Double = 0
     /// What SwiftBuild is doing
     private(set) var activity: String?
@@ -24,7 +26,8 @@ final class BuildController {
     @ObservationIgnored @Dependency(\.buildEngine) private var engine
     @ObservationIgnored private var task: Task<Void, Never>?
     /// What the engine sent since `log` last changed: a build has thousands of lines.
-    @ObservationIgnored private var newLog = ""
+    @ObservationIgnored private var newLog: [LogEntry] = []
+    @ObservationIgnored private var lineCount = 0
 
     var canBuild: Bool { engine.isAvailable() }
 
@@ -40,8 +43,10 @@ final class BuildController {
 
     private func reset() {
         steps = []
-        log = ""
-        newLog = ""
+        log = []
+        newLog = []
+        lineCount = 0
+        time = StepTime()
         progress = 0
         activity = nil
         succeeded = nil
@@ -54,6 +59,7 @@ final class BuildController {
         guard let project, !isRunning else { return }
         reset()
         isRunning = true
+        time.start()
         let stream = engine.build(BuildRequest(project: project, configuration: configuration))
         task = Task {
             let logging = Task {
@@ -73,6 +79,12 @@ final class BuildController {
             }
             logging.cancel()
             showNewLog()
+            time.stop()
+            // The engine doesn't tell about its steps any more once it's stopped.
+            for index in steps.indices where steps[index].state == .running {
+                steps[index].state = .failed
+                steps[index].time.stop()
+            }
             activity = nil
             isRunning = false
             task = nil
@@ -84,16 +96,24 @@ final class BuildController {
     private func handle(_ event: BuildEvent) {
         switch event {
         case .step(let step):
-            if let index = steps.firstIndex(where: { $0.id == step.id }) {
-                steps[index] = step
-            } else {
-                steps.append(step)
-            }
+            var step = step
+            let index = steps.firstIndex { $0.id == step.id }
+            // A step can go on after a pause.
+            if let index { step.time = steps[index].time }
+            if step.state == .running { step.time.start() } else { step.time.stop() }
+            if let index { steps[index] = step } else { steps.append(step) }
         case .progress(let fraction, let message):
             progress = max(progress, fraction)
             activity = message
         case .log(let text):
-            newLog += text
+            let now = LogEntry.time(of: .now)
+            // The library also writes for terminals, where this clears the line.
+            let text = text.replacing("\u{1B}[2K", with: "")
+            for line in text.split(whereSeparator: \.isNewline) where !line.allSatisfy(\.isWhitespace) {
+                let line = String(line)
+                newLog.append(LogEntry(id: lineCount, time: now, text: line, kind: LogEntry.kind(of: line)))
+                lineCount += 1
+            }
         case .choices(let choices):
             self.choices = choices
         case .built(let app):
@@ -105,7 +125,7 @@ final class BuildController {
     private func showNewLog() {
         guard !newLog.isEmpty else { return }
         log += newLog
-        newLog = ""
+        newLog = []
     }
 
     func stop() {

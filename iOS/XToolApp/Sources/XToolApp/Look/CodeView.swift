@@ -100,24 +100,3 @@ struct CodeMenu: View {
         }
     }
 }
-
-/// A line of a log. Long ones, like a compiler's command, show their start; a tap shows the rest.
-struct LogLine: View {
-    var text: String
-    var color: Color
-    /// Shows all of it from the start, e.g. for an error
-    var isWhole = false
-    @State private var isOpen = false
-
-    var body: some View {
-        Text(text)
-            .lineLimit(isWhole || isOpen ? nil : 3)
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
-            .onTapGesture { isOpen.toggle() }
-            .contextMenu {
-                Button("Copy", octicon: .copy) { UIPasteboard.general.string = text }
-            }
-    }
-}
