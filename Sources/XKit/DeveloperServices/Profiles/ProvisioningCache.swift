@@ -80,7 +80,7 @@ struct ProvisioningCache: Sendable {
 
     private func savedInfo(for key: Key) throws -> ProvisioningInfo {
         guard isEnabled else { throw Miss.disabled }
-        let entries = try Self.lock.withLock { try entries() }
+        let entries = try Self.lock.withLock { try savedEntries() }
         let digests = key.digests
         guard let entry = entries.first(where: { $0.key == digests }) else {
             guard let other = entries.last(where: { $0.key["bundle ID"] == digests["bundle ID"] })
@@ -112,7 +112,7 @@ struct ProvisioningCache: Sendable {
             )
             try Self.lock.withLock {
                 // Whatever can't be read is replaced.
-                let others = ((try? entries()) ?? []).filter { $0.key != entry.key }
+                let others = ((try? savedEntries()) ?? []).filter { $0.key != entry.key }
                 try storage.setData(PropertyListEncoder().encode(others + [entry]), forKey: Self.storageKey)
             }
         } catch {
@@ -128,7 +128,7 @@ struct ProvisioningCache: Sendable {
     }
 
     /// Those of the last day, oldest first.
-    private func entries() throws -> [Entry] {
+    private func savedEntries() throws -> [Entry] {
         guard let data = try storage.data(forKey: Self.storageKey) else { return [] }
         let now = date.now
         return try PropertyListDecoder().decode([Entry].self, from: data)
