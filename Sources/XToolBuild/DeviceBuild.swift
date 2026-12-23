@@ -4,6 +4,9 @@ import PackLib
 import XToolSwiftBuild
 import XUtils
 import XcodeGenerator
+#if XTL_SWIFT_PACKAGES
+import XToolPackages
+#endif
 
 /// Builds an app inside an app, with the compilers as a library.
 public struct DeviceBuild: Codable, Sendable {
@@ -20,6 +23,10 @@ public struct DeviceBuild: Codable, Sendable {
     /// The files of XToolCompiler and XToolMacros
     public var compiler: String
     public var macros: String?
+    /// The file of XToolManifests, for Swift packages
+    public var manifests: String?
+    /// A folder for what other builds can use again
+    public var cache: String?
     /// The folder with SwiftBuild's resource bundles
     public var resources: String
 
@@ -27,7 +34,11 @@ public struct DeviceBuild: Codable, Sendable {
         public var description: String
     }
 
-    public func run(log: @escaping @Sendable (Data) -> Void) async throws -> SwiftBuildHelper.Result {
+    /// - Parameter sign: Signs a library so that this app may load it
+    public func run(
+        sign: @escaping @Sendable (_ file: String) throws -> Void,
+        log: @escaping @Sendable (Data) -> Void
+    ) async throws -> SwiftBuildHelper.Result {
         guard let configuration = BuildConfiguration(rawValue: configuration) else {
             throw Failure(description: "Unknown configuration '\(configuration)'")
         }
@@ -41,7 +52,13 @@ public struct DeviceBuild: Codable, Sendable {
             throw Failure(description: "The compiler has the unknown version '\(library.version)'")
         }
 
+        let packages = try packageLoader(sdk: sdk, library: library, toolchain: toolchain.root, sign: sign) { line in
+            guard !SwiftPMPIFDumper.isUnusedDependencyWarning(line) else { return }
+            log(Data("\(line)\n".utf8))
+        }
+
         return try await withDependencies {
+            $0.packagePIF = packages
             $0.out = CommandOutput { data, _, _ in log(data) }
             $0.toolRunner = library.runner
             $0.swiftBuildResources = [resources]
@@ -60,6 +77,30 @@ public struct DeviceBuild: Codable, Sendable {
                 output: URL(fileURLWithPath: output, isDirectory: true)
             )
         }
+    }
+}
+
+extension DeviceBuild {
+    private func packageLoader(
+        sdk: DarwinSDK, library: CompilerLibrary, toolchain: URL,
+        sign: @escaping @Sendable (_ file: String) throws -> Void, log: @escaping @Sendable (String) -> Void
+    ) throws -> PackagePIF? {
+        #if XTL_SWIFT_PACKAGES
+        guard let manifests, let cache else { return nil }
+        let folder = URL(fileURLWithPath: cache, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let tools = try ManifestTools(
+            library: library, sdk: sdk, toolchain: toolchain,
+            description: URL(fileURLWithPath: manifests), cache: folder, sign: sign
+        )
+        let loader = PackageLoader(
+            toolchain: toolchain.appendingPathComponent("usr/bin"), modules: tools.modules, cache: folder,
+            compiler: tools.compiler, log: log
+        )
+        return { try await loader.pif(of: $0) }
+        #else
+        return nil
+        #endif
     }
 }
 

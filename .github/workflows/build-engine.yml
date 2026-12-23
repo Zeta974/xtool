@@ -31,6 +31,7 @@ jobs:
         run: |
           DEVELOPER_DIR=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)/Contents/Developer
           export DEVELOPER_DIR
+          export MANIFESTS_DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
           set -o pipefail
           ./build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
@@ -38,7 +39,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: XToolBuild
-          path: iOS/BuildEngine/out/XToolBuild.xcframework.zip
+          path: iOS/BuildEngine/out/*.xcframework.zip
 
       - name: Show errors
         if: failure()
@@ -57,10 +58,12 @@ jobs:
             echo "$tag is already published."
             exit 0
           fi
-          checksum=$(shasum -a 256 out/XToolBuild.xcframework.zip | cut -d' ' -f1)
-          gh release create "$tag" out/XToolBuild.xcframework.zip --prerelease \
+          checksums=$(cd out && shasum -a 256 *.xcframework.zip)
+          gh release create "$tag" out/*.xcframework.zip --prerelease \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Build engine $version" \
-            --notes "SwiftBuild as a library for the xtool iPhone app. Checksum: \`$checksum\`"
+            --notes "SwiftBuild and SwiftPM as a library for the xtool iPhone app. Checksums:
+
+          $checksums"
 
   # Not on an Intel Mac: the simulator has to run the iPhone's code.
   test:
@@ -85,7 +88,7 @@ jobs:
           # The newest SDK that these compilers can read
           DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
-          (cd out && unzip -q XToolBuild.xcframework.zip)
+          (cd out && for archive in *.zip; do unzip -q "$archive"; done)
           source ../CompilerEngine/versions.env
           if ! gh release download "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/compilers"; then
             echo "::warning::Not tested: compiler engine $version isn't published yet."

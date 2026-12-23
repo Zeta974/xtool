@@ -9,7 +9,13 @@ on:
       - 'Sources/**'
       - 'Vendor/**'
       - 'iOS/**'
-      - '.github/workflows/ios-app.yml'
+      # The app gets these ready-made (build-engine.yml, compiler-engine.yml).
+      - '!Sources/CZ/**'
+      - '!Sources/XToolBuild/**'
+      - '!Sources/XToolPackages/**'
+      - '!Sources/XToolSwiftBuild/**'
+      - '!iOS/BuildEngine/**'
+      - '!iOS/CompilerEngine/**'
   workflow_dispatch:
 
 concurrency:

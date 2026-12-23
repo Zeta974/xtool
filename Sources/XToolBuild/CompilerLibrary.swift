@@ -91,6 +91,13 @@ struct CompilerLibrary: Sendable {
             : .result(status: .exit(status), stdout: Data(), stderr: output)
     }
 
+    /// Runs a tool on this thread, and returns all that it wrote.
+    func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: Data) {
+        try queue.sync {
+            try start([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: nil)
+        }
+    }
+
     /// Links with ``LinkerTool`` as other devices do, where Clang starts it as a program.
     private func run(_ link: LinkCommand, tool: String, command: ToolRunner.Command) async throws -> EmulatedToolResult {
         var query = command

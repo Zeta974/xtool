@@ -47,6 +47,7 @@ struct XcodePackagePIFBuilder {
             pending += target.common.dependencies.map(\.targetId)
             if case .target(let target) = target, let dynamic = target.dynamicTargetVariantId { pending.append(dynamic) }
         }
+        try checkTools(in: reachable.compactMap { allTargets[$0] })
         return pif.workspace.projects.filter {
             $0.id != "AGGREGATE" && URL(filePath: $0.projectDir).resolvingSymlinksInPath().path
                 != directory.resolvingSymlinksInPath().path
@@ -85,6 +86,20 @@ struct XcodePackagePIFBuilder {
             }
             return project
         }
+    }
+
+    /// SwiftBuild would try to build macros for the device, and only fail much later.
+    private func checkTools(in targets: [XPIF.BaseTarget]) throws {
+        guard !d.toolRunner.startsPrograms else { return }
+        let tools = targets.compactMap { base -> String? in
+            guard case .target(let target) = base, target.productType == .hostBuildTool else { return nil }
+            return target.name
+        }
+        guard !tools.isEmpty else { return }
+        throw Console.Error("""
+        These parts of Swift packages are macros or tools that have to run during the build, which isn't possible \
+        on an iPhone yet: \(tools.sorted().joined(separator: ", "))
+        """)
     }
 
     private static func rootPaths(_ references: [XcodePIFBuilder.PackageReference]) -> Set<String> {

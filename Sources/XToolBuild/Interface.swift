@@ -16,6 +16,7 @@ private struct Context: @unchecked Sendable {
 ///
 /// - Parameters:
 ///   - request: A ``DeviceBuild`` as JSON
+///   - sign: Signs a library so that the app may load it. Returns an error message to `free`, or nil
 ///   - log: Called with each piece of output, on any thread
 ///   - finished: Called once, with the result as JSON, or with an error message
 /// - Returns: The build, for `xtool_build_release`
@@ -23,6 +24,9 @@ private struct Context: @unchecked Sendable {
 public func startBuild(
     _ request: UnsafePointer<CChar>,
     _ context: UnsafeMutableRawPointer?,
+    _ sign: @escaping @Sendable @convention(c) (
+        UnsafeMutableRawPointer?, _ file: UnsafePointer<CChar>
+    ) -> UnsafeMutablePointer<CChar>?,
     _ log: @escaping @Sendable @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>, Int) -> Void,
     _ finished: @escaping @Sendable @convention(c) (
         UnsafeMutableRawPointer?, _ result: UnsafePointer<CChar>?, _ error: UnsafePointer<CChar>?
@@ -33,12 +37,16 @@ public func startBuild(
     let task = Task {
         do {
             let build = try JSONDecoder().decode(DeviceBuild.self, from: request)
-            let result = try await build.run { data in
+            let result = try await build.run(sign: { file in
+                guard let message = sign(context.pointer, file) else { return }
+                defer { free(message) }
+                throw DeviceBuild.Failure(description: String(cString: message))
+            }, log: { data in
                 data.withUnsafeBytes { bytes in
                     guard let start = bytes.bindMemory(to: UInt8.self).baseAddress else { return }
                     log(context.pointer, start, bytes.count)
                 }
-            }
+            })
             finished(context.pointer, String(decoding: try JSONEncoder().encode(result), as: UTF8.self), nil)
         } catch is CancellationError {
             finished(context.pointer, nil, nil)

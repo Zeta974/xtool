@@ -9,14 +9,19 @@ import Subprocess
 import Dependencies
 
 /// Uses the installed SwiftPM to resolve a package graph and generate its PIF.
-struct SwiftPMPIFDumper: DependencyKey, Sendable {
-    static var liveValue: Self { Self() }
-    static var testValue: Self { liveValue }
+public struct SwiftPMPIFDumper: DependencyKey, Sendable {
+    public static var liveValue: Self { Self() }
+    public static var testValue: Self { liveValue }
 
     var disableManifestSandbox = false
 
-    #if canImport(Subprocess)
     func dump(packagePath: URL) async throws -> XPIF.Container {
+        guard let packagePIF = d.packagePIF else { return try await runSwiftPM(packagePath: packagePath) }
+        return try await XPIF.Container(data: packagePIF(packagePath)).relocatingPluginTools()
+    }
+
+    #if canImport(Subprocess)
+    private func runSwiftPM(packagePath: URL) async throws -> XPIF.Container {
         var arguments = ["package", "--package-path", packagePath.path]
         if disableManifestSandbox {
             arguments.append("--disable-sandbox")
@@ -50,7 +55,7 @@ struct SwiftPMPIFDumper: DependencyKey, Sendable {
     }
     #else
     // SwiftPM compiles and runs each Package.swift, which iOS doesn't allow like this.
-    func dump(packagePath: URL) async throws -> XPIF.Container {
+    private func runSwiftPM(packagePath: URL) async throws -> XPIF.Container {
         throw Console.Error("Projects with Swift packages can't be built on this device yet.")
     }
     #endif
@@ -58,7 +63,7 @@ struct SwiftPMPIFDumper: DependencyKey, Sendable {
     // Matches SwiftPM's `warning: '<package>': dependency '<dependency>' is not used by any target`.
     // When resolving Xcode package dependencies, we generate a package with no targets, so SwiftPM
     // emits this warning and we need to hide it.
-    static func isUnusedDependencyWarning(_ line: String) -> Bool {
+    public static func isUnusedDependencyWarning(_ line: String) -> Bool {
         line.hasPrefix("warning: '") && line.contains("': dependency '") && line.hasSuffix("' is not used by any target")
     }
 }
@@ -103,7 +108,21 @@ extension XPIF.Container {
     }
 }
 
+/// Describes a package and all that it uses, as `swift package dump-pif` does.
+public typealias PackagePIF = @Sendable (_ package: URL) async throws -> Data
+
+private enum PackagePIFKey: DependencyKey {
+    static let liveValue: PackagePIF? = nil
+    static let testValue: PackagePIF? = nil
+}
+
 extension DependencyValues {
+    /// Takes the place of SwiftPM's program, where there is none.
+    public var packagePIF: PackagePIF? {
+        get { self[PackagePIFKey.self] }
+        set { self[PackagePIFKey.self] = newValue }
+    }
+
     var swiftPMPIFDumper: SwiftPMPIFDumper {
         get { self[SwiftPMPIFDumper.self] }
         set { self[SwiftPMPIFDumper.self] = newValue }

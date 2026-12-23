@@ -446,4 +446,23 @@ if Context.environment["XTL_BUILD_ENGINE"] == "1" {
         .unsafeFlags(["-Xlinker", "-exported_symbol", "-Xlinker", "_xtool_build_*"], .when(platforms: [.iOS])),
     ]
     package.products.append(.library(name: "XToolBuild", type: .dynamic, targets: ["XToolBuild"]))
+    // SwiftPM as a library, patched by iOS/BuildEngine/get-swiftpm.sh
+    package.dependencies.append(.package(path: "iOS/BuildEngine/.work/swift-package-manager"))
+    package.targets += [
+        .systemLibrary(name: "CZ"),
+        .target(
+            name: "XToolPackages",
+            dependencies: [
+                "CZ",
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "XToolPackages", package: "swift-package-manager"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
+        .testTarget(name: "XToolPackagesTests", dependencies: ["XToolPackages"], swiftSettings: swiftSettings),
+    ]
+    package.targets.first { $0.name == "XToolBuild" }?.dependencies.append("XToolPackages")
+    for target in package.targets where ["XToolBuild", "XToolBuildTests"].contains(target.name) {
+        target.swiftSettings = swiftSettings + [.define("XTL_SWIFT_PACKAGES")]
+    }
 }
