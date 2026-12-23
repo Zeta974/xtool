@@ -26,6 +26,14 @@ struct InstallCommand: AsyncParsableCommand {
 
     @OptionGroup var profileOptions: ProfileSigningOptions
 
+    @Flag(help: """
+    Give the app this device's pairing file, which e.g. SideStore, StikDebug and Feather need. \
+    Only for apps you trust: it lets them control the device.
+    """) var givePairingFile = false
+
+    @Flag(help: "Give the xtool app the certificate it's signed with, so both xtools share it.")
+    var giveCertificate = false
+
     func run() async throws {
         let identity: IntegratedInstaller.Identity
         if let profiles = try await profileOptions.identity() {
@@ -52,6 +60,8 @@ struct InstallCommand: AsyncParsableCommand {
                 udid: client.udid,
                 lookupMode: .only(client.connectionType),
                 configureDevice: false,
+                handover: givePairingFile || giveCertificate
+                    ? .chosen(certificate: giveCertificate, pairingFile: givePairingFile) : .nothing,
             )
             d.out.print("\nSuccessfully installed!")
         } catch let error as CancellationError {

@@ -25,6 +25,9 @@ final class InstallController {
     private(set) var hint: String?
     /// Entitlements that the installed app was signed without
     private(set) var leftOut: [String] = []
+    private(set) var warning: String?
+    /// Whether the app gets the device's pairing file. Only for apps the person trusts, so it's asked each time.
+    var givesAccess = false
     /// Certificates that must be revoked before going on; the sheet asks about them.
     private(set) var certificatesToRevoke: [SigningAsset] = []
     var isPresented = false
@@ -49,6 +52,7 @@ final class InstallController {
     /// Opens the sheet, empty or for an app.
     func present(_ source: Source? = nil) {
         if !isWorking {
+            if let source, source != self.source { givesAccess = false }
             self.source = source ?? self.source
             phase = .ready
             hint = nil
@@ -77,6 +81,7 @@ final class InstallController {
         phase = .working(stage: String(localized: "Looking for the device"), progress: nil)
         hint = nil
         leftOut = []
+        warning = nil
         // Going to the background would cut the connection; at least don't let the screen lock.
         UIApplication.shared.isIdleTimerDisabled = true
         task = Task {
@@ -86,7 +91,7 @@ final class InstallController {
                 udid = target
                 let app = try await file(for: source)
                 let events = client.install(InstallRequest(
-                    app: app, udid: target, signer: signer,
+                    app: app, udid: target, signer: signer, givesAccess: givesAccess,
                     confirmRevocation: { await self.askToRevoke($0) }
                 ))
                 for try await event in events {
@@ -94,6 +99,7 @@ final class InstallController {
                     case .stage(let stage, let progress): phase = .working(stage: stage, progress: progress)
                     case .hint(let text): hint = text
                     case .leftOut(let entitlements): leftOut = entitlements
+                    case .warning(let text): warning = text
                     case .installed(let bundleID): phase = .installed(bundleID: bundleID)
                     }
                 }

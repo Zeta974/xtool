@@ -1,5 +1,6 @@
 #if canImport(XKit)
 import Foundation
+import OSLog
 import SwiftyMobileDevice
 import XKit
 import XWiFi
@@ -70,7 +71,8 @@ extension DeviceClient {
                         )
                         let bundleID = try await installer.install(
                             app: request.app, udid: request.udid,
-                            lookupMode: lookupMode, configureDevice: false
+                            lookupMode: lookupMode, configureDevice: false,
+                            handover: request.givesAccess ? .chosen(certificate: true, pairingFile: true) : .nothing
                         )
                         withExtendedLifetime(progress) {}
                         continuation.yield(.installed(bundleID: bundleID))
@@ -83,6 +85,17 @@ extension DeviceClient {
             }
         }
     )
+
+    /// Takes over the certificate and the pairing file that the xtool that installed this app left in it.
+    static func receiveSetup() {
+        do {
+            guard let setup = try XToolSetup.receive(), let pairing = setup.pairingFile else { return }
+            try server.importOwnPairing(pairing, udid: setup.udid)
+        } catch {
+            // Without them the app still works; both can be added by hand.
+            Logger(subsystem: "sh.xtool.ios", category: "setup").error("\(error.userMessage, privacy: .public)")
+        }
+    }
 
     private static func connect(_ udid: String) async throws -> Connection {
         try await server.resume()
@@ -155,8 +168,17 @@ private final class InstallProgress: IntegratedInstallerDelegate {
         continuation.yield(.stage(stage, progress: progress))
     }
 
-    func installerDidLeaveOut(entitlements: [String]) {
-        continuation.yield(.leftOut(entitlements))
+    func installerDidNote(_ note: IntegratedInstaller.Note) {
+        switch note {
+        case .leftOut(let entitlements):
+            continuation.yield(.leftOut(entitlements))
+        case .handedOver:
+            break
+        case .handoverFailed(let error):
+            continuation.yield(.warning(String(localized: "The app didn't get the pairing file: \(error.userMessage)")))
+        case .nothingToHandOver:
+            continuation.yield(.warning(String(localized: "xtool has no pairing file for this device.")))
+        }
     }
 
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool {

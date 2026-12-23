@@ -3,6 +3,7 @@ import Android
 #endif
 import Foundation
 import NIOCore
+import SwiftyMobileDevice
 import XKit
 import XUtils
 
@@ -86,6 +87,33 @@ public actor WiFiDeviceServer {
             return PairedDevice(try RemotePairings.save(data, udid: udid))
         }
         return PairedDevice(try WiFiPairings.save(data, udid: udid))
+    }
+
+    /// The pairing file for a device, in the form other apps read: both kinds of pairing in one file.
+    public static func pairingFile(udid: String) -> Data? {
+        let remote = RemotePairings.all().first { $0.udid == udid }?.url
+        let classic = WiFiPairings.all().first { $0.udid == udid }?.url
+        let classicFile = classic.flatMap { try? Data(contentsOf: $0) } ?? (try? USBMux.pairRecord(forUDID: udid))
+        let files = [classicFile, remote.flatMap { try? Data(contentsOf: $0) }].compactMap { data -> [String: Any]? in
+            guard let data else { return nil }
+            return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        }
+        guard !files.isEmpty else { return nil }
+        let merged = files.reduce(into: ["UDID": udid] as [String: Any]) { $0.merge($1) { $1 } }
+            // What only this xtool knows
+            .filter { !$0.key.hasPrefix("XTool") }
+        return try? PropertyListSerialization.data(fromPropertyList: merged, format: .xml, options: 0)
+    }
+
+    /// Remembers the pairing file that another xtool left in this app for the device it runs on.
+    /// Does nothing if there's one already.
+    public nonisolated func importOwnPairing(_ data: Data, udid: String) throws {
+        guard !pairedDevices().contains(where: { $0.udid == udid }) else { return }
+        if RemotePairings.parse(data) != nil {
+            try RemotePairings.save(data, udid: udid, isThisDevice: true)
+        } else {
+            try WiFiPairings.save(data, udid: udid)
+        }
     }
 
     /// Whether ``pair(as:)`` works in this build.

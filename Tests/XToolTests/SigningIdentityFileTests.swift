@@ -75,7 +75,7 @@ func signingIdentityFromPKCS12WithoutPassword(name: String) throws {
     }
 }
 
-private func pkcs12(_ name: String) throws -> Data {
+func pkcs12(_ name: String) throws -> Data {
     try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("Fixtures/PKCS12/\(name).p12"))
 }

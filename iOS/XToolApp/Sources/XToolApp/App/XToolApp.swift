@@ -10,6 +10,7 @@ struct XToolApp: App {
         #if canImport(XKit)
         // Before anything reads a dependency.
         prepareDependencies { $0.useKeychainForXKit() }
+        DeviceClient.receiveSetup()
         #endif
         _model = State(initialValue: AppModel())
     }

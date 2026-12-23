@@ -603,6 +603,7 @@ struct DevRunCommand: AsyncParsableCommand {
                 udid: client.udid,
                 lookupMode: .only(client.connectionType),
                 configureDevice: false,
+                handover: .toXTool,
             )
         } catch let error as CancellationError {
             throw error

@@ -41,6 +41,17 @@ together with the `.mobileprovision` files made for it. The app takes the profil
 profile doesn't cover its own, and loses entitlements that the profile doesn't have. In a terminal:
 `xtool install App.ipa --certificate cert.p12 --profile App.mobileprovision`.
 
+## Certificate and pairing file at the first start
+
+`xtool dev` gives this app the certificate it signed it with and the pairing file of the iPhone, so that
+both sign with one certificate and the app can reach its own iPhone right away. The app takes them over
+when it opens and deletes the file (`Documents/xtool-setup.plist`). For an .ipa:
+`xtool install --give-certificate --give-pairing-file xtool.ipa`.
+
+`--give-pairing-file`, or "Give it the pairing file" when installing with this app, also works for other
+apps: SideStore, LiveContainer, StikTest and ByeTunes get it where they look for it, all others as
+`Documents/pairingFile.plist` (Feather, StikDebug...). Only use it for apps you trust.
+
 ## Building on the iPhone
 
 1. In Settings › SDK, download Xcode 26.0 to 26.3 with your Apple ID. The app keeps only the

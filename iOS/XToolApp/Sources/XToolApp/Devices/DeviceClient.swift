@@ -70,6 +70,8 @@ struct InstallRequest: Sendable {
     var app: URL
     var udid: String
     var signer: AppSigner
+    /// Gives the app the device's pairing file, and the certificate if it's xtool.
+    var givesAccess: Bool
     /// Asked before revoking certificates, which free teams need when another tool made one.
     var confirmRevocation: @Sendable ([SigningAsset]) async -> Bool
 }
@@ -80,6 +82,8 @@ enum InstallEvent: Hashable, Sendable {
     case hint(String?)
     /// The profiles don't have these entitlements, so the app is signed without them.
     case leftOut([String])
+    /// The app is installed, but something didn't work.
+    case warning(String)
     case installed(bundleID: String)
 }
 

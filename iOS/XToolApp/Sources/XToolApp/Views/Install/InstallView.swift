@@ -24,6 +24,7 @@ struct InstallView: View {
 
                 deviceSection
                 accountSection
+                accessSection
                 progressSection
             }
             .navigationTitle("Install an app")
@@ -103,6 +104,18 @@ struct InstallView: View {
         }
     }
 
+    private var accessSection: some View {
+        @Bindable var install = install
+        return Section {
+            Toggle("Give it the pairing file", isOn: $install.givesAccess).disabled(install.isWorking)
+        } footer: {
+            Text("""
+            For SideStore, StikDebug, Feather and other apps that ask for one. It lets the app control the \
+            device, so only use it with apps you trust. The xtool app also gets your certificate.
+            """)
+        }
+    }
+
     @ViewBuilder
     private var progressSection: some View {
         switch install.phase {
@@ -135,6 +148,9 @@ struct InstallView: View {
                         systemImage: "exclamationmark.triangle"
                     )
                     .font(.footnote)
+                }
+                if let warning = install.warning {
+                    Label(warning, systemImage: "exclamationmark.triangle").font(.footnote)
                 }
             } footer: {
                 Text("""

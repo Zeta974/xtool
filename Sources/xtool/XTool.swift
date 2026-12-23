@@ -17,7 +17,8 @@ enum XToolMain {
             FileHandle.standardError.write(Data("xtool: reset SIGCHLD disposition (was \(sigchld))\n".utf8))
         }
         #endif
-        prepareDependencies { _ in
+        prepareDependencies {
+            $0.devicePairingFile = pairingFile(udid:)
             // TODO: Improve persistence mechanism
             // for Windows, we could use dpapi.h or wincred.h.
             // for Linux, maybe use libsecret?

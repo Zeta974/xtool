@@ -18,8 +18,8 @@ public protocol IntegratedInstallerDelegate: AnyObject, Sendable {
     // defaults to always returning true
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool
 
-    /// The app is signed without these entitlements, because the provisioning profiles don't have them.
-    func installerDidLeaveOut(entitlements: [String])
+    /// Something that didn't stop the install, but that the person should know
+    func installerDidNote(_ note: IntegratedInstaller.Note)
 }
 
 extension IntegratedInstallerDelegate {
@@ -27,7 +27,7 @@ extension IntegratedInstallerDelegate {
         true
     }
 
-    public func installerDidLeaveOut(entitlements: [String]) {}
+    public func installerDidNote(_ note: IntegratedInstaller.Note) {}
 }
 
 public actor IntegratedInstaller {
@@ -49,6 +49,15 @@ public actor IntegratedInstaller {
     public enum Message {
         case pairDevice
         case unlockDevice
+    }
+
+    public enum Note: Sendable {
+        /// The app is signed without these entitlements, because the provisioning profiles don't have them.
+        case leftOut(entitlements: [String])
+        case handedOver
+        /// The app is installed, but it didn't get the files it was meant to.
+        case handoverFailed(any Swift.Error)
+        case nothingToHandOver
     }
 
     /// Who signs the apps
@@ -182,6 +191,7 @@ public actor IntegratedInstaller {
         udid: String,
         lookupMode: LookupMode,
         configureDevice: Bool,
+        handover: AppHandover = .nothing,
     ) async throws -> String {
         try await self.updateStage(to: "Unpacking app", initialProgress: nil)
 
@@ -273,7 +283,37 @@ public actor IntegratedInstaller {
                 }
             }
         )
+        try await self.handOver(
+            handover, app: appDir, bundleID: bundleID, udid: udid, preferences: .init(lookupMode: lookupMode)
+        )
         return bundleID
+    }
+
+    private func handOver(
+        _ handover: AppHandover, app: URL, bundleID: String, udid: String, preferences: Connection.Preferences
+    ) async throws {
+        guard handover != .nothing else { return }
+        let identityID: String? = if case .developerServices(let auth) = identity { auth.identityID } else { nil }
+        let operation = AppHandoverOperation(handover: handover, app: app, udid: udid, identityID: identityID)
+        let note: Note
+        do {
+            let files = try operation.files()
+            if files.isEmpty {
+                // Nothing was asked for if it's about xtool only and this isn't.
+                guard handover != .toXTool else { return }
+                note = .nothingToHandOver
+            } else {
+                try await updateStage(to: "Setting up the app", initialProgress: nil)
+                let connection = try await Connection.connection(forUDID: udid, preferences: preferences) { _ in }
+                try await operation.copy(files, to: bundleID, over: connection)
+                note = .handedOver
+            }
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            note = .handoverFailed(error)
+        }
+        queueUpdateTask { $0.delegate?.installerDidNote(note) }
     }
 
     @discardableResult
@@ -293,7 +333,7 @@ public actor IntegratedInstaller {
             }
         case .profiles(let profiles):
             signer = AutoSigner(identity: profiles, udid: targetDevice?.udid) { entitlements in
-                self.queueUpdateTask { $0.delegate?.installerDidLeaveOut(entitlements: entitlements) }
+                self.queueUpdateTask { $0.delegate?.installerDidNote(.leftOut(entitlements: entitlements)) }
             }
         }
 

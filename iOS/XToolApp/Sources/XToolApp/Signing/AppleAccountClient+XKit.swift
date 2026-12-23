@@ -2,6 +2,7 @@
 import Dependencies
 import Foundation
 import XKit
+import XWiFi
 
 extension DependencyValues {
     /// XKit keeps its secrets (the anisette identity, signing keys) in the Keychain here,
@@ -9,6 +10,7 @@ extension DependencyValues {
     mutating func useKeychainForXKit() {
         keyValueStorage = KeychainStorage(service: "sh.xtool.ios.signing")
         anisetteDataProvider = AnisetteClient.provider
+        devicePairingFile = { WiFiDeviceServer.pairingFile(udid: $0) }
     }
 }
 
