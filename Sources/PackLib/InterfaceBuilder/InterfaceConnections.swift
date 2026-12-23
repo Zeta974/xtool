@@ -32,7 +32,7 @@ struct InterfaceConnections {
         // A control performs one segue per trigger, the last one.
         segues = segues.enumerated().filter { index, segue in
             let isManual = InterfaceClasses.name(of: segue.source).map { InterfaceClasses.controllers.values.contains($0) } ?? true
-            return isManual || segue.kind == "unwind" || !segues[(index + 1)...].contains {
+            return isManual || !segues[(index + 1)...].contains {
                 $0.source.attributes["id"] == segue.source.attributes["id"]
                     && $0.element.attributes["trigger"] == segue.element.attributes["trigger"]
             }

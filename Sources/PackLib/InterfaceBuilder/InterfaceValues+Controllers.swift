@@ -119,12 +119,39 @@ extension InterfaceValues {
                 values.append(("UIViewControllers", factory.array(children, mutable: true)))
             }
         case "UISplitViewController":
-            guard reader.string("style") ?? "doubleColumn" == "doubleColumn" else {
-                throw StoryboardError.unsupported("split views with three columns")
+            if try reader.value("style", in: ["unspecified": 0, "doubleColumn": 1, "tripleColumn": 2], default: 0) == 2 {
+                values.append(("UISplitViewControllerStyle", .integer(2)))
             }
-            values.append(("UISplitViewControllerPrimaryEdge", .integer(0)))
+            for name in ["maximumPrimaryColumnWidth", "minimumPrimaryColumnWidth", "preferredPrimaryColumnWidthFraction"] {
+                if let width = try reader.number(name) {
+                    values.append(("UISplitViewController" + name.prefix(1).uppercased() + name.dropFirst(), .double(width)))
+                }
+            }
+            if try !reader.bool("presentsWithGesture", default: true) {
+                values.append(("UISplitViewControllerPresentsWithGesture", .bool(false)))
+            }
+            // ibtool leaves these out.
+            _ = (reader.string("preferredDisplayMode"), reader.string("showsSecondaryOnlyButton"))
+            values.append(("UISplitViewControllerPrimaryEdge", .integer(Int64(try reader.value(
+                "primaryEdge", in: ["leading": 0, "trailing": 1], default: 0
+            )))))
+            let background = try reader.value("primaryBackgroundStyle", in: ["none": 0, "sidebar": 1], default: 0)
+            if background != 0 { values.append(("UISplitViewControllerPrimaryBackgroundStyle", .integer(Int64(background)))) }
             let behavior = try reader.value("behavior", in: ["automatic": 0, "tile": 1, "overlay": 2, "displace": 3], default: 0)
             if behavior != 0 { values.append(("UISplitViewControllerPreferredSplitBehavior", .integer(Int64(behavior)))) }
+        case "UITableViewController", "UICollectionViewController":
+            if try !reader.bool("clearsSelectionOnViewWillAppear", default: true) {
+                values.append(("UIClearsSelectionOnViewWillAppear", .bool(false)))
+            }
+        case "AVPlayerViewController":
+            values.append(("AVShowsPlaybackControls", .bool(try reader.bool("showsPlaybackControls", default: true))))
+            if let gravity = reader.string("videoGravity") { values.append(("AVVideoLayerGravity", factory.string(gravity))) }
+        case "GLKViewController":
+            values += try [
+                ("GLKViewControllerPreferredFramesPerSecondCoderKey", .integer(reader.integer("preferredFramesPerSecond") ?? 30)),
+                ("GLKViewControllerPauseOnWillResignActiveCoderKey", .bool(true)),
+                ("GLKViewControllerResumeOnDidBecomeActiveCoderKey", .bool(true)),
+            ]
         case "UIPageViewController":
             values = [
                 ("UITransitionStyle", .integer(Int64(try reader.value(
@@ -163,6 +190,11 @@ extension InterfaceValues {
         if let identifier = reader.string("identifier"), !identifier.isEmpty {
             values.append(("UIIdentifier", factory.string(identifier)))
         }
+        if kind == "unwind" {
+            return values + [
+                ("UIDestinationViewControllerIdentifier", .nil), ("UIAction", factory.string(reader.string("unwindAction") ?? "")),
+            ]
+        }
         values.append(("UIDestinationViewControllerIdentifier", factory.string(node.destinationName ?? "")))
         if let selector = reader.string("destinationCreationSelector") {
             values.append(("UICustomPrepareForChildViewControllersSegueName", factory.string(selector)))
@@ -183,7 +215,10 @@ extension InterfaceValues {
             var value: Int64 = 0
             for (name, bit) in [("up", 1), ("down", 2), ("left", 4), ("right", 8)] as [(String, Int64)]
             where directions?.attributes[name] == "YES" { value |= bit }
-            _ = reader.string("popoverAnchorView")
+            _ = (reader.string("popoverAnchorView"), reader.string("popoverAnchorBarButtonItem"))
+            guard reader.child("passthroughViews")?.children.isEmpty ?? true else {
+                throw StoryboardError.unsupported("popovers that let touches through")
+            }
             values += [
                 ("UIPermittedArrowDirections", .integer(value)), ("UIPassthroughViews", .nil), ("UIAnchorBarButtonItem", .nil),
                 ("UIAnchorView", .nil),

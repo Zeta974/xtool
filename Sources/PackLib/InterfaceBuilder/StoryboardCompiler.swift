@@ -24,8 +24,13 @@ struct StoryboardCompiler {
 
         /// What the app instantiates the view controller by.
         var name: String {
-            controller.attributes["storyboardIdentifier"]
-                ?? "\(isPlaceholder ? "UIViewController" : InterfaceClasses.name(of: controller) ?? "")-\(id)"
+            if let identifier = controller.attributes["storyboardIdentifier"] { return identifier }
+            let className = switch controller.name {
+            case "viewControllerPlaceholder": "UIViewController"
+            case "hostingController": "UIHostingController"
+            default: InterfaceClasses.name(of: controller) ?? ""
+            }
+            return "\(className)-\(id)"
         }
 
         /// The view controllers inside this container, by relationship.
@@ -180,7 +185,7 @@ struct StoryboardCompiler {
         let context = InterfaceNode.Controller(name: scene.name)
         context.parent = parent
         node.controller = context
-        context.templates = try scene.segues.filter { $0.kind != "unwind" }.map { segue in
+        context.templates = try scene.segues.map { segue in
             let template = try InterfaceTree(nib: nib).node(segue.element, parent: nil)
             template.destinationName = scenes[segue.destination]?.name
             return template
@@ -190,7 +195,6 @@ struct StoryboardCompiler {
         for className in Set(templates.map(\.className)).sorted() {
             nib.extraOutlets += templates.filter { $0.className == className }.map { ("viewController", $0.object, node.object) }
         }
-        guard !scene.segues.contains(where: { $0.kind == "unwind" }) else { throw StoryboardError.unsupported("unwind segues") }
         for id in scene.children {
             guard let child = scenes[id] else { throw StoryboardError.invalid("nothing in the document has the id \(id)") }
             context.children.append(try controllerNode(child, parent: node, in: nib))
@@ -224,6 +228,9 @@ struct StoryboardCompiler {
             if let anchor = segue.element.attributes["popoverAnchorView"] {
                 try connect(.init(label: "anchorView", source: id, destination: anchor), in: nibs)
             }
+            if let anchor = segue.element.attributes["popoverAnchorBarButtonItem"] {
+                try connect(.init(label: "anchorBarButtonItem", source: id, destination: anchor), in: nibs)
+            }
         }
         return node
     }
@@ -240,8 +247,8 @@ struct StoryboardCompiler {
         links.append(("storyboardSegueTemplates", node.controller?.templates ?? []))
         links.append(("toolbarItems", node.links.filter { $0.className == "UIBarButtonItem" }))
         let children = node.controller?.children ?? []
-        // The detail view controller comes before the master.
-        links.append(("viewControllers", node.className == "UISplitViewController" ? children.reversed() : children))
+        // The last column of a split view comes before the others.
+        links.append(("viewControllers", node.className == "UISplitViewController" ? children.suffix(1) + children.dropLast() : children))
         node.links = links.sorted { $0.0 < $1.0 }.flatMap(\.1)
     }
 

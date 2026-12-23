@@ -67,8 +67,8 @@ final class InterfaceNib {
     }
 
     func add(topLevel node: InterfaceNode) {
-        // By class, but the view controller stays last.
-        topLevel = topLevel.sorted { ($0.className, $0.id) < ($1.className, $1.id) } + [node]
+        // Xcode goes by class.
+        topLevel = (topLevel + [node]).sorted { ($0.className, $0.id) < ($1.className, $1.id) }
         register(node)
     }
 
@@ -205,14 +205,18 @@ final class InterfaceNib {
                 }
                 && !node.guides.contains { $0.isView }
         }
+        let hasKeyboardGuide = allViews.contains { $0.guides.contains { $0.kind == .keyboard } }
         let hasCollections = connections.contains { if case .collection = $0.kind { true } else { false } }
         // A view controller's nib with other objects next to it.
         let hasExtras = topLevel.count > 1 && topLevel.contains { $0.className == "UIViewController" }
-        return !isPlain || hasCollections || hasExtras
+        return !isPlain || hasKeyboardGuide || hasCollections || hasExtras
     }
 
     func archive() throws -> NibArchive {
         let factory = NibObjectFactory(usesUIKit: usesUIKit, isLocalizable: document.isBase)
+        // Storyboards have them by class, by Interface Builder's names: proxies between AV or GLK and UI.
+        let isSorted = document.kind == .storyboard && enclosing?.enclosing == nil
+        let (early, late) = (topLevel.filter { isSorted && $0.className < "P" }, topLevel.filter { !isSorted || $0.className >= "P" })
         let proxies = leadingProxies + [(filesOwner, "IBFilesOwner"), (firstResponder, "IBFirstResponder")]
             + upstream.enumerated().map { ($1.object, "UpstreamPlaceholder-\($0 + 1)") } + trailingProxies
         for proxy in proxies { proxy.object.values = [("UIProxiedObjectIdentifier", factory.string(proxy.identifier))] }
@@ -221,15 +225,17 @@ final class InterfaceNib {
         let archiver = InterfaceValues(nib: self, factory: factory)
         for node in allViews { node.object.values = try archiver.values(of: node) }
 
-        let objects = proxies.map { Value.object($0.object) } + objectList(factory: factory)
+        let first = (early.map(\.object) + proxies.map(\.object)).map { Value.object($0) }
+        let objects = first + objectList(factory: factory).dropFirst(early.count)
         let lists = try (connectionList(factory), accessibilityList(archiver), traitStorageList(archiver), keyValuePairs(archiver))
         let empty = factory.array([])
         func list(_ items: [Value]) -> Value { items.isEmpty ? empty : factory.array(items) }
+        let windows = topLevel.filter { $0.element.attributes["visibleAtLaunch"] == "YES" }.map { Value.object($0.object) }
         return NibArchive(rootValues: [
-            ("UINibTopLevelObjectsKey", factory.array((proxies.map(\.object) + topLevel.map(\.object)).map { .object($0) })),
+            ("UINibTopLevelObjectsKey", factory.array(first + late.map { .object($0.object) })),
             ("UINibObjectsKey", factory.array(objects)),
             ("UINibConnectionsKey", list(lists.0)),
-            ("UINibVisibleWindowsKey", empty),
+            ("UINibVisibleWindowsKey", list(windows)),
             ("UINibAccessibilityConfigurationsKey", list(lists.1)),
             ("UINibTraitStorageListsKey", list(lists.2)),
             ("UINibKeyValuePairsKey", list(lists.3)),

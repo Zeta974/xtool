@@ -121,7 +121,9 @@ extension InterfaceValues {
             ("Background", background),
             ("CornerStyle", .integer(Int64(corners))),
             ("ButtonSize", .integer(Int64(size))),
-            ("MacIdiomStyle", .integer(0)),
+            ("MacIdiomStyle", .integer(Int64(try reader.value(
+                "macIdiomStyle", in: ["automatic": 0, "bordered": 1, "borderless": 2, "borderlessTinted": 3], default: 0
+            )))),
             ("BaseBackgroundColor", base.first?.value ?? .nil),
             ("BaseForegroundColor", foreground.first?.value ?? .nil),
             ("Image", try image(reader, "image") ?? .nil),
@@ -168,19 +170,30 @@ extension InterfaceValues {
         let strokeWidth = try reader.number("strokeWidth") ?? 1
         let stroke = try color(reader, "strokeColor", as: "").first?.value
             ?? factory.color(.clear)
+        let outset = try reader.number("strokeOutset") ?? 0
+        let ownColor = try color(reader, "backgroundColor", as: "").first?.value
+        let image = try image(reader, "image")
+        let imageMode = try reader.value("imageContentMode", in: Self.contentModes, default: 0)
+        // ibtool leaves effects out.
+        _ = reader.child("visualEffectView", key: "visualEffect")
         try reader.finish()
-        // Buttons are 28, 34 or 50 points high; the corners of the standard styles follow from that.
+        // Buttons are 28, 34 or 50 points high; the corners follow from that, whatever the corner style.
         let halfHeights: [Int: Double] = [0: 17, 1: 14, 2: 14, 3: 25]
-        let standardRadius = corners == 3 || corners == 4 ? 2 * 0.175 * (halfHeights[size] ?? 17) : halfHeights[size] ?? 17
+        let halfHeight = halfHeights[size] ?? 17
+        let standardRadius = corners == 0 || halfHeight == 14 ? halfHeight : 2 * halfHeight * 0.175
         return backgroundConfiguration(
-            radius: radius ?? standardRadius, color: factory.color(try buttonColor(style: style, base: base)), stroke: stroke,
-            strokeWidth: strokeWidth, customized: ["strokeColor", "strokeWidth"] + (radius == nil ? [] : ["cornerRadius"])
+            radius: radius ?? standardRadius, color: try ownColor ?? factory.color(buttonColor(style: style, base: base)),
+            stroke: (stroke, strokeWidth, outset), image: (image ?? .nil, imageMode),
+            customized: ["strokeColor", "strokeWidth"] + (radius == nil ? [] : ["cornerRadius"])
+                + (outset == 0 ? [] : ["strokeOutset"]) + (ownColor == nil ? [] : ["backgroundColor"])
+                + (image == nil ? [] : ["image"]) + (imageMode == 0 ? [] : ["imageContentMode"])
         )
     }
 
     /// `UIBackgroundConfiguration`. `style`: the style whose defaults UIKit goes by, as newer and older systems know it.
     func backgroundConfiguration(
-        radius: Double, color: Value, stroke: Value, strokeWidth: Double, style: (Int64, Int64) = (0, 0), customized: [String] = []
+        radius: Double, color: Value, stroke: (color: Value, width: Double, outset: Double), image: (Value, mode: Int) = (.nil, 0),
+        style: (Int64, Int64) = (0, 0), customized: [String] = []
     ) -> Value {
         let values: Values = [
             ("customView", .nil),
@@ -191,14 +204,14 @@ extension InterfaceValues {
             ("visualEffect", .nil),
             ("visualEffectGroupName", .nil),
             ("visualEffectblurClippingMode", .integer(0)),
-            ("image", .nil),
-            ("imageContentMode", .integer(0)),
+            ("image", image.0),
+            ("imageContentMode", .integer(Int64(image.mode))),
             ("backgroundInsets", factory.string("{0, 0, 0, 0}")),
             ("edgesAddingLayoutMarginsToBackgroundInsets", .integer(0)),
-            ("strokeColor", stroke),
+            ("strokeColor", stroke.color),
             ("strokeColorTransformerIdentifier", .integer(0)),
-            ("strokeWidth", .double(strokeWidth)),
-            ("strokeOutset", .double(0)),
+            ("strokeWidth", .double(stroke.width)),
+            ("strokeOutset", .double(stroke.outset)),
             ("strokeLocation", .integer(0)),
             ("defaultStyle_v2", .integer(style.0)),
             ("defaultStyle", .integer(style.1)),

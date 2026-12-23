@@ -237,7 +237,7 @@ extension InterfaceValues {
     private func cellBackground(size: CGSize) -> Object {
         let view = plainView("_UISystemBackgroundView", frame: CGRect(origin: .zero, size: size))
         view.values.append(("configurationAPI", backgroundConfiguration(
-            radius: 0, color: factory.color(Self.cellColor), stroke: factory.color(.clear), strokeWidth: 0, style: (11, 1)
+            radius: 0, color: factory.color(Self.cellColor), stroke: (factory.color(.clear), 0, 0), style: (11, 1)
         )))
         return view
     }

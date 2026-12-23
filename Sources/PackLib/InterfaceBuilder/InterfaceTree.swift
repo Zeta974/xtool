@@ -46,6 +46,9 @@ final class InterfaceTree {
             case "subviews":
                 node.subviews += try child.children.map { try self.node($0, parent: node) }
             case "viewLayoutGuide":
+                guard Set(child.attributes.keys).isSubset(of: ["key", "id"]) else {
+                    throw StoryboardError.unsupported("options of the layout guide \(key ?? "")")
+                }
                 guard let key, let id = child.attributes["id"], let kind = LayoutGuide.Kind(rawValue: key),
                       kind != .top, kind != .bottom
                 else {
@@ -54,6 +57,15 @@ final class InterfaceTree {
                 node.guides.append(LayoutGuide(id: id, kind: kind, owner: node))
             case "items", "toolbarItems", "leftBarButtonItems", "rightBarButtonItems":
                 node.links += try child.children.map { try self.node($0, parent: node) }
+            case "viewControllers":
+                // The screens of a container in a XIB.
+                let context = InterfaceNode.Controller(name: "")
+                context.children = try child.children.map { try self.node($0, parent: nil) }
+                for child in context.children {
+                    child.controller = InterfaceNode.Controller(name: "")
+                    child.controller?.parent = node
+                }
+                node.controller = context
             case "cells" where node.className == "UITableViewSection":
                 node.links += try child.children.map { try self.node($0, parent: nil) }
             case "prototypes", "cells":
@@ -80,6 +92,7 @@ final class InterfaceTree {
                 continue
             }
         }
+        node.links += node.controller?.children ?? []
         try arrange(node)
     }
 

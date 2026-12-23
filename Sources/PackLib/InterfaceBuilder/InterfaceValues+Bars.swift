@@ -188,8 +188,8 @@ extension InterfaceValues {
         if try reader.bool("enabled", default: true) { values.append(("UIEnabled", .bool(true))) }
         let system = try reader.value("systemItem", in: Self.systemItems, default: -1)
         if system >= 0 { values += [("UIIsSystemItem", .bool(true)), ("UISystemItem", .integer(Int64(system)))] }
-        let style = try reader.value("style", in: ["plain": 1, "bordered": 1, "done": 2], default: 1)
-        if node.named["customView"] == nil { values.append(("UIStyle", .integer(Int64(style)))) }
+        let style = try reader.value("style", in: ["plain": 0, "bordered": 1, "prominent": 1, "done": 2], default: 1)
+        if node.named["customView"] == nil, style != 0 { values.append(("UIStyle", .integer(Int64(style)))) }
         if system == 5 || system == 6 { values.append(("UIHidesSharedBG", .bool(true))) }
         // ibtool leaves these out.
         _ = (reader.string("selected"), reader.string("landscapeImagePhone"))

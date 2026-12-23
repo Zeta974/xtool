@@ -114,6 +114,7 @@ final class LayoutGuide {
         case safeArea
         case content = "contentLayoutGuide"
         case frame = "frameLayoutGuide"
+        case keyboard
         /// The guides of view controllers before iOS 11, which are hidden subviews.
         case top, bottom
     }
@@ -131,6 +132,7 @@ final class LayoutGuide {
         case .safeArea, .frame: "UILayoutGuide"
         case .content: "_UIScrollViewLayoutGuide"
         case .top, .bottom: "_UILayoutGuide"
+        case .keyboard: "UIKeyboardLayoutGuide"
         }
         object = NibArchive.Object(className)
     }
@@ -147,6 +149,7 @@ final class LayoutGuide {
         let name = switch kind {
         case .content: "UIScrollView-contentLayoutGuide"
         case .frame: "UIScrollView-frameLayoutGuide"
+        case .keyboard: "UIViewKeyboardLayoutGuide"
         default: "UIViewSafeAreaLayoutGuide"
         }
         func system(
@@ -154,7 +157,8 @@ final class LayoutGuide {
         ) -> NibArchive.Value {
             Self.constraint(first, attribute, second, archived: false, identifier: factory.string("\(name)-\(side)"))
         }
-        let constraints = switch kind {
+        let constraints: [NibArchive.Value] = switch kind {
+        case .keyboard: []
         case .content:
             [system(object, .left, view, "minX"), system(object, .top, view, "minY")]
         case .frame:
@@ -170,8 +174,11 @@ final class LayoutGuide {
             ("UILayoutGuideOwningViewIsLocked", .bool(true)),
             ("UILayoutGuideShouldBeArchived", .bool(kind == .safeArea)),
             ("UILayoutGuideAllowsNegativeDimensions", .bool(kind == .safeArea)),
-            ("UILayoutGuideSystemConstraints", factory.array(constraints)),
-        ]
+            ("UILayoutGuideSystemConstraints", kind == .keyboard ? .nil : factory.array(constraints)),
+        ] + (kind != .keyboard ? [] : [
+            ("UIKeyboardLayoutGuideFollowsUndocked", .bool(false)), ("UIKeyboardLayoutGuideUsesBottomSafeArea", .bool(false)),
+            ("UIKeyboardLayoutGuideKeyboardDismissPadding", .double(0)),
+        ])
     }
 
     private func viewValues(factory: NibObjectFactory) -> [(key: String, value: NibArchive.Value)] {

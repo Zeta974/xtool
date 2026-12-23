@@ -1,7 +1,7 @@
 /// The UIKit classes of Interface Builder's elements.
 enum InterfaceClasses {
     static let views = [
-        "view": "UIView", "containerView": "UIView", "label": "UILabel", "imageView": "UIImageView",
+        "view": "UIView", "window": "UIWindow", "containerView": "UIView", "label": "UILabel", "imageView": "UIImageView",
         "stackView": "UIStackView", "button": "UIButton", "textField": "UITextField", "textView": "UITextView",
         "switch": "UISwitch", "slider": "UISlider", "segmentedControl": "UISegmentedControl", "stepper": "UIStepper",
         "progressView": "UIProgressView", "activityIndicatorView": "UIActivityIndicatorView",
@@ -12,7 +12,7 @@ enum InterfaceClasses {
         "tableViewCell": "UITableViewCell", "tableViewCellContentView": "UITableViewCellContentView",
         "refreshControl": "UIRefreshControl", "collectionView": "UICollectionView",
         "collectionViewCell": "UICollectionViewCell", "collectionViewCellContentView": "UIView",
-        "collectionReusableView": "UICollectionReusableView",
+        "collectionReusableView": "UICollectionReusableView", "glkView": "GLKView",
     ]
 
     static let controllers = [
@@ -20,6 +20,8 @@ enum InterfaceClasses {
         "collectionViewController": "UICollectionViewController",
         "navigationController": "UINavigationController", "tabBarController": "UITabBarController",
         "splitViewController": "UISplitViewController", "pageViewController": "UIPageViewController",
+        "avPlayerViewController": "AVPlayerViewController", "glkViewController": "GLKViewController",
+        "hostingController": "UIViewController",
         "viewControllerPlaceholder": "UIStoryboardViewControllerPlaceholder",
     ]
 
@@ -45,7 +47,7 @@ enum InterfaceClasses {
         "presentation": "UIStoryboardPresentationSegueTemplate", "custom": "UIStoryboardSegueTemplate",
         "popoverPresentation": "UIStoryboardPopoverPresentationSegueTemplate",
         "push": "UIStoryboardPushSegueTemplate", "modal": "UIStoryboardModalSegueTemplate",
-        "embed": "UIStoryboardEmbedSegueTemplate",
+        "embed": "UIStoryboardEmbedSegueTemplate", "unwind": "UIStoryboardUnwindSegueTemplate",
     ]
 
     static func name(of element: CoreDataModel.Element) -> String? {

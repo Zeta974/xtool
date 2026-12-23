@@ -17,7 +17,7 @@ struct InterfaceValues {
     private static let structure = [
         "connections", "userDefinedRuntimeAttributes", "accessibility", "subviews", "constraints", "viewLayoutGuide",
         "items", "toolbarItems", "leftBarButtonItems", "rightBarButtonItems", "prototypes", "cells", "sections",
-        "collectionReusableView",
+        "collectionReusableView", "viewControllers",
     ]
 
     func values(of node: InterfaceNode) throws -> Values {
@@ -67,7 +67,7 @@ struct InterfaceValues {
 
     // MARK: UIView
 
-    private static let contentModes = [
+    static let contentModes = [
         "scaleToFill": 0, "scaleAspectFit": 1, "scaleAspectFill": 2, "redraw": 3, "center": 4, "top": 5, "bottom": 6,
         "left": 7, "right": 8, "topLeft": 9, "topRight": 10, "bottomLeft": 11, "bottomRight": 12,
     ]
@@ -116,7 +116,7 @@ struct InterfaceValues {
         let mask = try controllerBarMask(node, reader) ?? autoresizingMask(reader)
         if mask != 0 { values.append(("UIAutoresizingMask", .integer(mask))) }
         if let alpha = try reader.number("alpha"), alpha != 1 { values.append(("UIAlpha", .float(Float(alpha)))) }
-        if ["UIVisualEffectView", "_UIVisualEffectContentView"].contains(node.className) {
+        if ["UIVisualEffectView", "_UIVisualEffectContentView", "UIWindow"].contains(node.className) {
             values.append(("UIShouldNotAdaptToMaterials", .bool(true)))
         }
         let restoration: Values = reader.string("restorationIdentifier").map {
@@ -221,6 +221,15 @@ struct InterfaceValues {
         case "UIToolbar": return try toolbar(node, reader)
         case "UINavigationBar": return try navigationBar(node, reader)
         case "UITabBar": return try tabBar(node, reader)
+        case "GLKView":
+            return [
+                ("GLKViewDrawableColorFormatCoderKey", .integer(0)), ("GLKViewDrawableDepthFormatCoderKey", .integer(0)),
+                ("GLKViewDrawableStencilFormatCoderKey", .integer(0)), ("GLKViewDrawableMultisampleCoderKey", .integer(0)),
+                ("GLKViewEnableSetNeedsDisplayCoderKey", .bool(true)),
+            ]
+        case "UIWindow":
+            _ = reader.string("visibleAtLaunch")
+            return [("UIResizesToFullScreen", .bool(true))]
         case "MKMapView": return try mapView(reader)
         case "WKWebView": return try webView(reader)
         case let name: throw StoryboardError.unsupported("\(name) views")
