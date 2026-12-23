@@ -49,11 +49,14 @@ struct AppleAccountClient: Sendable {
     ) async throws -> AppleAccount
     var teams: @Sendable (AppleAccount) async throws -> [AppleTeam]
     var overview: @Sendable (AppleAccount) async throws -> SigningOverview
-    /// Signs with the certificate and key in a file from `xtool ds certificates export` from now on.
-    var importCertificate: @Sendable (_ file: Data, AppleAccount) async throws -> Void
+    /// Signs with the certificate and key in a .p12 file, or one from `xtool ds certificates export`,
+    /// from now on. Throws ``CertificateNeedsPassword`` if there's a password to ask for.
+    var importCertificate: @Sendable (_ file: Data, _ password: String?, AppleAccount) async throws -> Void
     /// Forgets the "virtual Mac" Apple sees, so the next sign-in starts over (and asks for a code).
     var resetDevice: @Sendable () async -> Void
 }
+
+struct CertificateNeedsPassword: Error {}
 
 /// XKit isn't in this build of the app: Xcode 26 can't link its signing library, so only builds
 /// made with xtool (or Xcode 27) have it.
@@ -69,7 +72,7 @@ extension AppleAccountClient {
         signIn: { _, _, _ in throw SigningUnavailable() },
         teams: { _ in throw SigningUnavailable() },
         overview: { _ in throw SigningUnavailable() },
-        importCertificate: { _, _ in throw SigningUnavailable() },
+        importCertificate: { _, _, _ in throw SigningUnavailable() },
         resetDevice: {}
     )
 }

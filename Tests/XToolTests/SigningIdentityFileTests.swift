@@ -43,3 +43,39 @@ private func makeInfo(signedBy other: _RSA.Signing.PrivateKey? = nil) throws -> 
     let key = String(decoding: try makeInfo().privateKey.data, as: UTF8.self)
     #expect(throws: SigningIdentityFile.Error.unreadable) { try SigningInfo(pemRepresentation: key) }
 }
+
+// Made with OpenSSL; the names say what differs. keychain.p12 has the ciphers of Keychain Access, and
+// indefinite.p12 is aes.p12 rewritten in BER.
+@Test(arguments: ["aes", "keychain", "rc2-128", "no-checksum", "indefinite"])
+func signingIdentityFromPKCS12(name: String) throws {
+    let file = try pkcs12(name)
+    let info = try SigningInfo(file: file, password: "pässword")
+    #expect(info.certificate.serialNumber() == "03AB01")
+    #expect(try info.certificate.developerIdentity() == "Apple Development: test")
+    // What's kept can be exported and read again.
+    #expect(try SigningInfo(pemRepresentation: info.pemRepresentation()).privateKey.data == info.privateKey.data)
+
+    #expect(throws: SigningIdentityFile.Error.needsPassword) { try SigningInfo(file: file, password: nil) }
+    #expect(throws: SigningIdentityFile.Error.wrongPassword) { try SigningInfo(file: file, password: "password") }
+}
+
+@Test(arguments: ["no-password", "plain"])
+func signingIdentityFromPKCS12WithoutPassword(name: String) throws {
+    let info = try SigningInfo(file: pkcs12(name), password: nil)
+    #expect(info.certificate.serialNumber() == "03AB01")
+}
+
+@Test func signingIdentityRejectsBrokenPKCS12() throws {
+    let file = try pkcs12("aes")
+    for size in [1, 2, 60, file.count / 2, file.count - 1] {
+        #expect(throws: SigningIdentityFile.Error.self) { try SigningInfo(file: file.prefix(size), password: "pässword") }
+    }
+    #expect(throws: SigningIdentityFile.Error.unreadable) {
+        try SigningInfo(file: makeInfo().certificate.data(), password: nil)
+    }
+}
+
+private func pkcs12(_ name: String) throws -> Data {
+    try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("Fixtures/PKCS12/\(name).p12"))
+}
