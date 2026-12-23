@@ -105,17 +105,19 @@ extension InterfaceValues {
         }
         guard styled.runs.count > 1 || !styled.runs.isEmpty && color != nil else { return styled }
         let offset = reader.element.child("size", key: "shadowOffset")?.attributes
-        let sides = [
-            ("NSShadowHoriz", offset?["width"].flatMap(Double.init) ?? 0),
-            ("NSShadowVert", -(offset?["height"].flatMap(Double.init) ?? -1)),
-        ].filter { $0.1 != 0 }
-        var key = "\(sides)"
+        let width = offset?["width"].flatMap { Double($0) } ?? 0
+        let height = offset?["height"].flatMap { Double($0) } ?? -1
+        var shadowValues: Values = []
+        if width != 0 { shadowValues.append(("NSShadowHoriz", .double(width))) }
+        if height != 0 { shadowValues.append(("NSShadowVert", .double(-height))) }
+        shadowValues.append(("NSShadowColor", color ?? .nil))
+        var key = "\(width) \(height)"
         if case .object(let color)? = color { key += " \(ObjectIdentifier(color))" }
         // UILabel sets it twice. Parts that share their attributes keep the first one.
         let isRepeated = styled.runs.map { run in styled.runs.filter { isSame($0.attributes, run.attributes) }.count > 1 }
         for index in styled.runs.indices {
             let shadow = factory.shared("label shadow \(key) \(isRepeated[index])") {
-                Object("NSShadow", sides.map { ($0.0, .double($0.1)) } + [("NSShadowColor", color ?? .nil)])
+                Object("NSShadow", shadowValues)
             }
             styled.runs[index].attributes = (styled.runs[index].attributes + [("NSShadow", shadow)]).sorted { $0.key < $1.key }
         }

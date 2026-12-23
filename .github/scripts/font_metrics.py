@@ -74,7 +74,7 @@ def other(name, prefix):
 ranges, start = [], characters[0]
 for previous, character in zip(characters, characters[1:] + [0]):
     if character != previous + 1:
-        ranges.append('Array(0x%x...0x%x)' % (start, previous))
+        ranges.append('0x%x...0x%x' % (start, previous))
         start = character
 output = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../Sources/PackLib/InterfaceBuilder/SystemFontMetrics.swift')
 with open(output, 'w', encoding='utf-8') as file:
@@ -82,9 +82,10 @@ with open(output, 'w', encoding='utf-8') as file:
 
 /// The widths of the system font's characters, in 1/2048 of the font size.
 enum SystemFontMetrics {
-    static let characters: [UInt32] = [
+    static let characters: [UInt32] = characterRanges.flatMap { Array($0) }
+    private static let characterRanges: [ClosedRange<UInt32>] = [
 %s
-    ].flatMap { $0 }
+    ]
 
     /// At 17 points, without the space between characters that depends on the size.
     static let regular17: [Int16] = [
