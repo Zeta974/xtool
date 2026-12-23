@@ -1,11 +1,9 @@
 import Foundation
 
-/// Packed rendition key matching `v1KeyFormat` (CoreUI 970, 10 attributes).
+/// A rendition's value for each attribute CoreUI looks renditions up by.
 ///
-/// Encoded as a sequence of little-endian `UInt16` tokens, one per attribute,
-/// in the order declared by `KEYFORMAT`. The pair `(attributeID, attributeValue)`
-/// is implicit: the position in the tuple selects which attribute the token
-/// belongs to. Total size is 20 bytes (10 u16 tokens).
+/// Encoded as little-endian `UInt16` tokens, one per attribute of the catalog's `KEYFORMAT`
+/// and in its order: the position of a token tells which attribute it belongs to.
 struct RenditionKey: Hashable, Sendable {
     var appearance: UInt16
     var localization: UInt16
@@ -17,7 +15,7 @@ struct RenditionKey: Hashable, Sendable {
     var identifier: UInt16
     var element: UInt16
     var part: UInt16
-    // Only in the keys of a catalog with symbols (see `keyFormat(for:)`).
+    // Symbols only.
     var glyphWeight: UInt16 = 0
     var glyphSize: UInt16 = 0
     var deploymentTarget: UInt16 = 0
@@ -165,7 +163,9 @@ struct RenditionKey: Hashable, Sendable {
         case .scale: return scale
         case .idiom: return idiom
         case .subtype: return subtype
+        case .dimension1: return 0 // tells packed atlases apart, which aren't written yet
         case .dimension2: return dimension2
+        case .state: return 0
         case .displayGamut: return displayGamut
         case .identifier: return identifier
         case .element: return element
@@ -177,30 +177,9 @@ struct RenditionKey: Hashable, Sendable {
         }
     }
 
-    func encode(attributes: [AttributeID] = v1KeyFormat) -> Data {
+    func encode(attributes: [AttributeID]) -> Data {
         var w = ByteWriter()
         for attribute in attributes { w.writeLE(value(for: attribute)) }
         return w.data
-    }
-
-    static func decode(_ data: Data) -> RenditionKey? {
-        guard data.count == 20 else { return nil }
-        func u16(_ offset: Int) -> UInt16 {
-            let lo = UInt16(data[data.index(data.startIndex, offsetBy: offset)])
-            let hi = UInt16(data[data.index(data.startIndex, offsetBy: offset + 1)])
-            return lo | (hi << 8)
-        }
-        return RenditionKey(
-            appearance: u16(0),
-            localization: u16(2),
-            scale: u16(4),
-            idiom: u16(6),
-            subtype: u16(8),
-            dimension2: u16(10),
-            displayGamut: u16(12),
-            identifier: u16(14),
-            element: u16(16),
-            part: u16(18)
-        )
     }
 }

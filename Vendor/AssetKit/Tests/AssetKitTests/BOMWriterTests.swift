@@ -14,12 +14,14 @@ struct BOMWriterTests {
         #expect(Array(bytes.prefix(8)) == Array("BOMStore".utf8))
         // version is BE u32 at 0x08
         #expect(bytes[8...11] == [0, 0, 0, 1])
-        // numberOfBlocks is BE u32 at 0x0C; we have 2 (block 0 reserved + 1 we added)
-        #expect(bytes[12...15] == [0, 0, 0, 2])
+        // numberOfBlocks is BE u32 at 0x0C; block 0 doesn't count
+        #expect(bytes[12...15] == [0, 0, 0, 1])
         let indexOff = readU32BE(data, 0x10)
         let varsOff = readU32BE(data, 0x18)
-        #expect(indexOff > 0)
-        #expect(varsOff > indexOff)
+        #expect(varsOff == 528)
+        #expect(indexOff > varsOff)
+        #expect(indexOff % 16 == 0)
+        #expect(data.count == Int(indexOff) + 4 + 256 * 8 + 20)
     }
 
     @Test("Tree round-trip: parse our own output structurally")
@@ -30,8 +32,9 @@ struct BOMWriterTests {
             .init(key: Data("bravo".utf8), value: Data([0x02])),
             .init(key: Data("charlie".utf8), value: Data([0x03])),
         ]
-        let treeBlockID = BOMTree.insert(into: &bom, entries: entries)
-        bom.setVariable("TREE", blockID: treeBlockID)
+        let tree = BOMTree(in: &bom)
+        tree.fill(entries, in: &bom)
+        bom.setVariable("TREE", blockID: tree.headerID)
         let data = bom.finalize()
 
         // Find the tree header block via the variables table

@@ -1,7 +1,8 @@
 import Foundation
 
-/// BITMAPKEYS tree: per-asset bitmap descriptors that CoreUI consults during
-/// UIImage(named:) resolution for `.imageset` (and analogous) assets.
+/// BITMAPKEYS tree: per-asset descriptors that CoreUI consults during
+/// UIImage(named:) resolution. actool (Xcode 26.6) writes one for every asset,
+/// colors too.
 ///
 /// Structure (verified against actool's reference Assets.car, Xcode 26 /
 /// CoreUI 970):
@@ -18,7 +19,7 @@ import Foundation
 /// resolve correctly. SpringBoard's appicon-render path does NOT depend on
 /// BITMAPKEYS (the home icon still renders via the loose-PNG fallback).
 enum BitmapKeys {
-    static func descriptor(keys: [RenditionKey], attributes: [AttributeID] = v1KeyFormat) -> Data {
+    static func descriptor(keys: [RenditionKey], attributes: [AttributeID]) -> Data {
         var w = ByteWriter()
         w.writeLE(UInt32(1))
         w.writeLE(UInt32(0))
@@ -43,22 +44,5 @@ enum BitmapKeys {
                 value: asset.descriptor
             )
         }
-    }
-
-    /// Derive the BITMAPKEYS descriptor for one asset from its rendition list.
-    /// Returns `nil` for color-only assets, which produce no BITMAPKEYS row.
-    ///
-    /// `renditions` is the per-asset slice -- only the renditions whose
-    /// `name` equals this asset's name. Caller is responsible for the
-    /// grouping; this function does not re-filter.
-    static func descriptor(forAsset name: String, renditions: [Rendition], attributes: [AttributeID] = v1KeyFormat) -> Data? {
-        let hasBitmapOrPreservedSource = renditions.contains { rendition in
-            switch rendition.body {
-            case .bitmap, .preservedSource, .data, .multiSized, .glyph: return true
-            case .color: return false
-            }
-        }
-        guard hasBitmapOrPreservedSource else { return nil }
-        return descriptor(keys: renditions.map(RenditionKey.init(rendition:)), attributes: attributes)
     }
 }
