@@ -62,12 +62,14 @@ public struct AutoSigner {
     ) async throws -> (SignerIdentity, [URL: ProvisioningInfo]) {
         switch provisioning {
         case .developerServices(let context, let confirmRevocation):
-            let response = try await DeveloperServicesProvisioningOperation(
-                context: context,
-                app: app,
-                confirmRevocation: confirmRevocation,
-                progress: progress
-            ).perform()
+            let response = try await StepTimer.measure("Provision") {
+                try await DeveloperServicesProvisioningOperation(
+                    context: context,
+                    app: app,
+                    confirmRevocation: confirmRevocation,
+                    progress: progress
+                ).perform()
+            }
             let info = response.signingInfo
             return (.real(info.certificate, info.privateKey), response.provisioningDict)
         case .profiles(let identity, let udid, let leftOut):
@@ -84,9 +86,7 @@ public struct AutoSigner {
         didProvision: @escaping () throws -> Void = {}
     ) async throws -> String {
         status(NSLocalizedString("signer.provisioning", value: "Provisioning", comment: ""))
-        let (identity, provisioningDict) = try await StepTimer.measure("Provision") {
-            try await provision(app, progress: progress)
-        }
+        let (identity, provisioningDict) = try await provision(app, progress: progress)
         guard let mainInfo = provisioningDict[app] else {
             throw Error.errorReading("app bundle ID")
         }
