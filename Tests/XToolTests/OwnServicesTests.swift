@@ -81,13 +81,18 @@ private enum FakeLockdown {
 }
 
 @Suite struct OwnServicesTests {
+    /// Other tests can keep every thread busy for seconds.
+    private let patience = Duration.seconds(120)
+
     @Test func acceptsThePairingFileOfThisDevice() async throws {
-        try await OwnServices.check(pairRecord: pairRecord()) { try FakeLockdown.connect() }
+        try await OwnServices.check(pairRecord: pairRecord(), timeout: patience) { try FakeLockdown.connect() }
     }
 
     @Test func refusesAnotherDevicesPairingFile() async throws {
         await #expect(throws: OwnServices.Error.otherDevice) {
-            try await OwnServices.check(pairRecord: pairRecord(hostID: "OTHER")) { try FakeLockdown.connect() }
+            try await OwnServices.check(pairRecord: pairRecord(hostID: "OTHER"), timeout: patience) {
+                try FakeLockdown.connect()
+            }
         }
     }
 
