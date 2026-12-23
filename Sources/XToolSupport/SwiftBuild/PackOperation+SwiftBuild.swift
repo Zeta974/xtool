@@ -3,6 +3,7 @@ import Subprocess
 import PackLib
 import XCLIUtils
 import XUtils
+import XcodeGenerator
 
 extension PackOperation {
     /// Builds an Xcode project with SwiftBuild, like Xcode does (xtool 2.0's path), instead of

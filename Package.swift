@@ -292,6 +292,19 @@ let package = Package(
             ],
             swiftSettings: swiftSettings,
         ),
+        // Makes an .xcodeproj from an XcodeGen project.yml.
+        .target(
+            name: "XcodeGenerator",
+            dependencies: [
+                "XCLIUtils",
+                "XUtils",
+                .product(name: "XcodeGenKit", package: "XcodeGen"),
+                .product(name: "ProjectSpec", package: "XcodeGen"),
+                .product(name: "PathKit", package: "PathKit"),
+                .product(name: "Version", package: "Version"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
         .target(
             name: "XToolSupport",
             dependencies: [
@@ -306,10 +319,7 @@ let package = Package(
                 "StringCatalogs",
                 "XcodeProjects",
                 "XEmulatedTools",
-                .product(name: "XcodeGenKit", package: "XcodeGen"),
-                .product(name: "ProjectSpec", package: "XcodeGen"),
-                .product(name: "PathKit", package: "PathKit"),
-                .product(name: "Version", package: "Version"),
+                "XcodeGenerator",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SystemPackage", package: "swift-system"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
@@ -365,6 +375,7 @@ let package = Package(
                 "XUtils",
                 "XEmulatedTools",
                 "XToolSwiftBuild",
+                "XcodeGenerator",
                 .product(name: "Dependencies", package: "swift-dependencies"),
             ],
             cSettings: cSettings,

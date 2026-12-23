@@ -8,12 +8,12 @@ import XcodeGenKit
 
 /// Turns an XcodeGen spec into its `.xcodeproj` with XcodeGen itself (Vendor/XcodeGen), like
 /// running `xcodegen generate` on a Mac before opening the project in Xcode.
-enum XcodeGenProject {
+public enum XcodeGenProject {
     /// The XcodeGen release vendored in Vendor/XcodeGen.
-    static let version = Version(2, 49, 1)
+    public static let version = Version(2, 49, 1)
 
     /// Writes `<name>.xcodeproj` next to the spec, as `xcodegen generate` does, and returns it.
-    static func generate(spec url: URL) throws -> URL {
+    public static func generate(spec url: URL) throws -> URL {
         let specPath = Path(url.absoluteURL.standardizedFileURL.path)
         let loader = SpecLoader(version: version)
         let project: Project

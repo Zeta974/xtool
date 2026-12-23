@@ -3,10 +3,11 @@ import Foundation
 import PackLib
 import XToolSwiftBuild
 import XUtils
+import XcodeGenerator
 
 /// Builds an app inside an app, with the compilers as a library.
 public struct DeviceBuild: Codable, Sendable {
-    /// The .xcodeproj, .xcworkspace or Package.swift
+    /// The .xcodeproj, .xcworkspace, Package.swift or XcodeGen project.yml
     public var project: String
     public var root: String
     public var scheme: String?
@@ -48,8 +49,12 @@ public struct DeviceBuild: Codable, Sendable {
             $0.swiftBuildResources = [resources]
             $0.toolchainProvider = ToolchainProvider { toolchain.description(version: version) }
         } operation: {
-            try await SwiftBuildHelper.build(
-                project: URL(fileURLWithPath: project),
+            var project = URL(fileURLWithPath: project)
+            if ["yml", "yaml"].contains(project.pathExtension) {
+                project = try XcodeGenProject.generate(spec: project)
+            }
+            return try await SwiftBuildHelper.build(
+                project: project,
                 root: URL(fileURLWithPath: root, isDirectory: true),
                 scheme: scheme,
                 configuration: configuration,
