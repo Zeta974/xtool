@@ -16,7 +16,10 @@ rm -rf out
 
 export XTL_BUILD_ENGINE=1
 ../prepare-deps.sh "$root"
-swift build --package-path "$root" -c release --product XToolBuild \
+# GitHub's Macs have 14 GB, which isn't enough to optimize four of the big modules at a time, and
+# one that swaps too much is given up on. `nice` leaves its own service some time.
+jobs=$(( $(sysctl -n hw.memsize) / 6442450944 ))
+nice swift build --package-path "$root" -c release --product XToolBuild --jobs "$((jobs > 1 ? jobs : 1))" \
     --triple "arm64-apple-ios$ios" --sdk "$(xcrun --sdk iphoneos --show-sdk-path)"
 
 mkdir -p "$framework"/{Headers,Modules}
