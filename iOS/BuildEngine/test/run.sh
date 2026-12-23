@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the Hello app with the libraries, inside an iPhone simulator. The simulator can run the
-# iPhone's code once a library says that it's made for it.
+# Builds the Hello app, and PackageCheck with its Swift packages, inside an iPhone simulator. The simulator
+# can run the iPhone's code once a library says that it's made for it.
 #
 # usage: run.sh <folder with XToolCompiler.xcframework and XToolMacros.xcframework>
 set -euo pipefail
@@ -10,8 +10,8 @@ work=$(cd "$(mktemp -d)" && pwd -P)
 
 mkdir "$work/Frameworks"
 cp -R "$engine"/XTool{Compiler,Macros}.xcframework/ios-arm64/*.framework \
-    ../out/XToolBuild.xcframework/ios-arm64/*.framework "$work/Frameworks/"
-for name in XToolCompiler XToolMacros XToolBuild; do
+    ../out/XTool{Build,Manifests}.xcframework/ios-arm64/*.framework "$work/Frameworks/"
+for name in XToolCompiler XToolMacros XToolBuild XToolManifests; do
     framework=$work/Frameworks/$name.framework
     vtool -arch arm64 -set-build-version iossim 26.0 26.0 -replace -output "$work/library" "$framework/$name"
     mv "$work/library" "$framework/$name"
@@ -48,18 +48,22 @@ device=$(xcrun simctl list devices available -j \
 xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" > /dev/null
 
-cp -R Hello "$work/"
+cp -R Hello PackageCheck "$work/"
 xcrun --sdk iphonesimulator clang -target arm64-apple-ios26.0-simulator -I ../include main.c -o "$work/test"
-for configuration in debug release; do
-    request=$(python3 - "$work" "$configuration" <<'P'
+for build in "Hello debug" "Hello release" "PackageCheck debug"; do
+    read -r project configuration <<< "$build"
+    output=$work/$project-$configuration
+    request=$(python3 - "$work" "$project" "$configuration" "$output" <<'P'
 import json, sys
-work, configuration = sys.argv[1:]
+work, project, configuration, output = sys.argv[1:]
 library = lambda name: f"{work}/Frameworks/{name}.framework/{name}"
 print(json.dumps({
-    "project": f"{work}/Hello/project.yml", "root": f"{work}/Hello", "configuration": configuration,
-    "triple": "arm64-apple-ios", "output": f"{work}/{configuration}",
+    "project": f"{work}/{project}/project.yml", "root": f"{work}/{project}", "configuration": configuration,
+    "triple": "arm64-apple-ios", "output": output,
     "configurationDirectory": f"{work}/Support", "compiler": library("XToolCompiler"),
-    "macros": library("XToolMacros"), "resources": f"{work}/Frameworks/XToolBuild.framework",
+    "macros": library("XToolMacros"),
+    "manifests": library("XToolManifests"), "cache": f"{work}/Cache",
+    "resources": f"{work}/Frameworks/XToolBuild.framework",
 }))
 P
 )
@@ -67,7 +71,7 @@ P
     # The build has no way to start programs, as on an iPhone (see ToolRunner.startsPrograms).
     xcrun simctl spawn "$device" "$work/test" "$work/Frameworks/XToolBuild.framework/XToolBuild" "$request" \
         | tr '\r' '\n'
-    echo "The $configuration build took $((SECONDS - started)) seconds"
-    find "$work/$configuration/Hello.app" -type f -exec ls -l {} +
-    vtool -show-build "$work/$configuration/Hello.app/Hello"
+    echo "The $configuration build of $project took $((SECONDS - started)) seconds"
+    find "$output"/*.app -type f -exec ls -l {} +
+    for app in "$output"/*.app; do vtool -show-build "$app/$(basename "$app" .app)"; done
 done
