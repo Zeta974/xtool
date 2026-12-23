@@ -9,7 +9,7 @@ The app gets it ready-made, because compiling SwiftBuild takes long and rarely i
 `version` in `version.env` and push; then put the new URL and the checksum from the release's notes
 in `iOS/XToolKit/Package.swift`.
 
-`./build.sh` does the same on a Mac with Xcode.
+`./build.sh` does the same on a Mac with an Xcode that has Swift 6.3 or later.
 
 
 The library also builds on Linux, which is faster for trying changes to `Sources/XToolBuild`:

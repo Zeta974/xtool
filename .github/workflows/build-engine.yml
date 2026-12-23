@@ -14,9 +14,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-
 jobs:
   build-engine:
     runs-on: macos-26
@@ -29,8 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build
+      # AssetKit needs Swift 6.3 or later. The app doesn't care which Xcode made the library.
+      - name: Build with the newest Xcode
         run: |
+          DEVELOPER_DIR=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)/Contents/Developer
+          export DEVELOPER_DIR
+          xcodebuild -version
           set -o pipefail
           ./build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
 
@@ -43,6 +44,8 @@ jobs:
       - name: Build an app with it in the simulator
         env:
           GH_TOKEN: ${{ github.token }}
+          # The newest SDK that these compilers can read
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
           source ../CompilerEngine/versions.env
           if ! gh release download "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/compilers"; then
