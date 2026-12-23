@@ -1,5 +1,7 @@
+#if canImport(Android)
+import Android
+#endif
 import Foundation
-import NIOConcurrencyHelpers
 import NIOCore
 import NIOPosix
 
@@ -82,7 +84,7 @@ final class BonjourAdvertisement: Sendable {
 
     deinit { announcing.cancel() }
 
-    /// For the interface of the system's own Bonjour: all problems show up in `init`.
+    /// The system's Bonjour reports problems later on. Here they all show up in `init`.
     func check() throws {}
 
     private static func announce(_ networks: [Network], to destination: SocketAddress, timeToLive: UInt32? = nil) {

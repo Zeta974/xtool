@@ -91,6 +91,7 @@ func xdl_host_pair(
     library.hostPair(host, socket, onCode, context, error)
 }
 
+// swiftlint:disable:next function_parameter_count
 func xdl_tunnel_open(
     _ address: UnsafePointer<CChar>?, _ port: UInt16, _ pairing: UnsafePointer<UInt8>?, _ pairingLength: Int,
     _ timeoutSeconds: UInt32, _ info: DeviceLinkLibrary.TextOut?, _ refused: UnsafeMutablePointer<Bool>?,

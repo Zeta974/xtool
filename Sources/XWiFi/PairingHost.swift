@@ -23,7 +23,6 @@ public enum PairingEvent: Sendable, Hashable {
     case paired(WiFiDeviceServer.PairedDevice)
 }
 
-
 // `PairingHost.listen` hides the system's.
 private func systemListen(_ socket: CInt, _ backlog: CInt) -> CInt { listen(socket, backlog) }
 
@@ -231,7 +230,7 @@ final class PairingHost: @unchecked Sendable {
 
     private static func address(
         of socket: CInt,
-        using get: (CInt, UnsafeMutablePointer<sockaddr>?, UnsafeMutablePointer<socklen_t>?) -> CInt
+        using get: (CInt, UnsafeMutablePointer<sockaddr>, UnsafeMutablePointer<socklen_t>) -> CInt
     ) -> String? {
         var storage = sockaddr_storage()
         var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
@@ -239,7 +238,7 @@ final class PairingHost: @unchecked Sendable {
         let found = withUnsafeMutablePointer(to: &storage) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
                 get(socket, address, &length) == 0
-                    && getnameinfo(address, length, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0
+                    && getnameinfo(address, length, &host, numericCast(host.count), nil, 0, NI_NUMERICHOST) == 0
             }
         }
         guard found else { return nil }
