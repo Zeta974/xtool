@@ -34,6 +34,13 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
 Not in v1: local git clones.
 Those rows show "Later" in Settings.
 
+## Signing without an Apple ID
+
+In Settings › Signing accounts, tap **Add a certificate and profile** and pick a `.p12` certificate
+together with the `.mobileprovision` files made for it. The app takes the profile's bundle ID if the
+profile doesn't cover its own, and loses entitlements that the profile doesn't have. In a terminal:
+`xtool install App.ipa --certificate cert.p12 --profile App.mobileprovision`.
+
 ## Building on the iPhone
 
 1. In Settings › SDK, download Xcode 26.0 to 26.3 with your Apple ID. The app keeps only the

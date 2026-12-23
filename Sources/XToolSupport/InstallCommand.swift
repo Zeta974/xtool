@@ -7,7 +7,13 @@ import ArgumentParser
 struct InstallCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "install",
-        abstract: "Install an ipa file to your device"
+        abstract: "Install an ipa file to your device",
+        discussion: """
+        The app is signed with the Apple ID you're logged in to. To sign without one, pass a certificate \
+        and the provisioning profiles made for it, e.g.
+
+          xtool install App.ipa --certificate cert.p12 --profile App.mobileprovision
+        """
     )
 
     @OptionGroup var connectionOptions: ConnectionOptions
@@ -18,9 +24,17 @@ struct InstallCommand: AsyncParsableCommand {
 
     @OptionGroup var teamOptions: SigningTeamOptions
 
+    @OptionGroup var profileOptions: ProfileSigningOptions
+
     func run() async throws {
-        let signing = try await SigningTeam.resolve(try AuthToken.saved(), requested: teamOptions.team)
-        await signing.warnAboutPaidEntitlements(in: URL(fileURLWithPath: path))
+        let identity: IntegratedInstaller.Identity
+        if let profiles = try await profileOptions.identity() {
+            identity = .profiles(profiles)
+        } else {
+            let signing = try await SigningTeam.resolve(try AuthToken.saved(), requested: teamOptions.team)
+            await signing.warnAboutPaidEntitlements(in: URL(fileURLWithPath: path))
+            identity = .developerServices(try signing.token.authData())
+        }
 
         let client = try await connectionOptions.client()
 
@@ -28,7 +42,7 @@ struct InstallCommand: AsyncParsableCommand {
 
         let installDelegate = XToolInstallerDelegate()
         let installer = IntegratedInstaller(
-            auth: signing.token.authData(),
+            identity: identity,
             delegate: installDelegate
         )
 

@@ -23,7 +23,7 @@ struct SigningView: View {
                 ErrorRow(message: error) { await load() }
             }
             if controller.accounts.count > 1 {
-                Section { AccountPicker(title: "Apple ID") }
+                Section { AccountPicker(title: "Apple ID", withCertificates: false) }
             }
             if controller.account != nil { sharingSection }
             if let overview {

@@ -189,8 +189,8 @@ private struct BuildRunView: View {
 
     private func installApp(_ app: URL) {
         install.present(.file(app))
-        if let account = account.account, account.team != nil, devices.selected != nil {
-            install.start(account: account, devices: devices)
+        if let signer = account.signer, signer.isReady, devices.selected != nil {
+            install.start(signer: signer, devices: devices)
         }
     }
 

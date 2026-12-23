@@ -69,7 +69,7 @@ struct DeviceClient: Sendable {
 struct InstallRequest: Sendable {
     var app: URL
     var udid: String
-    var account: AppleAccount
+    var signer: AppSigner
     /// Asked before revoking certificates, which free teams need when another tool made one.
     var confirmRevocation: @Sendable ([SigningAsset]) async -> Bool
 }
@@ -78,6 +78,8 @@ enum InstallEvent: Hashable, Sendable {
     case stage(String, progress: Double?)
     /// The person has to do something on the device; nil when that's done.
     case hint(String?)
+    /// The profiles don't have these entitlements, so the app is signed without them.
+    case leftOut([String])
     case installed(bundleID: String)
 }
 

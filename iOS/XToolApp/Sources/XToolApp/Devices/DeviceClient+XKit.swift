@@ -66,7 +66,7 @@ extension DeviceClient {
                             continuation: continuation, confirm: request.confirmRevocation
                         )
                         let installer = try IntegratedInstaller(
-                            auth: request.account.authData(), delegate: progress
+                            identity: request.signer.identity(), delegate: progress
                         )
                         let bundleID = try await installer.install(
                             app: request.app, udid: request.udid,
@@ -153,6 +153,10 @@ private final class InstallProgress: IntegratedInstallerDelegate {
 
     func installerDidUpdate(toStage stage: String, progress: Double?) {
         continuation.yield(.stage(stage, progress: progress))
+    }
+
+    func installerDidLeaveOut(entitlements: [String]) {
+        continuation.yield(.leftOut(entitlements))
     }
 
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool {

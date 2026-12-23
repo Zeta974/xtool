@@ -24,6 +24,32 @@ struct AppleTeam: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// A certificate with its provisioning profiles, which signs without an Apple ID.
+struct ProfileCertificate: Codable, Hashable, Sendable, Identifiable {
+    var id = UUID().uuidString
+    var name: String
+    var expiresAt: Date
+    /// What the profiles are for; "*" at the end stands for anything.
+    var bundleIDs: [String]
+    /// With its private key, as PEM
+    var certificate: Data
+    /// The .mobileprovision files
+    var profiles: [Data]
+}
+
+/// Who signs an app
+enum AppSigner: Hashable, Sendable {
+    case account(AppleAccount)
+    case certificate(ProfileCertificate)
+
+    var isReady: Bool {
+        switch self {
+        case .account(let account): account.team != nil
+        case .certificate: true
+        }
+    }
+}
+
 /// A certificate, app ID, device or profile of a team, as the Signing screen lists them.
 struct SigningAsset: Hashable, Sendable, Identifiable {
     var id: String
@@ -52,6 +78,10 @@ struct AppleAccountClient: Sendable {
     /// Signs with the certificate and key in a .p12 file, or one from `xtool ds certificates export`,
     /// from now on. Throws ``CertificateNeedsPassword`` if there's a password to ask for.
     var importCertificate: @Sendable (_ file: Data, _ password: String?, AppleAccount) async throws -> Void
+    /// Reads a .p12 file and the profiles made for it. Throws ``CertificateNeedsPassword`` like the above.
+    var readCertificate: @Sendable (
+        _ file: Data, _ password: String?, _ profiles: [Data]
+    ) throws -> ProfileCertificate
     /// Forgets the "virtual Mac" Apple sees, so the next sign-in starts over (and asks for a code).
     var resetDevice: @Sendable () async -> Void
 }
@@ -73,6 +103,7 @@ extension AppleAccountClient {
         teams: { _ in throw SigningUnavailable() },
         overview: { _ in throw SigningUnavailable() },
         importCertificate: { _, _, _ in throw SigningUnavailable() },
+        readCertificate: { _, _, _ in throw SigningUnavailable() },
         resetDevice: {}
     )
 }

@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// Signs an app with the Apple ID and installs it on the selected device.
+/// Signs an app and installs it on the selected device.
 @MainActor
 @Observable
 final class InstallController {
@@ -23,6 +23,8 @@ final class InstallController {
     private(set) var source: Source?
     private(set) var phase: Phase = .ready
     private(set) var hint: String?
+    /// Entitlements that the installed app was signed without
+    private(set) var leftOut: [String] = []
     /// Certificates that must be revoked before going on; the sheet asks about them.
     private(set) var certificatesToRevoke: [SigningAsset] = []
     var isPresented = false
@@ -70,10 +72,11 @@ final class InstallController {
         }
     }
 
-    func start(account: AppleAccount, devices: DeviceController) {
+    func start(signer: AppSigner, devices: DeviceController) {
         guard let source, !isWorking else { return }
         phase = .working(stage: String(localized: "Looking for the device"), progress: nil)
         hint = nil
+        leftOut = []
         // Going to the background would cut the connection; at least don't let the screen lock.
         UIApplication.shared.isIdleTimerDisabled = true
         task = Task {
@@ -83,13 +86,14 @@ final class InstallController {
                 udid = target
                 let app = try await file(for: source)
                 let events = client.install(InstallRequest(
-                    app: app, udid: target, account: account,
+                    app: app, udid: target, signer: signer,
                     confirmRevocation: { await self.askToRevoke($0) }
                 ))
                 for try await event in events {
                     switch event {
                     case .stage(let stage, let progress): phase = .working(stage: stage, progress: progress)
                     case .hint(let text): hint = text
+                    case .leftOut(let entitlements): leftOut = entitlements
                     case .installed(let bundleID): phase = .installed(bundleID: bundleID)
                     }
                 }

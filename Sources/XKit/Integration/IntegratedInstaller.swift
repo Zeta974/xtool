@@ -17,12 +17,17 @@ public protocol IntegratedInstallerDelegate: AnyObject, Sendable {
 
     // defaults to always returning true
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool
+
+    /// The app is signed without these entitlements, because the provisioning profiles don't have them.
+    func installerDidLeaveOut(entitlements: [String])
 }
 
 extension IntegratedInstallerDelegate {
     public func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool {
         true
     }
+
+    public func installerDidLeaveOut(entitlements: [String]) {}
 }
 
 public actor IntegratedInstaller {
@@ -46,7 +51,13 @@ public actor IntegratedInstaller {
         case unlockDevice
     }
 
-    let auth: DeveloperAPIAuthData
+    /// Who signs the apps
+    public enum Identity: Sendable {
+        case developerServices(DeveloperAPIAuthData)
+        case profiles(ProfileIdentity)
+    }
+
+    let identity: Identity
     public weak var delegate: IntegratedInstallerDelegate?
 
     @Dependency(\.zipCompressor) private var compressor
@@ -103,7 +114,14 @@ public actor IntegratedInstaller {
         auth: DeveloperAPIAuthData,
         delegate: IntegratedInstallerDelegate
     ) {
-        self.auth = auth
+        self.init(identity: .developerServices(auth), delegate: delegate)
+    }
+
+    public init(
+        identity: Identity,
+        delegate: IntegratedInstallerDelegate
+    ) {
+        self.identity = identity
         self.delegate = delegate
     }
 
@@ -263,13 +281,20 @@ public actor IntegratedInstaller {
         app: URL,
         targetDevice: SigningContext.TargetDevice? = nil,
     ) async throws -> String {
-        let context = SigningContext(
-            auth: auth,
-            targetDevice: targetDevice,
-        )
-
-        let signer = AutoSigner(context: context) { certs in
-            await self.delegate?.confirmRevocation(of: certs) ?? false
+        let signer: AutoSigner
+        switch identity {
+        case .developerServices(let auth):
+            let context = SigningContext(
+                auth: auth,
+                targetDevice: targetDevice,
+            )
+            signer = AutoSigner(context: context) { certs in
+                await self.delegate?.confirmRevocation(of: certs) ?? false
+            }
+        case .profiles(let profiles):
+            signer = AutoSigner(identity: profiles, udid: targetDevice?.udid) { entitlements in
+                self.queueUpdateTask { $0.delegate?.installerDidLeaveOut(entitlements: entitlements) }
+            }
         }
 
         return try await signer.sign(

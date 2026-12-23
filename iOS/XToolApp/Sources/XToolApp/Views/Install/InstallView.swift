@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Signs an .ipa with your Apple ID and installs it on a paired device.
+/// Signs an .ipa and installs it on a paired device.
 struct InstallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(InstallController.self) private var install
@@ -81,21 +81,23 @@ struct InstallView: View {
 
     private var accountSection: some View {
         Section {
-            if account.accounts.count > 1 {
+            if account.accounts.count + account.certificates.count > 1 {
                 AccountPicker(title: "Sign with").disabled(install.isWorking)
             }
             NavigationLink {
                 AppleAccountView()
             } label: {
-                LabeledContent("Team") {
-                    Text(account.account?.team?.name ?? String(localized: "Not signed in"))
+                switch account.signer {
+                case .account(let account): LabeledContent("Team", value: account.team?.name ?? "")
+                case .certificate(let certificate): LabeledContent("Certificate", value: certificate.name)
+                case nil: LabeledContent("Signed by", value: String(localized: "Not signed in"))
                 }
             }
             .disabled(install.isWorking)
         } header: {
             Text("Signing")
         } footer: {
-            if account.account?.team?.isFree == true {
+            if case .account(let account) = account.signer, account.team?.isFree == true {
                 Text("With a free team the app works for 7 days; install it again to renew it.")
             }
         }
@@ -127,6 +129,13 @@ struct InstallView: View {
             Section {
                 Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 LabeledContent("Bundle ID", value: bundleID)
+                if !install.leftOut.isEmpty {
+                    Label(
+                        "Signed without these, which the profiles don't have: \(install.leftOut.joined(separator: ", "))",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.footnote)
+                }
             } footer: {
                 Text("""
                 The first time, trust the developer on that device in Settings › General › VPN & Device \
@@ -153,12 +162,12 @@ struct InstallView: View {
                 .buttonStyle(.bordered)
             } else {
                 Button {
-                    if let account = account.account { install.start(account: account, devices: devices) }
+                    if let signer = account.signer { install.start(signer: signer, devices: devices) }
                 } label: {
                     Text("Sign and install").frame(maxWidth: .infinity).fontWeight(.semibold)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(install.source == nil || account.account?.team == nil || devices.selected == nil)
+                .disabled(install.source == nil || account.signer?.isReady != true || devices.selected == nil)
             }
         }
         .controlSize(.large)

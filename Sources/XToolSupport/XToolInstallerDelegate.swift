@@ -77,6 +77,11 @@ actor XToolInstallerDelegate: IntegratedInstallerDelegate {
         }
     }
 
+    nonisolated func installerDidLeaveOut(entitlements: [String]) {
+        output.print("\nwarning: The profiles don't have these entitlements, so the app is signed without them:")
+        for entitlement in entitlements { output.print("- \(entitlement)") }
+    }
+
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool {
         output.print("\nThe following certificates must be revoked:")
         output.print(

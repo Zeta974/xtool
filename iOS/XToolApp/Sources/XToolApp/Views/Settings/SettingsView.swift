@@ -25,9 +25,9 @@ struct SettingsView: View {
                         AppleAccountView()
                     } label: {
                         LabeledContent {
-                            Text(account.account?.appleID ?? String(localized: "Not signed in"))
+                            Text(signerName)
                         } label: {
-                            Label("Apple IDs for signing", systemImage: "person.badge.key")
+                            Label("Signing accounts", systemImage: "person.badge.key")
                         }
                     }
                 }
@@ -94,6 +94,14 @@ struct SettingsView: View {
     private var accountName: String {
         if let login = model.user?.login { return login }
         return model.isSignedIn ? String(localized: "Signed in") : String(localized: "Not signed in")
+    }
+
+    private var signerName: String {
+        switch account.signer {
+        case .account(let account): account.appleID
+        case .certificate(let certificate): certificate.name
+        case nil: String(localized: "Not signed in")
+        }
     }
 
     private var sdkStatus: String {

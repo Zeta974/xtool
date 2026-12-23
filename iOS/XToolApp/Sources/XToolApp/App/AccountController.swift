@@ -8,7 +8,10 @@ import Observation
 final class AccountController {
     /// Everyone signed in, in the order they signed in.
     private(set) var accounts: [AppleAccount] = []
-    private(set) var selectedID: AppleAccount.ID?
+    /// Certificates that sign without an Apple ID
+    private(set) var certificates: [ProfileCertificate] = []
+    /// Of an account or a certificate
+    private(set) var selectedID: String?
     /// Each account's teams, once Apple has sent them.
     private var teams: [AppleAccount.ID: [AppleTeam]] = [:]
     private(set) var isSigningIn = false
@@ -26,7 +29,8 @@ final class AccountController {
 
     private struct Saved: Codable {
         var accounts: [AppleAccount]
-        var selectedID: AppleAccount.ID?
+        var certificates: [ProfileCertificate]?
+        var selectedID: String?
     }
 
     private static let key = "apple.accounts"
@@ -36,6 +40,7 @@ final class AccountController {
     init() {
         if let saved: Saved = read(Self.key) {
             accounts = saved.accounts
+            certificates = saved.certificates ?? []
             selectedID = saved.selectedID
         } else if let account: AppleAccount = read(Self.oldKey) {
             accounts = [account]
@@ -48,8 +53,14 @@ final class AccountController {
         keychain.read(key).flatMap { try? JSONDecoder().decode(Value.self, from: Data($0.utf8)) }
     }
 
-    /// The account that signs.
-    var account: AppleAccount? { accounts.first { $0.id == selectedID } }
+    /// Who signs
+    var signer: AppSigner? {
+        accounts.first { $0.id == selectedID }.map(AppSigner.account)
+            ?? certificates.first { $0.id == selectedID }.map(AppSigner.certificate)
+    }
+
+    /// The account for everything that needs one, also while a certificate signs
+    var account: AppleAccount? { accounts.first { $0.id == selectedID } ?? accounts.first }
 
     func teams(of account: AppleAccount) -> [AppleTeam] {
         teams[account.id] ?? [account.team].compactMap { $0 }
@@ -116,7 +127,25 @@ final class AccountController {
         }
     }
 
-    func select(_ id: AppleAccount.ID) {
+    /// Adds a certificate with its profiles, and signs with it from now on.
+    func addCertificate(_ file: Data, password: String?, profiles: [Data]) throws {
+        let certificate = try client.readCertificate(file, password, profiles)
+        certificates.append(certificate)
+        selectedID = certificate.id
+        save()
+    }
+
+    func remove(_ certificate: ProfileCertificate) {
+        certificates.removeAll { $0.id == certificate.id }
+        if selectedID == certificate.id { selectFirst() }
+        save()
+    }
+
+    private func selectFirst() {
+        selectedID = accounts.first?.id ?? certificates.first?.id
+    }
+
+    func select(_ id: String) {
         selectedID = id
         save()
     }
@@ -130,7 +159,7 @@ final class AccountController {
     func signOut(_ account: AppleAccount) {
         accounts.removeAll { $0.id == account.id }
         teams[account.id] = nil
-        if selectedID == account.id { selectedID = accounts.first?.id }
+        if selectedID == account.id { selectFirst() }
         error = nil
         save()
     }
@@ -142,9 +171,9 @@ final class AccountController {
     }
 
     private func signOutAll() {
+        if accounts.contains(where: { $0.id == selectedID }) { selectedID = certificates.first?.id }
         accounts = []
         teams = [:]
-        selectedID = nil
         error = nil
         save()
     }
@@ -160,8 +189,8 @@ final class AccountController {
     }
 
     private func save() {
-        let saved = Saved(accounts: accounts, selectedID: selectedID)
-        let data = accounts.isEmpty ? nil : try? JSONEncoder().encode(saved)
+        let saved = Saved(accounts: accounts, certificates: certificates, selectedID: selectedID)
+        let data = accounts.isEmpty && certificates.isEmpty ? nil : try? JSONEncoder().encode(saved)
         keychain.write(Self.key, data.map { String(decoding: $0, as: UTF8.self) })
         keychain.write(Self.oldKey, nil)
     }

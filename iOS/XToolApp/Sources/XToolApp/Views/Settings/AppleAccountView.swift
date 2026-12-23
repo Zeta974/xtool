@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › Apple IDs: who is signed in, and which of them signs.
+/// Settings › Signing accounts: the Apple IDs and certificates, and which of them signs.
 struct AppleAccountView: View {
     @Environment(AccountController.self) private var controller
     @State private var shown: AppleAccount.ID?
@@ -14,6 +14,7 @@ struct AppleAccountView: View {
             } else {
                 accounts
             }
+            CertificatesSection()
             Section {
                 NavigationLink {
                     AnisetteView()
@@ -34,7 +35,7 @@ struct AppleAccountView: View {
                 Text("If Apple refuses the sign-in, forgetting this device makes it see a new one next time.")
             }
         }
-        .navigationTitle("Apple IDs")
+        .navigationTitle("Signing accounts")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $shown) { AppleAccountDetails(id: $0) }
         .sheet(isPresented: $isAdding) {
@@ -105,19 +106,27 @@ struct AppleAccountView: View {
     }
 }
 
-/// Picks the Apple ID to sign with, where it's needed.
+/// Picks the Apple ID or certificate to sign with, where it's needed.
 struct AccountPicker: View {
     @Environment(AccountController.self) private var controller
     var title: LocalizedStringKey
+    var withCertificates = true
 
     var body: some View {
         Picker(title, selection: selection) {
             ForEach(controller.accounts) { Text($0.appleID).tag(Optional($0.id)) }
+            if withCertificates {
+                ForEach(controller.certificates) { Text($0.name).tag(Optional($0.id)) }
+            }
         }
     }
 
-    private var selection: Binding<AppleAccount.ID?> {
-        Binding { controller.selectedID } set: { if let id = $0 { controller.select(id) } }
+    private var selection: Binding<String?> {
+        Binding {
+            withCertificates ? controller.selectedID : controller.account?.id
+        } set: {
+            if let id = $0 { controller.select(id) }
+        }
     }
 }
 
