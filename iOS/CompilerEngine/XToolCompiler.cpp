@@ -22,6 +22,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/StringSaver.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
@@ -78,7 +79,10 @@ int runSwiftFrontend(ArrayRef<const char *> args) {
   static std::once_flag once;
   std::call_once(once, [] { initializeSwiftModules(); });
 
+  BumpPtrAllocator allocator;
+  StringSaver saver(allocator);
   Arguments frontendArgs(args.begin() + 1, args.end());
+  cl::ExpandResponseFiles(saver, cl::TokenizeGNUCommandLine, frontendArgs);
   if (!frontendArgs.empty() && StringRef(frontendArgs[0]) == "-frontend")
     frontendArgs.erase(frontendArgs.begin());
 
