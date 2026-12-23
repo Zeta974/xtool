@@ -12,9 +12,9 @@ struct BuildRequest: Sendable, Hashable {
     }
 }
 
-/// One step of a build, as the Build tab lists them (like Xcode's build log sections).
+/// One step of a build, as the Build tab lists them.
 struct BuildStep: Sendable, Hashable, Identifiable {
-    enum State: Sendable, Hashable { case waiting, running, done, failed }
+    enum State: Sendable, Hashable { case running, done, failed }
     var id: String
     var title: String
     var state: State
@@ -23,17 +23,13 @@ struct BuildStep: Sendable, Hashable, Identifiable {
 
 enum BuildEvent: Sendable {
     case step(BuildStep)
+    /// How far SwiftBuild is, from 0 to 1, and what it's doing
+    case progress(Double, String)
     case log(String)
-    case finished(succeeded: Bool)
-}
-
-struct BuildEngineUnavailable: LocalizedError {
-    var errorDescription: String? {
-        """
-        This version of the app can't compile yet. Building on the iPhone needs SwiftBuild and \
-        the Swift/Clang compiler engine inside the app, which are being added.
-        """
-    }
+    /// The repo has several projects, so the person has to pick one.
+    case choices([String])
+    /// The app, not signed yet
+    case built(URL)
 }
 
 /// Builds apps on this iPhone.
@@ -46,11 +42,16 @@ struct BuildEngine: Sendable {
 }
 
 extension BuildEngine: DependencyKey {
-    /// No engine is linked yet: the Build tab says so instead of building.
-    static let liveValue = BuildEngine(
-        isAvailable: { false },
-        build: { _ in AsyncThrowingStream { $0.finish(throwing: BuildEngineUnavailable()) } }
-    )
+    static let liveValue: BuildEngine = {
+        #if canImport(XKit)
+        .swiftBuild
+        #else
+        BuildEngine(
+            isAvailable: { false },
+            build: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
+        )
+        #endif
+    }()
 }
 
 extension DependencyValues {

@@ -10,67 +10,102 @@ final class BuildController {
     var configuration: BuildRequest.Configuration = .debug
     private(set) var steps: [BuildStep] = []
     private(set) var log: String = ""
+    private(set) var progress: Double = 0
+    /// What SwiftBuild is doing
+    private(set) var activity: String?
     private(set) var isRunning = false
     private(set) var succeeded: Bool?
+    /// The repo's projects, when the person has to pick one to build
+    private(set) var choices: [String] = []
+    /// The app of the last build, not signed yet
+    private(set) var app: URL?
     var error: String?
 
     @ObservationIgnored @Dependency(\.buildEngine) private var engine
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// What the engine sent since `log` last changed: a build has thousands of lines.
+    @ObservationIgnored private var newLog = ""
 
     var canBuild: Bool { engine.isAvailable() }
-
-    var progress: Double {
-        guard !steps.isEmpty else { return isRunning ? 0.02 : 0 }
-        let done = steps.filter { $0.state == .done || $0.state == .failed }.count
-        return Double(done) / Double(steps.count)
-    }
 
     var currentStepName: String? {
         steps.first { $0.state == .running }?.title
     }
 
     func select(_ project: Project) {
-        guard project.id != self.project?.id, !isRunning else { return }
+        guard !isRunning else { return }
+        if project.id != self.project?.id { reset() }
         self.project = project
+    }
+
+    private func reset() {
         steps = []
         log = ""
+        newLog = ""
+        progress = 0
+        activity = nil
         succeeded = nil
+        choices = []
+        app = nil
         error = nil
     }
 
-    func start() {
+    func start(onBuilt: @escaping (URL) -> Void, onEnd: @escaping () -> Void) {
         guard let project, !isRunning else { return }
-        steps = []
-        log = ""
-        succeeded = nil
-        error = nil
+        reset()
         isRunning = true
         let stream = engine.build(BuildRequest(project: project, configuration: configuration))
         task = Task {
-            do {
-                for try await event in stream {
-                    switch event {
-                    case .step(let step):
-                        if let index = steps.firstIndex(where: { $0.id == step.id }) {
-                            steps[index] = step
-                        } else {
-                            steps.append(step)
-                        }
-                    case .log(let text):
-                        log += text
-                    case .finished(let ok):
-                        succeeded = ok
-                    }
+            let logging = Task {
+                while !Task.isCancelled {
+                    showNewLog()
+                    try? await Task.sleep(for: .milliseconds(300))
                 }
-            } catch is CancellationError {
-                error = String(localized: "Stopped.")
+            }
+            do {
+                for try await event in stream { handle(event) }
+                try Task.checkCancellation()
+                if choices.isEmpty { succeeded = app != nil }
             } catch {
-                self.error = error.localizedDescription
+                self.error = Task.isCancelled || error is CancellationError
+                    ? String(localized: "Stopped.") : error.userMessage
                 succeeded = false
             }
+            logging.cancel()
+            showNewLog()
+            activity = nil
             isRunning = false
             task = nil
+            onEnd()
+            if succeeded == true, let app { onBuilt(app) }
         }
+    }
+
+    private func handle(_ event: BuildEvent) {
+        switch event {
+        case .step(let step):
+            if let index = steps.firstIndex(where: { $0.id == step.id }) {
+                steps[index] = step
+            } else {
+                steps.append(step)
+            }
+        case .progress(let fraction, let message):
+            progress = max(progress, fraction)
+            activity = message
+        case .log(let text):
+            newLog += text
+        case .choices(let choices):
+            self.choices = choices
+        case .built(let app):
+            progress = 1
+            self.app = app
+        }
+    }
+
+    private func showNewLog() {
+        guard !newLog.isEmpty else { return }
+        log += newLog
+        newLog = ""
     }
 
     func stop() {

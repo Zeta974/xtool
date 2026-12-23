@@ -226,19 +226,38 @@ extension GitHubAPI {
 
     /// Downloads a release file into `directory`, keeping its name.
     func download(_ asset: GitHubRelease.Asset, from repo: String, into directory: URL) async throws -> URL {
+        let destination = directory.appending(path: asset.name)
+        try await download(
+            "repos/\(repo)/releases/assets/\(asset.id)", accept: "application/octet-stream", to: destination
+        )
+        return destination
+    }
+
+    /// The commit that a branch is at.
+    func newestCommit(_ repo: String, branch: String) async throws -> String {
+        struct Answer: Decodable {
+            struct Object: Decodable { var sha: String }
+            var object: Object
+        }
+        return try await get("repos/\(repo)/git/ref/heads/\(branch)", as: Answer.self).object.sha
+    }
+
+    /// Downloads all files of a commit as a zip.
+    func downloadSource(_ repo: String, commit: String, to destination: URL) async throws {
+        try await download("repos/\(repo)/zipball/\(commit)", accept: "application/vnd.github+json", to: destination)
+    }
+
+    private func download(_ path: String, accept: String, to destination: URL) async throws {
         @Dependency(\.gitHubAuth) var auth
-        var request = URLRequest(url: Self.base.appending(path: "repos/\(repo)/releases/assets/\(asset.id)"))
-        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        var request = URLRequest(url: Self.base.appending(path: path))
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         if let token = try await auth.validToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         let (file, response) = try await session.download(for: request, delegate: DropTokenOnRedirect())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw GitHubError(status: status, message: "") }
-
-        let destination = directory.appending(path: asset.name)
         try FileManager.default.moveItem(at: file, to: destination)
-        return destination
     }
 
     // MARK: Writing

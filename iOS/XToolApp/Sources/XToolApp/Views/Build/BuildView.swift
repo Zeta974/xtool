@@ -50,6 +50,9 @@ private struct BuildRunView: View {
     @Environment(BuildController.self) private var build
     @Environment(ProjectStore.self) private var store
     @Environment(InstallController.self) private var install
+    @Environment(AccountController.self) private var account
+    @Environment(DeviceController.self) private var devices
+    @Environment(SDKController.self) private var sdk
     var showLog: () -> Void
 
     var body: some View {
@@ -74,15 +77,29 @@ private struct BuildRunView: View {
 
                 if !build.canBuild {
                     Section {
-                        Label {
-                            Text("""
-                            Building on this iPhone is coming: the app needs SwiftBuild and the \
-                            Swift/Clang compiler inside it first. Projects, GitHub and editing work now.
-                            """)
-                        } icon: {
-                            Image(systemName: "hammer.circle")
-                        }
+                        Label(
+                            "This version of the app comes without the compilers, so it can't build.",
+                            systemImage: "hammer.circle"
+                        )
                         .font(.footnote)
+                    }
+                } else if sdk.installed == nil {
+                    Section {
+                        NavigationLink {
+                            SDKView()
+                        } label: {
+                            Label("Get the iOS SDK", systemImage: "square.and.arrow.down")
+                        }
+                    } footer: {
+                        Text("Building needs Apple's iOS SDK, which comes with Xcode.")
+                    }
+                }
+
+                if !build.choices.isEmpty {
+                    Section("What do you want to build?") {
+                        ForEach(build.choices, id: \.self) { file in
+                            Button(file) { pick(file, for: project) }
+                        }
                     }
                 }
 
@@ -94,6 +111,7 @@ private struct BuildRunView: View {
                             Text(statusLine)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
                         .padding(.vertical, 4)
                     }
@@ -107,7 +125,6 @@ private struct BuildRunView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(step.title)
                                         .fontWeight(step.state == .running ? .semibold : .regular)
-                                        .foregroundStyle(step.state == .waiting ? Color.secondary : Color.primary)
                                     if let detail = step.detail {
                                         Text(detail).font(.caption).foregroundStyle(.secondary)
                                     }
@@ -118,9 +135,17 @@ private struct BuildRunView: View {
                     }
                 }
 
+                if let app = build.app, !build.isRunning {
+                    Section {
+                        Button("Install again", systemImage: "square.and.arrow.down.on.square") { installApp(app) }
+                    }
+                }
+
                 if let error = build.error {
                     Section {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                            .textSelection(.enabled)
                     }
                 }
             }
@@ -143,8 +168,30 @@ private struct BuildRunView: View {
     }
 
     private var statusLine: String {
-        if build.isRunning { return build.currentStepName ?? String(localized: "Starting…") }
+        if build.isRunning { return build.activity ?? build.currentStepName ?? String(localized: "Starting…") }
         return build.succeeded == true ? String(localized: "Build succeeded") : String(localized: "Build failed")
+    }
+
+    /// Remembers which of the repo's projects to build, and builds it.
+    private func pick(_ file: String, for project: Project) {
+        store.update(project.id) { $0.projectFile = file }
+        var project = project
+        project.projectFile = file
+        build.select(project)
+        start()
+    }
+
+    private func start() {
+        // Building stops while the app is in the background, so the screen stays on.
+        UIApplication.shared.isIdleTimerDisabled = true
+        build.start(onBuilt: installApp, onEnd: { UIApplication.shared.isIdleTimerDisabled = false })
+    }
+
+    private func installApp(_ app: URL) {
+        install.present(.file(app))
+        if let account = account.account, account.team != nil, devices.selected != nil {
+            install.start(account: account, devices: devices)
+        }
     }
 
     private var projectMenu: some View {
@@ -167,14 +214,14 @@ private struct BuildRunView: View {
                 .buttonStyle(.bordered)
             } else {
                 Button {
-                    build.start()
+                    start()
                 } label: {
                     Label("Build & Run", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!build.canBuild)
+                .disabled(!build.canBuild || sdk.installed == nil)
             }
         }
         .controlSize(.large)
@@ -192,7 +239,6 @@ private struct StepIcon: View {
             case .running: ProgressView().controlSize(.small)
             case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
-            case .waiting: Image(systemName: "circle").foregroundStyle(.tertiary)
             }
         }
         .frame(width: 22, height: 22)
