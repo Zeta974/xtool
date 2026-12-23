@@ -99,9 +99,31 @@ actor TokenStore {
 struct GitHubAuth: Sendable {
     let store = TokenStore()
 
+    private static let clientIDKey = "github.clientID"
+
+    /// The client ID typed in Settings. It isn't secret, but the sign-in can't renew without it, so
+    /// it's kept next to the token: in the Keychain, which outlives the app when it's reinstalled.
+    var savedClientID: String {
+        get {
+            @Dependency(\.keychain) var keychain
+            if let saved = keychain.read(Self.clientIDKey) { return saved }
+            // Earlier versions kept it in the app's preferences.
+            guard let old = UserDefaults.standard.string(forKey: Self.clientIDKey), !old.isEmpty else { return "" }
+            keychain.write(Self.clientIDKey, old)
+            UserDefaults.standard.removeObject(forKey: Self.clientIDKey)
+            return old
+        }
+        nonmutating set {
+            @Dependency(\.keychain) var keychain
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            keychain.write(Self.clientIDKey, trimmed.isEmpty ? nil : trimmed)
+            UserDefaults.standard.removeObject(forKey: Self.clientIDKey)
+        }
+    }
+
     /// The client ID saved in Settings, else the one in Info.plist (`XToolGitHubClientID`).
     var clientID: String {
-        let saved = UserDefaults.standard.string(forKey: "github.clientID") ?? ""
+        let saved = savedClientID
         if !saved.isEmpty { return saved }
         return Bundle.main.object(forInfoDictionaryKey: "XToolGitHubClientID") as? String ?? ""
     }

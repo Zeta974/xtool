@@ -4,7 +4,8 @@ import UIKit
 
 struct GitHubSettingsView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("github.clientID") private var clientID = ""
+    @Dependency(\.gitHubAuth) private var auth
+    @State private var clientID = ""
     @State private var isSigningIn = false
 
     var body: some View {
@@ -50,6 +51,7 @@ struct GitHubSettingsView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.body.monospaced())
+                    .onChange(of: clientID) { auth.savedClientID = clientID }
                 Link("Create a GitHub app", destination: URL(string: "https://github.com/settings/apps/new")!)
             } header: {
                 Text("GitHub app client ID")
@@ -63,6 +65,7 @@ struct GitHubSettingsView: View {
         }
         .navigationTitle("GitHub")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { clientID = auth.savedClientID }
         .sheet(isPresented: $isSigningIn) {
             SignInView()
         }
