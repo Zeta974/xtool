@@ -20,6 +20,7 @@ struct Rendition: Sendable {
     var templateMode: TemplateRenderingMode = .automatic
     /// Set for the renditions of a symbol set.
     var symbol: SymbolKey?
+    var variant = VariantTraits()
 }
 
 struct BitmapBody: Sendable {

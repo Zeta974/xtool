@@ -78,6 +78,31 @@ struct BOMWriterTests {
         #expect(count == 3)
     }
 
+    @Test("A leaf splits at its 511th entry, and the new nodes follow that entry")
+    func treeSplit() {
+        var bom = BOMWriter()
+        let tree = BOMTree(in: &bom) // blocks 1 and 2
+        tree.fill((0..<511).map { index in
+            BOMTree.Entry(key: Data([UInt8(index >> 8), UInt8(index & 0xFF)]), value: Data([1]))
+        }, in: &bom)
+        let data = bom.finalize()
+        let index = Int(readU32BE(data, 0x10)) + 4
+        func block(_ id: UInt32) -> Int { Int(readU32BE(data, index + Int(id) * 8)) }
+
+        let (left, right, root) = (block(2), block(1025), block(1026))
+        #expect(readU32BE(data, block(1) + 8) == 1026)
+        #expect(readU16BE(data, left) == 1 && readU16BE(data, left + 2) == 256)
+        #expect(readU32BE(data, left + 4) == 1025)
+        #expect(readU16BE(data, right) == 1 && readU16BE(data, right + 2) == 255)
+        #expect(readU32BE(data, right + 8) == 2)
+        // One separator: the left leaf and the block of its last key, then the right leaf.
+        #expect(readU16BE(data, root) == 0 && readU16BE(data, root + 2) == 1)
+        #expect(readU32BE(data, root + 12) == 2)
+        #expect(readU32BE(data, root + 16) == 3 + 255 * 2)
+        #expect(readU32BE(data, root + 20) == 1025)
+        #expect(readU16BE(data, root + 24) == 255)
+    }
+
     private func readU32BE(_ data: Data, _ offset: Int) -> UInt32 {
         let b0 = UInt32(data[data.index(data.startIndex, offsetBy: offset)])
         let b1 = UInt32(data[data.index(data.startIndex, offsetBy: offset + 1)])

@@ -5,8 +5,9 @@ import Foundation
 /// by both tree builders.
 struct AssetFacts {
     let name: String
+    let identifier: UInt16
     let kind: FacetKeys.Kind
-    let renditions: [Rendition]
+    let keys: [RenditionKey]
 }
 
 /// One-time derivation of facts CARWriter consults across multiple BOM
@@ -21,10 +22,25 @@ struct CARLayout {
     /// this array directly; the sort matches BOM tree binary-search order.
     let assets: [AssetFacts]
     let usedAppearances: Set<UInt16>
+    /// Every rendition with its key, in the order actool writes them.
+    let renditions: [(key: RenditionKey, rendition: Rendition)]
+    /// The numbers of the languages some renditions are for.
+    let localizations: [String: UInt16]
+    /// The attributes in the catalog's rendition keys.
+    let attributes: [AttributeID]
 
     init(renditions: [Rendition]) {
-        let grouped = Dictionary(grouping: renditions, by: \.name)
-        self.assets = grouped.keys.sorted().map { name in
+        let identifiers = NameIdentifiers.assign(to: Array(Set(renditions.map(\.name))))
+        let localizations = LocalizationKeys.identifiers(for: Set(renditions.compactMap(\.variant.locale)))
+        self.localizations = localizations
+        let keyed = renditions.map { rendition in
+            var key = RenditionKey(rendition: rendition)
+            key.identifier = identifiers[rendition.name]!
+            if let locale = rendition.variant.locale { key.localization = localizations[locale]! }
+            return (key: key, rendition: rendition)
+        }
+        let grouped = Dictionary(grouping: keyed, by: \.rendition.name)
+        self.assets = grouped.keys.sorted(by: NameIdentifiers.isBefore).map { name in
             // `grouped[name]!` is safe: we are iterating its own keys.
             let assetRenditions = grouped[name]!
             // All renditions for one asset share the same FacetKeys.Kind:
@@ -33,12 +49,28 @@ struct CARLayout {
             // therefore equivalent to classifying off any of them.
             return AssetFacts(
                 name: name,
-                kind: Self.facetKind(for: assetRenditions),
-                renditions: assetRenditions
+                identifier: identifiers[name]!,
+                kind: Self.facetKind(for: assetRenditions.map(\.rendition)),
+                keys: assetRenditions.map(\.key)
             )
         }
 
         self.usedAppearances = Set(renditions.map(\.appearance)).union([AppearanceKeys.any])
+
+        let attributes = keyFormat(for: keyed.map(\.key))
+        self.attributes = attributes
+        let sorted = keyed
+            .map { (tokens: attributes.map($0.key.value(for:)), item: $0) }
+            .sorted { $0.tokens.lexicographicallyPrecedes($1.tokens) }
+        self.renditions = Self.treeOrder(sorted.map(\.item)[...])
+    }
+
+    /// actool goes through the sorted renditions like through a balanced binary tree: first
+    /// the middle one, then those before it, then those after it, each part in the same way.
+    private static func treeOrder<Element>(_ sorted: ArraySlice<Element>) -> [Element] {
+        guard !sorted.isEmpty else { return [] }
+        let middle = sorted.startIndex + sorted.count / 2
+        return [sorted[middle]] + treeOrder(sorted[..<middle]) + treeOrder(sorted[(middle + 1)...])
     }
 
     private static func facetKind(for renditions: [Rendition]) -> FacetKeys.Kind {

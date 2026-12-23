@@ -122,15 +122,4 @@ struct RenditionKeyTests {
         let keys = try ColorRenderer.renditions(for: set).map(RenditionKey.init(rendition:))
         #expect(keys.map(\.displayGamut) == [0, 0, 1])
     }
-
-    @Test("nameHash is stable across calls for the same name")
-    func nameHashStable() {
-        // CoreUI only requires the identifier to match across our own FACETKEYS
-        // and RENDITIONS trees in the same .car; the exact algorithm doesn't
-        // need to match actool. We use CRC32-IEEE so the value is reproducible.
-        let a = FacetKeys.nameHash("AppIcon")
-        let b = FacetKeys.nameHash("AppIcon")
-        #expect(a == b)
-        #expect(FacetKeys.nameHash("AppIcon") != FacetKeys.nameHash("Accent"))
-    }
 }

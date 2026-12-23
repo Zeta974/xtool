@@ -15,11 +15,15 @@ struct RenditionKey: Hashable, Sendable {
     var identifier: UInt16
     var element: UInt16
     var part: UInt16
+    var layoutDirection: UInt16 = 0
+    var widthClass: UInt16 = 0
+    var heightClass: UInt16 = 0
+    var memory: UInt16 = 0
+    var graphicsFeatureSet: UInt16 = 0
     // Symbols only.
     var glyphWeight: UInt16 = 0
     var glyphSize: UInt16 = 0
     var deploymentTarget: UInt16 = 0
-    var layoutDirection: UInt16 = 0
 
     /// CoreUI element IDs that v1 emits. Values dumped from reference
     /// `Assets.car` produced by actool (Xcode 26 / CoreUI 970).
@@ -47,7 +51,14 @@ struct RenditionKey: Hashable, Sendable {
         case glyph = 59
     }
 
+    /// `identifier` and `localization` stay 0: they depend on the catalog's other names, see
+    /// `CARLayout`.
     init(rendition: Rendition) {
+        layoutDirection = rendition.variant.layoutDirection
+        widthClass = rendition.variant.widthClass
+        heightClass = rendition.variant.heightClass
+        memory = rendition.variant.memory
+        graphicsFeatureSet = rendition.variant.graphicsFeatureSet
         defer {
             if let symbol = rendition.symbol {
                 glyphWeight = symbol.weight.rawValue
@@ -61,9 +72,9 @@ struct RenditionKey: Hashable, Sendable {
         self.localization = 0
         self.scale = rendition.scale?.rawValueByte ?? 0
         self.idiom = rendition.idiom.rawValueByte
-        self.subtype = 0
+        self.subtype = rendition.variant.subtype
         self.displayGamut = rendition.gamut == .displayP3 ? 1 : 0
-        self.identifier = UInt16(FacetKeys.nameHash(rendition.name) & 0xFFFF)
+        self.identifier = 0
         switch rendition.body {
         case .bitmap(let body):
             self.element = Element.bitmap.rawValue
@@ -174,6 +185,10 @@ struct RenditionKey: Hashable, Sendable {
         case .glyphSize: return glyphSize
         case .deploymentTarget: return deploymentTarget
         case .layoutDirection: return layoutDirection
+        case .widthClass: return widthClass
+        case .heightClass: return heightClass
+        case .memory: return memory
+        case .graphicsFeatureSet: return graphicsFeatureSet
         }
     }
 

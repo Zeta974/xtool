@@ -15,7 +15,8 @@ enum ColorRenderer {
                 scale: nil,
                 appearance: appearance,
                 gamut: entry.displayGamut,
-                body: .color(body)
+                body: .color(body),
+                variant: VariantTraits(locale: entry.locale)
             ))
         }
         return out

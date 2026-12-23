@@ -110,7 +110,8 @@ enum CSIHeader {
         w.writeLE(UInt32(0))                    // modtime (matches reference; was wall-clock)
         w.writeLE(layoutValue)
         w.writeLE(UInt16(0))                    // zero
-        w.writePadded(name, length: 128)
+        w.writePadded(name, length: 127)
+        w.writeZeros(1)
         w.writeLE(tvlLength)
         w.writeLE(bitmapCount)
         w.writeLE(UInt32(0))                    // reserved

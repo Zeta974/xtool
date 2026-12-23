@@ -85,13 +85,13 @@ enum MLECBody {
 
     /// The pixels as deepmap2 (see `Deepmap2`), or nil when that doesn't make them smaller.
     /// An image over 4 MB is cut into chunks of as many rows as fit in 4 MB, each compressed
-    /// on its own.
+    /// on its own. Gray images count as 4 bytes per pixel too.
     static func deepmap2(
         width: Int, height: Int, pixels: [UInt8], layout: Deepmap2.PixelLayout, isOpaque: Bool
     ) -> Data? {
         let bytesPerRow = width * layout.bytesPerPixel
         guard bytesPerRow > 0, pixels.count == bytesPerRow * height else { return nil }
-        let rowsPerChunk = max(1, deepmapLimit / bytesPerRow)
+        let rowsPerChunk = max(1, deepmapLimit / (width * max(4, layout.bytesPerPixel)))
         var chunks: [(rows: Int, payload: [UInt8])] = []
         for start in stride(from: 0, to: height, by: rowsPerChunk) {
             let rows = min(rowsPerChunk, height - start)

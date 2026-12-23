@@ -12,7 +12,8 @@ enum CSIWriter {
         name: String,
         body: BitmapBody,
         scaleFactor: UInt32,
-        templateMode: TemplateRenderingMode = .automatic
+        templateMode: TemplateRenderingMode = .automatic,
+        isMirrored: Bool = false
     ) -> Data {
         let (pixels, bytesPerPixel, pixelFormat, colorSpace) = storedPixels(of: body)
         // Images are compressed with deepmap2, app icons (and images too small or too
@@ -61,6 +62,7 @@ enum CSIWriter {
         // vector source", letting CoreUI's runtime branch into the
         // re-rasterise-from-vector path at non-intrinsic sizes.
         var renditionFlags: UInt32 = (body.kind == .image) ? templateMode.renditionFlags : 0x00
+        if isMirrored { renditionFlags |= 0x40 }
         // PDF bitmaps without "Preserve Vector Data" get 0x04 alone (Xcode 26.6,
         // AssetKindsProbe reference: 0x14 / 0x0c, 0x114 when preserved).
         if body.derivedFromVector {

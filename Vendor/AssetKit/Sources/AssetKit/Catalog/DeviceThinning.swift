@@ -40,11 +40,15 @@ struct EntryTraits: Hashable {
     var scale: Scale?
     var appearance: UInt16
     var displayGamut: Gamut?
+    var variant: VariantTraits
 }
 
 extension ImageSetContents.Image: ThinnableEntry {
     var traits: EntryTraits {
-        EntryTraits(scale: scale, appearance: Appearance.keyValue(appearances), displayGamut: displayGamut)
+        EntryTraits(
+            scale: scale, appearance: Appearance.keyValue(appearances), displayGamut: displayGamut,
+            variant: VariantTraits.parse(self).traits
+        )
     }
 
     var hasContent: Bool { filename?.isEmpty == false }
@@ -52,7 +56,10 @@ extension ImageSetContents.Image: ThinnableEntry {
 
 extension ColorSetContents.ColorEntry: ThinnableEntry {
     var traits: EntryTraits {
-        EntryTraits(scale: nil, appearance: Appearance.keyValue(appearances), displayGamut: displayGamut)
+        EntryTraits(
+            scale: nil, appearance: Appearance.keyValue(appearances), displayGamut: displayGamut,
+            variant: VariantTraits(locale: locale)
+        )
     }
 
     var hasContent: Bool { color != nil }

@@ -30,19 +30,49 @@ enum BitmapKeys {
             case .appearance, .identifier, .element, .part:
                 w.writeLE(UInt32.max)
             default:
-                w.writeLE(keys.reduce(UInt32(0)) { $0 | 1 << UInt32($1.value(for: attribute)) })
+                w.writeLE(keys.reduce(UInt32(0)) { $0 | 1 << bit(of: $1.value(for: attribute), in: attribute) })
             }
         }
         return w.data
     }
 
-    /// Per-asset BITMAPKEYS entry: `(NameIdentifier, descriptor bytes)`.
-    static func entries(for assets: [(name: String, descriptor: Data)]) -> [BOMTree.InlineKeyEntry] {
-        return assets.map { asset in
-            BOMTree.InlineKeyEntry(
-                key: FacetKeys.nameHash(asset.name) & 0xFFFF,
-                value: asset.descriptor
-            )
+    /// The bit that stands for a value: the value itself, unless it's too large for that.
+    private static func bit(of value: UInt16, in attribute: AttributeID) -> UInt32 {
+        switch attribute {
+        case .localization, .subtype: value == 0 ? 0 : 1
+        default: UInt32(value)
         }
     }
+
+    /// The order in which actool writes the assets' descriptors, given the assets' identifiers
+    /// in the order of their first renditions.
+    ///
+    /// actool goes through a dictionary with the identifiers as keys, so this does what
+    /// Foundation's does: a hash table with linear probing that grows when it's full enough.
+    static func order(of identifiers: [UInt16]) -> [UInt16] {
+        var table: [UInt16?] = []
+        var level = 0
+        func insert(_ identifier: UInt16) {
+            var index = Int(UInt64(identifier) * 2_654_435_761 % UInt64(table.count))
+            while table[index] != nil { index = (index + 1) % table.count }
+            table[index] = identifier
+        }
+        for (count, identifier) in identifiers.enumerated() {
+            if table.isEmpty || count == tableSizes[level].capacity {
+                if !table.isEmpty { level += 1 }
+                let old = table.compactMap { $0 }
+                table = Array(repeating: nil, count: tableSizes[level].buckets)
+                old.forEach(insert)
+            }
+            insert(identifier)
+        }
+        return table.compactMap { $0 }
+    }
+
+    /// CFBasicHash's table sizes, and how many keys each one holds before it grows.
+    private static let tableSizes: [(capacity: Int, buckets: Int)] = [
+        (3, 3), (6, 7), (11, 13), (19, 23), (32, 41), (52, 71), (85, 127), (118, 191), (155, 251),
+        (237, 383), (390, 631), (672, 1087), (1065, 1723), (1732, 2803), (2795, 4523), (4543, 7351),
+        (7391, 11959), (12019, 19447), (19302, 31231), (31324, 50683), (50629, 81919), (81956, 132_607),
+    ]
 }

@@ -11,8 +11,6 @@ struct CARWriter: Sendable {
 
     func write() throws -> Data {
         let layout = CARLayout(renditions: renditions)
-        let keys = renditions.map(RenditionKey.init(rendition:))
-        let attributes = keyFormat(for: keys)
         var bom = BOMWriter()
 
         bom.setVariable("CARHEADER", blockID: bom.addBlock(CARHeaderBlock.data(renditionCount: UInt32(renditions.count))))
@@ -21,19 +19,26 @@ struct CARWriter: Sendable {
         bom.setVariable("RENDITIONS", blockID: renditionTree.headerID)
         let facetTree = BOMTree(in: &bom)
         bom.setVariable("FACETKEYS", blockID: facetTree.headerID)
-        let appearanceTree = BOMTree(in: &bom)
-        bom.setVariable("APPEARANCEKEYS", blockID: appearanceTree.headerID)
-
-        appearanceTree.fill(AppearanceKeys.entries(used: layout.usedAppearances), in: &bom)
+        // actool leaves this out when the catalog has nothing but data sets.
+        if renditions.contains(where: { if case .data = $0.body { false } else { true } }) {
+            let appearanceTree = BOMTree(in: &bom)
+            bom.setVariable("APPEARANCEKEYS", blockID: appearanceTree.headerID)
+            appearanceTree.fill(AppearanceKeys.entries(used: layout.usedAppearances), in: &bom)
+        }
+        if !layout.localizations.isEmpty {
+            let localizationTree = BOMTree(in: &bom)
+            bom.setVariable("LOCALIZATIONKEYS", blockID: localizationTree.headerID)
+            localizationTree.fill(LocalizationKeys.entries(for: layout.localizations), in: &bom)
+        }
         facetTree.fill(layout.assets.map { asset in
             BOMTree.Entry(
-                key: Data(asset.name.utf8),
-                value: FacetKeys.value(for: asset.name, kind: asset.kind)
+                key: FacetKeys.key(for: asset.name),
+                value: FacetKeys.value(identifier: asset.identifier, kind: asset.kind)
             )
         }, in: &bom)
-        bom.setVariable("KEYFORMAT", blockID: bom.addBlock(KeyFormatBlock.data(attributes: attributes)))
-        renditionTree.fill(zip(keys, renditions).map { key, rendition in
-            BOMTree.Entry(key: key.encode(attributes: attributes), value: csiData(for: rendition))
+        bom.setVariable("KEYFORMAT", blockID: bom.addBlock(KeyFormatBlock.data(attributes: layout.attributes)))
+        renditionTree.fill(layout.renditions.map { key, rendition in
+            BOMTree.Entry(key: key.encode(attributes: layout.attributes), value: csiData(for: rendition))
         }, in: &bom)
         bom.setVariable(
             "EXTENDED_METADATA",
@@ -43,11 +48,15 @@ struct CARWriter: Sendable {
         if !layout.assets.isEmpty {
             let bitmapTree = BOMTree(in: &bom)
             bom.setVariable("BITMAPKEYS", blockID: bitmapTree.headerID)
-            bitmapTree.fill(BitmapKeys.entries(for: layout.assets.map { asset in
-                (asset.name, BitmapKeys.descriptor(
-                    keys: asset.renditions.map(RenditionKey.init(rendition:)), attributes: attributes
-                ))
-            }), blockSize: 1024, in: &bom)
+            let keys = Dictionary(uniqueKeysWithValues: layout.assets.map { ($0.identifier, $0.keys) })
+            var seen: Set<UInt16> = []
+            let identifiers = layout.renditions.map(\.key.identifier).filter { seen.insert($0).inserted }
+            bitmapTree.fill(BitmapKeys.order(of: identifiers).map { identifier in
+                BOMTree.InlineKeyEntry(
+                    key: UInt32(identifier),
+                    value: BitmapKeys.descriptor(keys: keys[identifier]!, attributes: layout.attributes)
+                )
+            }, blockSize: 1024, in: &bom)
         }
 
         return bom.finalize()
@@ -61,7 +70,8 @@ struct CARWriter: Sendable {
                 name: rendition.name,
                 body: body,
                 scaleFactor: scaleFactor,
-                templateMode: rendition.templateMode
+                templateMode: rendition.templateMode,
+                isMirrored: rendition.variant.isMirrored
             )
         case .color(let body):
             return CSIWriter.color(name: rendition.name, body: body)

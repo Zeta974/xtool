@@ -18,6 +18,10 @@ enum AttributeID: UInt32 {
     case idiom = 15
     case subtype = 16
     case identifier = 17
+    case widthClass = 20
+    case heightClass = 21
+    case memory = 22
+    case graphicsFeatureSet = 23
     case displayGamut = 24
     case deploymentTarget = 25
     case glyphWeight = 26
@@ -40,6 +44,10 @@ let keyAttributeOrder: [AttributeID] = [
     .displayGamut,
     .deploymentTarget,
     .layoutDirection,
+    .widthClass,
+    .heightClass,
+    .graphicsFeatureSet,
+    .memory,
     .identifier,
     .element,
     .part,

@@ -13,6 +13,9 @@ enum ImageRenderer {
         var out: [Rendition] = []
         for image in set.contents.images {
             guard let filename = image.filename, !filename.isEmpty else { continue }
+            let (variant, unknown) = VariantTraits.parse(image)
+            guard unknown.isEmpty else { continue } // see `warnings(for:)`
+            let first = out.count
             let src = set.directory.appendingPathComponent(filename)
             guard FileManager.default.fileExists(atPath: src.path) else {
                 throw XCAssetCompilerError.missingReferencedFile(asset: set.name, filename: filename)
@@ -69,12 +72,25 @@ enum ImageRenderer {
                 )
                 out.append(contentsOf: try JPEGSource.renditions(bytes: bytes, context: ctx))
             }
+            for index in out[first...].indices { out[index].variant = variant }
         }
         let templateMode = set.contents.templateRenderingMode
+        let hasOneDirection = Set(out.map(\.variant.layoutDirection)).subtracting([0]).count == 1
         for i in out.indices {
+            out[i].variant.isMirrored = hasOneDirection && out[i].variant.layoutDirection != 0
             out[i].templateMode = templateMode
         }
         return out
+    }
+
+    /// Says which of the set's images are left out, and why.
+    static func warnings(for set: LoadedImageSet) -> [String] {
+        set.contents.images.filter(\.hasContent).compactMap { image in
+            let unknown = VariantTraits.parse(image).unknown
+            guard !unknown.isEmpty else { return nil }
+            return "\(set.name): left out \(image.filename ?? "an image"), "
+                + "which is only for \(unknown.joined(separator: ", ")): xtool doesn't support that yet"
+        }
     }
 
     /// Crops a resizable image to its slices and records them, plus the
