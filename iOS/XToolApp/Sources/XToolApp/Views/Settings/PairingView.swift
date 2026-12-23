@@ -15,7 +15,8 @@ struct PairingView: View {
                     Section {
                         step(1, "Open Settings › Privacy & Security › Developer Mode on the device.")
                         step(2, "Tap “\(DevicePairingEvent.hostName)” in the list of computers.")
-                        step(3, "Type the code that xtool shows.")
+                        step(3, "If iOS asks for the device's own passcode, type that first.")
+                        step(4, "Then type the 6-digit code that xtool shows.")
                     } header: {
                         Text("On the device to pair")
                     } footer: {
