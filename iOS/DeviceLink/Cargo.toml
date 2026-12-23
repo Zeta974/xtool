@@ -1,6 +1,6 @@
 [package]
 name = "devicelink"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 description = "iOS 27's cable-free pairing and the tunnel it gives access to, for xtool's iPhone app"
 license = "MIT"
@@ -16,6 +16,8 @@ idevice = { git = "https://github.com/jkcoxson/idevice", rev = "49e95846aede47a8
   "rustcrypto",
   "core_device",
   "debug_proxy",
+  "device_info",
+  "installation_proxy",
   "sysmontap",
   "mobile_image_mounter",
   "tss",

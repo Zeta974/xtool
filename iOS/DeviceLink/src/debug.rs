@@ -8,20 +8,26 @@ use idevice::{
     core_device::{AppServiceClient, OpenStdioSocketClient},
     debug_proxy::DebugProxyClient,
     dvt::{
+        device_info::DeviceInfoClient,
         remote_server::RemoteServerClient,
         sysmontap::{SysmontapClient, SysmontapConfig},
     },
+    installation_proxy::InstallationProxyClient,
     mobile_image_mounter::ImageMounter,
     rsd::RsdHandshake,
 };
 use plist::Value;
 use serde_json::json;
-use tokio::{io::AsyncWriteExt, net::UnixStream, time::sleep};
+use tokio::{
+    io::AsyncWriteExt,
+    net::UnixStream,
+    time::{sleep, timeout},
+};
 
 use crate::{Result, Tunnel, relay};
 
-/// The process attributes that `metrics` reads, in the order the device then sends them.
-const ATTRIBUTES: [&str; 3] = ["pid", "cpuUsage", "physFootprint"];
+/// How long the device may take to send a sample. It's asked for one a second.
+const SAMPLE_TIMEOUT: Duration = Duration::from_secs(15);
 
 impl Tunnel {
     /// The device lists services of the developer disk image only after mounting it, to those
@@ -123,18 +129,25 @@ impl Tunnel {
         Err("The device mounted the developer disk image, but offers no new services.".into())
     }
 
-    /// The apps signed for development, which are those that a debugger may open.
+    /// The apps that a debugger may open. Apps from TestFlight and the App Store aren't among them.
     pub async fn developer_apps(&self) -> Result<serde_json::Value> {
-        let mut client: AppServiceClient<_> = self.service("app service").await?;
+        let mut client: InstallationProxyClient = self.service("app list").await?;
+        let attributes = [
+            "CFBundleIdentifier",
+            "CFBundleDisplayName",
+            "CFBundleName",
+            "Entitlements",
+        ]
+        .map(Value::from);
+        let options = plist::Dictionary::from_iter([
+            ("ApplicationType", Value::from("User")),
+            ("ReturnAttributes", Value::Array(attributes.to_vec())),
+        ]);
         let apps = client
-            .list_apps(false, true, false, false, false)
+            .browse(Some(options.into()))
             .await
             .map_err(|e| format!("The device didn't list its apps: {e}"))?;
-        Ok(apps
-            .into_iter()
-            .filter(|app| app.is_developer_app)
-            .map(|app| json!({ "name": app.name, "bundleID": app.bundle_identifier }))
-            .collect())
+        Ok(apps.iter().filter_map(debuggable_app).collect())
     }
 
     /// Opens an app, closing it first if it runs. The socket is its standard input and output.
@@ -166,33 +179,80 @@ impl Tunnel {
         bridge(client.into_inner())
     }
 
-    /// Sends a line of JSON a second: `cpu`, in percent of one core, and `memory`, in bytes.
+    /// Sends a line of JSON a second: `cpu`, in percent of one core, and `memory`, in bytes. When
+    /// that ends, the last line has the `error`.
     pub async fn metrics(&self, pid: u32) -> Result<UnixStream> {
-        let mut client: RemoteServerClient<Box<dyn idevice::ReadWrite>> =
+        let client: RemoteServerClient<Box<dyn idevice::ReadWrite>> =
             self.service("performance service").await?;
         let (mut ours, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
         tokio::spawn(async move {
-            let Ok(mut monitor) = SysmontapClient::new(&mut client).await else {
-                return;
-            };
-            let config = SysmontapConfig {
-                interval_ms: 1000,
-                process_attributes: ATTRIBUTES.map(String::from).to_vec(),
-                system_attributes: vec![],
-            };
-            if monitor.set_config(&config).await.is_err() || monitor.start().await.is_err() {
-                return;
-            }
-            while let Ok(sample) = monitor.next_sample().await {
-                let Some(line) = sample.processes.and_then(|all| sample_line(&all, pid)) else {
-                    continue;
-                };
-                if ours.write_all(line.as_bytes()).await.is_err() {
-                    break;
-                }
+            if let Err(error) = send_metrics(client, pid, &mut ours).await {
+                let line = format!("{}\n", json!({ "error": error }));
+                // Nobody may be listening anymore.
+                let _ = ours.write_all(line.as_bytes()).await;
             }
         });
         Ok(theirs)
+    }
+}
+
+async fn send_metrics(
+    mut client: RemoteServerClient<Box<dyn idevice::ReadWrite>>,
+    pid: u32,
+    output: &mut UnixStream,
+) -> Result<()> {
+    // As Instruments does: ask for everything that the device knows, which depends on its iOS.
+    let (process_attributes, system_attributes) = timeout(SAMPLE_TIMEOUT, async {
+        let mut info = DeviceInfoClient::new(&mut client).await?;
+        let process = info.sysmon_process_attributes().await?;
+        Ok::<_, idevice::IdeviceError>((process, info.sysmon_system_attributes().await?))
+    })
+    .await
+    .map_err(|_| "The device didn't say what it measures.")?
+    .map_err(|e| format!("The device didn't say what it measures: {e}"))?;
+
+    let mut monitor = SysmontapClient::new(&mut client)
+        .await
+        .map_err(|e| format!("The device's activity monitor didn't open: {e}"))?;
+    let config = SysmontapConfig {
+        interval_ms: 1000,
+        process_attributes,
+        system_attributes,
+    };
+    timeout(SAMPLE_TIMEOUT, async {
+        monitor.set_config(&config).await?;
+        monitor.start().await
+    })
+    .await
+    .map_err(|_| "The device's activity monitor didn't answer.")?
+    .map_err(|e| format!("The device's activity monitor didn't start: {e}"))?;
+
+    // Samples come in parts, and not each part has the processes.
+    let mut parts_without = 0;
+    loop {
+        let sample = timeout(SAMPLE_TIMEOUT, monitor.next_sample())
+            .await
+            .map_err(|_| "The device's activity monitor sends nothing.")?
+            .map_err(|e| format!("The device's activity monitor stopped: {e}"))?;
+        let count = sample.processes.as_ref().map(|all| all.len());
+        let line = sample
+            .processes
+            .and_then(|all| sample_line(&all, &config.process_attributes, pid));
+        let Some(line) = line else {
+            parts_without += 1;
+            if parts_without == 30 {
+                return Err(format!(
+                    "The device's activity monitor doesn't list the app (process {pid}, {} listed, measures {}).",
+                    count.unwrap_or(0),
+                    config.process_attributes.join(" ")
+                ));
+            }
+            continue;
+        };
+        parts_without = 0;
+        if output.write_all(line.as_bytes()).await.is_err() {
+            return Ok(());
+        }
     }
 }
 
@@ -202,19 +262,47 @@ fn bridge(stream: Box<dyn idevice::ReadWrite>) -> Result<UnixStream> {
     Ok(theirs)
 }
 
-pub fn sample_line(processes: &plist::Dictionary, pid: u32) -> Option<String> {
-    let values = processes.get(&pid.to_string())?.as_array()?;
-    let number = |index: usize| {
-        let value = values.get(index)?;
-        value
-            .as_real()
-            .or_else(|| value.as_signed_integer().map(|n| n as f64))
-    };
+/// The app's name and bundle ID, if it's signed so that a debugger may open it.
+fn debuggable_app(app: &Value) -> Option<serde_json::Value> {
+    let app = app.as_dictionary()?;
+    let text = |key: &str| app.get(key).and_then(Value::as_string);
+    app.get("Entitlements")?
+        .as_dictionary()?
+        .get("get-task-allow")?
+        .as_boolean()?
+        .then_some(())?;
+    let bundle_id = text("CFBundleIdentifier")?;
+    let name = text("CFBundleDisplayName")
+        .or_else(|| text("CFBundleName"))
+        .unwrap_or(bundle_id);
+    Some(json!({ "name": name, "bundleID": bundle_id }))
+}
+
+/// Finds a process among all, each with its values in the order of `attributes`.
+fn sample_line(processes: &plist::Dictionary, attributes: &[String], pid: u32) -> Option<String> {
+    let index = |name: &str| attributes.iter().position(|a| a == name);
+    let row = processes
+        .get(&pid.to_string())
+        .and_then(Value::as_array)
+        .or_else(|| {
+            let index = index("pid")?;
+            processes
+                .values()
+                .filter_map(Value::as_array)
+                .find(|row| row.get(index).and_then(number) == Some(pid.into()))
+        })?;
+    let value = |name: &str| row.get(index(name)?).and_then(number);
     // The first sample has no CPU usage yet.
     Some(format!(
         "{}\n",
-        json!({ "cpu": number(1), "memory": number(2) })
+        json!({ "cpu": value("cpuUsage"), "memory": value("physFootprint") })
     ))
+}
+
+fn number(value: &Value) -> Option<f64> {
+    value
+        .as_real()
+        .or_else(|| value.as_signed_integer().map(|n| n as f64))
 }
 
 #[cfg(test)]
@@ -223,12 +311,45 @@ mod tests {
 
     #[test]
     fn reads_the_process_from_a_sample() {
+        let attributes = ["name", "physFootprint", "pid", "cpuUsage"].map(String::from);
+        let row = |pid: u32| {
+            Value::Array(vec![
+                "App".into(),
+                88_080_384.into(),
+                pid.into(),
+                12.5.into(),
+            ])
+        };
+        let read = |line: Option<String>| -> serde_json::Value {
+            serde_json::from_str(&line.unwrap()).unwrap()
+        };
         let mut all = plist::Dictionary::new();
-        let row = vec![312.into(), 12.5.into(), 88_080_384.into()];
-        all.insert("312".into(), Value::Array(row));
-        let line: serde_json::Value =
-            serde_json::from_str(&sample_line(&all, 312).unwrap()).unwrap();
-        assert_eq!(line, json!({ "cpu": 12.5, "memory": 88_080_384.0 }));
-        assert_eq!(sample_line(&all, 1), None);
+        all.insert("312".into(), row(312));
+        all.insert("other key".into(), row(313));
+        let expected = json!({ "cpu": 12.5, "memory": 88_080_384.0 });
+        assert_eq!(read(sample_line(&all, &attributes, 312)), expected);
+        assert_eq!(read(sample_line(&all, &attributes, 313)), expected);
+        assert_eq!(sample_line(&all, &attributes, 1), None);
+    }
+
+    #[test]
+    fn lists_only_apps_that_allow_a_debugger() {
+        let app = |allowed: Option<bool>| {
+            let mut entitlements = plist::Dictionary::new();
+            if let Some(allowed) = allowed {
+                entitlements.insert("get-task-allow".into(), allowed.into());
+            }
+            let mut app = plist::Dictionary::new();
+            app.insert("CFBundleIdentifier".into(), "com.example.Hello".into());
+            app.insert("CFBundleName".into(), "Hello".into());
+            app.insert("Entitlements".into(), Value::Dictionary(entitlements));
+            Value::Dictionary(app)
+        };
+        assert_eq!(
+            debuggable_app(&app(Some(true))),
+            Some(json!({ "name": "Hello", "bundleID": "com.example.Hello" }))
+        );
+        assert_eq!(debuggable_app(&app(Some(false))), None);
+        assert_eq!(debuggable_app(&app(None)), None);
     }
 }

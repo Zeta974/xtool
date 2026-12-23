@@ -46,7 +46,7 @@ extension RemoteDeviceTunnel: DeveloperServices {
         }
     }
 
-    func metrics(of pid: UInt32) async throws -> AsyncStream<ProcessMetrics> {
+    func metrics(of pid: UInt32) async throws -> AsyncThrowingStream<ProcessMetrics, any Swift.Error> {
         try await call { tunnel, error in
             let socket = xdl_metrics_open(tunnel, pid, error)
             return socket < 0 ? nil : ProcessMetrics.stream(from: DeviceSocket(descriptor: socket))
