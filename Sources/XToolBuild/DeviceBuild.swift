@@ -19,6 +19,8 @@ public struct DeviceBuild: Codable, Sendable {
     /// The files of XToolCompiler and XToolMacros
     public var compiler: String
     public var macros: String?
+    /// The folder with SwiftBuild's resource bundles
+    public var resources: String
 
     public struct Failure: Error, CustomStringConvertible {
         public var description: String
@@ -43,6 +45,7 @@ public struct DeviceBuild: Codable, Sendable {
         return try await withDependencies {
             $0.out = CommandOutput { data, _, _ in log(data) }
             $0.toolRunner = library.runner
+            $0.swiftBuildResources = [resources]
             $0.toolchainProvider = ToolchainProvider { toolchain.description(version: version) }
         } operation: {
             try await SwiftBuildHelper.build(

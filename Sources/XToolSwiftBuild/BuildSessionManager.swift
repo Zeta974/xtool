@@ -55,7 +55,7 @@ actor BuildSessionManager {
         let (result, diagnostics) = await service.createSession(
             name: "xtool",
             swiftToolchainPath: try await d.toolchain.toolchainRoot.string,
-            resourceSearchPaths: [],
+            resourceSearchPaths: d.swiftBuildResources,
             cachePath: nil,
             inferiorProductsPath: nil,
             environment: nil,

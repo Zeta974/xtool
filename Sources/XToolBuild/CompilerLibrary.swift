@@ -84,15 +84,15 @@ struct CompilerLibrary: Sendable {
         guard pipe(&ends) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EMFILE) }
         // The pipe has to be emptied while the tool runs, or the tool waits forever.
         let output = Output()
-        let reader = Thread { output.read(from: ends[0]) }
-        reader.start()
+        let (readingEnd, writingEnd) = (ends[0], ends[1])
+        Thread { output.read(from: readingEnd) }.start()
 
         let arguments = commandLine.map { UnsafePointer(strdup($0)) }
         defer { arguments.forEach { free(UnsafeMutablePointer(mutating: $0)) } }
         let status = (arguments + [nil]).withUnsafeBufferPointer {
-            run(Int32(arguments.count), $0.baseAddress, directory, ends[1])
+            run(Int32(arguments.count), $0.baseAddress, directory, writingEnd)
         }
-        close(ends[1])
+        close(writingEnd)
         return (status, output.wait())
     }
 

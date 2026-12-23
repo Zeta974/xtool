@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - 'iOS/CompilerEngine/**'
+      - 'iOS/make-xcframework.sh'
       - '.github/workflows/compiler-engine.yml'
   workflow_dispatch:
 

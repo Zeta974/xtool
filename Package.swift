@@ -421,3 +421,8 @@ let package = Package(
         ),
     ]
 )
+
+// Only for iOS/BuildEngine: `swift build` would link SwiftBuild once more for everyone else.
+if Context.environment["XTL_BUILD_ENGINE"] == "1" {
+    package.products.append(.library(name: "XToolBuild", type: .dynamic, targets: ["XToolBuild"]))
+}

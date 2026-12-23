@@ -107,10 +107,6 @@ build() {
         --product XToolMacros --triple "$target" --sdk "$sdk"
 }
 
-plist() { # <file> <key> <type> <value>
-    plutil -insert "$2" "-$3" "$4" "$1"
-}
-
 package() {
     rm -rf "$out"
     mkdir -p "$out/XToolCompiler.framework"/{Headers,Modules}
@@ -125,29 +121,7 @@ package() {
 }
 
 framework() { # <name> <library>
-    local framework=$out/$1.framework info=$out/$1.framework/Info.plist
-    mkdir -p "$framework"
-    cp "$2" "$framework/$1"
-    chmod u+w "$framework/$1"
-    strip -x "$framework/$1"
-    install_name_tool -id "@rpath/$1.framework/$1" "$framework/$1"
-    cp "$sources/swift/LICENSE.txt" "$framework/"
-
-    plutil -create xml1 "$info"
-    plist "$info" CFBundleExecutable string "$1"
-    plist "$info" CFBundleIdentifier string "sh.xtool.$1"
-    plist "$info" CFBundleInfoDictionaryVersion string 6.0
-    plist "$info" CFBundleName string "$1"
-    plist "$info" CFBundlePackageType string FMWK
-    plist "$info" CFBundleShortVersionString string "$version"
-    plist "$info" CFBundleSupportedPlatforms json '["iPhoneOS"]'
-    plist "$info" CFBundleVersion string 1
-    plist "$info" MinimumOSVersion string "$ios"
-
-    codesign -f -s - "$framework"
-    xcodebuild -create-xcframework -framework "$framework" -output "$out/$1.xcframework"
-    (cd "$out" && zip -qry -X "$1.xcframework.zip" "$1.xcframework")
-    du -h "$framework/$1" "$out/$1.xcframework.zip"
+    ../make-xcframework.sh "$out" "$1" "$2" "$version" "$ios" "$sources/swift/LICENSE.txt"
 }
 
 case ${1:-all} in
