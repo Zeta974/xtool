@@ -57,6 +57,32 @@ extension DeviceClient {
                 .read(CrashReports.Log(path: log.path, date: log.date))
             return String(decoding: data, as: UTF8.self)
         },
+        debuggableApps: { udid in
+            try await server.resume()
+            let services = try await server.developerServices(udid: udid)
+            try await DebugSession.prepare(services) { _, _ in }
+            return try await services.apps()
+                .map { DebugTarget(name: $0.name, bundleID: $0.bundleID) }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        },
+        debug: { request, commands in
+            AsyncThrowingStream { continuation in
+                let task = Task {
+                    do {
+                        try await server.resume()
+                        let services = try await server.developerServices(udid: request.udid)
+                        let session = DebugSession(request: request, services: services) { continuation.yield($0) }
+                        // The app's own messages in the device's log; print() comes from the app itself.
+                        let relay = try? await SyslogRelay(connection: connect(request.udid))
+                        try await session.run(commands, log: relay?.lines())
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        },
         install: { request in
             AsyncThrowingStream { continuation in
                 let task = Task {

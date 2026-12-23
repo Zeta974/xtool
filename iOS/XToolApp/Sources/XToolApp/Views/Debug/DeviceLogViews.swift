@@ -2,7 +2,7 @@ import Dependencies
 import SwiftUI
 
 /// Which device to read from, for the console and crash logs.
-private struct DevicePicker: View {
+struct DevicePicker: View {
     @Environment(DeviceController.self) private var devices
 
     var body: some View {
@@ -15,7 +15,7 @@ private struct DevicePicker: View {
     }
 }
 
-private struct NoDeviceView: View {
+struct NoDeviceView: View {
     var body: some View {
         ContentUnavailableView {
             Label("No device", octicon: .deviceMobile, size: 44)
@@ -131,7 +131,7 @@ struct ConsoleView: View {
                     Text("Waiting for messages…")
                 }
             } else {
-                Text("Tap play to see what the device logs, live. print() output only shows in a debugger.")
+                Text("Tap play to see what the device logs, live. print() output only shows in Debugger.")
             }
         }
         .font(.footnote)

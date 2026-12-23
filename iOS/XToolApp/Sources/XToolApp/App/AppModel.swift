@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 enum AppTab: Hashable {
-    case projects, build, settings, search
+    case projects, build, debug, settings, search
 }
 
 /// State shared by the tabs: the projects, the GitHub account and the build in progress.
@@ -17,6 +17,7 @@ final class AppModel {
     let devices = DeviceController()
     let install = InstallController()
     let console = ConsoleController()
+    let debug = DebugController()
     let parity = ParityController()
     let sdk = SDKController()
 
@@ -50,5 +51,13 @@ final class AppModel {
     func openBuild(for project: Project) {
         build.select(project)
         tab = .build
+    }
+
+    /// Opens an app that was just built and installed, in the Debug tab.
+    func run(_ app: URL, bundleID: String) {
+        guard !debug.isActive else { return tab = .debug }
+        debug.choose(built: app, bundleID: bundleID)
+        tab = .debug
+        debug.start(devices: devices)
     }
 }

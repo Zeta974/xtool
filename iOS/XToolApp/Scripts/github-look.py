@@ -15,12 +15,12 @@ from fontTools.pens.recordingPen import RecordingPen
 from fontTools.svgLib.path import parse_path
 
 ICONS = """
-alert broadcast browser check check-circle check-circle-fill chevron-down clock code copy dash device-mobile
+alert broadcast browser bug check check-circle check-circle-fill chevron-down clock code copy dash device-mobile
 dot-fill download file file-code file-directory file-directory-fill filter gear git-branch git-commit git-compare
 git-merge git-pull-request git-pull-request-closed git-pull-request-draft image inbox info issue-closed issue-opened
-kebab-horizontal key law link-external lock log mark-github markdown move-to-bottom package paintbrush pencil person pin
+kebab-horizontal key law link-external lock log mark-github markdown move-to-bottom package paintbrush pause pencil person pin
 pin-slash play plus question repo repo-forked search share shield-lock skip square-fill star-fill stop sync tag
-terminal tools trash verified x-circle-fill
+terminal tools trash triangle-right verified x-circle-fill
 """.split()
 
 svgs, languages = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])

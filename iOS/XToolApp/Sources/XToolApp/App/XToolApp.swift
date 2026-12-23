@@ -28,6 +28,7 @@ struct XToolApp: App {
                 .environment(model.devices)
                 .environment(model.install)
                 .environment(model.console)
+                .environment(model.debug)
                 .environment(model.parity)
                 .environment(model.sdk)
                 .onOpenURL { url in
@@ -65,7 +66,7 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// Three tabs, plus the search tab that iOS 26 shows as a round button beside the tab bar.
+/// Four tabs with only icons, plus the search tab that iOS 26 shows as a round button beside the tab bar.
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
@@ -76,18 +77,23 @@ struct RootView: View {
             Tab(value: AppTab.projects) {
                 ProjectsView()
             } label: {
-                Label("Projects", octicon: .repo, size: 22)
+                icon("Projects", .repo)
             }
             Tab(value: AppTab.build) {
                 BuildView()
             } label: {
-                Label("Build", octicon: .tools, size: 22)
+                icon("Build", .tools)
             }
             .badge(model.build.isRunning ? 1 : 0)
+            Tab(value: AppTab.debug) {
+                DebugView()
+            } label: {
+                icon("Debug", .bug)
+            }
             Tab(value: AppTab.settings) {
                 SettingsView()
             } label: {
-                Label("Settings", octicon: .gear, size: 22)
+                icon("Settings", .gear)
             }
             Tab(value: AppTab.search, role: .search) {
                 SearchView()
@@ -99,5 +105,9 @@ struct RootView: View {
         }
         // The sheet has its own: only what's on top can ask.
         .revocationAlert(for: install, isActive: !install.isPresented)
+    }
+
+    private func icon(_ name: LocalizedStringKey, _ octicon: Octicon) -> some View {
+        Image(octicon: octicon, size: 24).accessibilityLabel(name)
     }
 }

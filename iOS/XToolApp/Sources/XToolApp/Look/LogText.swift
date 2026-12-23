@@ -4,6 +4,9 @@ import SwiftUI
 struct LogEntry: Identifiable, Hashable, Sendable {
     enum Kind: Hashable, Sendable { case plain, success, warning, error }
 
+    /// Where a line of the debugger's log comes from
+    enum Channel: Hashable, Sendable { case debugger, app, system, network }
+
     var id: Int
     /// When it was logged, e.g. "19:41:02"
     var time: String
@@ -11,6 +14,10 @@ struct LogEntry: Identifiable, Hashable, Sendable {
     var source = ""
     var text: String
     var kind: Kind = .plain
+    var channel: Channel = .debugger
+    /// The process and its library that logged it, if the device said so
+    var pid: Int?
+    var library = ""
     /// As the device sent it
     var original: String?
 
@@ -39,7 +46,10 @@ extension LogEntry {
               let level = parts[4].range(of: " <"), let end = parts[4].range(of: ">: ", range: level.upperBound..<parts[4].endIndex)
         else { return }
         time = String(parts[2].prefix(8))
-        source = String(parts[4][..<level.lowerBound].prefix { $0 != "[" && $0 != "(" })
+        let sender = parts[4][..<level.lowerBound]
+        source = String(sender.prefix { $0 != "[" && $0 != "(" })
+        library = String(sender.dropFirst(source.count).drop { $0 == "(" }.prefix { $0 != ")" && $0 != "[" })
+        pid = sender.lastIndex(of: "[").flatMap { Int(sender[sender.index(after: $0)...].prefix { $0 != "]" }) }
         text = String(parts[4][end.upperBound...])
         original = line
         kind = switch parts[4][level.upperBound..<end.lowerBound] {

@@ -63,6 +63,12 @@ struct DeviceClient: Sendable {
     var console: @Sendable (_ udid: String) async throws -> AsyncThrowingStream<String, any Error>
     var crashLogs: @Sendable (_ udid: String) async throws -> [CrashLog]
     var readCrashLog: @Sendable (_ log: CrashLog, _ udid: String) async throws -> String
+    /// The apps on a device that a debugger can open. Prepares the device for debugging.
+    var debuggableApps: @Sendable (_ udid: String) async throws -> [DebugTarget]
+    /// Opens an app under the debugger, until it ends.
+    var debug: @Sendable (
+        _ request: DebugRequest, _ commands: AsyncStream<DebugCommand>
+    ) -> AsyncThrowingStream<DebugEvent, any Error>
     var install: @Sendable (_ request: InstallRequest) -> AsyncThrowingStream<InstallEvent, any Error>
 }
 
@@ -99,6 +105,8 @@ extension DeviceClient {
         console: { _ in throw SigningUnavailable() },
         crashLogs: { _ in throw SigningUnavailable() },
         readCrashLog: { _, _ in throw SigningUnavailable() },
+        debuggableApps: { _ in throw SigningUnavailable() },
+        debug: { _, _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } },
         install: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
     )
 }
