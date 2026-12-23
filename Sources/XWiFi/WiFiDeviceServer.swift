@@ -42,6 +42,8 @@ public actor WiFiDeviceServer {
         public var method: String
         /// Why it can't be used, although it's there.
         public var problem: String?
+        /// This is the device we run on, and no loopback VPN lets it reach itself.
+        public var needsVPN = false
     }
 
     public enum Error: LocalizedError {

@@ -72,19 +72,13 @@ struct PairingView: View {
             Label("Paired with \(device.name ?? device.udid)", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
             if device.isThisDevice {
-                Text("Turn on LocalDevVPN whenever you install on this iPhone or read its logs.")
+                Text("To install on this iPhone or read its logs, xtool turns on LocalDevVPN for you.")
                     .font(.footnote)
-                localDevVPN
+                LoopbackVPNButton()
             }
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             Button("Start again", systemImage: "arrow.clockwise", action: start)
-        }
-    }
-
-    private var localDevVPN: some View {
-        Link(destination: .localDevVPN) {
-            Label("LocalDevVPN in the App Store", systemImage: "arrow.up.right.square")
         }
     }
 
@@ -109,9 +103,4 @@ struct PairingView: View {
             Task { await devices.search() }
         }
     }
-}
-
-extension URL {
-    /// A VPN that goes nowhere: it lets an iPhone connect to its own services.
-    static let localDevVPN = URL(string: "https://apps.apple.com/app/id6755608044")!
 }

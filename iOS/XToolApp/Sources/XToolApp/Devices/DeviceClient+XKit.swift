@@ -96,6 +96,7 @@ extension DeviceClient {
         var found = FoundDevice(udid: location.udid, address: location.address, method: location.method)
         if let problem = location.problem {
             found.problem = problem
+            found.needsVPN = location.needsVPN
             return found
         }
         do {

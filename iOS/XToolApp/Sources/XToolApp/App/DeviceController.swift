@@ -108,8 +108,13 @@ final class DeviceController {
     /// Makes sure the selected device was found, looking for it when needed.
     func prepareSelected() async throws -> String {
         guard let selected else { throw DeviceError.noDevice }
-        // Look again after a problem too: it may be gone, like LocalDevVPN being off.
+        // Look again after a problem too: it may be gone.
         if found[selected.udid].map({ $0.problem != nil }) ?? true { await search() }
+        if found[selected.udid]?.needsVPN == true {
+            guard await LoopbackVPN.turnOn() else { throw DeviceError.noVPN }
+            // The VPN takes a moment to connect.
+            for _ in 0..<3 where found[selected.udid]?.needsVPN != false { await search() }
+        }
         guard let device = found[selected.udid] else { throw DeviceError.notFound(name(of: selected.udid)) }
         if let problem = device.problem { throw DeviceError.refused(name(of: selected.udid), problem) }
         return selected.udid
@@ -125,6 +130,7 @@ enum DeviceError: LocalizedError {
     case noDevice
     case notFound(String)
     case refused(String, String)
+    case noVPN
 
     var errorDescription: String? {
         switch self {
@@ -137,6 +143,11 @@ enum DeviceError: LocalizedError {
             """)
         case .refused(let name, let problem):
             String(localized: "\(name) refused the connection: \(problem)")
+        case .noVPN:
+            String(localized: """
+            To reach this iPhone, xtool needs the free app LocalDevVPN. Settings › Devices › this \
+            iPhone › Turn on LocalDevVPN shows where to get it.
+            """)
         }
     }
 }

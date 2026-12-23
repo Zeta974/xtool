@@ -51,6 +51,7 @@ struct RemoteDeviceLocator {
     enum Attempt: Sendable {
         case connected(RemoteDeviceTunnel, method: String)
         case problem(String, address: String, method: String)
+        case noVPN
         case notThere
     }
 
@@ -74,10 +75,7 @@ struct RemoteDeviceLocator {
             guard await LocalNetwork.isOpen(address, port: RemotePairings.port, timeout: .seconds(3)) else { continue }
             return await connect(entry, to: .init(ipAddress: address, port: RemotePairings.port), method: method)
         }
-        return .problem(
-            "Turn on LocalDevVPN, so this device can reach itself.",
-            address: RemotePairings.loopbackVPNAddress, method: method
-        )
+        return .noVPN
     }
 
     private func connect(
@@ -104,6 +102,11 @@ extension RemoteDeviceLocator.Results {
             RemotePairings.remember(address: tunnel.address, for: entry)
         case .problem(let problem, let address, let method):
             locations.append(.init(udid: entry.udid, address: address, method: method, problem: problem))
+        case .noVPN:
+            locations.append(.init(
+                udid: entry.udid, address: RemotePairings.loopbackVPNAddress, method: "loopback VPN",
+                problem: "LocalDevVPN is off, so this device can't reach itself.", needsVPN: true
+            ))
         case .notThere:
             break
         }

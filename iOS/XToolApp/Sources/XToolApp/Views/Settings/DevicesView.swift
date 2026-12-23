@@ -145,8 +145,8 @@ private struct DeviceView: View {
                     if let problem = found.problem {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
-                    if isThisDevice, found.problem != nil {
-                        Link("LocalDevVPN in the App Store", destination: .localDevVPN)
+                    if found.needsVPN {
+                        LoopbackVPNButton { await controller.search() }
                     }
                 }
             }

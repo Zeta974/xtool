@@ -20,6 +20,8 @@ struct FoundDevice: Hashable, Sendable {
     /// Nil when it's there but wouldn't say, e.g. because its pairing file is no longer valid.
     var name: String?
     var problem: String?
+    /// It's the iPhone this app runs on, and LocalDevVPN is off.
+    var needsVPN = false
 }
 
 /// How pairing from a device's settings is going.

@@ -85,7 +85,7 @@ final class PairingController {
             PairingNotice.show(
                 title: String(localized: "Paired"),
                 body: device.isThisDevice
-                    ? String(localized: "Turn on LocalDevVPN, then install apps from xtool.")
+                    ? String(localized: "xtool can now install apps on this iPhone, through LocalDevVPN.")
                     : String(localized: "xtool can now install apps on \(device.name ?? "the device").")
             )
             onPaired(device)
