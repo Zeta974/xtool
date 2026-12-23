@@ -237,9 +237,11 @@ struct ProjectDetailView: View {
                     store.update(project.id) { $0.pinned.toggle() }
                 }
                 ShareLink(item: project.webURL)
-                Button("Remove from app", octicon: .trash, role: .destructive) {
+                Button(role: .destructive) {
                     store.remove(project.id)
                     dismiss()
+                } label: {
+                    Label { Text("Remove from app") } icon: { Image(destructive: .trash) }
                 }
             } label: {
                 Label("More", octicon: .kebabHorizontal)

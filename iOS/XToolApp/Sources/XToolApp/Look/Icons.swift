@@ -59,6 +59,12 @@ extension Image {
     init(octicon: Octicon, size: CGFloat = 19) {
         self.init(uiImage: octicon.image(size: size))
     }
+
+    /// For destructive menu items: menus draw their icons in the app's color, even next to red text.
+    @MainActor
+    init(destructive octicon: Octicon) {
+        self.init(uiImage: octicon.image(size: 19).withTintColor(.systemRed, renderingMode: .alwaysOriginal))
+    }
 }
 
 extension Label where Title == Text, Icon == Image {
