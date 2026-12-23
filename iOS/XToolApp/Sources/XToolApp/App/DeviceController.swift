@@ -11,6 +11,10 @@ final class DeviceController {
     private(set) var isSearching = false
     private(set) var hasSearched = false
     var error: String?
+    /// What the person has to do now, while xtool connects to this iPhone.
+    private(set) var step: ConnectionStep?
+    /// How reaching this iPhone without a VPN went last time.
+    private(set) var directStatus: String?
 
     /// The device to install on and read logs from.
     var selectedUDID: String? {
@@ -103,11 +107,16 @@ final class DeviceController {
         } catch {
             self.error = error.userMessage
         }
+        directStatus = await client.directStatus()
     }
 
     /// Makes sure the selected device was found, looking for it when needed.
     func prepareSelected() async throws -> String {
         guard let selected else { throw DeviceError.noDevice }
+        if let device = found[selected.udid], selected.isThisDevice || device.isDirect {
+            // The connection may be gone since, or the iPhone may be on another network.
+            found[selected.udid] = try? await client.findThisDevice(selected.udid)
+        }
         // Look again after a problem too: it may be gone.
         if found[selected.udid].map({ $0.problem != nil }) ?? true { await search() }
         if found[selected.udid]?.needsVPN == true {
@@ -115,9 +124,76 @@ final class DeviceController {
             // The VPN takes a moment to connect.
             for _ in 0..<3 where found[selected.udid]?.needsVPN != false { await search() }
         }
+        if found[selected.udid]?.needsMobileDataOff == true {
+            try await connectWithMobileDataOff(selected)
+        }
         guard let device = found[selected.udid] else { throw DeviceError.notFound(name(of: selected.udid)) }
         if let problem = device.problem { throw DeviceError.refused(name(of: selected.udid), problem) }
         return selected.udid
+    }
+
+    /// Connects to a device, and reports what's wrong in `error`.
+    func connect(to udid: String) async {
+        selectedUDID = udid
+        do {
+            _ = try await prepareSelected()
+            error = nil
+        } catch {
+            self.error = error.userMessage
+        }
+    }
+
+    /// Connects to this iPhone while mobile data is off for a moment. The connection stays when
+    /// it's back on.
+    private func connectWithMobileDataOff(_ device: PairedDevice) async throws {
+        defer { step = nil }
+        var usesShortcut = MobileData.isShortcutReady
+        // Leaving for the Shortcuts app mustn't cut the connection.
+        let background = BackgroundTime()
+        background.begin("Mobile data") {}
+        defer { background.end() }
+
+        if usesShortcut {
+            step = .switchingMobileData
+            usesShortcut = await MobileData.turnOff()
+        }
+        if !usesShortcut {
+            step = .turnOffMobileData(orHotspot: device.hasPairRecord)
+        }
+        let result: Result<Void, any Error>
+        do {
+            result = .success(try await waitUntilReachable(device.udid, for: usesShortcut ? 20 : 120))
+        } catch {
+            result = .failure(error)
+        }
+
+        // Also after a failure, or when the person pressed Stop.
+        if usesShortcut {
+            step = .switchingMobileData
+            usesShortcut = await MobileData.turnOn()
+        }
+        try result.get()
+        if await !MobileData.isOnline() {
+            if !usesShortcut { step = .turnOnMobileData }
+            await MobileData.waitUntilOnline(seconds: usesShortcut ? 20 : 120)
+        }
+        try Task.checkCancellation()
+    }
+
+    private func waitUntilReachable(_ udid: String, for seconds: Int) async throws {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while ContinuousClock.now < end {
+            if let device = try await client.findThisDevice(udid) {
+                found[udid] = device
+                if let name = device.name { names[udid] = name }
+                if !device.needsMobileDataOff, !device.needsVPN {
+                    reload()
+                    return
+                }
+            }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        throw DeviceError.mobileDataStillOn
     }
 
     /// Looks again next time, e.g. after a connection failed.
@@ -126,7 +202,16 @@ final class DeviceController {
     }
 }
 
+enum ConnectionStep: Hashable {
+    /// Turning on Personal Hotspot instead works too when `orHotspot`.
+    case turnOffMobileData(orHotspot: Bool)
+    case turnOnMobileData
+    /// The shortcut does it.
+    case switchingMobileData
+}
+
 enum DeviceError: LocalizedError {
+    case mobileDataStillOn
     case noDevice
     case notFound(String)
     case refused(String, String)
@@ -134,12 +219,18 @@ enum DeviceError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .mobileDataStillOn:
+            String(localized: """
+            iOS doesn't let xtool connect to this iPhone while mobile data is on without Wi-Fi. Turn mobile \
+            data off when xtool asks, keep LocalDevVPN on, and try again. Joining any Wi-Fi works too.
+            """)
         case .noDevice:
             String(localized: "Add a device in Settings › Devices first.")
         case .notFound(let name):
             String(localized: """
             \(name) wasn't found on the network. Unlock it, and check that both devices are on the \
-            same Wi-Fi and that xtool may use the local network (iOS Settings › Privacy & Security).
+            same Wi-Fi and that xtool may use the local network (iOS Settings › Privacy & Security). \
+            If it's this iPhone and it was paired over USB, join Wi-Fi or turn on Personal Hotspot.
             """)
         case .refused(let name, let problem):
             String(localized: "\(name) refused the connection: \(problem)")
