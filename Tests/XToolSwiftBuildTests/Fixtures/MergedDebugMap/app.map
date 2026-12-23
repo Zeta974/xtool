@@ -1,0 +1,31 @@
+# Path: app.dylib
+# Arch: arm64
+# Object files:
+[  0] linker synthesized
+[  1] ../sdk/usr/lib/libSystem.tbd
+[  2] main.o
+[  3] Merged.o
+# Sections:
+# Address	Size    	Segment	Section
+0x00004000	0x00000110	__TEXT	__text
+0x00004110	0x00000018	__TEXT	__stubs
+0x00004128	0x00000006	__TEXT	__cstring
+0x00004130	0x00001040	__TEXT	__unwind_info
+0x00008000	0x00000010	__DATA_CONST	__got
+0x0000C000	0x00000004	__DATA	__bss
+# Symbols:
+# Address	Size    	File  Name
+0x00004000	0x00000008	[  2] _shared
+0x00004008	0x0000004C	[  2] _main
+0x00004054	0x00000060	[  3] _first
+0x000040B4	0x00000018	[  3] _helper
+0x000040CC	0x00000024	[  3] _second
+0x000040F0	0x00000020	[  3] _helper
+0x00004110	0x0000000C	[  2] _shared
+0x0000411C	0x0000000C	[  1] _puts
+0x00004128	0x00000006	[  3] literal string: first
+0x00004130	0x00001040	[  0] compact unwind info
+0x00008000	0x00000008	[  0] non-lazy-pointer-to-local: _shared
+0x00008008	0x00000008	[  0] non-lazy-pointer-to-local: _puts
+0x0000C000	0x00000000	[  3] _counter
+0x0000C000	0x00000004	[  3] ltmp1
