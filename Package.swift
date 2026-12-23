@@ -357,6 +357,19 @@ let package = Package(
             cSettings: cSettings,
             swiftSettings: swiftSettings,
         ),
+        // SwiftBuild for the iPhone app, which has the compilers as a library (iOS/BuildEngine)
+        .target(
+            name: "XToolBuild",
+            dependencies: [
+                "PackLib",
+                "XUtils",
+                "XEmulatedTools",
+                "XToolSwiftBuild",
+                .product(name: "Dependencies", package: "swift-dependencies"),
+            ],
+            cSettings: cSettings,
+            swiftSettings: swiftSettings,
+        ),
         .executableTarget(
             name: "xtool-swb",
             dependencies: [

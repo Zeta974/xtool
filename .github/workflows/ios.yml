@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         # These use all the others: XKit, and PackLib, XPIF, XcodePIFConversion and SwiftBuild.
-        product: [XWiFi, AppParity, XToolSwiftBuild]
+        product: [XWiFi, AppParity, XToolBuild]
     steps:
       - uses: actions/checkout@v4
 
