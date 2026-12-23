@@ -82,7 +82,7 @@ public struct Planner: Sendable {
 
         let graph = try await buildGraph()
 
-        var app = try await product(
+        var plannedApp = try await product(
             from: graph,
             matching: schema.product,
             type: .application,
@@ -95,13 +95,14 @@ public struct Planner: Sendable {
             metalFlags: schema.metalFlags
         )
         if let appIcons = schema.appIcons {
-            app.appIcons = AppIconSelection(
+            plannedApp.appIcons = AppIconSelection(
                 primary: appIcons.primary,
                 alternates: appIcons.alternates ?? [],
                 includesAll: appIcons.includeAll ?? false,
                 standaloneIcons: appIcons.standalone.flatMap(AppIconSelection.StandaloneIcons.init) ?? .default
             )
         }
+        let app = plannedApp
 
         let extensionProducts: [Plan.Product]
         if let extensions = schema.extensions, !extensions.isEmpty {
