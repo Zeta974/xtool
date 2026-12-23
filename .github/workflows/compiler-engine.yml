@@ -102,7 +102,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: XToolCompiler
-          path: iOS/CompilerEngine/out/XToolCompiler.xcframework.zip
+          path: iOS/CompilerEngine/out/*.zip
 
       - name: Compile an app with it in the simulator
         run: |
@@ -126,7 +126,9 @@ jobs:
             echo "$tag is already published."
             exit 0
           fi
-          checksum=$(shasum -a 256 out/XToolCompiler.xcframework.zip | cut -d' ' -f1)
-          gh release create "$tag" out/XToolCompiler.xcframework.zip --prerelease \
+          checksums=$(cd out && shasum -a 256 ./*.zip | sed 's/^/    /')
+          gh release create "$tag" out/*.zip --prerelease \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Compiler engine $version" \
-            --notes "Swift $swift, Clang and LLD as a library for the xtool iPhone app. Checksum: \`$checksum\`"
+            --notes "Swift $swift, Clang, LLD and Xcode's macros as libraries for the xtool iPhone app.
+
+          $checksums"

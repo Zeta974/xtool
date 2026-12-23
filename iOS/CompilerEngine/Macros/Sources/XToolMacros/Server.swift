@@ -2,8 +2,8 @@ import Foundation
 import ObservationMacros
 import OpenAppleMacrosKit
 @_spi(PluginMessage) import SwiftCompilerPluginMessageHandling
-@_spi(PluginMessage) import SwiftLibraryPluginProvider
 import SwiftMacros
+import SwiftSyntaxMacros
 
 /// Every module whose macros are in this library, for the compiler's `-load-plugin-library`.
 ///
@@ -14,9 +14,9 @@ private let macros: [Any.Type] = [ObservableMacro.self, OptionSetMacro.self]
 /// Answers a message from the compiler, which calls this instead of starting `swift-plugin-server`.
 ///
 /// Same interface as Swift's own `SwiftInProcPluginServer`: returns true for an error, and the
-/// compiler frees the answer.
+/// compiler frees the answer. That server has to run on the main thread, which the app needs for
+/// itself; this one runs on whichever thread the compiler uses.
 @_cdecl("swift_inproc_plugins_handle_message")
-@MainActor
 public func handleMessage(
     _ input: UnsafePointer<UInt8>,
     _ inputLength: Int,
@@ -40,8 +40,32 @@ public func handleMessage(
     return failed
 }
 
-@MainActor
-private let server = PluginProviderMessageHandler(provider: LibraryPluginProvider.shared)
+/// Finds macros in this library, by name.
+private struct Provider: PluginProvider {
+    struct NotFound: Error, CustomStringConvertible {
+        var description: String
+    }
+
+    var features: [PluginFeature] { [.loadPluginLibrary] }
+
+    func loadPluginLibrary(libraryPath: String, moduleName: String) throws {
+        guard modules.contains(moduleName) else {
+            throw NotFound(description: "xtool has no macros of module '\(moduleName)'")
+        }
+    }
+
+    func resolveMacro(moduleName: String, typeName: String) throws -> Macro.Type {
+        // Mangled names of a struct, an enum and a class
+        for kind in ["V", "O", "C"] {
+            let name = "\(moduleName.utf8.count)\(moduleName)\(typeName.utf8.count)\(typeName)\(kind)"
+            if let macro = _typeByName(name) as? Macro.Type { return macro }
+        }
+        throw NotFound(description: "xtool has no macro '\(moduleName).\(typeName)'")
+    }
+}
+
+// The compiler sends one message at a time, and only one compiler runs at a time.
+nonisolated(unsafe) private let server = PluginProviderMessageHandler(provider: Provider())
 
 /// The modules, separated by commas.
 @_cdecl("xtool_macros_modules")

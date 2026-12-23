@@ -22,7 +22,7 @@ let package = Package(
                 "SwiftMacros",
                 .product(name: "OpenAppleMacrosKit", package: "OpenAppleMacros"),
                 .product(name: "_SwiftCompilerPluginMessageHandling", package: "swift-syntax"),
-                .product(name: "_SwiftLibraryPluginProvider", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
             ]
         ),
         // From the Swift compiler's lib/Macros, unchanged.

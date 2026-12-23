@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds out/XToolCompiler.xcframework.zip on a Mac with Xcode: Swift, Clang and LLD as one library
-# for iPhones. A first build takes hours. Needs cmake and ninja; ccache makes later builds faster.
+# Builds two libraries for iPhones on a Mac with Xcode: out/XToolCompiler.xcframework.zip (Swift,
+# Clang and LLD) and out/XToolMacros.xcframework.zip (Xcode's macros). A first build takes hours.
+# Needs cmake and ninja; ccache makes later builds faster.
 #
 #   build.sh configure | build | package     one step (default: all of them)
 set -euo pipefail
@@ -102,6 +103,8 @@ configure() {
 build() {
     cmake --build "$native" --target llvm-tblgen clang-tblgen
     cmake --build "$build" --target XToolCompiler
+    swift build --package-path Macros --scratch-path "$work/macros" -c release \
+        --product XToolMacros --triple "$target" --sdk "$sdk"
 }
 
 plist() { # <file> <key> <type> <value>
@@ -109,35 +112,43 @@ plist() { # <file> <key> <type> <value>
 }
 
 package() {
-    local framework=$out/XToolCompiler.framework info
     rm -rf "$out"
-    mkdir -p "$framework/Headers" "$framework/Modules"
-    cp "$build/xtool/XToolCompiler" "$framework/"
-    strip -x "$framework/XToolCompiler"
-    cp include/XToolCompiler.h "$framework/Headers/"
-    cp include/module.modulemap "$framework/Modules/"
-    cat "$sources/swift/LICENSE.txt" > "$framework/LICENSE.txt"
+    mkdir -p "$out/XToolCompiler.framework"/{Headers,Modules}
+    cp include/XToolCompiler.h "$out/XToolCompiler.framework/Headers/"
+    cp include/module.modulemap "$out/XToolCompiler.framework/Modules/"
+    framework XToolCompiler "$build/xtool/XToolCompiler"
+    framework XToolMacros "$work/macros/release/libXToolMacros.dylib"
+    shasum -a 256 "$out"/*.zip
+}
 
-    info=$framework/Info.plist
+framework() { # <name> <library>
+    local framework=$out/$1.framework info=$out/$1.framework/Info.plist
+    mkdir -p "$framework"
+    cp "$2" "$framework/$1"
+    chmod u+w "$framework/$1"
+    strip -x "$framework/$1"
+    install_name_tool -id "@rpath/$1.framework/$1" "$framework/$1"
+    cp "$sources/swift/LICENSE.txt" "$framework/"
+
     plutil -create xml1 "$info"
-    plist "$info" CFBundleExecutable string XToolCompiler
-    plist "$info" CFBundleIdentifier string sh.xtool.XToolCompiler
+    plist "$info" CFBundleExecutable string "$1"
+    plist "$info" CFBundleIdentifier string "sh.xtool.$1"
     plist "$info" CFBundleInfoDictionaryVersion string 6.0
-    plist "$info" CFBundleName string XToolCompiler
+    plist "$info" CFBundleName string "$1"
     plist "$info" CFBundlePackageType string FMWK
     plist "$info" CFBundleShortVersionString string "$version"
     plist "$info" CFBundleSupportedPlatforms json '["iPhoneOS"]'
     plist "$info" CFBundleVersion string 1
     plist "$info" MinimumOSVersion string "$ios"
 
-    xcodebuild -create-xcframework -framework "$framework" -output "$out/XToolCompiler.xcframework"
-    (cd "$out" && zip -qry -X XToolCompiler.xcframework.zip XToolCompiler.xcframework)
-    du -h "$framework/XToolCompiler" "$out/XToolCompiler.xcframework.zip"
-    shasum -a 256 "$out/XToolCompiler.xcframework.zip"
+    codesign -f -s - "$framework"
+    xcodebuild -create-xcframework -framework "$framework" -output "$out/$1.xcframework"
+    (cd "$out" && zip -qry -X "$1.xcframework.zip" "$1.xcframework")
+    du -h "$framework/$1" "$out/$1.xcframework.zip"
 }
 
 case ${1:-all} in
     configure | build | package) "$1" ;;
     all) configure; build; package ;;
-    *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

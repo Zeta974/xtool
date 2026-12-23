@@ -14,10 +14,14 @@ programs, so the app calls the compiler instead: see
 
 The *Compiler engine* workflow builds it, which takes hours, and publishes new versions as release
 `compiler-engine-<version>`. To change it, raise `version` in `versions.env` and push; then put the
-new URL and the checksum from the release's notes in `iOS/XToolKit/Package.swift`.
+new URLs and checksums from the release's notes in `iOS/XToolKit/Package.swift`.
 
 `./build.sh` does the same on a Mac with Xcode, CMake and Ninja.
 
 Building all of this as a library started from
 [xtool-ipadOS-port](https://github.com/hazerbvisor/xtool-ipadOS-port) (MIT), which first showed
 that it works.
+
+`Macros/Sources/ObservationMacros` and `SwiftMacros` are copies from the Swift compiler
+(Apache 2.0 with Runtime Library Exception); the other macros come from
+[OpenAppleMacros](https://github.com/xtool-org/OpenAppleMacros) (MIT), not from Apple.
