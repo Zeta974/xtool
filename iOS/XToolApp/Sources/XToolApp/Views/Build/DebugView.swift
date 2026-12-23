@@ -37,9 +37,8 @@ struct DebugView: View {
 }
 
 /// Which device to read from, for the console and crash logs.
-private struct DeviceMenu: View {
+private struct DevicePicker: View {
     @Environment(DeviceController.self) private var devices
-    var isDisabled = false
 
     var body: some View {
         @Bindable var devices = devices
@@ -48,8 +47,6 @@ private struct DeviceMenu: View {
                 Text(devices.name(of: device.udid)).tag(Optional(device.udid))
             }
         }
-        .pickerStyle(.menu)
-        .disabled(isDisabled)
     }
 }
 
@@ -90,18 +87,9 @@ private struct ConsoleView: View {
 
     private var controls: some View {
         @Bindable var console = console
-        return VStack(spacing: 4) {
+        return VStack(spacing: 8) {
             HStack {
-                DeviceMenu(isDisabled: console.isRunning)
-                Spacer()
-                Toggle("Follow", systemImage: "arrow.down.to.line", isOn: $follows)
-                    .toggleStyle(.button)
-                    .labelStyle(.iconOnly)
-                Button("Clear", systemImage: "trash") { console.clear() }
-                    .labelStyle(.iconOnly)
-                ShareLink(item: console.text) { Image(systemName: "square.and.arrow.up") }
-                    .accessibilityLabel("Share console")
-                    .disabled(console.lines.isEmpty)
+                deviceMenu
                 Button {
                     if console.isRunning { console.stop() } else { console.start(devices: devices) }
                 } label: {
@@ -110,12 +98,40 @@ private struct ConsoleView: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityLabel(console.isRunning ? "Stop" : "Start")
             }
-            TextField("Only this process, e.g. MyApp", text: $console.process)
-                .textFieldStyle(.roundedBorder)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            HStack {
+                TextField("Only this process, e.g. MyApp", text: $console.process)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Toggle("Follow", systemImage: "arrow.down.to.line", isOn: $follows)
+                    .toggleStyle(.button)
+                    .labelStyle(.iconOnly)
+                Button("Clear", systemImage: "trash") { console.clear() }
+                    .labelStyle(.iconOnly)
+                ShareLink(item: console.text) { Image(systemName: "square.and.arrow.up") }
+                    .accessibilityLabel("Share console")
+                    .disabled(console.lines.isEmpty)
+            }
         }
         .padding(.horizontal)
+    }
+
+    /// A picker's own menu label wraps long names; this one takes the row and stays on one line.
+    private var deviceMenu: some View {
+        Menu {
+            DevicePicker().pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "iphone")
+                Text(devices.selected.map { devices.name(of: $0.udid) } ?? String(localized: "Choose a device"))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .disabled(console.isRunning)
     }
 
     private var log: some View {
@@ -189,7 +205,7 @@ private struct CrashLogsView: View {
         } else {
             List {
                 Section {
-                    DeviceMenu(isDisabled: isLoading)
+                    DevicePicker().disabled(isLoading)
                 }
                 if let error {
                     ErrorRow(message: error) { await load() }
