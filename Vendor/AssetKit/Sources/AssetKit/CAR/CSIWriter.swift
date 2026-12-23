@@ -22,10 +22,10 @@ enum CSIWriter {
         let layout: Deepmap2.PixelLayout = body.widePixels != nil ? .wideColor : bytesPerPixel == 2 ? .grayAlpha : .color
         let payload: Data
         let describedBytesPerPixel: Int
-        if body.kind == .image, let deepmap = Deepmap2.encode(
-            width: Int(body.width), height: Int(body.height), pixels: pixels, layout: layout
+        if body.kind == .image, let deepmap = MLECBody.deepmap2(
+            width: Int(body.width), height: Int(body.height), pixels: pixels, layout: layout, isOpaque: body.isOpaque
         ) {
-            payload = MLECBody.wrap(deepmap2: deepmap, isOpaque: body.isOpaque)
+            payload = deepmap
             describedBytesPerPixel = layout == .grayAlpha ? (body.isOpaque ? 1 : 4) : bytesPerPixel
         } else {
             // actool writes 1 in the MLEC field after the magic for images and 3
