@@ -78,15 +78,27 @@ final class DebugController {
             let udid = try await devices.prepareSelected()
             let found = try await client.debuggableApps(udid)
             // Keep what's known about the ones built here.
-            apps = found.map { $0.bundleID == target?.bundleID ? target ?? $0 : $0 }
+            apps = found.filter { !isXTool($0, on: devices) }.map { $0.bundleID == target?.bundleID ? target ?? $0 : $0 }
             error = nil
         } catch {
             if !Task.isCancelled { self.error = error.userMessage }
         }
     }
 
+    /// Whether it's the app this code runs in.
+    private func isXTool(_ app: DebugTarget, on devices: DeviceController) -> Bool {
+        app.bundleID == Bundle.main.bundleIdentifier && devices.isThisDeviceSelected
+    }
+
     func start(devices: DeviceController) {
         guard let target, task == nil else { return }
+        guard !isXTool(target, on: devices) else {
+            error = String(localized: """
+            xtool can't debug itself: pausing it would also stop the debugger. Pick another iPhone, or debug \
+            it with xtool on a computer.
+            """)
+            return
+        }
         error = nil
         log = []
         (cpu, memory) = (nil, nil)

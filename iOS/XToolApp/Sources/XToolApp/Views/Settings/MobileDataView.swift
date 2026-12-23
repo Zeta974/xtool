@@ -3,7 +3,8 @@ import SwiftUI
 /// Settings › Devices › Install without Wi-Fi: the two ways to install on this iPhone over mobile data.
 struct MobileDataView: View {
     @Environment(\.openURL) private var openURL
-    @State private var isReady = MobileData.areShortcutsReady
+    @State private var name = MobileData.shortcutName
+    @State private var isReady = MobileData.isShortcutReady
     @State private var isChecking = false
     @State private var error: String?
 
@@ -33,16 +34,24 @@ struct MobileDataView: View {
             }
 
             Section {
-                Text("1. Make a shortcut with the one action “Set Mobile Data”, set to Off. Call it “xtool data off”.")
-                Text("2. Make another one that sets it to On. Call it “xtool data on”.")
+                Text("1. Make a shortcut with the one action “Set Mobile Data”. Tap “Turn” in it and choose “Toggle”.")
+                Text("2. Give it any name, and type the same name here.")
+                TextField("Name of the shortcut", text: $name)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .onChange(of: name) {
+                        MobileData.shortcutName = name.trimmingCharacters(in: .whitespaces)
+                        isReady = false
+                    }
                 Button("Open Shortcuts", octicon: .linkExternal) {
                     if let url = MobileData.shortcutsApp { openURL(url) }
                 }
-                Button("Check them", octicon: .checkCircle, action: check).disabled(isChecking)
+                Button("Check it", octicon: .checkCircle, action: check)
+                    .disabled(isChecking || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 if isReady {
-                    Label("xtool uses your shortcuts", octicon: .checkCircleFill)
-                    Button("Stop using them", role: .destructive) {
-                        MobileData.areShortcutsReady = false
+                    Label("xtool uses your shortcut", octicon: .checkCircleFill)
+                    Button("Stop using it", role: .destructive) {
+                        MobileData.isShortcutReady = false
                         isReady = false
                     }
                 }
@@ -53,8 +62,8 @@ struct MobileDataView: View {
                 Text("Switch mobile data automatically")
             } footer: {
                 Text("""
-                Optional. xtool runs these two shortcuts, so you don't have to open Control Center. Checking \
-                them turns mobile data off and back on.
+                Optional. xtool runs it twice, so you don't have to open Control Center. Checking it turns \
+                mobile data off and back on.
                 """)
             }
         }
@@ -67,11 +76,11 @@ struct MobileDataView: View {
         error = nil
         Task {
             do {
-                try await MobileData.checkShortcuts()
+                try await MobileData.checkShortcut()
             } catch {
                 self.error = error.userMessage
             }
-            isReady = MobileData.areShortcutsReady
+            isReady = MobileData.isShortcutReady
             isChecking = false
         }
     }

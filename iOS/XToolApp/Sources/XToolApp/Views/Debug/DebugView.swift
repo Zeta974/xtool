@@ -154,57 +154,44 @@ private struct StatusCard: View {
     private var buttons: some View {
         switch debug.state {
         case .idle:
-            RoundButton(title: "Open the app", color: Primer.successEmphasis) {
+            RoundButton(title: "Open the app", symbol: "play.fill", color: Primer.successEmphasis) {
                 debug.start(devices: devices)
-            } icon: {
-                Image(octicon: .triangleRight, size: 28)
             }
             .disabled(debug.target == nil)
         case .starting:
             ProgressView()
             stopButton
         case .running:
-            RoundButton(title: "Pause", color: Primer.neutralEmphasis) {
-                debug.send(.pause)
-            } icon: {
-                Image(octicon: .pause, size: 20)
-            }
+            RoundButton(title: "Pause", symbol: "pause.fill", color: Primer.neutralEmphasis) { debug.send(.pause) }
             stopButton
         case .paused:
-            RoundButton(title: "Continue", color: Primer.successEmphasis) {
-                debug.send(.resume)
-            } icon: {
-                Image(octicon: .triangleRight, size: 28)
-            }
+            RoundButton(title: "Continue", symbol: "play.fill", color: Primer.successEmphasis) { debug.send(.resume) }
             stopButton
         }
     }
 
     private var stopButton: some View {
-        RoundButton(title: "Stop", color: Primer.dangerEmphasis) {
-            debug.stop()
-        } icon: {
-            Image(octicon: .squareFill)
-        }
+        RoundButton(title: "Stop", symbol: "stop.fill", color: Primer.dangerEmphasis) { debug.stop() }
     }
 }
 
-private struct RoundButton<Icon: View>: View {
+/// The system's own round button, with Apple's symbols: those are drawn to look centered in a circle.
+private struct RoundButton: View {
     var title: LocalizedStringKey
+    var symbol: String
     var color: Color
     var action: () -> Void
-    @ViewBuilder var icon: Icon
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
-            icon
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(color.opacity(isEnabled ? 1 : 0.4), in: .circle)
-                .contentShape(.circle)
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                // The symbols differ in width; the circles shouldn't.
+                .frame(width: 24, height: 24)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .tint(color)
         .accessibilityLabel(title)
     }
 }
@@ -383,7 +370,10 @@ private struct TargetList: View {
                 } header: {
                     Text("Apps signed for development")
                 } footer: {
-                    Text("Apps from the App Store can't be debugged. Lines of code show for apps built in xtool.")
+                    Text("""
+                    Only these let a debugger in: iOS refuses it for apps from TestFlight and the App Store. \
+                    Lines of code show for apps built in xtool.
+                    """)
                 }
             }
             .navigationTitle("Choose an app")

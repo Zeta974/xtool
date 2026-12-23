@@ -88,7 +88,30 @@ struct DeviceClient: Sendable {
     var debug: @Sendable (
         _ request: DebugRequest, _ commands: AsyncStream<DebugCommand>
     ) -> AsyncThrowingStream<DebugEvent, any Error>
+    /// What an .ipa or .app says about itself.
+    var describe: @Sendable (_ app: URL) async throws -> AppInfo
     var install: @Sendable (_ request: InstallRequest) -> AsyncThrowingStream<InstallEvent, any Error>
+}
+
+/// What an app says about itself before it's installed.
+struct AppInfo: Hashable, Sendable {
+    var name: String
+    var bundleID: String
+    var version: String?
+    var build: String?
+    var minimumOS: String?
+    var size: Int
+    /// A picture file
+    var icon: Data?
+    /// The bundle IDs of its extensions
+    var extensions: [String] = []
+
+    /// "2.1 (45)"
+    var versionText: String? {
+        guard let version else { return build }
+        guard let build, build != version else { return version }
+        return "\(version) (\(build))"
+    }
 }
 
 struct InstallRequest: Sendable {
@@ -128,6 +151,7 @@ extension DeviceClient {
         readCrashLog: { _, _ in throw SigningUnavailable() },
         debuggableApps: { _ in throw SigningUnavailable() },
         debug: { _, _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } },
+        describe: { _ in throw SigningUnavailable() },
         install: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
     )
 }

@@ -11,9 +11,12 @@ struct CodeView: View {
     @State private var lines: [CodeLine] = []
     @AppStorage(CodeSize.key) private var size = CodeSize.standard
 
-    /// A monospaced character is 0.6 of its height wide.
-    private var column: CGFloat { size * 0.6 }
-    private var numberWidth: CGFloat { CGFloat(String(lines.last { $0.number != nil }?.number ?? 1).count) * column }
+    /// How wide each character is
+    private var column: CGFloat {
+        let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        return ("0" as NSString).size(withAttributes: [.font: font]).width
+    }
+    private var numberWidth: CGFloat { (CGFloat(String(lines.last { $0.number != nil }?.number ?? 1).count) * column).rounded(.up) }
 
     var body: some View {
         ScrollView {
@@ -23,6 +26,8 @@ struct CodeView: View {
                         if hasNumbers {
                             Text(verbatim: line.number.map { String($0) } ?? "")
                                 .foregroundStyle(Primer.muted.opacity(0.7))
+                                .lineLimit(1)
+                                .fixedSize()
                                 .frame(width: numberWidth, alignment: .trailing)
                                 .accessibilityHidden(true)
                         }

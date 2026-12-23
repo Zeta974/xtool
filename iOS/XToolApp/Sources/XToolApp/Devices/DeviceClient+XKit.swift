@@ -92,6 +92,13 @@ extension DeviceClient {
                 continuation.onTermination = { _ in task.cancel() }
             }
         },
+        describe: { app in
+            let summary = try await Task { @concurrent in try AppSummary(of: app) }.value
+            return AppInfo(
+                name: summary.name, bundleID: summary.bundleID, version: summary.version, build: summary.build,
+                minimumOS: summary.minimumOS, size: summary.size, icon: summary.icon, extensions: summary.extensions
+            )
+        },
         install: { request in
             AsyncThrowingStream { continuation in
                 let task = Task {

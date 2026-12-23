@@ -2,31 +2,37 @@ import Foundation
 import Network
 import UIKit
 
-/// Turns mobile data off and on through shortcuts, because iOS gives apps no way to do that.
+/// Turns mobile data off and on through a shortcut, because iOS gives apps no way to do that.
 ///
-/// The shortcuts are optional: without them, the person does this in Control Center. The person
-/// makes them, because iOS only imports shortcuts that were signed on a Mac with an iCloud account.
+/// The shortcut is optional: without it, the person does this in Control Center. The person makes
+/// it, because iOS only imports shortcuts that were signed on a Mac with an iCloud account. Its one
+/// action switches mobile data to the other state.
 @MainActor
 enum MobileData {
-    /// The names of the shortcuts.
-    enum Shortcut: String {
-        case off = "xtool data off"
-        case on = "xtool data on"
-    }
+    enum State { case off, on }
 
     static let shortcutsApp = URL(string: "shortcuts://create-shortcut")
 
+    /// What the keyboard makes of it when it's typed as a title
+    static let defaultName = "Mobile Data"
+
     enum Failure: LocalizedError {
-        case shortcut(Shortcut, String?)
+        case shortcut(name: String, State, String?)
+        case staysOff(name: String)
 
         var errorDescription: String? {
             switch self {
-            case .shortcut(.off, let reason):
-                String(localized: "The shortcut “\(Shortcut.off.rawValue)” didn't run\(Self.suffix(reason))")
-            case .shortcut(.on, let reason):
+            case .shortcut(let name, .off, let reason):
+                String(localized: "The shortcut “\(name)” didn't run\(Self.suffix(reason))")
+            case .shortcut(let name, .on, let reason):
                 String(localized: """
-                The shortcut “\(Shortcut.on.rawValue)” didn't run\(Self.suffix(reason)) If mobile data is \
-                still off, turn it on in Control Center.
+                The shortcut “\(name)” didn't run\(Self.suffix(reason)) If mobile data is still off, turn it \
+                on in Control Center.
+                """)
+            case .staysOff(let name):
+                String(localized: """
+                There's no internet after running “\(name)” twice. Set its action to Toggle, not to Off, and \
+                turn mobile data on in Control Center.
                 """)
             }
         }
@@ -34,40 +40,55 @@ enum MobileData {
         private static func suffix(_ reason: String?) -> String { reason.map { ": \($0)." } ?? "." }
     }
 
-    private static let readyKey = "mobileData.shortcutsReady"
+    private static let nameKey = "mobileData.shortcut"
+    private static let readyKey = "mobileData.shortcutReady"
     private static let isOffKey = "mobileData.turnedOff"
-    private static var reply: (id: String, shortcut: Shortcut, continuation: CheckedContinuation<Result<Void, Failure>, Never>)?
+    private static var reply: (id: String, state: State, continuation: CheckedContinuation<Result<Void, Failure>, Never>)?
 
-    /// Whether to use the shortcuts: both ran when they were checked.
-    static var areShortcutsReady: Bool {
+    /// What the person called the shortcut
+    static var shortcutName: String {
+        get { UserDefaults.standard.string(forKey: nameKey) ?? defaultName }
+        set {
+            UserDefaults.standard.set(newValue, forKey: nameKey)
+            isShortcutReady = false
+        }
+    }
+
+    /// Whether to use the shortcut: it worked when it was checked.
+    static var isShortcutReady: Bool {
         get { UserDefaults.standard.bool(forKey: readyKey) }
         set { UserDefaults.standard.set(newValue, forKey: readyKey) }
     }
 
     /// Turns mobile data off and back on.
-    static func checkShortcuts() async throws {
-        areShortcutsReady = false
+    static func checkShortcut() async throws {
+        isShortcutReady = false
         UserDefaults.standard.set(true, forKey: isOffKey)
-        let off = await run(.off)
-        let on = await run(.on)
-        // If the second one failed, the error asks the person to turn it on.
-        UserDefaults.standard.set(false, forKey: isOffKey)
+        let off = await run(for: .off)
+        // It didn't run, so there's nothing to turn back on.
+        if case .failure = off { UserDefaults.standard.set(false, forKey: isOffKey) }
         try off.get()
+        let on = await run(for: .on)
+        // If that failed, the error asks the person to turn it on.
+        UserDefaults.standard.set(false, forKey: isOffKey)
         try on.get()
-        areShortcutsReady = true
+        await waitUntilOnline(seconds: 15)
+        guard await isOnline() else { throw Failure.staysOff(name: shortcutName) }
+        isShortcutReady = true
     }
 
     /// False when the shortcut didn't run; the person has to do it then.
     static func turnOff() async -> Bool {
         // First, so that it's turned back on even if iOS ends the app before it can do that.
         UserDefaults.standard.set(true, forKey: isOffKey)
-        if case .success = await run(.off) { return true }
+        if case .success = await run(for: .off) { return true }
         UserDefaults.standard.set(false, forKey: isOffKey)
         return false
     }
 
+    /// Only after `turnOff`: the shortcut would turn it off otherwise.
     static func turnOn() async -> Bool {
-        guard case .success = await run(.on) else { return false }
+        guard case .success = await run(for: .on) else { return false }
         UserDefaults.standard.set(false, forKey: isOffKey)
         return true
     }
@@ -93,7 +114,7 @@ enum MobileData {
         if url.lastPathComponent == "success" {
             finish(.success(()))
         } else {
-            finish(.failure(.shortcut(reply.shortcut, items.first { $0.name == "errorMessage" }?.value)))
+            fail(items.first { $0.name == "errorMessage" }?.value)
         }
     }
 
@@ -102,12 +123,16 @@ enum MobileData {
         reply = nil
     }
 
-    private static func run(_ shortcut: Shortcut) async -> Result<Void, Failure> {
-        if let reply { finish(.failure(.shortcut(reply.shortcut, nil))) }
+    private static func fail(_ reason: String? = nil) {
+        if let reply { finish(.failure(.shortcut(name: shortcutName, reply.state, reason))) }
+    }
+
+    private static func run(for state: State) async -> Result<Void, Failure> {
+        fail()
         let id = UUID().uuidString
-        guard let url = runURL(shortcut, id: id) else { return .failure(.shortcut(shortcut, nil)) }
+        guard let url = runURL(id: id) else { return .failure(.shortcut(name: shortcutName, state, nil)) }
         return await withCheckedContinuation { continuation in
-            reply = (id, shortcut, continuation)
+            reply = (id, state, continuation)
             Task {
                 guard await UIApplication.shared.open(url) else { return finish(id) }
                 // Without the shortcut, Shortcuts shows an error and doesn't come back by itself.
@@ -126,13 +151,13 @@ enum MobileData {
     }
 
     private static func finish(_ id: String) {
-        if let reply, reply.id == id { finish(.failure(.shortcut(reply.shortcut, nil))) }
+        if reply?.id == id { fail() }
     }
 
-    private static func runURL(_ shortcut: Shortcut, id: String) -> URL? {
+    private static func runURL(id: String) -> URL? {
         var components = URLComponents(string: "shortcuts://x-callback-url/run-shortcut")
         components?.queryItems = [
-            URLQueryItem(name: "name", value: shortcut.rawValue),
+            URLQueryItem(name: "name", value: shortcutName),
         ] + ["success", "cancel", "error"].map {
             URLQueryItem(name: "x-\($0)", value: "xtool://mobile-data/\($0)?id=\(id)")
         }

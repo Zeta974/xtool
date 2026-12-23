@@ -34,6 +34,11 @@ final class DeviceController {
     var isAvailable: Bool { client.isAvailable }
 
     var selected: PairedDevice? { paired.first { $0.udid == selectedUDID } }
+    /// Whether that's the iPhone this app runs on
+    var isThisDeviceSelected: Bool {
+        guard let selected else { return false }
+        return selected.isThisDevice || found[selected.udid]?.isDirect == true
+    }
 
     func name(of udid: String) -> String {
         found[udid]?.name ?? names[udid] ?? paired.first { $0.udid == udid }?.name
@@ -150,35 +155,35 @@ final class DeviceController {
     /// it's back on.
     private func connectWithMobileDataOff(_ device: PairedDevice) async throws {
         defer { step = nil }
-        var usesShortcuts = MobileData.areShortcutsReady
+        var usesShortcut = MobileData.isShortcutReady
         // Leaving for the Shortcuts app mustn't cut the connection.
         let background = BackgroundTime()
         background.begin("Mobile data") {}
         defer { background.end() }
 
-        if usesShortcuts {
+        if usesShortcut {
             step = .switchingMobileData
-            usesShortcuts = await MobileData.turnOff()
+            usesShortcut = await MobileData.turnOff()
         }
-        if !usesShortcuts {
+        if !usesShortcut {
             step = .turnOffMobileData(orHotspot: device.pairings.contains(.usb))
         }
         let result: Result<Void, any Error>
         do {
-            result = .success(try await waitUntilReachable(device.udid, for: usesShortcuts ? 20 : 120))
+            result = .success(try await waitUntilReachable(device.udid, for: usesShortcut ? 20 : 120))
         } catch {
             result = .failure(error)
         }
 
         // Also after a failure, or when the person pressed Stop.
-        if usesShortcuts {
+        if usesShortcut {
             step = .switchingMobileData
-            usesShortcuts = await MobileData.turnOn()
+            usesShortcut = await MobileData.turnOn()
         }
         try result.get()
         if await !MobileData.isOnline() {
-            if !usesShortcuts { step = .turnOnMobileData }
-            await MobileData.waitUntilOnline(seconds: usesShortcuts ? 20 : 120)
+            if !usesShortcut { step = .turnOnMobileData }
+            await MobileData.waitUntilOnline(seconds: usesShortcut ? 20 : 120)
         }
         try Task.checkCancellation()
     }
@@ -209,7 +214,7 @@ enum ConnectionStep: Hashable {
     /// Turning on Personal Hotspot instead works too when `orHotspot`.
     case turnOffMobileData(orHotspot: Bool)
     case turnOnMobileData
-    /// The shortcuts do it.
+    /// The shortcut does it.
     case switchingMobileData
 }
 

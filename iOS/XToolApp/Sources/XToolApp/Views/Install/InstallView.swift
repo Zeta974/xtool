@@ -13,7 +13,9 @@ struct InstallView: View {
         NavigationStack {
             Form {
                 Section("App") {
-                    if install.source != nil {
+                    if let info = install.info {
+                        AppInfoRows(info: info)
+                    } else if install.source != nil {
                         Label(verbatim: install.appName, octicon: .package)
                     }
                     Button(install.source == nil ? "Choose an .ipa file" : "Choose another file") {
@@ -36,6 +38,7 @@ struct InstallView: View {
             }
             .safeAreaInset(edge: .bottom) { actionButton }
         }
+        .task(id: install.source) { await install.loadInfo() }
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: Self.types) { result in
             if case .success(let url) = result { install.open(url) }
         }
@@ -176,6 +179,47 @@ struct InstallView: View {
         .controlSize(.large)
         .padding(.horizontal)
         .padding(.bottom, 8)
+    }
+}
+
+/// The app's icon and name, and what matters before installing it.
+private struct AppInfoRows: View {
+    var info: AppInfo
+
+    var body: some View {
+        HStack(spacing: 14) {
+            icon
+                .frame(width: 60, height: 60)
+                .clipShape(.rect(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: info.name).font(.headline)
+                Text(verbatim: info.bundleID)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(.vertical, 4)
+        if let version = info.versionText { LabeledContent("Version", value: version) }
+        LabeledContent("Size", value: Int64(info.size).formatted(.byteCount(style: .file)))
+        if let minimum = info.minimumOS { LabeledContent("Needs", value: String(localized: "iOS \(minimum) or later")) }
+        if !info.extensions.isEmpty {
+            LabeledContent("Extensions", value: info.extensions.count.formatted())
+        }
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if let image = info.icon.flatMap(UIImage.init(data:)) {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else {
+            Image(octicon: .package, size: 28)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.tertiarySystemFill))
+        }
     }
 }
 

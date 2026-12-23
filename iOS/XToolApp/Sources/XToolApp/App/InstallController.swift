@@ -20,7 +20,11 @@ final class InstallController {
         case failed(String)
     }
 
-    private(set) var source: Source?
+    private(set) var source: Source? {
+        didSet { if source != oldValue { info = nil } }
+    }
+    /// What the app says about itself. A release says it once it's downloaded.
+    private(set) var info: AppInfo?
     private(set) var phase: Phase = .ready
     private(set) var hint: String?
     private(set) var time = StepTime()
@@ -86,6 +90,14 @@ final class InstallController {
         }
     }
 
+    /// Reads the app's name, version and icon, for the sheet.
+    func loadInfo() async {
+        guard info == nil, case .file(let url) = source else { return }
+        // Without it, the file's name has to do. Installing says what's wrong with the file.
+        let found = try? await client.describe(url)
+        if source == .file(url) { info = found }
+    }
+
     func start(signer: AppSigner, devices: DeviceController) {
         guard let source, !isWorking else { return }
         phase = .working(stage: String(localized: "Looking for the device"), progress: nil)
@@ -102,6 +114,7 @@ final class InstallController {
                 let target = try await devices.prepareSelected()
                 udid = target
                 let app = try await file(for: source)
+                if info == nil { info = try? await client.describe(app) }
                 let events = client.install(InstallRequest(
                     app: app, udid: target, signer: signer, givesAccess: givesAccess,
                     confirmRevocation: { await self.askToRevoke($0) }

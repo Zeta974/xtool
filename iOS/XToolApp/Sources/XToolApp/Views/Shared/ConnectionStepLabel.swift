@@ -26,7 +26,7 @@ struct ConnectionStepLabel: View {
         case .turnOnMobileData:
             Label("Connected. Turn mobile data back on.", octicon: .checkCircle)
         case .switchingMobileData:
-            Label("Switching mobile data with your shortcuts…", octicon: .sync)
+            Label("Switching mobile data with your shortcut…", octicon: .sync)
         }
     }
 }

@@ -26,6 +26,13 @@ actor DebugSession {
 
     func run(_ commands: AsyncStream<DebugCommand>, log: AsyncThrowingStream<String, any Error>?) async throws {
         try await Self.prepare(services) { self.send(.stage($0, progress: $1)) }
+        if let apps = try? await services.apps(), !apps.contains(where: { $0.bundleID == request.target.bundleID }) {
+            throw BuildLibrary.Failure(errorDescription: String(localized: """
+            \(request.target.name) can't be debugged on this device. Either it isn't installed, or it comes from \
+            TestFlight or the App Store: iOS only lets a debugger into apps signed for development. If you have \
+            its .ipa, install it with xtool.
+            """))
+        }
         send(.stage(String(localized: "Opening \(request.target.name)"), progress: nil))
         let app = try await services.launch(bundleID: request.target.bundleID, stopped: true)
         defer { app.output.close() }
@@ -101,10 +108,11 @@ actor DebugSession {
 
     private func readMetrics(of pid: UInt32) async {
         do {
-            for await sample in try await services.metrics(of: pid) {
+            for try await sample in try await services.metrics(of: pid) {
                 send(.metrics(cpu: sample.cpu, memory: sample.memory))
             }
         } catch {
+            guard !Task.isCancelled, !isEnding else { return }
             send(.answer(String(localized: "CPU and memory aren't available: \(error.userMessage)")))
         }
     }

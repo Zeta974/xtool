@@ -188,6 +188,13 @@ package enum ZIPArchive {
         return records
     }
 
+    /// Reads one file.
+    static func contents(of record: Record, in input: FileHandle) throws -> Data {
+        var data = Data()
+        try extract(record, from: input) { data += $0 }
+        return data
+    }
+
     private static func extract(_ record: Record, from input: FileHandle, _ write: (Data) throws -> Void) throws {
         try input.seek(toOffset: UInt64(record.headerOffset))
         let header = [UInt8](try input.read(upToCount: 30) ?? Data())
