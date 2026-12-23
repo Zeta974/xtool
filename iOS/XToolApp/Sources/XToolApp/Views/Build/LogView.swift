@@ -35,19 +35,20 @@ struct LogView: View {
             .padding(.horizontal)
             .padding(.vertical, 6)
 
-            ScrollView([.vertical, .horizontal]) {
+            // Long lines wrap: a lazy stack that also scrolls sideways changes its width as lines
+            // come into view.
+            ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     ForEach(lines, id: \.offset) { _, line in
                         Text(Self.clean(line))
                             .foregroundStyle(Self.color(for: line))
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .font(.system(size: 11.5, design: .monospaced))
                 .textSelection(.enabled)
                 .padding(12)
             }
-            // Short logs would be in the middle otherwise.
-            .defaultScrollAnchor(.topLeading, for: .alignment)
             .scrollEdgeEffectHidden(true, for: .top)
             .background(Color(white: 0.11))
             .clipShape(.rect(cornerRadius: 16))
@@ -90,10 +91,10 @@ struct LogView: View {
     }
 }
 
-/// The end of the log, for the free space below a build.
+/// The end of the log, as a row of the Build page.
 struct LogBox: View {
+    static let background = Color(white: 0.11)
     var log: String
-    var showLog: () -> Void
 
     private static let lineCount = 80
 
@@ -120,17 +121,7 @@ struct LogBox: View {
         .defaultScrollAnchor(.top, for: .alignment)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
-        .background(Color(white: 0.11))
-        .clipShape(.rect(cornerRadius: 16))
-        .overlay(alignment: .topTrailing) {
-            Button(action: showLog) {
-                Image(octicon: .log, size: 14).padding(8)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(Color(white: 0.25), in: .circle)
-            .padding(8)
-            .accessibilityLabel("Show the whole log")
-        }
+        .frame(height: 260)
+        .background(Self.background)
     }
 }

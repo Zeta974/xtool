@@ -72,11 +72,6 @@ private struct BuildRunView: View {
     @Environment(SDKController.self) private var sdk
     var showLog: () -> Void
 
-    // For the log's box
-    @State private var pageHeight: CGFloat = 0
-    @State private var contentHeight: CGFloat = 0
-    @State private var actionsHeight: CGFloat = 0
-
     var body: some View {
         @Bindable var build = build
         List {
@@ -177,10 +172,21 @@ private struct BuildRunView: View {
                             .textSelection(.enabled)
                     }
                 }
+
+                if build.isRunning || !build.log.isEmpty {
+                    Section {
+                        LogBox(log: build.log)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(LogBox.background)
+                    } header: {
+                        HStack {
+                            Text("Log")
+                            Spacer()
+                            Button("Show all", action: showLog).font(.subheadline)
+                        }
+                    }
+                }
             }
-        }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
-            contentHeight = height
         }
         .overlay {
             if build.project == nil {
@@ -195,23 +201,8 @@ private struct BuildRunView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if build.project != nil {
-                VStack(spacing: 12) {
-                    if build.isRunning || !build.log.isEmpty {
-                        LogBox(log: build.log, showLog: showLog)
-                            .frame(height: logHeight)
-                            .padding(.horizontal)
-                    }
-                    actions.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
-                }
-            }
+            if build.project != nil { actions }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
-    }
-
-    /// What the list and the button leave free. With a long list, the box covers its end, which still scrolls.
-    private var logHeight: CGFloat {
-        max(140, pageHeight - contentHeight - actionsHeight - 12)
     }
 
     // MARK: - Installing what was built
