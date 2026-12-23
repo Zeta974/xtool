@@ -1,0 +1,242 @@
+import Foundation
+
+/// View controllers, segues and gesture recognizers.
+extension InterfaceValues {
+    // MARK: UIViewController
+
+    private static let transitions = ["coverVertical": 0, "flipHorizontal": 1, "crossDissolve": 2, "partialCurl": 3]
+    private static let presentations = [
+        "automatic": -2, "none": -1, "fullScreen": 0, "pageSheet": 1, "formSheet": 2, "currentContext": 3, "custom": 4,
+        "overFullScreen": 5, "overCurrentContext": 6, "popover": 7,
+    ]
+
+    // One branch per archived key, in UIViewController's order.
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    func controller(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
+        let context = node.controller
+        if node.className == "UIStoryboardViewControllerPlaceholder" {
+            for name in ["storyboardName", "referencedIdentifier", "bundleIdentifier"] { _ = reader.string(name) }
+            return [("UIStoryboardIdentifier", factory.string(context?.name ?? ""))]
+        }
+        var values: Values = []
+        func object(_ key: String, _ child: Object?) {
+            if let child { values.append((key, .object(child))) }
+        }
+        func flag(_ key: String, _ name: String) throws {
+            if try reader.bool(name, default: false) { values.append((key, .bool(true))) }
+        }
+        reader.all("layoutGuides")
+        object("UIView", node.named["view"]?.object)
+        if let title = reader.string("title") { values.append(("UITitle", factory.string(title))) }
+        object("UINavigationItem", node.named["navigationItem"]?.object ?? node.navigationBar.map {
+            navigationItem(of: node, bar: $0.object)
+        })
+        object("UITabBarItem", node.named["tabBarItem"]?.object)
+        if let viewNib = context?.viewNib, let viewNibName = context?.viewNibName {
+            values.append(("UIExternalObjectsTableForViewLoading", try nib.externalObjects(
+                of: viewNib, factory: factory, mutable: false
+            )))
+            values.append(("UINibName", factory.string(viewNibName)))
+        }
+        if let identifier = reader.string("storyboardIdentifier") {
+            values.append(("UIStoryboardIdentifier", factory.string(identifier)))
+        }
+        _ = reader.string("useStoryboardIdentifierAsRestorationIdentifier")
+        if let identifier = reader.string("restorationIdentifier") {
+            values.append(("UIRestorationIdentifier", factory.string(identifier)))
+        }
+        let toolbarItems = node.links.filter { $0.className == "UIBarButtonItem" }
+        if !toolbarItems.isEmpty { values.append(("UIToolbarItems", factory.array(toolbarItems.map { .object($0.object) }))) }
+        if let templates = context?.templates, !templates.isEmpty {
+            values.append(("UIStoryboardSegueTemplates", factory.array(templates.map { .object($0.object) })))
+        }
+        if let kept = context?.keptAlive, !kept.isEmpty {
+            values.append(("UITopLevelObjectsToKeepAliveFromStoryboard", factory.array(kept.map { .object($0.object) })))
+        }
+        object("UIParentViewController", context?.parent?.object)
+        let children = (context?.children ?? []).map { Value.object($0.object) }
+        if !children.isEmpty { values.append(("UIChildViewControllers", factory.array(children, mutable: true))) }
+        try flag("UIHidesBottomBarWhenPushed", "hidesBottomBarWhenPushed")
+        try flag("UIDefinesPresentationContext", "definesPresentationContext")
+        try flag("UIProvidesPresentationContextTransitionStyle", "providesPresentationContextTransitionStyle")
+        for (key, name, names) in [("UIModalTransitionStyle", "modalTransitionStyle", Self.transitions),
+                                   ("UIModalPresentationStyle", "modalPresentationStyle", Self.presentations)] {
+            guard node.element.attributes[name] != nil else { continue }
+            values.append((key, .integer(Int64(try reader.value(name, in: names, default: 0)))))
+        }
+        if try !reader.bool("autoresizesArchivedViewToFullSize", default: true) {
+            values.append(("UIAutoresizesArchivedViewToFullSize", .bool(false)))
+        }
+        if let edges = reader.child("extendedEdge", key: "edgesForExtendedLayout") {
+            let edgeReader = ElementReader(edges)
+            var value: Int64 = 0
+            for (name, bit) in [("top", 1), ("left", 2), ("bottom", 4), ("right", 8)] as [(String, Int64)]
+            where try edgeReader.bool(name, default: false) { value |= bit }
+            try edgeReader.finish()
+            values.append(("UIKeyEdgesForExtendedLayout", .integer(value)))
+        }
+        if try reader.bool("extendedLayoutIncludesOpaqueBars", default: false) {
+            values.append(("UIKeyExtendedLayoutIncludesOpaqueBars", .integer(1)))
+        }
+        if try !reader.bool("automaticallyAdjustsScrollViewInsets", default: true) {
+            values.append(("UIKeyAutomaticallyAdjustsScrollViewInsets", .integer(0)))
+        }
+        try flag("UIWantsFullScreenLayout", "wantsFullScreenLayout")
+        if let size = try reader.geometry("value", key: "contentSizeForViewInPopover", ["width", "height"]) {
+            values.append(("UIPreferredContentSize", NibObjectFactory.geometry(size)))
+        }
+        // Only for Interface Builder's canvas, or left out by ibtool.
+        _ = reader.string("modalInPresentation")
+        reader.skip(keys: [
+            "freeformSize", "simulatedStatusBarMetrics", "simulatedNavigationBarMetrics", "simulatedTabBarMetrics", "simulatedToolbarMetrics",
+            "simulatedTopBarMetrics", "simulatedBottomBarMetrics", "simulatedOrientationMetrics", "simulatedScreenMetrics",
+            "simulatedDestinationMetrics", "simulatedInterfaceOrientationMetrics",
+        ])
+        return try values + containerValues(node, reader, children: children)
+    }
+
+    private func containerValues(_ node: InterfaceNode, _ reader: ElementReader, children: [Value]) throws -> Values {
+        var values: Values = []
+        func flag(_ key: String, _ name: String) throws {
+            if try reader.bool(name, default: false) { values.append((key, .bool(true))) }
+        }
+        switch node.className {
+        case "UINavigationController":
+            if !children.isEmpty { values.append(("UIViewControllers", factory.array(children, mutable: true))) }
+            if let bar = node.named["navigationBar"] { values.append(("UINavigationBar", .object(bar.object))) }
+            try flag("UINavigationBarHidden", "navigationBarHidden")
+            if let toolbar = node.named["toolbar"] { values.append(("UIToolbar", .object(toolbar.object))) }
+            if try !reader.bool("toolbarHidden", default: true) { values.append(("UIToolbarShown", .bool(true))) }
+            try flag("UINavigationControllerHidesBarsOnTap", "hidesBarsOnTap")
+            try flag("UINavigationControllerCondensesBarsOnSwipe", "hidesBarsOnSwipe")
+            try flag("UINavigationControllerCondensesBarsWhenKeyboardAppears", "hidesBarsWhenKeyboardAppears")
+            try flag("UINavigationControllerHidesBarsWhenVerticallyCompact", "hidesBarsWhenVerticallyCompact")
+        case "UITabBarController":
+            if let bar = node.named["tabBar"] { values.append(("UITabBar", .object(bar.object))) }
+            if !children.isEmpty {
+                values.append(("UICustomizableViewControllers", factory.array(children, mutable: true)))
+                values.append(("UIViewControllers", factory.array(children, mutable: true)))
+            }
+        case "UISplitViewController":
+            guard reader.string("style") ?? "doubleColumn" == "doubleColumn" else {
+                throw StoryboardError.unsupported("split views with three columns")
+            }
+            values.append(("UISplitViewControllerPrimaryEdge", .integer(0)))
+            let behavior = try reader.value("behavior", in: ["automatic": 0, "tile": 1, "overlay": 2, "displace": 3], default: 0)
+            if behavior != 0 { values.append(("UISplitViewControllerPreferredSplitBehavior", .integer(Int64(behavior)))) }
+        case "UIPageViewController":
+            values = [
+                ("UITransitionStyle", .integer(Int64(try reader.value(
+                    "transitionStyle", in: ["pageCurl": 0, "scroll": 1], default: 0
+                )))),
+                ("UINavigationOrientation", .integer(Int64(try reader.value(
+                    "navigationOrientation", in: ["horizontal": 0, "vertical": 1], default: 0
+                )))),
+                ("UISpineLocation", .integer(Int64(try reader.value(
+                    "spineLocation", in: ["none": 0, "min": 1, "mid": 2, "max": 3], default: 0
+                )))),
+                ("UIPageSpacing", .integer(try reader.integer("pageSpacing") ?? 0)),
+            ]
+        default: break
+        }
+        return values
+    }
+
+    // MARK: Segues
+
+    // swiftlint:disable:next cyclomatic_complexity
+    func segueTemplate(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
+        var values: Values = []
+        let kind = reader.string("kind") ?? ""
+        _ = (reader.string("destination"), reader.string("trigger"))
+        let transition = node.element.attributes["modalTransitionStyle"] != nil
+            ? try reader.value("modalTransitionStyle", in: Self.transitions, default: 0) : nil
+        let presentation = node.element.attributes["modalPresentationStyle"] != nil
+            ? try reader.value("modalPresentationStyle", in: Self.presentations, default: 0) : nil
+        if kind == "custom" {
+            guard let name = try nib.document.customClassName(of: node.element) else { throw StoryboardError.unsupported("custom segues without a class") }
+            values.append(("UISegueClassName", factory.string(name)))
+        }
+        if let identifier = reader.string("identifier"), !identifier.isEmpty {
+            values.append(("UIIdentifier", factory.string(identifier)))
+        }
+        values.append(("UIDestinationViewControllerIdentifier", factory.string(node.destinationName ?? "")))
+        if let selector = reader.string("destinationCreationSelector") {
+            values.append(("UICustomPrepareForChildViewControllersSegueName", factory.string(selector)))
+        }
+        let animates = try reader.bool("animates", default: true)
+        switch kind {
+        case "show": values.append(("UIActionName", factory.string("showViewController:sender:")))
+        case "showDetail": values.append(("UIActionName", factory.string("showDetailViewController:sender:")))
+        case "presentation", "modal":
+            if let presentation { values.append(("UIModalPresentationStyle", .integer(Int64(presentation)))) }
+            if let transition { values.append(("UIModalTransitionStyle", .integer(Int64(transition)))) }
+        case "push":
+            values += [("UIDestinationContainmentContext", .integer(0)), ("UISplitViewControllerIndex", .integer(0))]
+        case "embed":
+            values += [("UIPerformOnViewLoad", .bool(true)), ("UIContainerView", .nil)]
+        case "popoverPresentation":
+            let directions = reader.child("popoverArrowDirection", key: "popoverArrowDirection")
+            var value: Int64 = 0
+            for (name, bit) in [("up", 1), ("down", 2), ("left", 4), ("right", 8)] as [(String, Int64)]
+            where directions?.attributes[name] == "YES" { value |= bit }
+            _ = reader.string("popoverAnchorView")
+            values += [
+                ("UIPermittedArrowDirections", .integer(value)), ("UIPassthroughViews", .nil), ("UIAnchorBarButtonItem", .nil),
+                ("UIAnchorView", .nil),
+            ]
+        default: break
+        }
+        if !animates { values.append(("UIAnimates", .bool(false))) }
+        return values
+    }
+
+    // MARK: Gesture recognizers
+
+    func gestureRecognizer(_ node: InterfaceNode, _ reader: ElementReader) throws -> Values {
+        var values: Values = []
+        func flag(_ name: String, default standard: Bool) throws {
+            let value = try reader.bool(name, default: standard)
+            if value != standard { values.append(("UIGestureRecognizer.\(name)", .bool(value))) }
+        }
+        try flag("cancelsTouchesInView", default: true)
+        try flag("delaysTouchesBegan", default: false)
+        try flag("delaysTouchesEnded", default: true)
+        try flag("enabled", default: true)
+        let isEdge = node.className == "UIScreenEdgePanGestureRecognizer"
+        values += [
+            ("UIGestureRecognizer.allowedTouchTypes", .integer(isEdge ? 11 : 15)),
+            ("UIGestureRecognizer.requiresExclusiveTouchType", .bool(true)),
+        ]
+        func taps(_ standard: Int64) throws -> Value {
+            let taps = try reader.integer("numberOfTapsRequired") ?? standard
+            guard try reader.integer("numberOfTouchesRequired") ?? 1 == 1 else {
+                throw StoryboardError.unsupported("gestures with several fingers")
+            }
+            return .object(Object("UITapRecognizer", taps == 1 ? [] : [("UITapRecognizer.numberOfTapsRequired", .integer(taps))]))
+        }
+        switch node.className {
+        case "UITapGestureRecognizer":
+            values.append(("UITapGestureRecognizer._imp", try taps(1)))
+        case "UILongPressGestureRecognizer":
+            guard try reader.number("allowableMovement") ?? 10 == 10, try reader.number("minimumPressDuration") ?? 0.5 == 0.5 else {
+                throw StoryboardError.unsupported("long presses with a movement or duration of their own")
+            }
+            values.append(("UILongPressGestureRecognizer._imp", try taps(0)))
+        case "UIPanGestureRecognizer", "UIScreenEdgePanGestureRecognizer":
+            if let touches = try reader.integer("minimumNumberOfTouches"), touches != 1 {
+                values.append(("UIPanGestureRecognizer.minimumNumberOfTouches", .integer(touches)))
+            }
+            if let touches = try reader.integer("maximumNumberOfTouches") {
+                values.append(("UIPanGestureRecognizer.maximumNumberOfTouches", .integer(touches)))
+            }
+            values.append(("UIPanGestureRecognizer.allowedScrollTypesMask", .integer(0)))
+            if isEdge { values.append(("UIScreenEdgePanGestureRecognizer.edges", .integer(0))) }
+        case "UISwipeGestureRecognizer":
+            let direction = try reader.value("direction", in: ["right": 1, "left": 2, "up": 4, "down": 8], default: 1)
+            if direction != 1 { values.append(("UISwipeGestureRecognizer.direction", .integer(Int64(direction)))) }
+        default: break
+        }
+        return values
+    }
+}

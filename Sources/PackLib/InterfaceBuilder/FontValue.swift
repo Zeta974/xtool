@@ -23,10 +23,29 @@ struct FontValue: Hashable {
     var nominalSize: Double
 
     /// The font of a label that names none.
-    static let labelFont = FontValue(
-        kind: .system(usage: "CTFontRegularUsage"), name: ".SFUI-Regular", pointSize: 17, traits: 0, archivedSize: 17,
-        nominalSize: 17
-    )
+    static let labelFont = system(size: 17)
+
+    static func system(size: Double) -> FontValue {
+        FontValue(kind: .system(usage: "CTFontRegularUsage"), name: ".SFUI-Regular", pointSize: size, traits: 0,
+                  archivedSize: size, nominalSize: size)
+    }
+
+    /// The `<font>` of a piece of styled text.
+    init(textFont element: CoreDataModel.Element) throws {
+        guard let size = element.attributes["size"].flatMap(Double.init) else {
+            throw StoryboardError.unsupported("a font without a size")
+        }
+        switch element.attributes["metaFont"] {
+        case "system": self = .system(size: size)
+        case "systemBold": self = FontValue(kind: .boldSystem, name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size)
+        case nil:
+            guard let name = element.attributes["name"], let traits = SystemFonts.traits[name] else {
+                throw StoryboardError.unsupported("the font \(element.attributes["name"] ?? "none"), which isn't part of iOS")
+            }
+            self = FontValue(kind: .named, name: name, pointSize: size, traits: traits, archivedSize: size, nominalSize: size)
+        case let name?: throw StoryboardError.unsupported("the font \(name)")
+        }
+    }
 
     /// Weight name → font name suffix, CoreText usage, traits.
     private static let weights: [String: (suffix: String, usage: String, traits: Int)] = [
@@ -58,7 +77,7 @@ struct FontValue: Hashable {
     }
 
     init(_ element: CoreDataModel.Element) throws {
-        let attributes = AttributeReader(element, ignoring: ["key"])
+        let attributes = ElementReader(element)
         if let style = attributes.string("style") {
             guard let size = Self.textStyleSizes[style] else { throw StoryboardError.unsupported("text style \(style)") }
             let isBold = style == "UICTFontTextStyleHeadline"

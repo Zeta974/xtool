@@ -25,6 +25,12 @@ struct ColorValue: Hashable, CustomStringConvertible {
         self.catalogName = catalogName
     }
 
+    static let label = system("labelColor")
+    static let clear = ColorValue(components: .white(0, alpha: 0), systemName: "clearColor")
+
+    /// One of UIKit's named colors.
+    static func system(_ name: String) -> ColorValue { ColorValue(components: systemColors[name]!, systemName: name) }
+
     /// Reads a `<color>` element.
     init(_ element: CoreDataModel.Element, resources: Resources) throws {
         let attributes = element.attributes

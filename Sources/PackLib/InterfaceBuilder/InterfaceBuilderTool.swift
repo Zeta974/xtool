@@ -71,14 +71,14 @@ package struct InterfaceBuilderTool: Sendable {
             try StoryboardCompiler.compileStoryboard(at: storyboard, into: directory)
             return nil
         } catch let error as StoryboardError {
-            let compiler = try StoryboardCompiler(contentsOf: storyboard)
-            guard compiler.document.attributes["launchScreen"] == "YES" else {
+            let document = try InterfaceDocument(contentsOf: storyboard)
+            guard document.element.attributes["launchScreen"] == "YES" else {
                 throw ToolError("\(storyboard.lastPathComponent): \(error)")
             }
             let name = storyboard.deletingPathExtension().lastPathComponent
             for keepsColor in [true, false] {
-                let plain = StoryboardCompiler(document: compiler.plainLaunchScreen(keepsColor: keepsColor))
-                guard let files = try? plain.compile() else { continue }
+                guard let files = try? StoryboardCompiler(document: document.plainLaunchScreen(keepsColor: keepsColor)).compile()
+                else { continue }
                 try StoryboardCompiler.write(files, to: directory.appendingPathComponent("\(name).storyboardc"))
                 return "\(storyboard.lastPathComponent): shown without its content, only the background (\(error))"
             }
@@ -116,9 +116,10 @@ package struct InterfaceBuilderTool: Sendable {
     }
 }
 
-extension StoryboardCompiler {
+extension InterfaceDocument {
     /// This storyboard's initial view controller with an empty view.
-    func plainLaunchScreen(keepsColor: Bool) -> Element {
+    func plainLaunchScreen(keepsColor: Bool) throws -> InterfaceDocument {
+        let document = element
         func find(_ element: Element, _ matches: (Element) -> Bool) -> Element? {
             if matches(element) { return element }
             for child in element.children {
@@ -160,7 +161,7 @@ extension StoryboardCompiler {
         let scene = Element(name: "scene", attributes: [:], children: [
             Element(name: "objects", attributes: [:], children: [object]),
         ])
-        return Element(
+        return try InterfaceDocument(element: Element(
             name: "document",
             attributes: [
                 "type": "com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB", "version": "3.0",
@@ -169,6 +170,6 @@ extension StoryboardCompiler {
             ],
             children: [Element(name: "scenes", attributes: [:], children: [scene])]
                 + document.children.filter { $0.name == "resources" }
-        )
+        ))
     }
 }
