@@ -4,7 +4,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=$GITHUB_WORKSPACE/out
-mkdir -p "$out/compiled"
+mkdir -p "$out/compiled" "$out/log"
 # 1. Compile every document as Xcode does (some twice: is the output deterministic?), and print
 #    the partial Info.plist and messages. PROBE names the folders; the results of `storyboards`
 #    are already in Tests/XToolTests/Fixtures/IBToolProbe-Xcode.
@@ -14,7 +14,7 @@ compile() {
   runs="1"
   case "$name" in *-plain|M0*|P2*|LaunchScreen|Splash|Brand) runs="1 2" ;; esac
   for run in $runs; do
-    mkdir -p "$out/compiled/$run" "$out/log"
+    mkdir -p "$out/compiled/$run"
     # ibtool sometimes fails for no reason of the document's; try up to 2 times.
     for attempt in 1 2; do
       echo "== $name run $run attempt $attempt"
@@ -32,6 +32,7 @@ for folder in ${PROBE:-controls}; do
   find "$here/$folder" \( -name '*.storyboard' -o -name '*.xib' \) -print0
 done | xargs -0 -P 3 -I {} bash -c 'compile "$1" "$2"' _ {} "$out"
 cat "$out"/log/*.txt > "$out/ibtool.log"
+[ -n "$(ls "$out/compiled")" ] || { echo "ibtool compiled nothing"; exit 1; }
 for c in "$out"/compiled/2/*; do
   cmp -s "$c" "$out/compiled/1/$(basename "$c")" 2>/dev/null || diff -r "$c" "$out/compiled/1/$(basename "$c")"
 done > "$out/determinism.txt" 2>&1 && echo same >> "$out/determinism.txt"
