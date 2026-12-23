@@ -28,8 +28,6 @@ private func paths(_ name: String) -> (source: URL, reference: URL) {
 
 /// Storyboards xtool refuses rather than write something else than Xcode, and why.
 private let refused: [String: String] = [
-    "IC05": "rendering modes of symbol configurations",
-    "IC10-style": "symbol configurations with a font",
     "X04-adobeRGB": "Adobe RGB colors",
 ]
 
@@ -316,14 +314,14 @@ private final class WarningLog: @unchecked Sendable {
     let versions = try PropertyListSerialization.propertyList(from: version, format: nil) as? [String: [String: String]]
     #expect(versions?["com.apple.ibtool.version"]?["bundle-version"] != nil)
 
-    for (name, isComplete) in [("LaunchScreen", true), ("Splash", true), ("IC05", false)] {
+    for (name, isComplete) in [("LaunchScreen", true), ("Splash", true), ("X04-adobeRGB", false)] {
         let result = try InterfaceBuilderTool(arguments: [
             "--errors", "--warnings", "--notices", "--module", "Probe", "--output-partial-info-plist", info.path,
             "--target-device", "iphone", "--minimum-deployment-target", "17.0",
             "--output-format", "human-readable-text", paths(name).source.path,
             "--compilation-directory", compiled.path,
         ], workingDirectory: root).run()
-        // IC05 has a symbol rendering mode we refuse: it becomes a plain launch screen.
+        // X04 has a color space we refuse: it becomes a plain launch screen.
         #expect(result.warnings.isEmpty == isComplete)
         #expect(fileManager.fileExists(atPath: info.path))
         _ = try InterfaceBuilderTool(arguments: [

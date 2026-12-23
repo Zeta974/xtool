@@ -156,8 +156,12 @@ extension InterfaceValues {
         // ibtool leaves these out.
         _ = (attributes.string("animating"), attributes.string("animationDuration"), attributes.string("animationRepeatCount"))
         if let element = attributes.child("preferredSymbolConfiguration") {
-            guard element.children.isEmpty else { throw StoryboardError.unsupported("symbol configurations with a font") }
             let reader = ElementReader(element)
+            // ibtool leaves these out, at least for text styles.
+            _ = reader.string("renderingMode")
+            guard reader.child("fontDescription", key: "font").map({ $0.attributes["style"] != nil }) ?? true else {
+                throw StoryboardError.unsupported("symbol configurations with a font")
+            }
             _ = try reader.value("configurationType", in: ["pointSize": 0, "font": 0], default: 0)
             values.append(("UIPreferredSymbolConfiguration",
                            factory.symbolConfiguration(try symbolConfiguration(reader, scale: "scale"))))
