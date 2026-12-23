@@ -206,6 +206,83 @@ model("ConfigCloudKit", e("A", a("x")), tag("configuration", "Cloud", '<memberEn
 model("ModelIdentifier", e("A", a("x")))
 write("GModelIdentifier", (HEAD + e("A", a("x")) + "</model>\n").replace('ModelVersionIdentifier=""', 'ModelVersionIdentifier="v9"'))
 
+# Extras that the first run left open.
+model("RelationTransientMany", e("A", r("bs", "B", "a", True, transient="YES"), r("c", "B", "d", transient="YES"), a("x"), a("t", transient="YES")),
+      e("B", r("a", "A", "bs", transient="YES"), r("d", "A", "c")))
+model("RelationTransientOrdered", e("A", r("bs", "B", "a", True, transient="YES", ordered="YES"), r("cs", "B", None, True), a("x")),
+      e("B", r("a", "A", "bs")))
+model("AttrPreserve", e("A", a("x", preserveAfterDeletion="YES"), a("y")))
+model("ConfigMany", *[e(n, a("x")) for n in ("Dog", "Cat", "Bird", "Fish", "Ant")],
+      *[config(n, *m) for n, m in (("Local", ["Fish", "Dog", "Ant"]), ("Cloud", ["Ant", "Bird", "Cat", "Dog", "Fish"]), ("Shared", ["Cat"]),
+                                   ("Private", ["Bird", "Ant"]), ("Archive", []), ("zeta", ["Dog", "Bird"]), ("Beta", ["Fish", "Cat"]))])
+model("RequestMany", *[e(n, a("x")) for n in ("Dog", "Cat")],
+      *[fr(n, k, predicateString="x == &quot;a&quot;" if i % 2 else None) for i, (n, k) in enumerate(
+          (("byName", "Dog"), ("All", "Cat"), ("recent", "Dog"), ("Today", "Cat"), ("b", "Dog"), ("a", "Cat"), ("Later", "Dog"), ("Old", "Cat")))])
+model("RequestAll", e("A", a("x")), fr("Q", fetchLimit="5", fetchBatchSize="20", resultType="2", includesSubentities="NO", includesPropertyValues="NO",
+                                       returnObjectsAsFaults="NO", returnDistinctResults="YES", predicateString="x == nil"))
+model("RequestPropertiesToFetch", e("A", a("x"), a("y")), fr("Q", resultType="2", returnDistinctResults="YES", propertiesToFetch="x"))
+model("FetchedTransient", e("A", a("x"), a("t", transient="YES"), r("b", "A", "c"), r("c", "A", "b", True),
+      tag("fetchedProperty", "f", '<fetchRequest name="fetchedPropertyFetchRequest" entity="A" predicateString="x == nil"/>', optional="YES")))
+model("LongRelation", e("A", r("aVeryLongRelationshipNameThatGoesOnAndOnAndOnUntilItIsReallyQuiteLong", "A", None)))
+model("CamelRelation", e("A", r("ownerUser", "A", None), r("z", "A", None), r("Upper1", "A", None, ordered="YES", many=True)))
+model("SiblingNames", e("P"), e("Q", a("x"), r("o", "P", None), parentEntity="P"), e("R", a("x"), r("o", "C", None), parentEntity="P"), e("C", a("o")))
+model("SiblingInverse", e("P"), e("Q", r("m", "C", "one", True), parentEntity="P"), e("R", r("m", "C", "two", True, ordered="YES"), parentEntity="P"),
+      e("C", r("one", "Q", "m"), r("two", "R", "m")))
+model("ManyManySelf", e("A", r("up", "A", "down", True), r("down", "A", "up", True)))
+model("ManyManyOrderedOne", e("A", r("bs", "B", "as", True, ordered="YES")), e("B", r("as", "A", "bs", True)))
+model("NoInverseMany", e("A", r("b", "B", None, True), r("c", "B", None, True, ordered="YES"), r("d", "B", None)), e("B", a("x")), e("C", r("b", "B", None, True)))
+model("OneToSub", e("A", r("p", "P", None)), e("P", a("x")), e("Q", a("y"), r("as", "A", None, True), parentEntity="P"))
+model("InfoOrder", e("A", a("x", body=info(zeta="1", alpha="2", mid="3", b="4")), info(k="v", b="c", zz="d", aa="e")))
+model("InfoShared", e("A", a("x", body=info(k="v")), a("y", body=info(k="v")), info(k="v")), e("B", a("x"), info(k="v")))
+model("ModifierRenameAll", e("A", a("x", versionHashModifier="m1", elementID="o1"), a("w", elementID="A"), r("b", "B", "a", versionHashModifier="m2", elementID="o2"),
+      versionHashModifier="m3", elementID="o3"), e("B", r("a", "A", "b", elementID="x"), a("s", defaultValueString="o1"), elementID="A"))
+
+# Random models: many names, kinds and shapes at once, to check the rules found from the small ones.
+rng = random.Random(1126)
+NAMES = ("name title body text date created updated createdAt updatedAt count kind size color isDone rank index identifier uuid url link image "
+         "imageData thumb notes note tags item items parent children owner user users email phone address city zip latitude price amount total "
+         "active hidden sortOrder startDate endDate firstName lastName status summary detail category x y z a b").split()
+ENTITIES = "Dog Cat Bird Fish Note Folder Tag User Account Item Event Photo Album Zed Ant".split()
+for number in range(140):
+    count = rng.choice([1, 1, 2, 2, 3, 3, 4, 6])
+    names = rng.sample(ENTITIES, count)
+    parent = {}
+    for i, n in enumerate(names[1:], 1):
+        if rng.random() < .3:
+            parent[n] = names[rng.randrange(i)]
+
+    def ancestors(n):
+        while n in parent:
+            n = parent[n]
+            yield n
+
+    used = {n: set() for n in names}
+
+    def pick(n):
+        # Core Data refuses a property that an ancestor or a descendant already has.
+        family = [m for m in names if m == n or n in ancestors(m) or m in ancestors(n)]
+        name = rng.choice([x for x in NAMES if not any(x in used[m] for m in family)])
+        used[n].add(name)
+        return name
+
+    parts = {n: [] for n in names}
+    for n in names:
+        for _ in range(rng.choice([0, 1, 2, 3, 4, 5, 8, 12]) if number % 2 else rng.choice([1, 2, 3])):
+            t = rng.choice(TYPES)
+            parts[n].append(a(pick(n), t, optional=rng.choice(["YES", None]), transient="YES" if rng.random() < .08 else None,
+                              usesScalarValueType="YES" if t in NUMBERS and rng.random() < .5 else None,
+                              defaultValueString="7" if t in NUMBERS and rng.random() < .3 else None))
+    for _ in range(rng.choice([0, 1, 2, 3, 5]) if number % 3 else 0):
+        x, y = rng.choice(names), rng.choice(names)
+        p, q = pick(x), pick(y)
+        many, many2 = rng.random() < .5, rng.random() < .4
+        order = lambda m: "YES" if m and rng.random() < .3 else None
+        parts[x].append(r(p, y, q, many, ordered=order(many), rule=rng.choice(["Nullify", "Cascade", "Deny"])))
+        parts[y].append(r(q, x, p, many2, ordered=order(many2)))
+    for n in names:
+        rng.shuffle(parts[n])
+    model(f"Random{number}", *[e(n, *parts[n], parentEntity=parent.get(n), isAbstract="YES" if rng.random() < .1 else None) for n in names])
+
 # The older one-version models.
 for folder in sorted(source.iterdir()):
     old = folder / "Model.xcdatamodeld"

@@ -33,7 +33,9 @@ cmp "$out/again/Model.momd/Model 2.omo" "$out/compiled/TwoVersions-Model/Model.m
   > "$out/again/cmp.txt" 2>&1 && echo same >> "$out/again/cmp.txt" || true
 swiftc -O "$here/probe.swift" -o "$out/probe" -sdk "$sdk"
 "$out/probe" "${compiled[@]}" > "$out/hashes.txt"
-lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "${compiled[@]}" > "$out/trace.txt" 2>&1 || true
+traced=()
+for c in "${compiled[@]}"; do [[ $c == */GRandom* ]] || traced+=("$c"); done
+lldb --batch -o "command script import $here/trace.py" -o run -- "$out/probe" "${traced[@]}" > "$out/trace.txt" 2>&1 || true
 grep -c '^HASH' "$out/trace.txt" || true
 # Which Core Data / momc functions read and write the optimized model (.omo)?
 {

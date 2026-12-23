@@ -3,7 +3,7 @@
 # readers), to document the .omo format.
 import lldb, re
 
-PATTERN = r"IntoData|FromData|_PFModel|uniquedStrings|uniquedData|_optimizedEncoding|OptimizedEncoding|_PFModelUtilities|_readFrom|withOptimized|fromOptimized|_newModelFromOptimized|_pfmodel|PFModelDecoder|KnownKeysMapping|KnownKeysDictionary|KKDMapping|KKDRow|kkd|KKsD"
+PATTERN = r"IntoData|FromData|_PFModel|uniquedStrings|uniquedData|_optimizedEncoding|OptimizedEncoding|_PFModelUtilities|_readFrom|withOptimized|fromOptimized|_newModelFromOptimized|_pfmodel|PFModelDecoder|KnownKeysMapping|KnownKeysDictionary|KKDMapping|KKDRow|kkd|KKsD|NSSQLEntity|NSSQLForeign|NSSQLOptLock|NSSQLRelationship init|NSSQLToOne init|NSSQLModel init|NSSQLModel _|NSSQLProperty init|odious"
 
 def __lldb_init_module(debugger, internal_dict):
     interp = debugger.GetCommandInterpreter()
@@ -21,11 +21,11 @@ def __lldb_init_module(debugger, internal_dict):
     # Core Data's helpers for the lookup tables may have no public name: follow their calls.
     done, queue = set(), []
     for name in names:
-        if re.search(r"KnownKeys|kkd", name):
+        if re.search(r"KnownKeys|kkd|NSSQLEntity (_gen|_add|init|_org|_fin|_tob|prop)|_generate", name):
             out = lldb.SBCommandReturnObject()
             interp.HandleCommand('disassemble -n "%s"' % name, out)
             queue += [(t, 1) for t in calls(out.GetOutput() or "")]
-    while queue and len(done) < 150:
+    while queue and len(done) < 400:
         address, depth = queue.pop(0)
         if address in done:
             continue
