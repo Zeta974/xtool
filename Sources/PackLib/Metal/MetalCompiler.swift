@@ -50,7 +50,7 @@ struct MetalCompiler: Sendable {
         let shimSDK = try sdk.map { try sysroot(for: $0, in: work.appendingPathComponent("sdk")) }
         var common = ["-target", "air64-apple-ios\(deploymentTarget)\(simulator ? "-simulator" : "")"]
         if let shimSDK { common += ["-isysroot", toolchain.windowsPath(shimSDK)] }
-        let windowsFlags = flags.map(windowsFlag)
+        let windowsFlags = flags.map(toolchain.windowsFlag)
 
         var airFiles: [URL] = []
         var usedNames: Set<String> = []
@@ -166,15 +166,6 @@ struct MetalCompiler: Sendable {
             throw StringError("Metal compiler failed on \(what) (\(result.terminationStatus)):\n\(output)")
         }
         if !output.isEmpty { stderrPrint(output) }
-    }
-
-    /// Paths in `-I`, `-F`, `-include` style flags must be Windows paths for metal.exe.
-    private func windowsFlag(_ flag: String) -> String {
-        for prefix in ["-I", "-F", "-iquote", "-isystem"] where flag.hasPrefix(prefix + "/") {
-            return prefix + toolchain.windowsPath(URL(fileURLWithPath: String(flag.dropFirst(prefix.count))))
-        }
-        if flag.hasPrefix("/") { return toolchain.windowsPath(URL(fileURLWithPath: flag)) }
-        return flag
     }
 
     /// The SDK to pass as `-isysroot`. metal records the SDK's version (from SDKSettings.json)

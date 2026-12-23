@@ -1,0 +1,174 @@
+import Foundation
+
+/// Xcode's `ibtool` command line, as SwiftBuild runs it: `--compilation-directory` compiles a
+/// storyboard, `--link` copies compiled storyboards into the product, with the same compiler
+/// as the converter path (``StoryboardCompiler``).
+package struct InterfaceBuilderTool: Sendable {
+    package struct Result: Sendable {
+        package var output = Data()
+        package var warnings: [String] = []
+    }
+
+    private var arguments: [String]
+    private var workingDirectory: URL
+
+    package init(arguments: [String], workingDirectory: URL) {
+        self.arguments = arguments
+        self.workingDirectory = workingDirectory
+    }
+
+    package func run() throws -> Result {
+        if arguments.contains("--version") { return Result(output: try Self.version()) }
+        if let product = value(of: "--link") {
+            try link(inputs(["storyboardc"]), into: product)
+            return Result()
+        }
+        guard let directory = value(of: "--compilation-directory") else {
+            throw ToolError("""
+            xtool can't compile \(inputs(["xib"]).first?.lastPathComponent ?? "this file") yet: only storyboards \
+            are supported, not XIBs
+            """)
+        }
+        var warnings: [String] = []
+        for storyboard in inputs(["storyboard"]) {
+            if let warning = try Self.compile(storyboard, into: directory) { warnings.append(warning) }
+        }
+        if arguments.contains("--companion-strings-file") {
+            warnings.append("""
+            \(inputs(["storyboard"]).first?.lastPathComponent ?? "storyboard"): its translations (.strings) are left \
+            out, xtool doesn't compile them yet
+            """)
+        }
+        if let info = value(of: "--output-partial-info-plist") {
+            try FileManager.default.createDirectory(
+                at: info.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try PropertyListSerialization.data(fromPropertyList: [String: String](), format: .xml, options: 0)
+                .write(to: info)
+        }
+        return Result(warnings: warnings)
+    }
+
+    private func url(_ path: String) -> URL {
+        URL(fileURLWithPath: path, relativeTo: workingDirectory).standardizedFileURL
+    }
+
+    private func value(of option: String) -> URL? {
+        guard let index = arguments.firstIndex(of: option), index + 1 < arguments.endIndex else { return nil }
+        return url(arguments[index + 1])
+    }
+
+    /// The files to compile or link; option values never have these extensions.
+    private func inputs(_ extensions: Set<String>) -> [URL] {
+        arguments.filter { !$0.hasPrefix("-") }.map(url).filter { extensions.contains($0.pathExtension) }
+    }
+
+    /// Compiles one storyboard. A launch screen that uses more than xtool can compile becomes
+    /// a plain one in the same background color, and the returned warning says so: without
+    /// any launch screen iOS would letterbox the app.
+    private static func compile(_ storyboard: URL, into directory: URL) throws -> String? {
+        do {
+            try StoryboardCompiler.compileStoryboard(at: storyboard, into: directory)
+            return nil
+        } catch let error as StoryboardError {
+            let compiler = try StoryboardCompiler(contentsOf: storyboard)
+            guard compiler.document.attributes["launchScreen"] == "YES" else {
+                throw ToolError("\(storyboard.lastPathComponent): \(error)")
+            }
+            let name = storyboard.deletingPathExtension().lastPathComponent
+            for keepsColor in [true, false] {
+                let plain = StoryboardCompiler(document: compiler.plainLaunchScreen(keepsColor: keepsColor))
+                guard let files = try? plain.compile() else { continue }
+                try StoryboardCompiler.write(files, to: directory.appendingPathComponent("\(name).storyboardc"))
+                return "\(storyboard.lastPathComponent): shown without its content, only the background (\(error))"
+            }
+            throw ToolError("\(storyboard.lastPathComponent): \(error)")
+        }
+    }
+
+    /// Copies `[<lang>.lproj/]<Name>.storyboardc` into the product, as `ibtool --link` does.
+    private func link(_ storyboards: [URL], into product: URL) throws {
+        let fileManager = FileManager.default
+        for storyboard in storyboards {
+            let folder = storyboard.deletingLastPathComponent().lastPathComponent
+            let destination = folder.hasSuffix(".lproj")
+                ? product.appendingPathComponent(folder, isDirectory: true) : product
+            try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+            let output = destination.appendingPathComponent(storyboard.lastPathComponent)
+            if fileManager.fileExists(atPath: output.path) { try fileManager.removeItem(at: output) }
+            try fileManager.copyItem(at: storyboard, to: output)
+        }
+    }
+
+    /// `ibtool --version --output-format xml1`, which SwiftBuild asks first.
+    private static func version() throws -> Data {
+        try PropertyListSerialization.data(
+            fromPropertyList: ["com.apple.ibtool.version": [
+                "bundle-version": "24506", "short-bundle-version": "26.3",
+            ]],
+            format: .xml, options: 0
+        )
+    }
+
+    package struct ToolError: Error, CustomStringConvertible {
+        package var description: String
+        init(_ description: String) { self.description = description }
+    }
+}
+
+extension StoryboardCompiler {
+    /// This storyboard's initial view controller with an empty view.
+    func plainLaunchScreen(keepsColor: Bool) -> Element {
+        func find(_ element: Element, _ matches: (Element) -> Bool) -> Element? {
+            if matches(element) { return element }
+            for child in element.children {
+                if let found = find(child, matches) { return found }
+            }
+            return nil
+        }
+        let initial = document.attributes["initialViewController"]
+        let controller = find(document) { initial != nil && $0.attributes["id"] == initial }
+        let view = controller?.child("view", key: "view")
+        let controllerID = initial ?? "xtool-lp-vc"
+        let color = (keepsColor ? view?.child("color", key: "backgroundColor") : nil) ?? Element(
+            name: "color",
+            attributes: [
+                "key": "backgroundColor", "xcode11CocoaTouchSystemColor": "systemBackgroundColor",
+                "cocoaTouchSystemColor": "whiteColor",
+            ],
+            children: []
+        )
+        let plainView = Element(
+            name: "view",
+            attributes: ["key": "view", "contentMode": "scaleToFill", "id": view?.attributes["id"] ?? "xtool-lp-vw"],
+            children: [
+                view?.child("rect", key: "frame") ?? Element(
+                    name: "rect", attributes: ["key": "frame", "x": "0.0", "y": "0.0", "width": "393", "height": "852"],
+                    children: []
+                ),
+                Element(
+                    name: "autoresizingMask",
+                    attributes: ["key": "autoresizingMask", "widthSizable": "YES", "heightSizable": "YES"], children: []
+                ),
+                color,
+            ]
+        )
+        let object = Element(
+            name: "viewController", attributes: ["id": controllerID, "sceneMemberID": "viewController"],
+            children: [plainView]
+        )
+        let scene = Element(name: "scene", attributes: [:], children: [
+            Element(name: "objects", attributes: [:], children: [object]),
+        ])
+        return Element(
+            name: "document",
+            attributes: [
+                "type": "com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB", "version": "3.0",
+                "useAutolayout": "YES", "launchScreen": "YES", "useSafeAreas": "YES",
+                "initialViewController": controllerID,
+            ],
+            children: [Element(name: "scenes", attributes: [:], children: [scene])]
+                + document.children.filter { $0.name == "resources" }
+        )
+    }
+}
