@@ -17,7 +17,7 @@ public struct AppSummary: Hashable, Sendable {
     /// Reads an .ipa file or a .app folder.
     public init(of app: URL) throws {
         var isDirectory: ObjCBool = false
-        FileManager.default.fileExists(atPath: app.path, isDirectory: &isDirectory)
+        _ = FileManager.default.fileExists(atPath: app.path, isDirectory: &isDirectory)
         self = try isDirectory.boolValue ? Self(folder: app) : Self(archive: app)
     }
 
