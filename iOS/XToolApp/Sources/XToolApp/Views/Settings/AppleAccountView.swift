@@ -91,6 +91,11 @@ struct AppleAccountView: View {
                     .disabled(appleID.isEmpty || password.isEmpty)
                 }
             }
+            Section {
+                forgetButton("Forget this device").disabled(controller.isSigningIn)
+            } footer: {
+                Text("If Apple refuses the sign-in, this makes it see a new device next time.")
+            }
         }
     }
 
@@ -135,15 +140,19 @@ struct AppleAccountView: View {
             Button("Sign out", role: .destructive) {
                 Task { await controller.signOut() }
             }
-            Button("Sign out and forget this device", role: .destructive) { isConfirmingReset = true }
-                .confirmationDialog(
-                    "Apple will see a new device and ask for a code next time.",
-                    isPresented: $isConfirmingReset, titleVisibility: .visible
-                ) {
-                    Button("Forget this device", role: .destructive) {
-                        Task { await controller.signOut(resetDevice: true) }
-                    }
-                }
+            forgetButton("Sign out and forget this device")
         }
+    }
+
+    private func forgetButton(_ title: LocalizedStringKey) -> some View {
+        Button(title, role: .destructive) { isConfirmingReset = true }
+            .confirmationDialog(
+                "Apple will see a new device and ask for a code next time.",
+                isPresented: $isConfirmingReset, titleVisibility: .visible
+            ) {
+                Button("Forget this device", role: .destructive) {
+                    Task { await controller.signOut(resetDevice: true) }
+                }
+            }
     }
 }

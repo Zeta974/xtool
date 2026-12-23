@@ -78,6 +78,28 @@ struct AnisetteDataTests {
         #expect(try await provider(windows: true).deviceInfo().deviceID == resetID)
     }
 
+    /// A device made as an older Mac is refused at login, so it's replaced once.
+    @Test func outdatedMachineIsReplaced() async throws {
+        let storage = MemoryKeyValueStorage()
+        let provider = withDependencies {
+            $0.keyValueStorage = storage
+            $0.rawADIProvider = LocalADIProvider(windows: false)
+        } operation: {
+            ADIDataProvider()
+        }
+        let oldID = try await provider.deviceInfo().deviceID
+        try storage.setData(Data([1]), forKey: "XTLProvisioningInfo")
+        try storage.setString("<iMac20,1>", forKey: "XTLProvisionedClientInfo")
+        try await provider.replaceOutdatedDevice()
+        let newID = try await provider.deviceInfo().deviceID
+        #expect(newID != oldID)
+        #expect(try storage.data(forKey: "XTLProvisioningInfo") == nil)
+
+        try storage.setString(DeviceInfo.macClientInfo, forKey: "XTLProvisionedClientInfo")
+        try await provider.replaceOutdatedDevice()
+        #expect(try await provider.deviceInfo().deviceID == newID)
+    }
+
     @Test func windowsIdentitySkipsTheMacServer() {
         #expect(!LocalADIProvider(windows: true).usesServer)
         #expect(LocalADIProvider(windows: false).usesServer)

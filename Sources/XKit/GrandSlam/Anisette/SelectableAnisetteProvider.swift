@@ -67,6 +67,8 @@ public final class SelectableAnisetteProvider: AnisetteDataProvider {
 
     public var providerID: String? { current.providerID }
     public func resetProvisioning() async { await current.resetProvisioning() }
+    /// Call before logging in: see `ADIDataProvider.replaceOutdatedDevice`.
+    public func replaceOutdatedDevice() async throws { try await current.replaceOutdatedDevice() }
     public func provisioningData() -> ProvisioningData? { current.provisioningData() }
     public func deviceInfo() async throws -> DeviceInfo { try await current.deviceInfo() }
     public func fetchAnisetteData() async throws -> AnisetteData { try await current.fetchAnisetteData() }

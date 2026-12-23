@@ -37,6 +37,7 @@ extension AppleAccountClient {
     static let xkit = AppleAccountClient(
         signIn: { appleID, password, code in
             let prompt = CodePrompt(ask: code)
+            try await AnisetteClient.provider.replaceOutdatedDevice()
             let token = try await DeveloperServicesLoginManager().logIn(
                 withUsername: appleID, password: password, twoFactorDelegate: prompt
             )
