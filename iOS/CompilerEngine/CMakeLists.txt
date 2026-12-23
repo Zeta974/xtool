@@ -42,6 +42,7 @@ target_include_directories(XToolCompiler PRIVATE
   "${LLVM_BINARY_DIR}/tools/llvm-objcopy"
   "${LLVM_EXTERNAL_SWIFT_SOURCE_DIR}/include"
   "${LLVM_BINARY_DIR}/tools/swift/include"
+  "${LLVM_EXTERNAL_SWIFT_SOURCE_DIR}/stdlib/public/SwiftShims"
   "${LLVM_MAIN_SRC_DIR}/../clang/include"
   "${LLVM_BINARY_DIR}/tools/clang/include"
   "${LLVM_MAIN_SRC_DIR}/../lld/include"
@@ -55,6 +56,7 @@ llvm_map_components_to_libnames(llvm_libraries
 )
 target_link_libraries(XToolCompiler PRIVATE
   swiftDependencyScan
+  swiftDriver
   swiftFrontendTool
   swiftCompilerModules
   clangBasic
