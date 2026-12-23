@@ -7,6 +7,9 @@ struct XToolApp: App {
     @AppStorage("appearance") private var appearance: Appearance = .system
 
     init() {
+        // Writing to a connection whose other end is closed would end the app, e.g. when the
+        // device's log is stopped while the device is still sending.
+        signal(SIGPIPE, SIG_IGN)
         #if canImport(XKit)
         // Before anything reads a dependency.
         prepareDependencies { $0.useKeychainForXKit() }
