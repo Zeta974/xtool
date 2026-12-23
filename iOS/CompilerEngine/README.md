@@ -1,0 +1,23 @@
+# Compiler engine
+
+Swift, Clang, LLD and libtool as one library for the iPhone app. iOS doesn't let apps start other
+programs, so the app calls the compiler instead: see
+[XToolCompiler.h](include/XToolCompiler.h).
+
+- `versions.env`: this library's version, and the Swift release it's built from. That should be the
+  Swift of the Xcode that xtool's output is compared with, currently 26.3.
+- `CMakeLists.txt` is an external project in LLVM's build, next to Swift, so that CMake knows every
+  library the compilers need. `patches` leaves out what an app can't use, like the JIT.
+- `Macros`: Xcode's macros, such as `@Observable`, and the server that runs them in the compiler's
+  process. Packages with macros of their own can't be built on an iPhone: a macro is a program too.
+- `test/run.sh` compiles a small app with the library in the iPhone simulator.
+
+The *Compiler engine* workflow builds it, which takes hours, and publishes new versions as release
+`compiler-engine-<version>`. To change it, raise `version` in `versions.env` and push; then put the
+new URL and the checksum from the release's notes in `iOS/XToolKit/Package.swift`.
+
+`./build.sh` does the same on a Mac with Xcode, CMake and Ninja.
+
+Building all of this as a library started from
+[xtool-ipadOS-port](https://github.com/hazerbvisor/xtool-ipadOS-port) (MIT), which first showed
+that it works.

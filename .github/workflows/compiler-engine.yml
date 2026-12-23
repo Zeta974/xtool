@@ -1,0 +1,132 @@
+name: Compiler engine
+
+# Builds iOS/CompilerEngine (Swift, Clang and LLD as a library for the iPhone app), and publishes
+# new versions. One job may take 6 hours at most, so the first one hands what it compiled to the next.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'iOS/CompilerEngine/**'
+      - '.github/workflows/compiler-engine.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 4G
+  CCACHE_COMPILERCHECK: content
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_NOHASHDIR: 'true'
+
+defaults:
+  run:
+    working-directory: iOS/CompilerEngine
+
+jobs:
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ccache
+        run: brew install --quiet ccache
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: compiler-engine-${{ github.run_id }}-compile
+          restore-keys: compiler-engine-
+
+      - name: Configure
+        run: |
+          swift --version
+          set -o pipefail
+          ./build.sh configure 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # Whatever isn't done after 5 hours is left to the next job.
+      - name: Compile
+        run: |
+          set -o pipefail
+          status=0
+          perl -e 'setpgrp; $SIG{ALRM} = sub { kill INT => -$$; }; $SIG{INT} = "IGNORE"; alarm 18000;
+            $pid = fork // die; if (!$pid) { $SIG{INT} = "DEFAULT"; exec @ARGV } waitpid $pid, 0;
+            waitpid $pid, 0 if $!; exit(($? & 127) || $? >> 8 == 130 ? 75 : $? >> 8)' \
+            ./build.sh build 2>&1 | tee -a "$RUNNER_TEMP/build.log" || status=$?
+          if [ "$status" = 75 ]; then echo "Out of time; the next job goes on."; exit 0; fi
+          exit "$status"
+
+      - name: Show errors
+        if: failure()
+        run: |
+          { grep -E "error:|Error at|FAILED:" -A3 "$RUNNER_TEMP/build.log" || true; } | head -n 60 \
+            | while IFS= read -r line; do echo "::error title=Compiler engine::${line//%/%25}"; done
+
+      - name: Show what the cache holds
+        if: always()
+        run: ccache --show-stats; df -h . | tail -n1
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: compiler-engine-${{ github.run_id }}-compile
+
+  library:
+    needs: compile
+    runs-on: macos-26
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ccache
+        run: brew install --quiet ccache
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: compiler-engine-${{ github.run_id }}-compile
+
+      - name: Build
+        run: |
+          set -o pipefail
+          ./build.sh all 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XToolCompiler
+          path: iOS/CompilerEngine/out/XToolCompiler.xcframework.zip
+
+      - name: Compile an app with it in the simulator
+        run: |
+          set -o pipefail
+          ./test/run.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Show errors
+        if: failure()
+        run: |
+          { grep -E "error:|Error at|FAILED:" -A3 "$RUNNER_TEMP/build.log" || true; } | head -n 60 \
+            | while IFS= read -r line; do echo "::error title=Compiler engine::${line//%/%25}"; done
+
+      # Published versions never change: XToolKit names their checksum.
+      - name: Publish if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source versions.env
+          tag="compiler-engine-$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag is already published."
+            exit 0
+          fi
+          checksum=$(shasum -a 256 out/XToolCompiler.xcframework.zip | cut -d' ' -f1)
+          gh release create "$tag" out/XToolCompiler.xcframework.zip --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Compiler engine $version" \
+            --notes "Swift $swift, Clang and LLD as a library for the xtool iPhone app. Checksum: \`$checksum\`"
