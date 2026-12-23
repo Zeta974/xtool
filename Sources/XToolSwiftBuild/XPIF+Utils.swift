@@ -35,19 +35,3 @@ extension XPIF.Container.Workspace {
         return targets.filter { !dynamicVariants.contains($0.id) }
     }
 }
-
-extension XPIF.Project {
-    /// lld (used off macOS) doesn't support `-r` for Darwin targets, which `commonStaticArchive`
-    /// relies on, so build those as object libraries instead. (From xtool 2.0.)
-    func withoutRelocatableLinkage() -> XPIF.Project {
-        var project: XPIF.Project = self
-        project.targets = project.targets.map { base in
-            guard case var .target(target) = base else { return base }
-            if target.productType == .commonStaticArchive {
-                target.productType = .objectLibrary
-            }
-            return .target(target)
-        }
-        return project
-    }
-}
