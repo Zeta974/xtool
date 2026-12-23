@@ -37,14 +37,12 @@ int main(void) {
                 printf("char\t%s\t%04x\t%.6f\n", name.UTF8String, [c characterAtIndex:0], width(repeated(c, 64), font) / 64);
         }
         // Kerning: what a pair is narrower or wider than its characters.
-        for (NSString *name in @[@"system-14", @"system-17", @"bold-17"]) {
+        for (NSString *name in @[@"system-17", @"bold-17", @"system-28"]) {
             UIFont *font = fonts[name];
             NSMutableDictionary<NSString *, NSNumber *> *single = [NSMutableDictionary dictionary];
             for (NSString *c in characters) single[c] = @(width(c, font));
             for (NSString *a in characters) @autoreleasepool {
-                if ([a characterAtIndex:0] > 0xff) break;
                 for (NSString *b in characters) {
-                    if ([b characterAtIndex:0] > 0xff) break;
                     double kern = width([a stringByAppendingString:b], font) - single[a].doubleValue - single[b].doubleValue;
                     if (fabs(kern) > 0.0005) printf("pair\t%s\t%04x\t%04x\t%.6f\n", name.UTF8String, [a characterAtIndex:0], [b characterAtIndex:0], kern);
                 }

@@ -7,7 +7,7 @@ out=$GITHUB_WORKSPACE/out
 mkdir -p "$out/compiled" "$out/log"
 # 1. Compile every document as Xcode does (some twice: is the output deterministic?), and print
 #    the partial Info.plist and messages. PROBE names the folders; the results of `storyboards`,
-#    `controls`, `screens` and `localized` are already known. `base` stands for those of all three with
+#    `controls`, `screens`, `localized`, `base` and `rest` are already known. `base` stands for those of all three with
 #    texts, as the documents in a Base.lproj, whose texts can be translated (run at 4f42f2b).
 compile() {
   document=$1 out=$2
@@ -39,7 +39,7 @@ compile() {
   done > "$out/log/$name.txt"
 }
 export -f compile
-for folder in ${PROBE:-rest}; do
+for folder in ${PROBE:-last}; do
   if [ "$folder" = base ]; then
     base=${RUNNER_TEMP:-/tmp}/base/Base.lproj
     mkdir -p "$base"
