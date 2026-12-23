@@ -1,0 +1,39 @@
+name: Mobile data shortcut
+
+# Signs the shortcut in iOS/MobileDataShortcut (iOS only imports signed ones, and only macOS
+# can sign them) and publishes it for the iPhone app to add.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'iOS/MobileDataShortcut/**'
+      - '.github/workflows/mobile-data-shortcut.yml'
+  workflow_dispatch:
+
+jobs:
+  sign:
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign
+        working-directory: iOS/MobileDataShortcut
+        run: |
+          python3 make.py unsigned.shortcut
+          status=0
+          shortcuts sign --mode anyone --input unsigned.shortcut --output "xtool Mobile Data.shortcut" \
+            2>&1 | tee sign.log || status=$?
+          ls -l
+          if [ ! -s "xtool Mobile Data.shortcut" ]; then
+            echo "::error title=Signing::status $status $(tr '\n' ' ' < sign.log | cut -c1-900)"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-data-shortcut
+          path: iOS/MobileDataShortcut/*.shortcut
