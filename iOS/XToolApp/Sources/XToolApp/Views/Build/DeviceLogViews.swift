@@ -29,9 +29,9 @@ private struct NoDeviceView: View {
 
 /// What the device logs, live
 struct ConsoleView: View {
+    var query: String
     @Environment(ConsoleController.self) private var console
     @Environment(DeviceController.self) private var devices
-    @State private var query = ""
     @State private var follows = true
 
     private var lines: [ConsoleController.Line] {
@@ -47,7 +47,6 @@ struct ConsoleView: View {
                 log
             }
             .padding(.vertical, 8)
-            .searchable(text: $query, placement: .navigationBarDrawer, prompt: "Find in console")
         }
     }
 
@@ -154,10 +153,10 @@ struct ConsoleView: View {
 }
 
 struct CrashLogsView: View {
+    var query: String
     @Environment(DeviceController.self) private var devices
     @Dependency(\.devices) private var client
     @State private var logs: [CrashLog] = []
-    @State private var query = ""
     @State private var error: String?
     @State private var isLoading = false
     @State private var hasLoaded = false
@@ -197,7 +196,6 @@ struct CrashLogsView: View {
                     EmptyState("No crash logs", octicon: .verified)
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer, prompt: "App or file name")
             .refreshable { await load() }
             .task(id: devices.selectedUDID) { await load() }
         }

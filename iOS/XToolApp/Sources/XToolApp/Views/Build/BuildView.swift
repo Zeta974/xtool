@@ -4,28 +4,52 @@ struct BuildView: View {
     enum Pane: Hashable { case build, console, log, crashes, parity }
 
     @Environment(InstallController.self) private var install
+    @Environment(DeviceController.self) private var devices
+    @Environment(ParityController.self) private var parity
     @State private var pane: Pane = .build
+    /// What's searched for, for each pane
+    @State private var queries: [Pane: String] = [:]
+
+    private var query: Binding<String> {
+        Binding { [pane] in queries[pane] ?? "" } set: { [pane] in queries[pane] = $0 }
+    }
+
+    /// What the search field says, or nil if there's nothing to search.
+    private var searchPrompt: LocalizedStringKey? {
+        switch pane {
+        case .build: nil
+        case .console: devices.paired.isEmpty ? nil : "Find in console"
+        case .log: "Find in log"
+        case .crashes: devices.paired.isEmpty ? nil : "App or file name"
+        case .parity: parity.report == nil ? nil : "Find a difference"
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 switch pane {
                 case .build: BuildRunView(showLog: { pane = .log })
-                case .console: ConsoleView()
-                case .log: LogView()
-                case .crashes: CrashLogsView()
-                case .parity: ParityView()
+                case .console: ConsoleView(query: query.wrappedValue)
+                case .log: LogView(query: query.wrappedValue)
+                case .crashes: CrashLogsView(query: query.wrappedValue)
+                case .parity: ParityView(query: query.wrappedValue)
                 }
             }
             .safeAreaBar(edge: .top) {
-                ChipBar {
-                    ChipPicker(selection: $pane, options: [
-                        ChipOption(.build, String(localized: "Build"), .tools),
-                        ChipOption(.console, String(localized: "Console"), .terminal),
-                        ChipOption(.log, String(localized: "Build log"), .log),
-                        ChipOption(.crashes, String(localized: "Crash logs"), .alert),
-                        ChipOption(.parity, String(localized: "Parity"), .gitCompare),
-                    ])
+                VStack(spacing: 6) {
+                    if let searchPrompt {
+                        SearchField(prompt: searchPrompt, text: query).padding(.horizontal)
+                    }
+                    ChipBar {
+                        ChipPicker(selection: $pane, options: [
+                            ChipOption(.build, String(localized: "Build"), .tools),
+                            ChipOption(.console, String(localized: "Console"), .terminal),
+                            ChipOption(.log, String(localized: "Build log"), .log),
+                            ChipOption(.crashes, String(localized: "Crash logs"), .alert),
+                            ChipOption(.parity, String(localized: "Parity"), .gitCompare),
+                        ])
+                    }
                 }
             }
             .navigationTitle("Build")

@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 /// The Parity pane: compares a build with Xcode's build of the same project, file by file.
 struct ParityView: View {
+    var query: String
     @Environment(ParityController.self) private var parity
     @State private var pickingFileFor: ParityController.Side?
     @State private var pickingReleaseFor: ParityController.Side?
@@ -38,7 +39,7 @@ struct ParityView: View {
                 }
             }
             if let report = parity.report {
-                ReportSections(report: report)
+                ReportSections(report: report, query: query)
             }
         }
         .fileImporter(isPresented: filePickerBinding, allowedContentTypes: Self.types) { result in
@@ -100,6 +101,18 @@ extension ParityController.Side: Identifiable {
 
 private struct ReportSections: View {
     var report: ParityReport
+    var query: String
+
+    /// The groups with differences, only with the ones searched for.
+    private var shown: [ParityReport.Group] {
+        report.groups.compactMap { group in
+            let differences = group.differences.filter {
+                query.isEmpty || $0.subject.localizedCaseInsensitiveContains(query)
+                    || $0.detail.localizedCaseInsensitiveContains(query)
+            }
+            return differences.isEmpty ? nil : ParityReport.Group(name: group.name, differences: differences)
+        }
+    }
 
     private var share: Double {
         report.totalFiles == 0 ? 1 : Double(report.matchingFiles) / Double(report.totalFiles)
@@ -127,7 +140,7 @@ private struct ReportSections: View {
             ShareLink("Share report", item: report.text)
         }
 
-        ForEach(report.groups.filter { !$0.differences.isEmpty }) { group in
+        ForEach(shown) { group in
             Section {
                 ForEach(group.differences) { difference in
                     VStack(alignment: .leading, spacing: 2) {

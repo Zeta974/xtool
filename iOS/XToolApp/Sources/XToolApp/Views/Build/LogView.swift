@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The log of the last build, with filters.
 struct LogView: View {
+    var query: String
     @Environment(BuildController.self) private var build
     @State private var filter: Filter = .all
-    @State private var query = ""
 
     enum Filter: Hashable { case all, errors, warnings }
 
@@ -62,7 +62,6 @@ struct LogView: View {
                 }
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer, prompt: "Find in log")
     }
 
     private var shareMenu: some View {
