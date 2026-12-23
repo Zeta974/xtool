@@ -132,13 +132,17 @@ private struct TaskTimings {
     private var totals: [String: (count: Int, duration: Duration)] = [:]
     private let start = ContinuousClock.now
     private var firstTask: ContinuousClock.Instant?
+    private static let planningTasks: Set = [
+        "ComputeTargetDependencyGraph", "GatherProvisioningInputs", "CreateBuildDescription",
+    ]
 
     mutating func handle(_ event: SwiftBuildMessage) {
         let now = ContinuousClock.now
         switch event {
         case .taskStarted(let info):
-            firstTask = firstTask ?? now
             let kind = info.ruleInfo.split(separator: " ").first.map(String.init) ?? "Other"
+            // SwiftBuild reports its planning as tasks, too.
+            if !Self.planningTasks.contains(kind) { firstTask = firstTask ?? now }
             running[info.taskID] = (kind, now)
         case .taskComplete(let info):
             guard let task = running.removeValue(forKey: info.taskID) else { return }
