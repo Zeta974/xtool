@@ -1,4 +1,5 @@
 @testable import XToolSupport
+@testable import XWiFi
 import CustomDump
 import Foundation
 import NIOCore

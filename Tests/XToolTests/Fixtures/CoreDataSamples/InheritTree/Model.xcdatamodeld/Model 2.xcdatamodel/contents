@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="23605" systemVersion="24G84" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+<entity name="M" representedClassName="M" syncable="YES"><attribute name="x" optional="YES" attributeType="String"></attribute></entity>
+<entity name="Z" representedClassName="Z" syncable="YES" parentEntity="M"><attribute name="y" optional="YES" attributeType="String"></attribute></entity>
+<entity name="K" representedClassName="K" syncable="YES" parentEntity="M"><attribute name="z" optional="YES" attributeType="String"></attribute></entity>
+<entity name="Y" representedClassName="Y" syncable="YES" parentEntity="Z"><attribute name="w" optional="YES" attributeType="String"></attribute></entity>
+<entity name="L" representedClassName="L" syncable="YES" parentEntity="K"></entity>
+<entity name="B" representedClassName="B" syncable="YES"><attribute name="v" optional="YES" attributeType="String"></attribute></entity>
+</model>

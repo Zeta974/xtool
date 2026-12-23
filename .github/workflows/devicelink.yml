@@ -1,0 +1,61 @@
+name: DeviceLink
+
+# Builds iOS/DeviceLink, the iPhone app's pairing library, and publishes new versions.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'iOS/DeviceLink/**'
+      - '.github/workflows/devicelink.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  devicelink:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: iOS/DeviceLink
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Check
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build for iPhone
+        run: ./build-xcframework.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeviceLink
+          path: iOS/DeviceLink/out/DeviceLink.xcframework.zip
+
+      # Published versions never change: XToolKit names their checksum.
+      - name: Publish if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+          tag="devicelink-$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag is already published."
+            exit 0
+          fi
+          checksum=$(sha256sum out/DeviceLink.xcframework.zip | cut -d' ' -f1)
+          gh release create "$tag" out/DeviceLink.xcframework.zip --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DeviceLink $version" \
+            --notes "Cable-free pairing library for the xtool iPhone app. Checksum: \`$checksum\`"

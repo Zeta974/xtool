@@ -104,9 +104,17 @@ public actor Connection {
         client = try LockdownClient(device: device, label: Self.label, performHandshake: true)
 
         #if os(iOS)
-        isNetworkDevice = false
+        // An iPhone can only reach other devices (and itself) over the network.
+        isNetworkDevice = true
         progress(3/4)
-        heartbeatHandler = try await HeartbeatHandler(device: device, client: client)
+        // One that's listed as a USB device is in a tunnel, which stays open by itself.
+        let isInTunnel = (try? USBMux.allDevices())?
+            .contains { $0.udid == udid && $0.connectionType == .usb } ?? false
+        heartbeatHandler = if isInTunnel {
+            try? await HeartbeatHandler(device: device, client: client)
+        } else {
+            try await HeartbeatHandler(device: device, client: client)
+        }
         #else
         // Over Wi-Fi the device closes service connections unless a host keeps a heartbeat
         // going. Apple's usbmuxd and netmuxd do that themselves; a plain usbmuxd stand-in
@@ -185,6 +193,8 @@ private actor WeakPool<Key: Hashable & SendableMetatype, Value: AnyObject & Send
                 pendingValues[key] = nil
                 return .success(connection)
             } catch {
+                // let the next caller try again
+                pendingValues[key] = nil
                 return .failure(error)
             }
         }

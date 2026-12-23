@@ -225,6 +225,16 @@ extension DarwinSDK {
     func isUpToDate() -> Bool {
         version == SDKBuilder.currentSDKVersion
     }
+
+    /// Whether only the downloaded tools (linker, macros) are from another xtool. Builds
+    /// update those in place, without needing Xcode again.
+    func hasOutdatedTools() -> Bool {
+        guard isUpToDate() else { return false }
+        let file = bundle.appending(path: SDKBuilder.toolsVersionFileName)
+        let installed = (try? String(contentsOf: file, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return installed != SDKBuilder.currentToolsVersion
+    }
 }
 
 struct EnsureSDKOperation {
@@ -236,6 +246,13 @@ struct EnsureSDKOperation {
             d.out.print("Skipping Darwin SDK setup since we're on macOS.")
         }
         #else
+        do {
+            try await SDKBuilder.updateTools()
+        } catch where !(error is CancellationError || Task.isCancelled) {
+            // The older tools still work, e.g. when offline.
+            d.out.print("warning: Couldn't update the SDK's linker and macros, using the older ones: \(error)")
+        }
+
         let sdk = try DarwinSDK.current()
         switch sdk.map({ ($0.isUpToDate(), $0.flavor) }) {
         case (true, _)?: // swiftlint:disable:this optional_enum_case_matching
@@ -350,6 +367,11 @@ struct UpdateSDKOperation {
         #else
         guard let existing = try DarwinSDK.current() else {
             throw Console.Error("Could not locate existing SDK; cannot perform update.")
+        }
+        if existing.hasOutdatedTools() {
+            try await SDKBuilder.updateTools()
+            d.out.print("Updated SDK")
+            return
         }
         let xcode = existing.bundle.appendingPathComponent("Xcode.app")
         guard xcode.dirExists else {

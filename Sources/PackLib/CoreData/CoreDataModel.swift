@@ -27,6 +27,39 @@ struct CoreDataModel: Sendable, Equatable {
         var userInfo: [UserInfoEntry]
 
         var name: String { attributes["name"] ?? "" }
+        /// The indexes momc makes: the model's own, and one for each attribute that an old model
+        /// marks as indexed.
+        var allFetchIndexes: [Element] {
+            fetchIndexes + properties.filter { $0.attributes["indexed"] == "YES" }.map { property in
+                Element(
+                    name: "fetchIndex",
+                    attributes: ["name": "by\(property.name.prefix(1).uppercased())\(property.name.dropFirst())Index"],
+                    children: [Element(name: "fetchIndexElement", attributes: [
+                        "property": property.name, "type": "Binary", "order": "ascending",
+                    ], children: [])]
+                )
+            }
+        }
+
+        /// Whether momc marks an attribute as indexed: one index is just this attribute, ascending.
+        func isIndexed(_ property: Property) -> Bool {
+            allFetchIndexes.contains { index in
+                index.children.count == 1 && index.children[0].attributes["property"] == property.name
+                    && index.children[0].attributes["order"] != "descending"
+            }
+        }
+
+        /// The properties in the order momc adds them to an entity: attributes, relationships and
+        /// fetched properties, each by name.
+        var orderedProperties: [Property] {
+            [Property.Kind.attribute, .relationship, .fetchedProperty].flatMap { kind in
+                let properties = Dictionary(
+                    properties.filter { $0.kind == kind }.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
+                )
+                return CoreDataModel.sorted(Array(properties.keys)).map { properties[$0]! }
+            }
+        }
+
         var representedClassName: String? { attributes["representedClassName"] }
         var parentEntity: String? { attributes["parentEntity"] }
         var isAbstract: Bool { attributes["isAbstract"] == "YES" }
@@ -52,6 +85,30 @@ struct CoreDataModel: Sendable, Equatable {
         var isTransient: Bool { attributes["transient"] == "YES" }
         var attributeType: String? { attributes["attributeType"] }
         var usesScalarValueType: Bool? { attributes["usesScalarValueType"].map { $0 == "YES" } }
+        var versionHashModifier: String? { attributes["versionHashModifier"] }
+        var renamingIdentifier: String { attributes["elementID"] ?? name }
+        var isSpotlightIndexed: Bool { attributes["spotlightIndexingEnabled"] == "YES" }
+        var isStoredInTruth: Bool { attributes["storedInTruthFile"] == "YES" }
+        var allowsCloudEncryption: Bool { attributes["allowsCloudEncryption"] == "YES" }
+        var isExternal: Bool { attributes["allowsExternalBinaryDataStorage"] == "YES" }
+        var isPreservedAfterDeletion: Bool { attributes["preserveAfterDeletion"] == "YES" }
+        /// `NSAttributeDescription`'s storage options.
+        var storageFlags: Int64 { (isExternal ? 4 : 0) + (isPreservedAfterDeletion ? 16 : 0) }
+        var derivationExpression: String? {
+            attributes["derived"] == "YES" ? attributes["derivationExpression"] : nil
+        }
+        /// The class of an attribute's values.
+        var valueClassName: String? {
+            attributeType == "Transformable" ? attributes["customClassName"]
+                : CoreDataModelCompiler.Builder.attributeTypes[attributeType ?? "Undefined"]?.className
+        }
+        /// A date in seconds since 2001, which momc rounds down to the minute.
+        func date(_ key: String) throws -> Double? {
+            guard let text = attributes[key] else { return nil }
+            guard let seconds = Double(text) else { throw CoreDataModelError("'\(text)' isn't a valid date") }
+            return (seconds / 60).rounded(.down) * 60
+        }
+
         var isToMany: Bool { attributes["toMany"] == "YES" }
         var isOrdered: Bool { attributes["ordered"] == "YES" }
         var destinationEntity: String? { attributes["destinationEntity"] }
@@ -76,6 +133,19 @@ struct CoreDataModel: Sendable, Equatable {
     struct UserInfoEntry: Sendable, Equatable {
         var key: String
         var value: String
+    }
+
+    /// Names in the order momc goes through them: ignoring case first.
+    static func sorted(_ names: [String]) -> [String] {
+        names.sorted { ($0.lowercased(), $0) < ($1.lowercased(), $1) }
+    }
+
+    /// The fetch requests in the order momc adds them, which comes from a dictionary by name.
+    var orderedFetchRequests: [Element] {
+        let requests = Dictionary(
+            fetchRequests.map { ($0.attributes["name"] ?? "", $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        return MutableDictionaryKeys.order(Self.sorted(Array(requests.keys))).map { requests[$0]! }
     }
 
     func entity(named name: String) -> Entity? {
@@ -241,6 +311,30 @@ enum XMLTree {
             } else {
                 stack[stack.count - 1].children.append(element)
             }
+        }
+    }
+}
+
+/// The options of a fetch request.
+struct FetchRequestOptions {
+    var fetchLimit: Int64
+    var batchSize: Int64
+    var resultType: Int64
+    /// `NSFetchRequestFlags`.
+    var flags: Int64
+
+    init(_ element: CoreDataModel.Element) {
+        func integer(_ key: String) -> Int64 { element.attributes[key].flatMap { Int64($0) } ?? 0 }
+        fetchLimit = integer("fetchLimit")
+        batchSize = integer("fetchBatchSize")
+        resultType = integer("resultType")
+        flags = 30
+        if element.attributes["returnDistinctResults"] == "YES" { flags |= 1 }
+        switch resultType {
+        case 1: flags &= ~4
+        case 2: flags &= ~16
+        case 4: flags &= ~4
+        default: break
         }
     }
 }

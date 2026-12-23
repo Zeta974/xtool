@@ -1,0 +1,143 @@
+import Dependencies
+import Foundation
+import Observation
+import UIKit
+
+/// Signs an app with the Apple ID and installs it on the selected device.
+@MainActor
+@Observable
+final class InstallController {
+    enum Source: Hashable {
+        /// An .ipa copied into the app's temporary folder.
+        case file(URL)
+        case release(repo: String, asset: GitHubRelease.Asset)
+    }
+
+    enum Phase: Hashable {
+        case ready
+        case working(stage: String, progress: Double?)
+        case installed(bundleID: String)
+        case failed(String)
+    }
+
+    private(set) var source: Source?
+    private(set) var phase: Phase = .ready
+    private(set) var hint: String?
+    /// Certificates that must be revoked before going on; the sheet asks about them.
+    private(set) var certificatesToRevoke: [SigningAsset] = []
+    var isPresented = false
+
+    @ObservationIgnored @Dependency(\.devices) private var client
+    @ObservationIgnored @Dependency(\.gitHub) private var gitHub
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var revocationReply: CheckedContinuation<Bool, Never>?
+
+    var isWorking: Bool {
+        if case .working = phase { true } else { false }
+    }
+
+    var appName: String {
+        switch source {
+        case .file(let url): url.deletingPathExtension().lastPathComponent
+        case .release(_, let asset): asset.name
+        case nil: ""
+        }
+    }
+
+    /// Opens the sheet, empty or for an app.
+    func present(_ source: Source? = nil) {
+        if !isWorking {
+            self.source = source ?? self.source
+            phase = .ready
+            hint = nil
+        }
+        isPresented = true
+    }
+
+    /// Copies an .ipa picked in Files (or shared to the app) into the app, and opens the sheet for it.
+    func open(_ url: URL) {
+        guard !isWorking else {
+            isPresented = true
+            return
+        }
+        do {
+            let copy = try Self.emptyDirectory().appending(path: url.lastPathComponent)
+            try url.readingSecurityScoped { try FileManager.default.copyItem(at: $0, to: copy) }
+            present(.file(copy))
+        } catch {
+            present()
+            phase = .failed(error.userMessage)
+        }
+    }
+
+    func start(account: AppleAccount, devices: DeviceController) {
+        guard let source, !isWorking else { return }
+        phase = .working(stage: String(localized: "Looking for the device"), progress: nil)
+        hint = nil
+        // Going to the background would cut the connection; at least don't let the screen lock.
+        UIApplication.shared.isIdleTimerDisabled = true
+        task = Task {
+            var udid: String?
+            do {
+                let target = try await devices.prepareSelected()
+                udid = target
+                let app = try await file(for: source)
+                let events = client.install(InstallRequest(
+                    app: app, udid: target, account: account,
+                    confirmRevocation: { await self.askToRevoke($0) }
+                ))
+                for try await event in events {
+                    switch event {
+                    case .stage(let stage, let progress): phase = .working(stage: stage, progress: progress)
+                    case .hint(let text): hint = text
+                    case .installed(let bundleID): phase = .installed(bundleID: bundleID)
+                    }
+                }
+                try Task.checkCancellation()
+            } catch {
+                if let udid { devices.markLost(udid) }
+                phase = .failed(error.userMessage)
+            }
+            answerRevocation(false)
+            hint = nil
+            UIApplication.shared.isIdleTimerDisabled = false
+            task = nil
+        }
+    }
+
+    func stop() {
+        answerRevocation(false)
+        task?.cancel()
+    }
+
+    private func file(for source: Source) async throws -> URL {
+        switch source {
+        case .file(let url):
+            return url
+        case .release(let repo, let asset):
+            phase = .working(stage: String(localized: "Downloading \(asset.name)"), progress: nil)
+            return try await gitHub.download(asset, from: repo, into: Self.emptyDirectory())
+        }
+    }
+
+    private static func emptyDirectory() throws -> URL {
+        let directory = URL.temporaryDirectory.appending(path: "ipa")
+        try? FileManager.default.removeItem(at: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    private func askToRevoke(_ certificates: [SigningAsset]) async -> Bool {
+        await withCheckedContinuation { continuation in
+            revocationReply?.resume(returning: false)
+            revocationReply = continuation
+            certificatesToRevoke = certificates
+        }
+    }
+
+    func answerRevocation(_ allowed: Bool) {
+        certificatesToRevoke = []
+        revocationReply?.resume(returning: allowed)
+        revocationReply = nil
+    }
+}

@@ -84,6 +84,10 @@ actor XToolInstallerDelegate: IntegratedInstallerDelegate {
                 "- \($0.attributes!.name!) (expires \($0.attributes!.expirationDate!.formatted(date: .abbreviated, time: .shortened)))"
             }.joined(separator: "\n")
         )
+        output.print("""
+        Apps signed with them stop opening. If another xtool made one (e.g. the iPhone app), you can \
+        share its certificate instead: see `xtool ds certificates export --help`.
+        """)
         do {
             return try await Console.confirm("Continue?")
         } catch {
