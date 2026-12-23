@@ -41,6 +41,12 @@ struct BuildLibrary: Sendable {
         FileManager.default.fileExists(atPath: file($0).path)
     }
 
+    /// Clang's own headers, which have to fit the compiler and not Xcode's.
+    static var clangHeaders: URL? {
+        let headers = file("XToolCompiler").deletingLastPathComponent().appendingPathComponent("clang/include")
+        return FileManager.default.fileExists(atPath: headers.path) ? headers : nil
+    }
+
     private static func file(_ name: String) -> URL {
         (Bundle.main.privateFrameworksURL ?? Bundle.main.bundleURL)
             .appendingPathComponent("\(name).framework/\(name)")

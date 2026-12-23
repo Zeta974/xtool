@@ -21,7 +21,7 @@ extension SDKClient {
     private static func unpack(_ xip: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         try prepareFolder()
         try DeviceSDK.install(
-            xip: xip, bundle: bundle, headers: nil, version: "iphone=1",
+            xip: xip, bundle: bundle, headers: BuildLibrary.clangHeaders, version: "iphone=1",
             decompressor: .system, progress: progress
         )
     }
