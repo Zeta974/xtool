@@ -184,6 +184,9 @@ extension XcodeProjectPlanner {
             ("SYSTEM_HEADER_SEARCH_PATHS", "-isystem"),
             ("FRAMEWORK_SEARCH_PATHS", "-F"),
         ]
+        if let directory = assetSymbolsHeaderDirectory(for: module) {
+            flags.append("-I\(directory.path)")
+        }
         for (setting, flag) in kinds {
             for path in searchPaths(module.settings[setting], root: module.target.sourceRoot) {
                 flags += flag == "-iquote" || flag == "-isystem" ? [flag, path] : ["\(flag)\(path)"]

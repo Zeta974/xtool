@@ -422,6 +422,10 @@ public struct XcodeProjectPlanner: Sendable {
                 into: sourcesDirectory.appendingPathComponent(module.name).appendingPathComponent("CoreDataGenerated")
             )
         }
+        try writeAssetSymbols(
+            of: module,
+            into: sourcesDirectory.appendingPathComponent(module.name).appendingPathComponent("AssetSymbolsGenerated")
+        )
         let headers = module.target.headers.filter {
             Self.relativePath(of: $0, in: module.target.sourceRoot) != nil
         }
