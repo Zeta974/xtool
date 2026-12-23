@@ -64,7 +64,7 @@ print(json.dumps({
 P
 )
     started=$SECONDS
-    # The build has no way to start programs, as on an iPhone (see ToolRunner.canStartPrograms).
+    # The build has no way to start programs, as on an iPhone (see ToolRunner.startsPrograms).
     xcrun simctl spawn "$device" "$work/test" "$work/Frameworks/XToolBuild.framework/XToolBuild" "$request" \
         | tr '\r' '\n'
     echo "The $configuration build took $((SECONDS - started)) seconds"

@@ -22,6 +22,7 @@ struct CompilerLibrary: Sendable {
         "clang": "clang",
         "clang++": "clang++",
         "ld": "ld64.lld",
+        "ld.lld": "ld64.lld",
         "ld64.lld": "ld64.lld",
         "libtool": "libtool",
         "llvm-lib": "libtool",

@@ -8,15 +8,34 @@ import XUtils
 
 extension EmulatedTools {
     /// The tools `xtool-swb` emulates.
-    static let live = EmulatedTools({
+    static let live = {
+        #if canImport(Subprocess)
+        var tools: [any EmulatedTool] = [MetalTool()]
+        #if !os(macOS)
+        tools += [
+            ChmodTool(),
+            // XKit's signer lives in xtool, not in this helper.
+            XToolForwardedTool(name: "codesign"),
+        ]
+        #endif
+        return EmulatedTools(common + tools)
+        #else
+        return withoutPrograms
+        #endif
+    }()
+
+    /// The tools for a ``ToolRunner`` that only has compilers. They include those of the system,
+    /// except signing and permissions: the app signs what comes out of the build.
+    static let withoutPrograms = EmulatedTools(common + [
+        MakeDirectoryTool(), TouchTool(), LinkFileTool(),
+        IgnoredPermissionsTool(name: "chmod"), IgnoredPermissionsTool(name: "chown"),
+        IgnoredSigningTool(name: "codesign"), IgnoredSigningTool(name: "true"),
+    ])
+
+    private static let common: [any EmulatedTool] = {
         var tools: [any EmulatedTool] = [
             SwiftCompilerTool(),
         ]
-        #if canImport(Subprocess)
-        tools.append(MetalTool())
-        #else
-        tools += [MakeDirectoryTool(), TouchTool(), LinkFileTool()]
-        #endif
         #if !os(macOS)
         tools += [
             LSRegisterTool(),
@@ -33,19 +52,9 @@ extension EmulatedTools {
             AppShortcutStringsTool(),
             LinkerTool(),
         ]
-        #if canImport(Subprocess)
-        tools += [
-            ChmodTool(),
-            // XKit's signer lives in xtool, not in this helper.
-            XToolForwardedTool(name: "codesign"),
-        ]
-        #else
-        // Both leave everything as it is: the app signs what comes out of the build.
-        tools += [IgnoredPermissionsTool(), IgnoredSigningTool()]
-        #endif
         #endif
         return tools
-    }())
+    }()
 }
 
 private enum EmulatedToolsKey: DependencyKey {
@@ -84,10 +93,12 @@ private struct XToolForwardedTool: EmulatedTool {
         )
     }
 }
-#else
+#endif
+
 /// `codesign`: without signatures there's nothing to redo when the app signs the result.
 private struct IgnoredSigningTool: EmulatedTool {
-    var name: String { "codesign" }
+    /// `codesign`, or the `true` that xtool's SDK has in its place
+    let name: String
 
     func execute(
         commandLine: [String],
@@ -97,7 +108,6 @@ private struct IgnoredSigningTool: EmulatedTool {
         .success
     }
 }
-#endif
 
 private struct LSRegisterTool: EmulatedTool {
     var name: String { "lsregister" }

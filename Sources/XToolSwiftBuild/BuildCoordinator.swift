@@ -110,6 +110,24 @@ public actor BuildCoordinator {
         return FileManager.default.fileExists(atPath: new) ? new : "\(bundle)/OpenAppleMacrosPlugins"
     }
 
+    #if !os(macOS)
+    /// Turns off what needs tools that our toolset doesn't have.
+    private var settingsWithoutMissingTools: [String: String] {
+        // tapi
+        var settings = [
+            "EAGER_LINKING": "NO",
+            "GENERATE_TEXT_BASED_STUBS": "NO",
+            "GENERATE_INTERMEDIATE_TEXT_BASED_STUBS": "NO",
+            "SUPPORTS_TEXT_BASED_API": "NO",
+        ]
+        if !d.toolRunner.startsPrograms {
+            // The compiler library has no dsymutil.
+            settings["DEBUG_INFORMATION_FORMAT"] = "dwarf"
+        }
+        return settings
+    }
+    #endif
+
     func makeBuildRequest() -> SWBBuildRequest {
         // buildTargetInfo validates the triple's structure. Like SwiftPM's archName,
         // preserve the architecture spelling from its first component.
@@ -190,11 +208,7 @@ public actor BuildCoordinator {
 
         #if !os(macOS)
         let bundle = sessionManager.darwinSDK.bundle.path
-        // Our toolset doesn't yet include the tapi tool
-        overrides["EAGER_LINKING"] = "NO"
-        overrides["GENERATE_TEXT_BASED_STUBS"] = "NO"
-        overrides["GENERATE_INTERMEDIATE_TEXT_BASED_STUBS"] = "NO"
-        overrides["SUPPORTS_TEXT_BASED_API"] = "NO"
+        overrides.merge(settingsWithoutMissingTools) { $1 }
         // equivalent of our SwiftPM-era `toolset.json` config
         let bin = "\(bundle)/toolset/bin"
         let emulatedBin = "\(bundle)/toolset/xtool-emulated"

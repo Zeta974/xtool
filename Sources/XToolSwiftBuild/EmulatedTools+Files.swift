@@ -1,4 +1,3 @@
-#if !canImport(Subprocess)
 import Foundation
 import XEmulatedTools
 
@@ -58,9 +57,9 @@ struct LinkFileTool: EmulatedTool {
     }
 }
 
-/// `chmod`: apps on iOS own all of their files, and can't run any, so there's nothing to change.
+/// `chmod` and `chown`: apps on iOS own all of their files, and can't run any, so there's nothing to change.
 struct IgnoredPermissionsTool: EmulatedTool {
-    var name: String { "chmod" }
+    let name: String
 
     func execute(
         commandLine: [String], workingDirectory: String?, environment: [String: String]
@@ -80,4 +79,3 @@ extension [String] {
         return map { URL(fileURLWithPath: $0, relativeTo: base).absoluteURL }
     }
 }
-#endif

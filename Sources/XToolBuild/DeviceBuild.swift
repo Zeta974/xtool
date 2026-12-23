@@ -75,7 +75,7 @@ struct DeviceToolchain {
     init(sdk: DarwinSDK) throws {
         root = sdk.developerDirectory.appendingPathComponent("Toolchains/XcodeDefault.xctoolchain")
         let programs = [
-            "swift", "swiftc", "swift-frontend", "clang", "clang++", "ld", "libtool", "strip", "ar", "nm", "lipo",
+            "swift", "swiftc", "swift-frontend", "clang", "clang++", "ld", "ld.lld", "libtool", "strip", "ar", "nm", "lipo",
         ]
         try Self.addPrograms(programs, to: root.appendingPathComponent("usr/bin"))
         try Self.addPrograms(["llvm-lib", "ld64.lld"], to: sdk.bundle.appendingPathComponent("toolset/bin"))

@@ -23,6 +23,9 @@ public struct ToolRunner: Sendable {
 
     public var run: @Sendable (Command) async throws -> EmulatedToolResult
 
+    /// Whether tools that xtool doesn't know can be left to SwiftBuild, which starts them itself.
+    var startsPrograms = false
+
     public init(run: @escaping @Sendable (Command) async throws -> EmulatedToolResult) {
         self.run = run
     }
@@ -43,7 +46,14 @@ public struct ToolRunner: Sendable {
 
 extension ToolRunner: DependencyKey {
     #if canImport(Subprocess)
-    public static let liveValue = ToolRunner { command in
+    public static let liveValue = {
+        var runner = ToolRunner(run: start)
+        runner.startsPrograms = true
+        return runner
+    }()
+
+    @Sendable
+    private static func start(_ command: Command) async throws -> EmulatedToolResult {
         try await Subprocess.run(
             command.executable.contains("/")
                 ? .path(FilePath(command.executable)) : .name(command.executable),
@@ -57,15 +67,10 @@ extension ToolRunner: DependencyKey {
         )
         .emulatedToolResult
     }
-
-    /// Whether tools that xtool doesn't know can be left to SwiftBuild, which starts them itself.
-    static let canStartPrograms = true
     #else
     public static let liveValue = ToolRunner { command in
         .failure("\(command.executable): this version of xtool can't run it")
     }
-
-    static let canStartPrograms = false
     #endif
 
     public static var testValue: ToolRunner { liveValue }
@@ -74,7 +79,10 @@ extension ToolRunner: DependencyKey {
 extension DependencyValues {
     public var toolRunner: ToolRunner {
         get { self[ToolRunner.self] }
-        set { self[ToolRunner.self] = newValue }
+        set {
+            self[ToolRunner.self] = newValue
+            emulatedTools = newValue.startsPrograms ? .live : .withoutPrograms
+        }
     }
 }
 

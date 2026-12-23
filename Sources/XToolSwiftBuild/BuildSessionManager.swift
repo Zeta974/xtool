@@ -252,7 +252,7 @@ private final class PlanningOperationDelegate: SWBPlanningOperationDelegate, SWB
             workingDirectory: workingDirectory,
             environment: environment,
         )
-        if case .deferred = result, !ToolRunner.canStartPrograms, let tool = commandLine.first {
+        if case .deferred = result, !d.toolRunner.startsPrograms, let tool = commandLine.first {
             return try await d.toolRunner(
                 tool, arguments: Array(commandLine.dropFirst()),
                 workingDirectory: workingDirectory, environment: environment
