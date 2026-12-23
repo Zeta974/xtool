@@ -38,9 +38,6 @@ struct SwiftPMBuildDescriber {
 
     func describe(basePIF pif: XPIF.Container) throws -> XPIF.Container {
         var container = pif
-        #if !os(macOS)
-        container.workspace.projects = container.workspace.projects.map { $0.withoutRelocatableLinkage() }
-        #endif
         let mainProjectIndex = try container.workspace.projects.firstIndex {
             $0.projectDir == container.workspace.path && $0.id != "AGGREGATE"
         }.orThrow(Console.Error("Could not find main target"))

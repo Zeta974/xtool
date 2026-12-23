@@ -117,7 +117,7 @@ enum ImageRenderer {
             name: appIcon.name,
             idiom: file.idiom,
             scale: scale,
-            appearance: 0,
+            appearance: file.appearance,
             gamut: gamut,
             body: .bitmap(BitmapBody(
                 width: UInt32(file.image.width),

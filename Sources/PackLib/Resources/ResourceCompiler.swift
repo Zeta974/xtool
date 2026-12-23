@@ -31,7 +31,7 @@ struct ResourceCompiler: Sendable {
             let (catalogs, strings) = Self.findCatalogs(in: bundle)
             guard !catalogs.isEmpty || !strings.isEmpty else { continue }
             if !catalogs.isEmpty {
-                await compileAssets(catalogs, into: bundle, includeAppIcon: false)
+                await compileAssets(catalogs, into: bundle, appIcons: nil)
             }
             for catalog in strings {
                 compileStrings(catalog, into: bundle)
@@ -44,10 +44,12 @@ struct ResourceCompiler: Sendable {
         }
 
         // Core Data models: `.xcdatamodeld` → `.momd`, `.xcdatamodel` → `.mom`, like momc.
-        for directory in [productDir] + bundles {
+        // The product last, because looking in it also finds the models of its bundles.
+        for directory in bundles + [productDir] {
             for model in Self.findModels(in: directory) {
                 do {
-                    try CoreDataModelCompiler().compileModel(at: model, into: model.deletingLastPathComponent(), warn: warn)
+                    try CoreDataModelCompiler(module: module(ofResourcesIn: directory))
+                        .compileModel(at: model, into: model.deletingLastPathComponent(), warn: warn)
                 } catch {
                     warn("could not compile Core Data model \(model.lastPathComponent) for \(product.product): \(error)")
                 }
@@ -71,7 +73,7 @@ struct ResourceCompiler: Sendable {
             infoPlistAdditions = await compileAssets(
                 mainCatalogs,
                 into: productDir,
-                includeAppIcon: product.type == .application && product.iconPath == nil
+                appIcons: product.type == .application && product.iconPath == nil ? product.appIcons : nil
             )
         }
         var languages: Set<String> = []
@@ -102,11 +104,11 @@ struct ResourceCompiler: Sendable {
     }
 
     @discardableResult
-    private func compileAssets(_ catalogs: [URL], into directory: URL, includeAppIcon: Bool) async -> [String: any Sendable] {
+    private func compileAssets(_ catalogs: [URL], into directory: URL, appIcons: AppIconSelection?) async -> [String: any Sendable] {
         let builder = AssetCatalogBuilder(
             deploymentTarget: product.deploymentTarget,
             targetDevices: targetDevices,
-            includeAppIcon: includeAppIcon,
+            appIcons: appIcons,
             warn: warn
         )
         do {
@@ -128,6 +130,20 @@ struct ResourceCompiler: Sendable {
             warn("could not compile string catalog \(catalog.lastPathComponent) for \(product.product): \(error)")
             return []
         }
+    }
+
+    /// The Swift module of the target that the resources in `directory` belong to: the product's
+    /// own, or for `<Package>_<Target>.bundle` the target's.
+    func module(ofResourcesIn directory: URL) -> String {
+        var target = product.product
+        if directory.pathExtension == "bundle" {
+            let name = directory.deletingPathExtension().lastPathComponent
+            let own = product.modules.filter { name.hasSuffix("_\($0)") }.max { $0.count < $1.count }
+            target = own ?? name.split(separator: "_", maxSplits: 1).last.map(String.init) ?? name
+        } else if !product.modules.contains(target), let first = product.modules.first {
+            target = first
+        }
+        return String(target.map { $0.isLetter || $0.isNumber ? $0 : "_" })
     }
 
     /// Finds Core Data models (`.xcdatamodeld`, `.xcdatamodel`) anywhere in `directory`.

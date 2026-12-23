@@ -43,6 +43,19 @@ extension XcodeProjectPlanner {
         }
     }
 
+    /// The app icons the target's build settings name.
+    func appIcons(of module: Module) -> PackSchemaBase.AppIcons {
+        func value(_ name: String) -> String? {
+            module.settings["ASSETCATALOG_COMPILER_" + name].flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return PackSchemaBase.AppIcons(
+            primary: value("APPICON_NAME"),
+            alternates: Self.settingWords(value("ALTERNATE_APPICON_NAMES")),
+            includeAll: value("INCLUDE_ALL_APPICON_ASSETS") == "YES",
+            standalone: value("STANDALONE_ICON_BEHAVIOR")
+        )
+    }
+
     /// Where a target's C-family code finds `GeneratedAssetSymbols.h`.
     func assetSymbolsHeaderDirectory(for module: Module) -> URL? {
         guard module.hasClangCode, module.target.resources.contains(where: { $0.source.pathExtension == "xcassets" })

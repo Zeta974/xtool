@@ -1,3 +1,4 @@
+import AssetKit
 import Foundation
 import Testing
 @testable import PackLib
@@ -128,7 +129,7 @@ import Testing
     let warnings = WarningLog()
     let output = try await AssetCatalogBuilder(
         deploymentTarget: "17.0",
-        includeAppIcon: true,
+        appIcons: AppIconSelection(),
         warn: { warnings.append($0) }
     ).compile(catalogs: [catalog], into: dir)
 
@@ -168,6 +169,43 @@ import Testing
     #endif
 }
 
+private let iconVariants = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/IconVariantsProbe/Probe/Assets.xcassets")
+
+@Test func assetCatalogCompilesTheNamedAppIcons() async throws {
+    let dir = try makeTempDir()
+    let warnings = WarningLog()
+    let output = try await AssetCatalogBuilder(
+        deploymentTarget: "18.0",
+        appIcons: AppIconSelection(primary: "IconPlain", alternates: ["AppIcon", "Missing"]),
+        warn: { warnings.append($0) }
+    ).compile(catalogs: [iconVariants], into: dir)
+
+    // IconStar is left out without a warning, as in Xcode.
+    #expect(warnings.messages.isEmpty)
+    #expect(output.outputFiles.map(\.lastPathComponent) == [
+        "IconPlain60x60@2x.png", "IconPlain76x76@2x~ipad.png", "Assets.car",
+    ])
+    let icons = try #require(output.infoPlistAdditions["CFBundleIcons"] as? [String: any Sendable])
+    #expect((icons["CFBundlePrimaryIcon"] as? [String: any Sendable])?["CFBundleIconName"] as? String == "IconPlain")
+    #expect((icons["CFBundleAlternateIcons"] as? [String: any Sendable])?.keys.sorted() == ["AppIcon"])
+    let car = try Data(contentsOf: dir.appendingPathComponent("Assets.car"))
+    #expect(!car.contains(Data("IconStar".utf8)))
+}
+
+@Test func assetCatalogUsesOneAppIconWhenNoneIsNamed() async throws {
+    let warnings = WarningLog()
+    let output = try await AssetCatalogBuilder(
+        deploymentTarget: "18.0",
+        appIcons: AppIconSelection(standaloneIcons: .none),
+        warn: { warnings.append($0) }
+    ).compile(catalogs: [iconVariants], into: try makeTempDir())
+    #expect(warnings.messages.count == 1)
+    #expect(warnings.messages.first?.contains("using app icon 'AppIcon'") == true)
+    let icons = try #require(output.infoPlistAdditions["CFBundleIcons"] as? [String: any Sendable])
+    #expect(icons.keys.sorted() == ["CFBundlePrimaryIcon"])
+}
+
 @Test func resourceCompilerCompilesCatalogsIntoTheMainBundleAndResourceBundles() async throws {
     let app = try makeTempDir().appendingPathComponent("App.app")
     // A root resource catalog and a SwiftPM resource bundle of the app's own target.
@@ -203,6 +241,22 @@ import Testing
     #expect(!fm.fileExists(atPath: rootStrings.path))
     #expect(!fm.fileExists(atPath: bundleStrings.path))
     #expect(additions["CFBundleLocalizations"] as? [String] == ["de", "en"])
+}
+
+/// Entity classes set to "Current Product Module" are in the module of the model's target.
+@Test func resourceCompilerFindsTheModuleOfAModel() {
+    var product = Plan.Product(
+        type: .application, product: "My App", deploymentTarget: "17.0", bundleID: "com.example.Hello",
+        infoPlist: [:], resources: []
+    )
+    let app = URL(fileURLWithPath: "/tmp/My App.app")
+    let compiler = ResourceCompiler(product: product, warn: { _ in })
+    #expect(compiler.module(ofResourcesIn: app) == "My_App")
+    #expect(compiler.module(ofResourcesIn: app.appendingPathComponent("Root_Data-Store.bundle")) == "Data_Store")
+    product.modules = ["MyApp", "Data_Store"]
+    let planned = ResourceCompiler(product: product, warn: { _ in })
+    #expect(planned.module(ofResourcesIn: app) == "MyApp")
+    #expect(planned.module(ofResourcesIn: app.appendingPathComponent("My_Root_Data_Store.bundle")) == "Data_Store")
 }
 
 // MARK: - Helpers

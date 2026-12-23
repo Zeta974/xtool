@@ -103,10 +103,10 @@ public struct ACTool: Sendable {
 
         let outputDirectory = resolve(compile)
         let partialInfoPlist = options.outputPartialInfoPlist.map(resolve)
-        var appIcon = options.appIcon
-        if appIcon != nil, partialInfoPlist == nil {
+        var appIcons = options.appIcons
+        if appIcons != nil, partialInfoPlist == nil {
             report.notice("Compiling app icons requires passing \"--output-partial-info-plist [path]\".")
-            appIcon = nil
+            appIcons = nil
         }
 
         var outputs: [URL] = []
@@ -114,7 +114,7 @@ public struct ACTool: Sendable {
             try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
             let result = try await compiler.compile(
                 catalogs: catalogs,
-                appIcon: appIcon,
+                appIcons: appIcons,
                 deploymentTarget: options.minimumDeploymentTarget ?? "15.0",
                 targetDevices: options.targetDevices,
                 outputDirectory: outputDirectory
@@ -255,10 +255,10 @@ public struct ACToolError: Error, Sendable, CustomStringConvertible {
 /// What ``ACTool`` needs from an asset catalog compiler for `--compile`.
 public protocol ACToolCompiler: Sendable {
     /// Compiles `catalogs` into `outputDirectory` (`Assets.car` and loose app icon files).
-    /// No `targetDevices` means every iOS device.
+    /// No `targetDevices` means every iOS device; no `appIcons` means no app icon.
     func compile(
         catalogs: [URL],
-        appIcon: String?,
+        appIcons: AppIconSelection?,
         deploymentTarget: String,
         targetDevices: Set<TargetDevice>,
         outputDirectory: URL
@@ -285,7 +285,7 @@ public struct DefaultACToolCompiler: ACToolCompiler {
 
     public func compile(
         catalogs: [URL],
-        appIcon: String?,
+        appIcons: AppIconSelection?,
         deploymentTarget: String,
         targetDevices: Set<TargetDevice>,
         outputDirectory: URL
@@ -293,10 +293,13 @@ public struct DefaultACToolCompiler: ACToolCompiler {
         guard catalogs.count == 1 else {
             throw ACToolError(exitCode: 1, output: Data("Only one asset catalog is supported.".utf8))
         }
-        let compiled = try await XCAssetCompiler(deploymentTarget: deploymentTarget, targetDevices: targetDevices)
-            .compile(catalog: catalogs[0])
+        let compiled = try await XCAssetCompiler(
+            deploymentTarget: deploymentTarget,
+            targetDevices: targetDevices,
+            appIcons: appIcons ?? AppIconSelection()
+        ).compile(catalog: catalogs[0])
         var outputs: [URL] = []
-        let icon = appIcon == nil ? nil : compiled.appIconBundle
+        let icon = appIcons == nil ? nil : compiled.appIconBundle
         for file in icon?.looseFiles ?? [] {
             let url = outputDirectory.appendingPathComponent(file.name)
             try file.data.write(to: url)
@@ -305,6 +308,10 @@ public struct DefaultACToolCompiler: ACToolCompiler {
         let car = outputDirectory.appendingPathComponent("Assets.car")
         try compiled.carData.write(to: car)
         outputs.append(car)
-        return ACToolCompileResult(infoPlistAdditions: icon?.infoPlistAdditions ?? [:], outputFiles: outputs)
+        return ACToolCompileResult(
+            infoPlistAdditions: icon?.infoPlistAdditions ?? [:],
+            outputFiles: outputs,
+            warnings: compiled.warnings
+        )
     }
 }

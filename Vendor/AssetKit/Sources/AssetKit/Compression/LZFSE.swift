@@ -7,7 +7,10 @@ public enum LZFSE {
     /// Encode `input` to a self-framed LZFSE stream (`bvxn` / `bvx2`, or
     /// the `bvx-` uncompressed-block fallback for incompressible / tiny
     /// input). Used for MLEC chunk payloads and DWAR-framed SVG bodies.
-    public static func encode(_ input: [UInt8]) -> [UInt8] {
+    ///
+    /// `streamed` gives the bytes of Apple's stream encoder instead of its buffer
+    /// encoder; Xcode uses the former for app icons, the latter for other images.
+    public static func encode(_ input: [UInt8], streamed: Bool = false) -> [UInt8] {
         // Upstream `lzfse_encode_buffer` writes the worst-case-bounded output
         // (raw passthrough is the worst case) into `dst`, returning the
         // written length or 0 on failure. Scratch=nil lets the encoder malloc
@@ -21,7 +24,7 @@ public enum LZFSE {
         var output = [UInt8](repeating: 0, count: bound)
         let encoded = input.withUnsafeBufferPointer { inBuf -> Int in
             output.withUnsafeMutableBufferPointer { outBuf in
-                lzfse_encode_buffer(
+                (streamed ? lzfse_encode_buffer_streamed : lzfse_encode_buffer)(
                     outBuf.baseAddress!, bound,
                     inBuf.baseAddress!, input.count,
                     nil
