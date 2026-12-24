@@ -13,6 +13,8 @@ final class BuildController {
     /// How long the whole build has taken
     private(set) var time = StepTime()
     private(set) var progress: Double = 0
+    /// Seconds until the build ends, if it goes like the last one
+    private(set) var timeLeft: TimeInterval?
     /// What SwiftBuild is doing
     private(set) var activity: String?
     private(set) var isRunning = false
@@ -30,6 +32,7 @@ final class BuildController {
     /// What the engine sent since `log` last changed: a build has thousands of lines.
     @ObservationIgnored private var newLog: [LogEntry] = []
     @ObservationIgnored private var lineCount = 0
+    @ObservationIgnored private var estimate = BuildEstimate()
 
     var canBuild: Bool { engine.isAvailable() }
 
@@ -60,6 +63,8 @@ final class BuildController {
         lineCount = 0
         time = StepTime()
         progress = 0
+        timeLeft = nil
+        estimate = BuildEstimate()
         activity = nil
         succeeded = nil
         choices = []
@@ -72,11 +77,15 @@ final class BuildController {
         reset()
         isRunning = true
         time.start()
-        let stream = engine.build(BuildRequest(project: project, configuration: configuration))
+        let request = BuildRequest(project: project, configuration: configuration)
         task = Task {
+            let isFirst = await engine.builtApp(project) == nil
+            estimate = BuildEstimate(last: .last(for: request, isFirst: isFirst))
+            let stream = engine.build(request)
             let logging = Task {
                 while !Task.isCancelled {
                     showNewLog()
+                    showProgress()
                     try? await Task.sleep(for: .milliseconds(300))
                 }
             }
@@ -92,6 +101,12 @@ final class BuildController {
             logging.cancel()
             showNewLog()
             time.stop()
+            timeLeft = nil
+            if succeeded == true {
+                var pace = estimate.pace
+                pace.finish(at: time.seconds(at: .now))
+                pace.save(for: request, isFirst: isFirst)
+            }
             // The engine doesn't tell about its steps any more once it's stopped.
             for index in steps.indices where steps[index].state == .running {
                 steps[index].state = .failed
@@ -114,9 +129,9 @@ final class BuildController {
             if let index { step.time = steps[index].time }
             if step.state == .running { step.time.start() } else { step.time.stop() }
             if let index { steps[index] = step } else { steps.append(step) }
-        case .progress(let fraction, let message):
-            progress = max(progress, fraction)
-            activity = message
+        case .progress(_, let message):
+            estimate.update(message, at: time.seconds(at: .now))
+            activity = BuildProgress.target(in: message).map { String(localized: "Building \($0)") } ?? activity
         case .log(let text):
             let now = LogEntry.time(of: .now)
             // The library also writes for terminals, where this clears the line.
@@ -132,6 +147,12 @@ final class BuildController {
             progress = 1
             self.app = app
         }
+    }
+
+    private func showProgress() {
+        estimate.advance(to: time.seconds(at: .now))
+        progress = max(progress, estimate.fraction)
+        timeLeft = estimate.secondsLeft
     }
 
     private func showNewLog() {

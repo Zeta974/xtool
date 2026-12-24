@@ -11,11 +11,14 @@ final class ParityController {
     enum Input: Hashable {
         /// A file picked in Files, copied into the app.
         case file(URL)
+        /// The last build of a project on this iPhone
+        case built(BuiltApp, repo: String)
         case release(repo: String, tag: String, asset: GitHubRelease.Asset)
 
         var title: String {
             switch self {
             case .file(let url): url.lastPathComponent
+            case .built(let app, _): app.url.lastPathComponent
             case .release(_, _, let asset): asset.name
             }
         }
@@ -23,6 +26,7 @@ final class ParityController {
         var subtitle: String? {
             switch self {
             case .file: nil
+            case .built(let app, let repo): [repo, app.commit.map { String($0.prefix(7)) }].compactMap(\.self).joined(separator: " · ")
             case .release(let repo, let tag, _): "\(repo) · \(tag)"
             }
         }
@@ -32,6 +36,10 @@ final class ParityController {
     private(set) var report: ParityReport?
     private(set) var status: String?
     var error: String?
+    /// The last build of the Build tab's project, to choose again after something else
+    private(set) var built: Input?
+    /// Sides that the person chose something for. The others follow the last build.
+    @ObservationIgnored private var chosen: Set<Side> = []
 
     @ObservationIgnored @Dependency(\.parity) private var client
     @ObservationIgnored @Dependency(\.gitHub) private var gitHub
@@ -42,7 +50,44 @@ final class ParityController {
     var isWorking: Bool { status != nil }
     var canCompare: Bool { inputs[.xcode] != nil && inputs[.xtool] != nil && !isWorking }
 
+    /// Compares the last build with Xcode's build of the same project, unless the person chose something else.
+    func follow(_ project: Project, configuration: BuildRequest.Configuration, among projects: [Project]) async {
+        @Dependency(\.buildEngine) var engine
+        guard !isWorking, let app = await engine.builtApp(project) else { return }
+        let built = Input.built(app, repo: project.fullName)
+        self.built = built
+        if !chosen.contains(.xtool), inputs[.xtool] != built { set(built, for: .xtool) }
+
+        guard !chosen.contains(.xcode) else { return }
+        // Xcode's builds are often kept in a repo of their own.
+        var repos = [project.fullName, "\(project.owner)/xtool-android-port"]
+        for other in projects where !repos.contains(other.fullName) { repos.append(other.fullName) }
+        for repo in repos {
+            guard let releases = try? await gitHub.releases(repo), !Task.isCancelled else { continue }
+            let found = XcodeReference.find(
+                in: releases, project: project.name, commit: app.commit, configuration: configuration.rawValue
+            )
+            guard let (release, asset) = found else { continue }
+            let input = Input.release(repo: repo, tag: release.tagName, asset: asset)
+            if !isWorking, !chosen.contains(.xcode), inputs[.xcode] != input { set(input, for: .xcode) }
+            return
+        }
+    }
+
+    /// Whether Xcode's build is from other code than the last one here, as far as its name tells.
+    var hasOtherCode: Bool {
+        guard case .built(let app, _) = inputs[.xtool], let commit = app.commit,
+              case .release(_, let tag, _) = inputs[.xcode], tag.hasPrefix(XcodeReference.prefix)
+        else { return false }
+        return !tag.contains(commit.prefix(12))
+    }
+
     func choose(_ input: Input, for side: Side) {
+        if input == built { chosen.remove(side) } else { chosen.insert(side) }
+        set(input, for: side)
+    }
+
+    private func set(_ input: Input, for side: Side) {
         inputs[side] = input
         report = nil
         error = nil
@@ -83,6 +128,8 @@ final class ParityController {
         switch input {
         case .file(let url):
             return url
+        case .built(let app, _):
+            return app.url
         case .release(let repo, _, let asset):
             if let (previous, url) = downloads[side], previous == input,
                FileManager.default.fileExists(atPath: url.path) {
@@ -100,5 +147,27 @@ final class ParityController {
         try? FileManager.default.removeItem(at: directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
+    }
+}
+
+/// Xcode's builds that the "xcode-reference" workflow publishes, as releases named
+/// "xcode-ref-<project>-<commit>-debug-xcode26.3".
+enum XcodeReference {
+    static let prefix = "xcode-ref-"
+
+    /// The build of the same commit, or else the newest one.
+    static func find(
+        in releases: [GitHubRelease], project: String, commit: String?, configuration: String
+    ) -> (GitHubRelease, GitHubRelease.Asset)? {
+        let start = "\(prefix)\(project)-".lowercased()
+        let fitting = releases.compactMap { release -> (GitHubRelease, GitHubRelease.Asset)? in
+            let tag = release.tagName.lowercased()
+            guard tag.hasPrefix(start), tag.contains("-\(configuration.lowercased())"),
+                  let asset = release.assets.first(where: { $0.name == "reference-app.zip" })
+            else { return nil }
+            return (release, asset)
+        }
+        return fitting.first { release, _ in commit.map { release.tagName.contains($0.prefix(12)) } ?? false }
+            ?? fitting.max { ($0.0.publishedAt ?? .distantPast) < ($1.0.publishedAt ?? .distantPast) }
     }
 }

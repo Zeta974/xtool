@@ -310,7 +310,11 @@ private struct BuildRunView: View {
         case .failed: return String(localized: "Not installed")
         case .ready, nil: break
         }
-        if build.isRunning { return build.activity ?? build.currentStepName ?? String(localized: "Starting…") }
+        if build.isRunning {
+            let activity = build.activity ?? build.currentStepName ?? String(localized: "Starting…")
+            guard let left = build.timeLeft, left >= 5 else { return activity }
+            return String(localized: "\(activity) · about \(StepTime.text((left / 5).rounded() * 5)) left")
+        }
         return build.succeeded == true ? String(localized: "Build succeeded") : String(localized: "Build failed")
     }
 

@@ -8,6 +8,7 @@ extension BuildEngine {
     static let swiftBuild = BuildEngine(
         isAvailable: { BuildLibrary.isIncluded },
         projectFiles: { await files(of: $0) },
+        builtApp: { await builtApp(of: $0) },
         build: { request in
             AsyncThrowingStream { continuation in
                 let task = Task {
@@ -27,6 +28,27 @@ extension BuildEngine {
     private static func files(of project: Project) async -> [String] {
         ProjectFiles.find(in: SourceCheckout(project: project).folder)
     }
+
+    @concurrent
+    private static func builtApp(of project: Project) async -> BuiltApp? {
+        let checkout = SourceCheckout(project: project)
+        let projects = project.projectFile.map { [$0] } ?? ProjectFiles.find(in: checkout.folder)
+        let apps = projects.flatMap { file in
+            let output = checkout.folder.appendingPathComponent(file).deletingLastPathComponent()
+                .appendingPathComponent(outputFolder, isDirectory: true)
+            let files = try? FileManager.default.contentsOfDirectory(
+                at: output, includingPropertiesForKeys: [.contentModificationDateKey]
+            )
+            return (files ?? []).filter { $0.pathExtension == "app" }
+        }
+        func date(_ app: URL) -> Date {
+            (try? app.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        return apps.max { date($0) < date($1) }.map { BuiltApp(url: $0, commit: checkout.commit) }
+    }
+
+    /// Where the apps go, next to the project
+    private static let outputFolder = "xtool"
 
     @concurrent
     private static func run(_ request: BuildRequest, send: @escaping @Sendable (BuildEvent) -> Void) async throws {
@@ -65,7 +87,7 @@ extension BuildEngine {
                 root: root.path,
                 scheme: project.scheme,
                 configuration: request.configuration.rawValue.lowercased(),
-                output: root.appendingPathComponent("xtool", isDirectory: true).path
+                output: root.appendingPathComponent(outputFolder, isDirectory: true).path
             ), sign: { library in
                 // Only projects with Swift packages come here.
                 try RunningAppSigner(certificates: certificates).sign(library: library)
@@ -129,7 +151,7 @@ private final class BuildPhases: Sendable {
             }
             send(.progress(progress.fraction, progress.message))
             // The bar shows the rest; hundreds of counts would hide the warnings.
-            if let target = progress.target, state.withLock({ $0.targets.insert(target).inserted }) {
+            if let target = BuildProgress.target(in: progress.message), state.withLock({ $0.targets.insert(target).inserted }) {
                 send(.log(String(localized: "Building \(target)")))
             }
         } else {
@@ -194,7 +216,7 @@ struct BuildProgress: Equatable {
     var message: String
 
     /// What's being built, if the message names it: "MyApp 12 / 34"
-    var target: String? {
+    static func target(in message: String) -> String? {
         guard let match = message.wholeMatch(of: /(.+?)(?:-product)? \d+ \/ \d+/), match.1 != "Building" else { return nil }
         return String(match.1)
     }

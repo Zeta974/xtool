@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct ParityView: View {
     var query: String
     @Environment(ParityController.self) private var parity
+    @Environment(BuildController.self) private var build
+    @Environment(ProjectStore.self) private var store
     @State private var pickingFileFor: ParityController.Side?
     @State private var pickingReleaseFor: ParityController.Side?
 
@@ -15,7 +17,11 @@ struct ParityView: View {
                 row(.xcode, title: "Xcode build") { XcodeIcon() }
                 row(.xtool, title: "xtool build") { IconTile(octicon: .terminal, color: Primer.neutralEmphasis) }
             } footer: {
-                Text("Each is an .ipa, or a .zip of the .app, from Files or a GitHub release of one of your projects.")
+                if parity.hasOtherCode {
+                    Text("Xcode's build is from another commit, so changes in the code show up as differences too.")
+                } else {
+                    Text("Your last build and Xcode's are chosen for you. Others can be an .ipa, or a .zip of the .app.")
+                }
             }
 
             Section {
@@ -41,6 +47,10 @@ struct ParityView: View {
             if let report = parity.report {
                 ReportSections(report: report, query: query)
             }
+        }
+        .task(id: "\(build.project?.id ?? "") \(build.configuration.rawValue) \(build.isRunning)") {
+            guard let project = build.project, !build.isRunning else { return }
+            await parity.follow(project, configuration: build.configuration, among: store.projects)
         }
         .fileImporter(isPresented: filePickerBinding, allowedContentTypes: Self.types) { result in
             guard let side = lastFileSide else { return }
@@ -84,6 +94,9 @@ struct ParityView: View {
             }
             Spacer()
             Menu(parity.inputs[side] == nil ? "Choose" : "Change") {
+                if side == .xtool, let built = parity.built {
+                    Button("The last build", octicon: .tools) { parity.choose(built, for: side) }
+                }
                 Button("From Files", octicon: .fileDirectory) {
                     lastFileSide = side
                     pickingFileFor = side

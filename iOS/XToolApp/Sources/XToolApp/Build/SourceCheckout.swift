@@ -15,6 +15,8 @@ struct SourceCheckout: Sendable {
         folder = base.appendingPathComponent("source", isDirectory: true)
     }
 
+    /// The commit that the files are from
+    var commit: String? { try? String(contentsOf: commitFile, encoding: .utf8) }
     private var commitFile: URL { base.appendingPathComponent("commit") }
 
     /// Gets a branch's newest commit. Returns false if it was here already.
@@ -24,7 +26,7 @@ struct SourceCheckout: Sendable {
         @Dependency(\.zipCompressor) var zip
         let files = FileManager.default
         let commit = try await gitHub.newestCommit(repo, branch: branch)
-        if (try? String(contentsOf: commitFile, encoding: .utf8)) == commit { return false }
+        if self.commit == commit { return false }
 
         let download = base.appendingPathComponent("download", isDirectory: true)
         try? files.removeItem(at: download)

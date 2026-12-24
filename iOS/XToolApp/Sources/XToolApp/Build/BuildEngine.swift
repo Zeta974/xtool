@@ -34,6 +34,13 @@ enum BuildEvent: Sendable {
     case built(URL)
 }
 
+/// An app that was built here, not signed yet
+struct BuiltApp: Hashable, Sendable {
+    var url: URL
+    /// The commit of the code that's here now
+    var commit: String?
+}
+
 /// Builds apps on this iPhone.
 ///
 /// The engine runs in-process: SwiftBuild plans the build like Xcode, and its tools (swiftc,
@@ -42,6 +49,8 @@ struct BuildEngine: Sendable {
     var isAvailable: @Sendable () -> Bool
     /// What can be built in a repo, once its code is on this iPhone. Empty before the first build.
     var projectFiles: @Sendable (Project) async -> [String]
+    /// The newest app that was built from a project here
+    var builtApp: @Sendable (Project) async -> BuiltApp?
     var build: @Sendable (BuildRequest) -> AsyncThrowingStream<BuildEvent, any Error>
 }
 
@@ -53,6 +62,7 @@ extension BuildEngine: DependencyKey {
         BuildEngine(
             isAvailable: { false },
             projectFiles: { _ in [] },
+            builtApp: { _ in nil },
             build: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
         )
         #endif
