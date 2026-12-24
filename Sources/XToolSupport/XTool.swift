@@ -10,6 +10,7 @@ import Dependencies
 
 public enum XTool {
     public static func run(arguments: [String]? = nil) async throws {
+        StepTimer.setup()
         TemporaryDirectory.prepare()
         await XToolCommand.cancellableMain(arguments)
     }

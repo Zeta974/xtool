@@ -64,7 +64,10 @@ struct XcodeBuildDescriber {
     func describe(pif: XPIF.Container) throws -> XPIF.Container {
         var pif = pif
         #if !os(macOS)
-        pif.workspace.projects = pif.workspace.projects.map { $0.withoutRelocatableLinkage() }
+        let searchPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        pif.workspace.projects = try pif.workspace.projects.map {
+            try $0.withAdaptedScripts(searchPath: searchPath)
+        }
         #endif
         let projectIndex = try pif.workspace.projects.indices.first
             .orThrow(Console.Error("Xcode workspace contains no projects."))

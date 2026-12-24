@@ -14,7 +14,7 @@ import Testing
     @Test func announcesEverythingNeededToConnect() throws {
         let message = try #require(DNSMessage(bytes: DNSRecord.message(records)))
         var found = DeviceDiscovery.Records(service: "\(service).local")
-        found.add(message, from: try .init(ipAddress: "192.168.1.99", port: 5353))
+        found.add(message, from: try .init(ipAddress: "192.168.1.99", port: 5353), way: .multicast)
         #expect(found.endpoints == [.init(ipAddress: "192.168.1.7", port: 40091)])
         #expect(message.records.map(\.name) == [
             "\(service).local", "951143b6-681d-3da9.\(service).local", "951143b6-681d-3da9.\(service).local",

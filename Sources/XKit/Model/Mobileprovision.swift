@@ -7,9 +7,10 @@
 //
 
 import Foundation
-import CXKit
+import SwiftASN1
 
-public final class Mobileprovision: @unchecked Sendable {
+/// A provisioning profile: a property list in a signed CMS message (RFC 5652).
+public struct Mobileprovision: Sendable {
 
     public enum Error: Swift.Error {
         case invalidProfile
@@ -37,37 +38,50 @@ public final class Mobileprovision: @unchecked Sendable {
         }
     }
 
-    let raw: mobileprovision_t
+    private let raw: Data
+    /// The signed property list.
+    private let content: Data
 
     public init(data: Data) throws {
-        guard let profile: mobileprovision_t = data.withUnsafeBytes({
-            guard let base = $0.baseAddress else { return nil }
-            return mobileprovision_create_from_data(base, $0.count)
-        }) else {
-            throw Error.invalidProfile
-        }
-        self.raw = profile
-    }
-
-    deinit {
-        mobileprovision_free(raw)
+        // Not with OpenSSL: on Android, some of its functions come from the BoringSSL in the
+        // Swift SDK instead, which can't read what the others made.
+        guard let message = try? BER.parse(Array(data)),
+              let signedData = message.child(1)?.child(0),
+              let content = signedData.child(2)?.child(1)?.child(0)?.octets,
+              !content.isEmpty
+        else { throw Error.invalidProfile }
+        self.raw = data
+        self.content = Data(content)
     }
 
     public func digest() throws -> Digest {
-        var len = 0
-        guard let ptr = mobileprovision_get_digest(raw, &len), len > 0 else {
-            throw Error.invalidProfile
-        }
-        let data = Data(
-            bytesNoCopy: UnsafeMutableRawPointer(mutating: ptr),
-            count: len,
-            deallocator: .none
-        )
-        return try PropertyListDecoder().decode(Digest.self, from: data)
+        try PropertyListDecoder().decode(Digest.self, from: content)
     }
 
     public func data() throws -> Data {
-        try Data { mobileprovision_copy_data(raw, &$0) }.orThrow(Error.invalidProfile)
+        raw
     }
 
+}
+
+extension ASN1Node {
+    fileprivate func child(_ index: Int) -> ASN1Node? {
+        guard case .constructed(let children) = content else { return nil }
+        return children.dropFirst(index).first { _ in true }
+    }
+
+    /// The bytes of an octet string, which may be split into several.
+    fileprivate var octets: [UInt8]? {
+        guard identifier == .octetString else { return nil }
+        switch content {
+        case .primitive(let bytes): return Array(bytes)
+        case .constructed(let parts):
+            var bytes: [UInt8] = []
+            for part in parts {
+                guard let octets = part.octets else { return nil }
+                bytes += octets
+            }
+            return bytes
+        }
+    }
 }

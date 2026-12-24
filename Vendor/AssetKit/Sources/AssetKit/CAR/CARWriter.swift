@@ -12,7 +12,7 @@ struct CARWriter: Sendable {
     var deploymentTarget: String
     var renditions: [Rendition]
 
-    func write() throws -> Data {
+    func write() async throws -> Data {
         let layout = CARLayout(renditions: renditions)
         let attributes = keyFormat(for: renditions)
         var bom = BOMWriter()
@@ -25,10 +25,12 @@ struct CARWriter: Sendable {
         let headerBlockID = bom.addBlock(CARHeaderBlock.data(renditionCount: UInt32(renditions.count)))
         bom.setVariable("CARHEADER", blockID: headerBlockID)
 
-        let renditionEntries: [BOMTree.Entry] = renditions.map { rendition in
+        // Compressing the images takes most of the time.
+        let encoded = try await renditions.parallelMap { csiData(for: $0) }
+        let renditionEntries: [BOMTree.Entry] = zip(renditions, encoded).map { rendition, data in
             BOMTree.Entry(
                 key: RenditionKey(rendition: rendition).encode(attributes: attributes),
-                value: csiData(for: rendition)
+                value: data
             )
         }
         let renditionsTreeID = BOMTree.insert(into: &bom, entries: renditionEntries)

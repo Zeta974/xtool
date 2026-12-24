@@ -53,7 +53,7 @@ Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (d
 - **Wi-Fi**: on a computer with the iPhone plugged in, `xtool wifi pair` writes `<udid>.plist`. Copy it to the
   phone, then `xtool wifi serve --pairing-file <udid>.plist --address <iPhone IP>` and use xtool in another session.
 - **Wi-Fi without a cable (iOS 27 or later)**: `xtool wifi pair --wireless`, then on the iPhone open Settings ›
-  Privacy & Security › Developer Mode, pick "xtool on Android" and type the code. `xtool dev` and `xtool install`
+  Privacy & Security › Developer Mode, pick "xtool on Android", enter the iPhone's passcode, then type the code xtool shows. `xtool dev` and `xtool install`
   then find the iPhone by themselves.
 - **USB (no root)**: `xtool-usb`, accept the Android prompt, and use xtool in another session.
 
@@ -80,3 +80,13 @@ xtool metal-toolchain status
   list them under `metalSources` (and optionally `metalFlags`).
 - The compiled shader code matches Xcode's, but the compiler version recorded in the file
   (Windows tools 32023.850 vs Xcode 26's 32023.864) differs; xtool warns about it.
+
+## Build speed
+
+A repeated build only redoes what changed: xtool keeps the files it generates, the compiled
+asset catalogs (`xtool/.xtool-assets`), the compiled SDK modules (shared by all projects) and,
+for a day, the provisioning profile. These variables help to measure it or to rule it out:
+
+- `XTL_TIMINGS=1` prints how long each step of a build and install took.
+- `XTL_SHARED_MODULE_CACHE=0` compiles the SDK modules separately for each project.
+- `XTL_PROVISIONING_CACHE=0` asks Apple for a new provisioning profile on every install.

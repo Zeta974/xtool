@@ -2,12 +2,13 @@
 # Install a prebuilt xtool (from the CI tarball) into Termux. Also used by `xtool-update`.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-# runtime libraries the binary links against, plus swift for `xtool dev`
+# runtime libraries the binary links against, plus swift for `xtool dev` and what the build
+# scripts of CocoaPods projects use (rsync, file, rev)
 # Only install what is missing: `pkg install` would also upgrade installed packages, and an
 # xtool update shouldn't pull a new 130 MB swift (run `pkg upgrade` for that).
 missing=()
 for p in swift libimobiledevice libplist libusbmuxd openssl liblzma zlib libc++ zip unzip curl \
-    libusb libimobiledevice-glue termux-api; do
+    libusb libimobiledevice-glue termux-api rsync file util-linux; do
     dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
 done
 (( ${#missing[@]} == 0 )) || pkg install -y "${missing[@]}"
