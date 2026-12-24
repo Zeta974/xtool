@@ -9,8 +9,8 @@ struct InstalledSDK: Hashable, Sendable {
 
 /// Gets Xcode's SDK onto this iPhone.
 struct SDKClient: Sendable {
-    /// Xcode versions whose SDK the app's compiler can read, newest first
-    static let versions = ["26.3", "26.2", "26.1", "26.0"]
+    /// Xcode versions whose SDK one of the compilers can read, newest first
+    static let versions = ["27.3", "27.2", "26.6", "26.5", "26.4", "26.3", "26.2", "26.1", "26.0"]
 
     /// Where the SDK is, in the layout of the command line tool's `darwin.artifactbundle`
     static var bundle: URL { folder.appendingPathComponent("darwin.artifactbundle", isDirectory: true) }
@@ -36,6 +36,8 @@ struct SDKClient: Sendable {
     var request: @Sendable (_ version: String, AppleAccount) async throws -> URLRequest
     /// Unpacks the SDK in an Xcode `.xip`, replacing the installed one. Reports from 0 to 1.
     var install: @Sendable (_ xip: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
+    /// Downloads the compiler that the installed SDK needs, unless it's here or part of the app.
+    var getCompiler: @Sendable () async throws -> Void
 
     @concurrent
     static func installed() async -> InstalledSDK? {
@@ -58,7 +60,8 @@ extension SDKClient: DependencyKey {
         SDKClient(
             isAvailable: false,
             request: { _, _ in throw SigningUnavailable() },
-            install: { _, _ in throw SigningUnavailable() }
+            install: { _, _ in throw SigningUnavailable() },
+            getCompiler: {}
         )
         #endif
     }()

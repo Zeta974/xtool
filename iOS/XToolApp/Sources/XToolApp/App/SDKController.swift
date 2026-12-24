@@ -11,13 +11,15 @@ final class SDKController {
         case preparing
         case downloading(received: Int64, total: Int64?)
         case unpacking(Double)
+        case gettingCompiler
     }
 
     private(set) var installed: InstalledSDK?
     private(set) var activity: Activity?
     /// Xcode is downloaded, but its SDK isn't unpacked, for example because the app was closed.
     private(set) var hasDownload = false
-    var version = SDKClient.versions[0]
+    /// Not the newest: most projects still get built with this one.
+    var version = "26.3"
     var error: String?
 
     @ObservationIgnored @Dependency(\.sdks) private var client
@@ -108,6 +110,9 @@ final class SDKController {
                     }
                 }
                 if file == nil { try? FileManager.default.removeItem(at: xip) }
+                // A build gets it too, if this fails.
+                activity = .gettingCompiler
+                try await client.getCompiler()
                 activity = nil
             } catch {
                 fail(error)

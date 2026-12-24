@@ -111,6 +111,8 @@ extension BuildEngine {
         send: @escaping @Sendable (BuildEvent) -> Void
     ) async throws -> URL? {
         let library = try BuildLibrary()
+        let compiler = try await findCompiler(certificates: certificates, send: send)
+        try BuildLibrary.checkCompiler(compiler)
         func compile(_ project: URL, scheme: String?) async throws -> URL {
             let root = url.deletingLastPathComponent()
             let product = try await library.build(.init(
@@ -118,7 +120,8 @@ extension BuildEngine {
                 root: root.path,
                 scheme: scheme,
                 configuration: request.configuration.rawValue.lowercased(),
-                output: root.appendingPathComponent(outputFolder, isDirectory: true).path
+                output: root.appendingPathComponent(outputFolder, isDirectory: true).path,
+                compiler: compiler
             ), sign: { library in
                 // Only projects with Swift packages come here.
                 try RunningAppSigner(certificates: certificates).sign(library: library)
@@ -150,6 +153,18 @@ extension BuildEngine {
             guard !targets.isEmpty else { throw error }
             return try await compile(oneOf: targets, in: project)
         }
+    }
+
+    /// The library with the compiler that can read the installed SDK
+    private static func findCompiler(
+        certificates: [Data], send: @escaping @Sendable (BuildEvent) -> Void
+    ) async throws -> String {
+        guard let version = SDKClient.xcodeVersion(), DownloadedCompiler.isNeeded(forXcode: version) else {
+            return BuildLibrary.file("XToolCompiler").path
+        }
+        if !DownloadedCompiler.isInstalled { send(.log("Downloading the compiler for the SDK of Xcode \(version)…\n")) }
+        try await DownloadedCompiler.prepare(certificates: certificates)
+        return DownloadedCompiler.library.path
     }
 
     private static func step<Output>(

@@ -14,7 +14,11 @@ extension SDKClient {
             request.setValue(try await downloads.cookies(for: url), forHTTPHeaderField: "Cookie")
             return request
         },
-        install: { xip, progress in try await unpack(xip, progress: progress) }
+        install: { xip, progress in try await unpack(xip, progress: progress) },
+        getCompiler: {
+            guard let version = xcodeVersion(), DownloadedCompiler.isNeeded(forXcode: version) else { return }
+            try await DownloadedCompiler.download()
+        }
     )
 
     @concurrent

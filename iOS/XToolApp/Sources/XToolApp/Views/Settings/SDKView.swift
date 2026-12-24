@@ -120,6 +120,10 @@ struct SDKProgress: View {
                     ProgressView(value: done)
                     Text("Unpacking: \(done.formatted(.percent.precision(.fractionLength(0))))")
                     Text("Keep the app open.")
+                case .gettingCompiler:
+                    ProgressView().progressViewStyle(.linear)
+                    Text("Downloading the compiler for this SDK…")
+                    Text("Keep the app open.")
                 }
             }
             .font(.footnote)

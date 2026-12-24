@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// SwiftBuild and the compilers, in the frameworks that come with the app (see iOS/BuildEngine and
 /// iOS/CompilerEngine). They are only loaded for the first build: they are large.
@@ -50,9 +51,25 @@ struct BuildLibrary: Sendable {
         return FileManager.default.fileExists(atPath: headers.path) ? headers : nil
     }
 
-    private static func file(_ name: String) -> URL {
+    static func file(_ name: String) -> URL {
         (Bundle.main.privateFrameworksURL ?? Bundle.main.bundleURL)
             .appendingPathComponent("\(name).framework/\(name)")
+    }
+
+    /// The compiler that this app has loaded: swift-driver keeps the first one until the app is closed.
+    private static let loadedCompiler = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    static func checkCompiler(_ compiler: String) throws {
+        let isSame = loadedCompiler.withLock { loaded in
+            if loaded == nil { loaded = compiler }
+            return loaded == compiler
+        }
+        guard isSame else {
+            throw Failure(errorDescription: String(localized: """
+            This SDK needs another compiler than the last build. \
+            Close xtool in the app switcher, open it again and build.
+            """))
+        }
     }
 
     init() throws {
