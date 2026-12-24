@@ -3,8 +3,6 @@ name: Build the iOS app
 # Apart from ios.yml, so that a change to the app alone doesn't wait for the libraries: free Macs are rare.
 on:
   push:
-    branches-ignore:
-      - main
     paths:
       - 'Sources/**'
       - 'Vendor/**'
