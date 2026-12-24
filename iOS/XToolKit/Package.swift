@@ -127,13 +127,13 @@ let package = Package(
         ),
         .binaryTarget(
             name: "XToolCompiler",
-            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.0/XToolCompiler.xcframework.zip",
-            checksum: "34d856c2d6f15fbb51abac70fb8397f24b9613145fd119710c2cfb7ccabbb64d"
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.1/XToolCompiler.xcframework.zip",
+            checksum: "494c87664f9ce79836e47e260279ac6d66dc16e3086df0b698be2f9add00434c"
         ),
         .binaryTarget(
             name: "XToolMacros",
-            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.0/XToolMacros.xcframework.zip",
-            checksum: "5b26b3e08116e5c937f0bb1a3a8c482ac45fad73100c36912ae521afdfee1794"
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.1/XToolMacros.xcframework.zip",
+            checksum: "78192c793e56600ea917eb707ac7bfa4977d3671bd9a6b6703fc5a7bbd022b99"
         ),
         // Pairing without a cable: see iOS/DeviceLink.
         .binaryTarget(
