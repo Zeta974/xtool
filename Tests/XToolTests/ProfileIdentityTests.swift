@@ -151,7 +151,16 @@ private final class Fixture {
     try withDependencies {
         $0.signingInfoManager = signing
     } operation: {
-        _ = try RunningAppSigner(profile: fixture.profile("app"), certificates: [])
+        let signer = try RunningAppSigner(profile: fixture.profile("app"), certificates: [])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = folder.appendingPathComponent("library")
+        try smallLibrary().write(to: library)
+        try signer.sign(library: library)
+        let signature = try #require(MachOFile(contentsOf: library)?.codeSignature)
+        #expect(try Data(contentsOf: library).count == signature.upperBound)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["library"])
         #expect(throws: RunningAppSigner.Error.noCertificate) {
             try RunningAppSigner(profile: fixture.profile("app", certificate: Data([1])), certificates: [])
         }
@@ -165,4 +174,22 @@ private final class Fixture {
             try RunningAppSigner(profile: fixture.profile("app"), certificates: [])
         }
     }
+}
+
+/// The least that counts as a library for iPhones: its code and the part where the signature goes.
+private func smallLibrary() -> Data {
+    func numbers(_ values: UInt32...) -> Data {
+        Data(values.flatMap { withUnsafeBytes(of: $0.littleEndian, Array.init) })
+    }
+    func name(_ name: String) -> Data { Data(name.utf8) + Data(count: 16 - name.utf8.count) }
+    let parts: [Data] = [
+        numbers(0x19, 152), name("__TEXT"), numbers(0, 0, 0x4000, 0, 0, 0, 0x4000, 0, 5, 5, 1, 0),
+        name("__text"), name("__TEXT"), numbers(0x3ff0, 0, 16, 0, 0x3ff0, 2, 0, 0, 0x8000_0400, 0, 0, 0),
+        numbers(0x19, 72), name("__LINKEDIT"), numbers(0x4000, 0, 0x4000, 0, 0x4000, 0, 16, 0, 1, 1, 0, 0),
+        numbers(0xd, 32, 24, 0, 0x10000, 0x10000), name("lib").prefix(8),
+        numbers(0x32, 24, 2, 0x1a0000, 0x1a0000, 0),
+    ]
+    let commands = Data(parts.joined())
+    let header = numbers(0xfeed_facf, 0x100_000c, 0, 6, 4, UInt32(commands.count), 0x85, 0)
+    return header + commands + Data(count: 0x4010 - header.count - commands.count)
 }

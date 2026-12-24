@@ -23,6 +23,7 @@ struct MachOFile {
     private(set) var textAddress: UInt64 = 0
     private(set) var sections: [Section] = []
     private(set) var symbols: [Symbol] = []
+    private(set) var codeSignature: Range<Int>?
     let bytes: ByteReader
 
     init?(contentsOf url: URL) {
@@ -39,6 +40,9 @@ struct MachOFile {
             switch command {
             case 0x19: readSegment(at: offset)
             case 0x2: readSymbols(at: offset)
+            case 0x1d:
+                guard let start = bytes.uint32(offset + 8), let size = bytes.uint32(offset + 12) else { return nil }
+                codeSignature = Int(start)..<(Int(start) + Int(size))
             default: break
             }
             offset += Int(size)
