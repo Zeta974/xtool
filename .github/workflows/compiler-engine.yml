@@ -43,8 +43,9 @@ jobs:
         run: |
           files=()
           unsaved=()
+          # Smaller ones are from builds that stopped early.
           saved=$(gh release view compiler-engine-cache --repo "$GITHUB_REPOSITORY" \
-            --json assets --jq '.assets[].name' 2> /dev/null || true)
+            --json assets --jq '.assets[] | select(.size > 50000000) | .name' 2> /dev/null || true)
           for file in versions*.env; do
             version=$(sed -n 's/^version=//p' "$file")
             isSaved=yes
