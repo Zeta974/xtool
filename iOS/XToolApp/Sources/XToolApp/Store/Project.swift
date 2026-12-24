@@ -24,7 +24,8 @@ struct Project: Codable, Hashable, Sendable, Identifiable {
     var buildWorkflowID: Int?
     /// What to build, if the repo has several projects: a path in it.
     var projectFile: String?
-    var scheme: String?
+    /// The app to build, if that has several: a target's name.
+    var target: String?
 
     var id: String { fullName }
     var fullName: String { "\(owner)/\(name)" }

@@ -8,6 +8,7 @@ extension BuildEngine {
     static let swiftBuild = BuildEngine(
         isAvailable: { BuildLibrary.isIncluded },
         projectFiles: { await files(of: $0) },
+        targets: { await targets(of: $0) },
         builtApp: { await builtApp(of: $0) },
         build: { request in
             AsyncThrowingStream { continuation in
@@ -27,6 +28,20 @@ extension BuildEngine {
     @concurrent
     private static func files(of project: Project) async -> [String] {
         ProjectFiles.find(in: SourceCheckout(project: project).folder)
+    }
+
+    @concurrent
+    private static func targets(of project: Project) async -> [String] {
+        let folder = SourceCheckout(project: project).folder
+        let files = ProjectFiles.find(in: folder)
+        guard let file = files.first(where: { $0 == project.projectFile }) ?? (files.count == 1 ? files.first : nil)
+        else { return [] }
+        return AppTarget.find(in: xcodeProject(for: folder.appendingPathComponent(file))).map(\.name)
+    }
+
+    /// Itself, or what XcodeGen made from it in an earlier build
+    private static func xcodeProject(for file: URL) -> URL {
+        ["yml", "yaml"].contains(file.pathExtension) ? AppTarget.generatedProject(for: file) ?? file : file
     }
 
     @concurrent
@@ -79,13 +94,29 @@ extension BuildEngine {
         let memory = ByteCountFormatStyle(style: .memory).format(Int64(os_proc_available_memory()))
         send(.log("Memory that iOS lets xtool use: \(memory)\n"))
         phases.enter("read", String(localized: "Read \(file)"))
-        let app: URL
+        let app: URL?
         do {
+            app = try await build(url, request, certificates: certificates, phases: phases, send: send)
+            phases.end(failed: false)
+        } catch {
+            phases.end(failed: true)
+            throw error
+        }
+        if let app { send(.built(app)) }
+    }
+
+    /// Returns nil if the person has to pick an app first.
+    private static func build(
+        _ url: URL, _ request: BuildRequest, certificates: [Data], phases: BuildPhases,
+        send: @escaping @Sendable (BuildEvent) -> Void
+    ) async throws -> URL? {
+        let library = try BuildLibrary()
+        func compile(_ project: URL, scheme: String?) async throws -> URL {
             let root = url.deletingLastPathComponent()
-            let product = try await BuildLibrary().build(.init(
-                project: url.path,
+            let product = try await library.build(.init(
+                project: project.path,
                 root: root.path,
-                scheme: project.scheme,
+                scheme: scheme,
                 configuration: request.configuration.rawValue.lowercased(),
                 output: root.appendingPathComponent(outputFolder, isDirectory: true).path
             ), sign: { library in
@@ -94,13 +125,31 @@ extension BuildEngine {
             }, log: { data in
                 phases.receive(String(decoding: data, as: UTF8.self))
             })
-            app = URL(fileURLWithPath: product.app, isDirectory: true)
-            phases.end(failed: false)
-        } catch {
-            phases.end(failed: true)
-            throw error
+            return URL(fileURLWithPath: product.app, isDirectory: true)
         }
-        send(.built(app))
+        func compile(oneOf targets: [AppTarget], in project: URL) async throws -> URL? {
+            guard let target = targets.first(where: { $0.name == request.project.target })
+                ?? (targets.count == 1 ? targets.first : nil)
+            else {
+                send(.targets(targets.map(\.name)))
+                return nil
+            }
+            send(.log("Building the app \(target.name)\n"))
+            return try await compile(project, scheme: target.writeScheme())
+        }
+
+        let targets = AppTarget.find(in: url)
+        if targets.count > 1 { return try await compile(oneOf: targets, in: url) }
+        do {
+            return try await compile(url, scheme: nil)
+        } catch let error as BuildLibrary.Failure
+            where error.errorDescription?.contains("Expected one application target") == true {
+            // The others are for a Mac or a watch, or XcodeGen only made the project now.
+            let project = xcodeProject(for: url)
+            let targets = AppTarget.find(in: project)
+            guard !targets.isEmpty else { throw error }
+            return try await compile(oneOf: targets, in: project)
+        }
     }
 
     private static func step<Output>(

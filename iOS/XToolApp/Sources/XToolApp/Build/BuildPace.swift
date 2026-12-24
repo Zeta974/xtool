@@ -27,6 +27,9 @@ struct BuildPace: Codable, Hashable, Sendable {
 
     mutating func finish(at time: TimeInterval) { duration = time }
 
+    /// How many things were done in the end
+    var total: Int { samples.last?.count ?? 0 }
+
     /// From when to when this many things were done
     func span(of count: Int) -> ClosedRange<TimeInterval> {
         let next = samples.firstIndex { $0.count > count } ?? samples.endIndex
@@ -39,7 +42,8 @@ struct BuildPace: Codable, Hashable, Sendable {
 struct BuildEstimate: Sendable {
     private let last: BuildPace?
     private(set) var pace = BuildPace()
-    private var count = 0
+    /// How many things SwiftBuild has started
+    private(set) var count = 0
     private var total = 0
     private var reachedAt: TimeInterval = 0
     /// From 0 to 1. Never goes back.
@@ -72,9 +76,19 @@ struct BuildEstimate: Sendable {
         fraction = max(fraction, min(new, 0.99))
     }
 
+    /// How many things there are to do. Nil for the first build: SwiftBuild only finds many of them,
+    /// such as the SDK's modules that the code needs, while it builds.
+    var expectedTotal: Int? {
+        last.map { max($0.total, total) }
+    }
+
     /// Nil for the first build
     var secondsLeft: TimeInterval? {
-        last.map { $0.duration * (1 - fraction) }
+        guard let last else { return nil }
+        // This build may be faster or slower than the last one, for example because the iPhone is hot.
+        let before = last.span(of: count).lowerBound
+        let speed = before < last.duration / 10 ? 1 : min(max(reachedAt / before, 0.5), 2)
+        return last.duration * (1 - fraction) * speed
     }
 }
 
@@ -82,7 +96,10 @@ extension BuildPace {
     /// A first build does much more than the next ones, which only build what changed.
     private static func key(_ request: BuildRequest, isFirst: Bool) -> String {
         let project = request.project
-        return "pace \(project.id) \(project.projectFile ?? "") \(request.configuration.rawValue) \(isFirst ? "first" : "next")"
+        return [
+            "pace", project.id, project.projectFile ?? "", project.target ?? "",
+            request.configuration.rawValue, isFirst ? "first" : "next"
+        ].joined(separator: " ")
     }
 
     static func last(for request: BuildRequest, isFirst: Bool) -> BuildPace? {

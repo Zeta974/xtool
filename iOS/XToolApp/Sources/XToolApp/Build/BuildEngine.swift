@@ -30,6 +30,8 @@ enum BuildEvent: Sendable {
     case log(String)
     /// The repo has several projects, so the person has to pick one.
     case choices([String])
+    /// The project has several apps, so the person has to pick one.
+    case targets([String])
     /// The app, not signed yet
     case built(URL)
 }
@@ -49,6 +51,8 @@ struct BuildEngine: Sendable {
     var isAvailable: @Sendable () -> Bool
     /// What can be built in a repo, once its code is on this iPhone. Empty before the first build.
     var projectFiles: @Sendable (Project) async -> [String]
+    /// The apps in the project that was picked, by the names of their targets
+    var targets: @Sendable (Project) async -> [String]
     /// The newest app that was built from a project here
     var builtApp: @Sendable (Project) async -> BuiltApp?
     var build: @Sendable (BuildRequest) -> AsyncThrowingStream<BuildEvent, any Error>
@@ -62,6 +66,7 @@ extension BuildEngine: DependencyKey {
         BuildEngine(
             isAvailable: { false },
             projectFiles: { _ in [] },
+            targets: { _ in [] },
             builtApp: { _ in nil },
             build: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
         )

@@ -15,12 +15,18 @@ final class BuildController {
     private(set) var progress: Double = 0
     /// Seconds until the build ends, if it goes like the last one
     private(set) var timeLeft: TimeInterval?
+    /// How many things are done, and of how many if that's known
+    private(set) var count: String?
     /// What SwiftBuild is doing
     private(set) var activity: String?
     private(set) var isRunning = false
     private(set) var succeeded: Bool?
     /// The repo's projects, when the person has to pick one to build
     private(set) var choices: [String] = []
+    /// The project's apps, when the person has to pick one to build
+    private(set) var targetChoices: [String] = []
+    /// All of the picked project's apps, as far as they're known
+    private(set) var targets: [String] = []
     /// All of the repo's projects, as far as they're known
     private(set) var projectFiles: [String] = []
     /// The app of the last build, not signed yet
@@ -46,6 +52,7 @@ final class BuildController {
             reset()
             projectFiles = []
         }
+        if project.id != self.project?.id || project.projectFile != self.project?.projectFile { targets = [] }
         self.project = project
     }
 
@@ -53,7 +60,10 @@ final class BuildController {
     func findProjectFiles() async {
         guard let project else { return }
         let files = await engine.projectFiles(project)
-        if project.id == self.project?.id { projectFiles = files }
+        let targets = await engine.targets(project)
+        guard project.id == self.project?.id, project.projectFile == self.project?.projectFile else { return }
+        projectFiles = files
+        self.targets = targets
     }
 
     private func reset() {
@@ -64,10 +74,12 @@ final class BuildController {
         time = StepTime()
         progress = 0
         timeLeft = nil
+        count = nil
         estimate = BuildEstimate()
         activity = nil
         succeeded = nil
         choices = []
+        targetChoices = []
         app = nil
         error = nil
     }
@@ -92,7 +104,7 @@ final class BuildController {
             do {
                 for try await event in stream { handle(event) }
                 try Task.checkCancellation()
-                if choices.isEmpty { succeeded = app != nil }
+                if choices.isEmpty, targetChoices.isEmpty { succeeded = app != nil }
             } catch {
                 self.error = Task.isCancelled || error is CancellationError
                     ? String(localized: "Stopped.") : error.userMessage
@@ -102,6 +114,7 @@ final class BuildController {
             showNewLog()
             time.stop()
             timeLeft = nil
+            count = nil
             if succeeded == true {
                 var pace = estimate.pace
                 pace.finish(at: time.seconds(at: .now))
@@ -143,6 +156,8 @@ final class BuildController {
             }
         case .choices(let choices):
             self.choices = choices
+        case .targets(let targets):
+            targetChoices = targets
         case .built(let app):
             progress = 1
             self.app = app
@@ -153,6 +168,13 @@ final class BuildController {
         estimate.advance(to: time.seconds(at: .now))
         progress = max(progress, estimate.fraction)
         timeLeft = estimate.secondsLeft
+        count = if estimate.count == 0 {
+            nil
+        } else if let total = estimate.expectedTotal {
+            String(localized: "\(estimate.count) of \(total)")
+        } else {
+            String(localized: "\(estimate.count) done")
+        }
     }
 
     private func showNewLog() {

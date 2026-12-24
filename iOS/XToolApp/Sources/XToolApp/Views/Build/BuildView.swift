@@ -86,6 +86,7 @@ private struct BuildRunView: View {
                         projectMenu
                     }
                     if build.projectFiles.count > 1, build.choices.isEmpty { projectFilePicker(for: project) }
+                    if build.targets.count > 1, build.targetChoices.isEmpty { targetPicker(for: project) }
                     Picker("Configuration", selection: $build.configuration) {
                         ForEach(BuildRequest.Configuration.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
@@ -124,6 +125,17 @@ private struct BuildRunView: View {
                     Section("What do you want to build?") {
                         ForEach(build.choices, id: \.self) { file in
                             Button(file) { pick(file, for: project) }
+                        }
+                    }
+                }
+
+                if !build.targetChoices.isEmpty {
+                    Section("Which app do you want to build?") {
+                        ForEach(build.targetChoices, id: \.self) { target in
+                            Button(target) {
+                                choose(target: target, for: project)
+                                start()
+                            }
                         }
                     }
                 }
@@ -191,7 +203,7 @@ private struct BuildRunView: View {
             }
         }
         // Also after a build, which gets the newest code.
-        .task(id: "\(build.project?.id ?? "") \(build.isRunning)") { await build.findProjectFiles() }
+        .task(id: "\(build.project?.id ?? "") \(build.project?.projectFile ?? "") \(build.isRunning)") { await build.findProjectFiles() }
         .overlay {
             if build.project == nil {
                 ContentUnavailableView {
@@ -312,8 +324,12 @@ private struct BuildRunView: View {
         }
         if build.isRunning {
             let activity = build.activity ?? build.currentStepName ?? String(localized: "Starting…")
-            guard let left = build.timeLeft, left >= 5 else { return activity }
-            return String(localized: "\(activity) · about \(StepTime.text((left / 5).rounded() * 5)) left")
+            let left = build.timeLeft.map {
+                // Without the tenths that StepTime shows for a few seconds
+                let time = $0 < 9.5 ? String(localized: "\(Int($0.rounded())) s") : StepTime.text($0)
+                return String(localized: "about \(time) left")
+            }
+            return [activity, build.count, left].compactMap { $0 }.joined(separator: " · ")
         }
         return build.succeeded == true ? String(localized: "Build succeeded") : String(localized: "Build failed")
     }
@@ -325,10 +341,32 @@ private struct BuildRunView: View {
     }
 
     private func choose(_ file: String?, for project: Project) {
-        store.update(project.id) { $0.projectFile = file }
         var project = project
         project.projectFile = file
+        project.target = nil
+        store.update(project.id) { [project] in
+            $0.projectFile = project.projectFile
+            $0.target = nil
+        }
         build.select(project)
+    }
+
+    private func choose(target: String?, for project: Project) {
+        store.update(project.id) { $0.target = target }
+        var project = project
+        project.target = target
+        build.select(project)
+    }
+
+    private func targetPicker(for project: Project) -> some View {
+        let target = Binding { project.target } set: { choose(target: $0, for: project) }
+        return Picker("App", selection: target) {
+            if project.target.map({ !build.targets.contains($0) }) ?? true {
+                Text("Choose").tag(project.target)
+            }
+            ForEach(build.targets, id: \.self) { Text(verbatim: $0).tag(Optional($0)) }
+        }
+        .disabled(isBusy)
     }
 
     private func projectFilePicker(for project: Project) -> some View {
