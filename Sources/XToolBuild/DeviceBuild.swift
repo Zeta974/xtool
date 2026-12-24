@@ -32,6 +32,8 @@ public struct DeviceBuild: Codable, Sendable {
     public var cache: String?
     /// The folder with SwiftBuild's resource bundles
     public var resources: String
+    /// How many compilers may run at the same time (default: one)
+    public var jobs: Int?
 
     public struct Failure: Error, CustomStringConvertible {
         public var description: String
@@ -55,7 +57,16 @@ public struct DeviceBuild: Codable, Sendable {
         } else {
             MetalLibrary?.none
         }
-        let library = try CompilerLibrary(library: compiler, macros: macros, metal: metal, toolchain: toolchain.root)
+        let copies = CompilerCopies(
+            limit: jobs ?? 1,
+            folder: (cache.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory)
+                .appendingPathComponent("compilers", isDirectory: true),
+            sign: sign,
+            log: { log(Data("\($0)\n".utf8)) }
+        )
+        let library = try CompilerLibrary(
+            library: compiler, macros: macros, metal: metal, toolchain: toolchain.root, copies: copies
+        )
         guard let version = SwiftVersion(library.version) else {
             throw Failure(description: "The compiler has the unknown version '\(library.version)'")
         }

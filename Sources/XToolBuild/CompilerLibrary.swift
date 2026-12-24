@@ -7,15 +7,6 @@ import XToolSwiftBuild
 
 /// The compilers as a library: see iOS/CompilerEngine.
 struct CompilerLibrary: Sendable {
-    typealias Run = @convention(c) @Sendable (
-        _ argc: Int32, _ argv: UnsafePointer<UnsafePointer<CChar>?>?,
-        _ directory: UnsafePointer<CChar>?, _ output: Int32
-    ) -> Int32
-    /// What a library does with the arguments
-    private typealias Tool = @Sendable (
-        Int32, UnsafePointer<UnsafePointer<CChar>?>?, UnsafePointer<CChar>?, Int32
-    ) -> Int32
-
     struct LoadError: Error, CustomStringConvertible {
         var description: String
     }
@@ -38,26 +29,28 @@ struct CompilerLibrary: Sendable {
     private let toolchain: URL
     private let macros: MacroLibrary?
     private let metal: MetalLibrary?
-    private let run: Run
-    // The library runs one tool at a time. So does Metal's, and both change stdout and the working directory.
-    private let queue = DispatchQueue(label: "sh.xtool.compiler", qos: .userInitiated)
+    private let pool: CompilerPool
 
-    /// - Parameter toolchain: Xcode's toolchain, with `usr/lib/swift`
-    init(library: String, macros: String?, metal: MetalLibrary? = nil, toolchain: URL) throws {
+    /// - Parameters:
+    ///   - toolchain: Xcode's toolchain, with `usr/lib/swift`
+    ///   - copies: Where to put copies of the library, which allow for several tools at once
+    init(
+        library: String, macros: String?, metal: MetalLibrary? = nil, toolchain: URL, copies: CompilerCopies? = nil
+    ) throws {
         self.toolchain = toolchain
         self.metal = metal
         let handle = try Self.open(library)
-        guard let run = dlsym(handle, "xtool_compiler_run"), let version = dlsym(handle, "xtool_compiler_version") else {
+        guard let version = dlsym(handle, "xtool_compiler_version") else {
             throw LoadError(description: "\(library) isn't xtool's compiler")
         }
-        self.run = unsafeBitCast(run, to: Run.self)
+        self.pool = try CompilerPools.shared.pool(for: library, handle: handle, copies: copies)
         typealias Version = @convention(c) () -> UnsafePointer<CChar>
         self.version = String(cString: unsafeBitCast(version, to: Version.self)())
         self.macros = try macros.map(MacroLibrary.init(path:))
     }
 
     static func open(_ library: String) throws -> UnsafeMutableRawPointer {
-        if let handle = dlopen(library, RTLD_NOW) { return handle }
+        if let handle = dlopen(library, RTLD_NOW | RTLD_LOCAL) { return handle }
         throw LoadError(description: dlerror().map { String(cString: $0) } ?? "can't load \(library)")
     }
 
@@ -87,7 +80,7 @@ struct CompilerLibrary: Sendable {
         if tool == "swift-frontend", let macros { arguments = macros.adding(to: arguments) }
         try Task.checkCancellation()
         let commandLine = [toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments
-        return try await execute(commandLine, in: command.workingDirectory, with: run)
+        return try await execute(commandLine, in: command.workingDirectory)
     }
 
     private func compileMetal(_ command: ToolRunner.Command) async throws -> EmulatedToolResult {
@@ -98,18 +91,14 @@ struct CompilerLibrary: Sendable {
             """.utf8))
         }
         try Task.checkCancellation()
-        return try await execute([metal.program] + command.arguments, in: command.workingDirectory) {
-            metal.run(metal.program, $0, $1, $2, $3)
-        }
+        return try await execute([metal.program] + command.arguments, in: command.workingDirectory, with: metal)
     }
 
     private func execute(
-        _ commandLine: [String], in directory: String?, with run: @escaping Tool
+        _ commandLine: [String], in directory: String?, with metal: MetalLibrary? = nil
     ) async throws -> EmulatedToolResult {
         let (status, output) = try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                continuation.resume(with: Result { try start(commandLine, in: directory, with: run) })
-            }
+            start(commandLine, in: directory, with: metal) { continuation.resume(with: $0) }
         }
         // The library mixes both kinds of output. SwiftBuild reads some tools' stdout.
         return status == 0
@@ -117,11 +106,16 @@ struct CompilerLibrary: Sendable {
             : .result(status: .exit(status), stdout: Data(), stderr: output)
     }
 
-    /// Runs a tool on this thread, and returns all that it wrote.
+    /// Runs a tool while this thread waits, and returns all that it wrote.
     func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: Data) {
-        try queue.sync {
-            try start([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: nil, with: run)
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result: Result<(Int32, Data), any Error>?
+        start([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: nil) {
+            result = $0
+            done.signal()
         }
+        done.wait()
+        return try result!.get()
     }
 
     /// Links with ``LinkerTool`` as other devices do, where Clang starts it as a program.
@@ -141,7 +135,25 @@ struct CompilerLibrary: Sendable {
     }
 
     private func start(
-        _ commandLine: [String], in directory: String?, with run: Tool
+        _ commandLine: [String], in directory: String?, with metal: MetalLibrary? = nil,
+        completion: @escaping @Sendable (Result<(Int32, Data), any Error>) -> Void
+    ) {
+        // Metal's library changes the whole process's output and signal handlers while it runs.
+        pool.run(in: directory, alone: metal != nil) { run, directory in
+            let result: Result<(Int32, Data), any Error> = Result {
+                try Self.run(commandLine, in: directory) {
+                    metal?.run(commandLine[0], $0, $1, $2, $3) ?? run($0, $1, $2, $3)
+                }
+            }
+            completion(result)
+            // A crash of Metal's compiler doesn't harm this copy of the others.
+            return metal == nil ? (try? result.get().0) ?? 1 : 0
+        }
+    }
+
+    private static func run(
+        _ commandLine: [String], in directory: String?,
+        with run: (Int32, UnsafePointer<UnsafePointer<CChar>?>?, UnsafePointer<CChar>?, Int32) -> Int32
     ) throws -> (Int32, Data) {
         var ends: [Int32] = [-1, -1]
         guard pipe(&ends) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EMFILE) }
