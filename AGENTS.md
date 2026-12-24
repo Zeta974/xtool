@@ -4,11 +4,15 @@ xtool is a cross-platform replacement for Xcode (including build system, provisi
 
 The `xtool` CLI supports macOS, Linux, WSL. The lower-level XKit (provisioning and device interaction) library additionally supports iOS.
 
+This fork (Zeta974/xtool) adds Android (Termux), Xcode projects and an iPhone app. Its goal: the app xtool builds is identical to the one Xcode builds, so any difference is a bug. `main` is the branch to start from and to open PRs against; upstream is xtool-org/xtool.
+
 ## Development
 
 - The majority of the code is in the Swift Package. You can use `swift build` / `swift test` / etc for iteration.
 - Caveat: on macOS, xtool is distributed as an app bundle (allows entitlements like Keychain). To build the Mac app, use `make mac`. You can then invoke the CLI at `./macOS/Build/xtool`.
 - Make sure to run `make lint` (swiftlint) when you're done
+- Android: Swift treats it as `os(Android)`, not `os(Linux)`, so Linux code paths usually need both. CI cross-compiles it with `Android/ci.sh` (see `Android/README.md`).
+- iOS: libraries the iPhone app uses can't start other programs. Guard such code with `#if canImport(Subprocess)`. See `iOS/XToolApp/README.md`.
 
 ## Conventions
 

@@ -4,7 +4,7 @@ Scripts to build and run xtool on Android, natively inside Termux.
 Install (or update) in one line, then run `xtool setup`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/xtool-update | bash
+curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/main/Android/xtool-update | bash
 xtool setup     # login, SDK, connecting the iPhone
 xtool doctor    # check everything, any time
 ```
@@ -16,7 +16,7 @@ is copied by hand. It only uses what macOS has (ssh, tar, rsync, python3, Xcode'
 
 ```sh
 # on the Mac
-curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/mac/xtool-mac \
+curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/main/Android/mac/xtool-mac \
   -o /usr/local/bin/xtool-mac && chmod +x /usr/local/bin/xtool-mac
 xtool-mac link                 # prints `xtool link <address>`: run that in Termux (once)
 xtool-mac sdk                  # the SDK of this Mac's Xcode, installed on the phone
@@ -31,12 +31,12 @@ xtool-mac push file… / pull path… / run xtool doctor
 Without a Mac, `xtool sdk get 26.3` on the phone downloads that Xcode with the Apple ID of
 `xtool auth login` and installs its SDK (`--browser` downloads it in the browser instead).
 
-Feasibility notes and the plan: https://github.com/Zeta974/xtool-android-port (docs/feasibility.md).
+## What is in this folder
 
 - `cross-build.sh <xtool-dir> [outdir]`: cross-compile on Linux with the Swift SDK for Android (used by CI).
 - `termux-build.sh`: build on the phone.
 - `install-in-termux.sh`: install the CI tarball in Termux (also installs `xtool-update`).
-- `xtool-update`: one-command update from the rolling `android-latest` release; `--pr <n>` / `--branch <name>` installs the test build of a PR or branch (CI publishes one per branch as `android-branch-<branch>`).
+- `xtool-update`: one-command update from the rolling `android-latest` release, which CI publishes for every push to `main`; `--pr <n>` / `--branch <name>` installs the test build of a PR or branch (CI publishes one per branch as `android-branch-<branch>`).
 - `adopt-sdk.sh`: deprecated; `xtool sdk install darwin.xtoolsdk` now makes an SDK built on a PC usable from Termux.
 - `prepare-rcodesign.sh`: add an Android slice to the swift-rcodesign artifact bundle.
 - `build-idevice.sh <lib-dir>`: build libidevice_ffi.so (iOS 17+ CoreDevice tunnel, launch, developer disk image), loaded by xtool at runtime.

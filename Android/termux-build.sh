@@ -6,7 +6,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 src="${XTOOL_SRC:-$HOME/xtool}"
-branch="${XTOOL_BRANCH:-claude/project-thread-22r9zr}"
+branch="${XTOOL_BRANCH:-main}"
 
 pkg install -y swift rust git curl unzip python pkg-config \
     libimobiledevice libplist libusbmuxd openssl libxml2 zip

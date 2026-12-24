@@ -4,8 +4,6 @@ name: Build libraries for iOS
 # XcodeProjects, and SwiftBuild with xtool's PIF conversion) for iPhone, so changes that break them on iOS show up early.
 on:
   push:
-    branches-ignore:
-      - main
     paths:
       - 'Sources/**'
       - 'Vendor/**'
