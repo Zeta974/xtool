@@ -1,0 +1,151 @@
+diff --git a/lld/MachO/Driver.cpp b/lld/MachO/Driver.cpp
+index 1847a6a5f..e61c91664 100644
+--- a/lld/MachO/Driver.cpp
++++ b/lld/MachO/Driver.cpp
+@@ -1371,6 +1371,8 @@ static void foldIdenticalLiterals() {
+   // Either way, we must unconditionally finalize it here.
+   in.cStringSection->finalizeContents();
+   in.objcMethnameSection->finalizeContents();
++  for (DeduplicatedCStringSection *osec : in.namedCStringSections)
++    osec->finalizeContents();
+   in.wordLiteralSection->finalizeContents();
+ }
+ 
+diff --git a/lld/MachO/InputFiles.cpp b/lld/MachO/InputFiles.cpp
+index 4e61064af..3b3023a94 100644
+--- a/lld/MachO/InputFiles.cpp
++++ b/lld/MachO/InputFiles.cpp
+@@ -155,11 +155,6 @@ static bool checkCompatibility(const InputFile *input) {
+   if (platformInfos.empty())
+     return true;
+ 
+-  // Swift LLVM fork downstream change start
+-  error("This version of lld does not support linking for platform " + getPlatformName(platformInfos.front().target.Platform));
+-  return false;
+-  // Swift LLVM fork downstream change end
+-
+   auto it = find_if(platformInfos, [&](const PlatformInfo &info) {
+     return removeSimulator(info.target.Platform) ==
+            removeSimulator(config->platform());
+diff --git a/lld/MachO/InputSection.cpp b/lld/MachO/InputSection.cpp
+index 18b3ff961..91b47b78a 100644
+--- a/lld/MachO/InputSection.cpp
++++ b/lld/MachO/InputSection.cpp
+@@ -18,6 +18,7 @@
+ #include "Writer.h"
+ 
+ #include "lld/Common/ErrorHandler.h"
++#include "lld/Common/CommonLinkerContext.h"
+ #include "lld/Common/Memory.h"
+ #include "llvm/Support/xxhash.h"
+ 
+@@ -67,6 +68,22 @@ void lld::macho::addInputSection(InputSection *inputSection) {
+       if (in.objcMethnameSection->inputOrder == UnspecifiedInputOrder)
+         in.objcMethnameSection->inputOrder = inputSectionsOrder++;
+       in.objcMethnameSection->addInput(isec);
++    } else if (config->dedupStrings &&
++               isec->getSegName() == segment_names::text &&
++               isec->getName() != section_names::cString) {
++      auto it = find_if(in.namedCStringSections, [&](const auto *osec) {
++        return osec->name == isec->getName();
++      });
++      if (it == in.namedCStringSections.end()) {
++        in.namedCStringSections.push_back(make<DeduplicatedCStringSection>(
++            saver().save(isec->getName()).data()));
++        it = std::prev(in.namedCStringSections.end());
++        (*it)->inputOrder = inputSectionsOrder++;
++        // Apple's linker gives these pages of their own, as the last ones.
++        if (isec->getName() == section_names::osLogString)
++          (*it)->align = target->getPageSize();
++      }
++      (*it)->addInput(isec);
+     } else {
+       if (in.cStringSection->inputOrder == UnspecifiedInputOrder)
+         in.cStringSection->inputOrder = inputSectionsOrder++;
+diff --git a/lld/MachO/InputSection.h b/lld/MachO/InputSection.h
+index 8e1f7ea0a..8251ea731 100644
+--- a/lld/MachO/InputSection.h
++++ b/lld/MachO/InputSection.h
+@@ -314,6 +314,7 @@ constexpr const char authPtr[] = "__auth_ptr";
+ constexpr const char binding[] = "__binding";
+ constexpr const char bitcodeBundle[] = "__bundle";
+ constexpr const char cString[] = "__cstring";
++constexpr const char osLogString[] = "__oslogstring";
+ constexpr const char cfString[] = "__cfstring";
+ constexpr const char cgProfile[] = "__cg_profile";
+ constexpr const char chainFixups[] = "__chainfixups";
+diff --git a/lld/MachO/MapFile.cpp b/lld/MachO/MapFile.cpp
+index f3e221a70..f5868849c 100644
+--- a/lld/MachO/MapFile.cpp
++++ b/lld/MachO/MapFile.cpp
+@@ -239,7 +239,8 @@ void macho::writeMapFile() {
+         printIsecArrSyms(textOsec->inputs, textOsec->getThunks());
+       } else if (auto *concatOsec = dyn_cast<ConcatOutputSection>(osec)) {
+         printIsecArrSyms(concatOsec->inputs);
+-      } else if (osec == in.cStringSection || osec == in.objcMethnameSection) {
++      } else if (osec == in.cStringSection || osec == in.objcMethnameSection ||
++                 is_contained(in.namedCStringSections, osec)) {
+         const auto &liveCStrings = info.liveCStringsForSection.lookup(osec);
+         uint64_t lastAddr = 0; // strings will never start at address 0, so this
+                                // is a sentinel value
+diff --git a/lld/MachO/OutputSegment.cpp b/lld/MachO/OutputSegment.cpp
+index 5824b5c77..7e9ee7bc4 100644
+--- a/lld/MachO/OutputSegment.cpp
++++ b/lld/MachO/OutputSegment.cpp
+@@ -114,8 +114,9 @@ static int sectionOrder(OutputSection *osec) {
+             .Case(section_names::objcStubs, -2)
+             .Case(section_names::initOffsets, -1)
+             .Case(section_names::unwindInfo,
+-                  std::numeric_limits<int>::max() - 1)
+-            .Case(section_names::ehFrame, std::numeric_limits<int>::max())
++                  std::numeric_limits<int>::max() - 2)
++            .Case(section_names::ehFrame, std::numeric_limits<int>::max() - 1)
++            .Case(section_names::osLogString, std::numeric_limits<int>::max())
+             .Default(0);
+ 
+     if (knownPriority != 0)
+diff --git a/lld/MachO/SyntheticSections.h b/lld/MachO/SyntheticSections.h
+index 5796b0790..94186602b 100644
+--- a/lld/MachO/SyntheticSections.h
++++ b/lld/MachO/SyntheticSections.h
+@@ -845,6 +845,8 @@ struct InStruct {
+   MachHeaderSection *header = nullptr;
+   CStringSection *cStringSection = nullptr;
+   DeduplicatedCStringSection *objcMethnameSection = nullptr;
++  // __oslogstring, __objc_classname, ...: Apple's linker keeps them apart.
++  std::vector<DeduplicatedCStringSection *> namedCStringSections;
+   WordLiteralSection *wordLiteralSection = nullptr;
+   RebaseSection *rebase = nullptr;
+   BindingSection *binding = nullptr;
+diff --git a/lld/MachO/UnwindInfoSection.cpp b/lld/MachO/UnwindInfoSection.cpp
+index 6e9f6c2ab..80629fc2a 100644
+--- a/lld/MachO/UnwindInfoSection.cpp
++++ b/lld/MachO/UnwindInfoSection.cpp
+@@ -621,6 +621,15 @@ void UnwindInfoSectionImpl::finalize() {
+                           sizeof(unwind_info_section_header_lsda_index_entry);
+   unwindInfoSize =
+       level2PagesOffset + secondLevelPages.size() * SECOND_LEVEL_PAGE_BYTES;
++  // Like Apple's linker, don't pad the last page. It is always compressed.
++  if (!secondLevelPages.empty()) {
++    const SecondLevelPage &last = secondLevelPages.back();
++    if (last.kind == UNWIND_SECOND_LEVEL_COMPRESSED)
++      unwindInfoSize -=
++          SECOND_LEVEL_PAGE_BYTES -
++          sizeof(unwind_info_compressed_second_level_page_header) -
++          (last.entryCount + last.localEncodings.size()) * sizeof(uint32_t);
++  }
+ }
+ 
+ // All inputs are relocated and output addresses are known, so write!
+diff --git a/lld/MachO/Writer.cpp b/lld/MachO/Writer.cpp
+index 613e6dea3..dfd536333 100644
+--- a/lld/MachO/Writer.cpp
++++ b/lld/MachO/Writer.cpp
+@@ -1382,6 +1382,7 @@ void macho::createSyntheticSections() {
+     in.cStringSection = make<CStringSection>(section_names::cString);
+   in.objcMethnameSection =
+       make<DeduplicatedCStringSection>(section_names::objcMethname);
++  in.namedCStringSections.clear();
+   in.wordLiteralSection = make<WordLiteralSection>();
+   if (config->emitChainedFixups) {
+     in.chainedFixups = make<ChainedFixupsSection>();

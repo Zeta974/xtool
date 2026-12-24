@@ -9,6 +9,8 @@ programs, so the app calls the compiler instead: see
   second compiler for the SDKs of Xcode 27, which the app downloads together with such an SDK.
 - `CMakeLists.txt` is an external project in LLVM's build, next to Swift, so that CMake knows every
   library the compilers need. `patches` leaves out what an app can't use, like the JIT.
+  They also make LLD's files more like those of Apple's linker: names stored once, string sections
+  such as `__oslogstring` kept apart, no padding after `__unwind_info`.
 - `Macros`: Xcode's macros, such as `@Observable`, and the server that runs them in the compiler's
   process. Packages with macros of their own can't be built on an iPhone: a macro is a program too.
 - `test/run.sh` compiles a small app with the library in the iPhone simulator.

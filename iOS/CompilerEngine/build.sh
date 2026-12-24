@@ -41,7 +41,11 @@ fetch() { # <repository>
     [[ -d "$sources/$1" ]] && return
     git clone -q -c advice.detachedHead=false --depth 1 --branch "$tag" \
         "https://github.com/swiftlang/$1.git" "$sources/$1.tmp"
-    if [[ -f "$here/patches/$1.patch" ]]; then git -C "$sources/$1.tmp" apply "$here/patches/$1.patch"; fi
+    # llvm-project-6.2.4.patch is for that version only, swift.patch for all of them.
+    local patch
+    for patch in "$here/patches/$1.patch" "$here/patches/$1-$swift.patch"; do
+        if [[ -f "$patch" ]]; then git -C "$sources/$1.tmp" apply "$patch"; fi
+    done
     mv "$sources/$1.tmp" "$sources/$1"
 }
 
