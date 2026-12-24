@@ -1,0 +1,181 @@
+import Foundation
+import Testing
+@testable import PackLib
+@testable import XcodeProjects
+
+private let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+private let repository = testsDirectory.deletingLastPathComponent().deletingLastPathComponent()
+private let probeStoryboards = repository.appendingPathComponent(".github/ibtool-probe/storyboards")
+private let probeReference = testsDirectory.appendingPathComponent("Fixtures/IBToolProbe-Xcode")
+private let launchScreenProbe = testsDirectory.appendingPathComponent("Fixtures/LaunchScreenProbe/Probe")
+private let launchScreenReference = testsDirectory.appendingPathComponent("Fixtures/LaunchScreenProbe-Xcode")
+
+/// Every probe storyboard Xcode compiled, with its source and Xcode's output.
+private let referenceCases: [String] = {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: probeReference.path)) ?? []
+    return names.filter { $0.hasSuffix(".storyboardc") }.map { String($0.dropLast(".storyboardc".count)) }.sorted()
+        + ["Brand", "LaunchScreen", "Splash"]
+}()
+
+private func paths(_ name: String) -> (source: URL, reference: URL) {
+    if ["Brand", "LaunchScreen", "Splash"].contains(name) {
+        return (launchScreenProbe.appendingPathComponent("\(name).storyboard"),
+                launchScreenReference.appendingPathComponent("\(name).storyboardc"))
+    }
+    return (probeStoryboards.appendingPathComponent("\(name).storyboard"),
+            probeReference.appendingPathComponent("\(name).storyboardc"))
+}
+
+/// Storyboards xtool refuses rather than write something else than Xcode, and why.
+private let refused: [String: String] = [
+    "FT-allFonts": "fonts that aren't part of iOS",
+    "IC05": "rendering modes of symbol configurations",
+    "IC10-style": "symbol configurations with a font",
+    "LC09-MyBrand-Regular": "fonts of the app",
+    "LC10-MyBrand-Bold": "fonts of the app",
+    "X04-adobeRGB": "Adobe RGB colors",
+]
+
+/// Storyboards whose colors ColorSync rounds differently in the last bits (see `RGBSpace`).
+private let roundedColors: Set<String> = [
+    "E18-customColors", "LB08-p3", "M10-customColors", "P13CustomColors", "X00-p3", "X01-calibratedRGB",
+    "X02-calibratedWhite", "X03-deviceRGB", "X06-calibratedLabel",
+]
+
+/// Storyboards with several constraints between the same items, or tying on everything but their
+/// lines, that Xcode lists in an order we haven't worked out completely.
+private let reorderedConstraints: Set<String> = ["O00-everyPair", "O01-everyPairShuffled", "O06-treeLabel"]
+
+/// xtool's files match Xcode's byte for byte, both for nibs Xcode encodes itself (its "local nib
+/// encoder") and for those it hands to UIKit in a simulator.
+@Test(arguments: referenceCases)
+func storyboardCompilesLikeXcode(name: String) throws {
+    let (source, reference) = paths(name)
+    let compiler = try StoryboardCompiler(contentsOf: source)
+    if let reason = refused[name] {
+        withKnownIssue("\(reason)") { _ = try compiler.compile() }
+        return
+    }
+    let files = try compiler.compile()
+    #expect(try files.keys.sorted() == FileManager.default.contentsOfDirectory(atPath: reference.path).sorted())
+    let differing = try files.filter { path, data in
+        let xcode = try Data(contentsOf: reference.appendingPathComponent(path))
+        if let dump = ProcessInfo.processInfo.environment["XTL_STORYBOARD_DUMP"], data != xcode {
+            try data.write(to: URL(fileURLWithPath: dump).appendingPathComponent("\(name)-\(path)"))
+        }
+        return data != xcode
+    }.keys.sorted()
+    if roundedColors.contains(name) || reorderedConstraints.contains(name) {
+        withKnownIssue { #expect(differing.isEmpty) }
+    } else {
+        #expect(differing.isEmpty, "\(name).storyboardc differs from Xcode's")
+    }
+}
+
+/// The launch screen probe app, planned and built like an Xcode project: LaunchScreen.storyboard
+/// (Xcode's template), Splash.storyboard (a label and a symbol) and Brand.storyboard (a logo and a
+/// color from the asset catalog) are compiled like Xcode, and the first stays the launch screen.
+@Test func launchScreenStoryboardIsBuiltLikeXcode() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("xtool-storyboard-tests-\(UUID().uuidString)")
+        .resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let project = root.appendingPathComponent("LaunchScreenProbe")
+    try FileManager.default.copyItem(at: launchScreenProbe.deletingLastPathComponent(), to: project)
+    let graph = try XcodeBuildGraph(contentsOf: project.appendingPathComponent("project.yml"), configuration: "Debug")
+    let selected = try XcodeProjectPlanner.selectAppTarget(in: graph, scheme: nil, target: nil)
+    let warnings = WarningLog()
+    let result = try XcodeProjectPlanner(
+        graph: graph,
+        outputDirectory: project.appendingPathComponent("xtool/.xtool-xcode"),
+        warn: { warnings.append($0) }
+    ).generate(appTarget: selected)
+
+    let storyboards = (result.schema.resources ?? []).filter { $0.hasSuffix(".storyboard") }
+    let names = storyboards.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }.sorted()
+    #expect(names == ["Brand", "LaunchScreen", "Splash"])
+    #expect(!warnings.messages.contains { $0.contains("storyboard") })
+    let infoData = try Data(contentsOf: URL(fileURLWithPath: try #require(result.schema.infoPath)))
+    let info = try #require(try PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any])
+    #expect(info["UILaunchStoryboardName"] as? String == "LaunchScreen")
+    #expect(info["UILaunchScreen"] == nil)
+
+    let app = root.appendingPathComponent("LaunchScreenProbe.app")
+    try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+    for resource in storyboards {
+        let url = URL(fileURLWithPath: resource)
+        try FileManager.default.copyItem(at: url, to: app.appendingPathComponent(url.lastPathComponent))
+    }
+    let product = Plan.Product(
+        type: .application,
+        product: "LaunchScreenProbe",
+        deploymentTarget: "18.0",
+        bundleID: "dev.xtool.probe.LaunchScreenProbe",
+        infoPlist: [:],
+        resources: [],
+        mainResourceBundles: []
+    )
+    _ = try await ResourceCompiler(product: product, warn: { _ in }).compile(productDir: app)
+    for name in names {
+        let compiled = app.appendingPathComponent("\(name).storyboardc")
+        let reference = launchScreenReference.appendingPathComponent("\(name).storyboardc")
+        let files = try FileManager.default.contentsOfDirectory(atPath: compiled.path).sorted()
+        #expect(files == (try FileManager.default.contentsOfDirectory(atPath: reference.path).sorted()))
+        for file in files {
+            #expect(try Data(contentsOf: compiled.appendingPathComponent(file))
+                == Data(contentsOf: reference.appendingPathComponent(file)), "\(name).storyboardc/\(file)")
+        }
+        #expect(!FileManager.default.fileExists(atPath: app.appendingPathComponent("\(name).storyboard").path))
+    }
+}
+
+private final class WarningLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+    var messages: [String] { lock.withLock { stored } }
+    func append(_ message: String) { lock.withLock { stored.append(message) } }
+}
+
+/// SwiftBuild's two `ibtool` steps: compile next to the intermediates, then link into the app.
+@Test func ibtoolCommandsCompileAndLinkStoryboards() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("ibtool \(UUID().uuidString)")
+    defer { try? fileManager.removeItem(at: root) }
+    let compiled = root.appendingPathComponent("Build/Base.lproj")
+    let app = root.appendingPathComponent("App.app")
+    let info = root.appendingPathComponent("Build/LaunchScreen-SBPartialInfo.plist")
+
+    let version = try InterfaceBuilderTool(
+        arguments: ["--version", "--output-format", "xml1"], workingDirectory: root
+    ).run().output
+    let versions = try PropertyListSerialization.propertyList(from: version, format: nil) as? [String: [String: String]]
+    #expect(versions?["com.apple.ibtool.version"]?["bundle-version"] != nil)
+
+    for (name, isComplete) in [("LaunchScreen", true), ("Splash", true), ("IC05", false)] {
+        let result = try InterfaceBuilderTool(arguments: [
+            "--errors", "--warnings", "--notices", "--module", "Probe", "--output-partial-info-plist", info.path,
+            "--target-device", "iphone", "--minimum-deployment-target", "17.0",
+            "--output-format", "human-readable-text", paths(name).source.path,
+            "--compilation-directory", compiled.path,
+        ], workingDirectory: root).run()
+        // IC05 has a symbol rendering mode we refuse: it becomes a plain launch screen.
+        #expect(result.warnings.isEmpty == isComplete)
+        #expect(fileManager.fileExists(atPath: info.path))
+        _ = try InterfaceBuilderTool(arguments: [
+            "--module", "Probe", "--output-format", "human-readable-text", "--link", app.path,
+            compiled.appendingPathComponent("\(name).storyboardc").path,
+        ], workingDirectory: root).run()
+        let output = app.appendingPathComponent("Base.lproj/\(name).storyboardc")
+        let expected = paths(name).reference
+        for file in try fileManager.contentsOfDirectory(atPath: expected.path) {
+            let actual = try Data(contentsOf: output.appendingPathComponent(file))
+            if isComplete {
+                #expect(try actual == Data(contentsOf: expected.appendingPathComponent(file)), "\(file) differs from Xcode's")
+            }
+        }
+    }
+    #expect(throws: InterfaceBuilderTool.ToolError.self) {
+        try InterfaceBuilderTool(arguments: ["--compile", "A.nib", "A.xib"], workingDirectory: root).run()
+    }
+}

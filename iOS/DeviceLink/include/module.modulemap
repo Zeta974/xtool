@@ -1,0 +1,4 @@
+framework module DeviceLink {
+    header "devicelink.h"
+    export *
+}

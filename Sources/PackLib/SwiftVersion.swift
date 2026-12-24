@@ -1,4 +1,6 @@
+#if canImport(Subprocess)
 import Subprocess
+#endif
 import XUtils
 
 public struct SwiftVersion: Sendable, Comparable, Hashable {
@@ -62,6 +64,7 @@ extension SwiftVersion: LosslessStringConvertible, CustomStringConvertible {
     }
 }
 
+#if canImport(Subprocess)
 extension SwiftVersion {
     private static let cached = Task<Self, Error> {
         let outputString: String?
@@ -74,7 +77,7 @@ extension SwiftVersion {
             .checkSuccess()
             .standardOutput
         } catch {
-            throw StringError("Failed to obtain Swift version")
+            throw StringError("Failed to obtain Swift version: \(error)")
         }
 
         let output = outputString ?? ""
@@ -90,3 +93,4 @@ extension SwiftVersion {
         }
     }
 }
+#endif

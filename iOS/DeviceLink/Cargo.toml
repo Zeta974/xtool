@@ -1,0 +1,36 @@
+[package]
+name = "devicelink"
+version = "1.2.1"
+edition = "2024"
+description = "iOS 27's cable-free pairing and the tunnel it gives access to, for xtool's iPhone app"
+license = "MIT"
+publish = false
+
+[dependencies]
+# MIT, https://github.com/jkcoxson/idevice. It speaks Apple's remote pairing protocol.
+idevice = { git = "https://github.com/jkcoxson/idevice", rev = "49e95846aede47a819177fcd51fcfbf92f1087a1", default-features = false, features = [
+  "remote_pairing",
+  "rsd",
+  "tunnel_tcp_stack",
+  "tcp",
+  "rustcrypto",
+  "core_device",
+  "debug_proxy",
+  "device_info",
+  "installation_proxy",
+  "sysmontap",
+  "mobile_image_mounter",
+  "tss",
+] }
+libc = "0.2"
+plist = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "fs", "net", "rt-multi-thread", "time"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+# One object file with only what's exported: see build-xcframework.sh.
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+debug = false

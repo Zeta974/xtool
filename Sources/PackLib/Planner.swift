@@ -1,3 +1,8 @@
+#if canImport(Subprocess)
+#if canImport(Android)
+import Android
+#endif
+import AssetKit
 import Foundation
 import XUtils
 import Subprocess
@@ -77,7 +82,7 @@ public struct Planner: Sendable {
 
         let graph = try await buildGraph()
 
-        let app = try await product(
+        var plannedApp = try await product(
             from: graph,
             matching: schema.product,
             type: .application,
@@ -85,36 +90,58 @@ public struct Planner: Sendable {
             idSpecifier: schema.idSpecifier,
             iconPath: schema.iconPath,
             rootResources: schema.resources,
-            entitlementsPath: schema.entitlementsPath
+            entitlementsPath: schema.entitlementsPath,
+            metalSources: schema.metalSources,
+            metalFlags: schema.metalFlags
         )
+        if let appIcons = schema.appIcons {
+            plannedApp.appIcons = AppIconSelection(
+                primary: appIcons.primary,
+                alternates: appIcons.alternates ?? [],
+                includesAll: appIcons.includeAll ?? false,
+                standaloneIcons: appIcons.standalone.flatMap(AppIconSelection.StandaloneIcons.init) ?? .default
+            )
+        }
+        let app = plannedApp
 
-        let extensionProducts: [Plan.Product]
-        if let extensions = schema.extensions, !extensions.isEmpty {
-            extensionProducts = try await withThrowingTaskGroup(of: Plan.Product.self) { group in
-                for ext in extensions {
-                    group.addTask {
-                        try await product(
-                            from: graph,
-                            matching: ext.product,
-                            type: .appExtension,
-                            plist: ext.infoPath,
-                            idSpecifier: ext.bundleID.flatMap(PackSchema.IDSpecifier.bundleID) ?? .orgID(app.bundleID),
-                            iconPath: nil,
-                            rootResources: ext.resources,
-                            entitlementsPath: ext.entitlementsPath
-                        )
-                    }
-                }
-                return try await group.reduce(into: []) { $0.append($1) }
-            }
-        } else {
-            extensionProducts = []
+        // In the schema's order, so that the package generated from the plan is the same each time.
+        let extensionProducts = try await (schema.extensions ?? []).concurrentMap { ext in
+            try await product(
+                from: graph,
+                matching: ext.product,
+                type: .appExtension,
+                plist: ext.infoPath,
+                idSpecifier: ext.bundleID.flatMap(PackSchema.IDSpecifier.bundleID) ?? .orgID(app.bundleID),
+                iconPath: nil,
+                rootResources: ext.resources,
+                entitlementsPath: ext.entitlementsPath,
+                parentInfoPlist: app.infoPlist,
+                metalSources: ext.metalSources,
+                metalFlags: ext.metalFlags
+            )
         }
 
-        return Plan(app: app, extensions: extensionProducts)
+        var frameworkProducts: [Plan.Product] = []
+        for framework in schema.frameworks ?? [] {
+            frameworkProducts.append(try await product(
+                from: graph,
+                matching: framework.product,
+                type: .framework,
+                plist: framework.infoPath,
+                idSpecifier: framework.bundleID.flatMap(PackSchema.IDSpecifier.bundleID)
+                    ?? .orgID(app.bundleID),
+                iconPath: nil,
+                rootResources: framework.resources,
+                entitlementsPath: nil,
+                metalSources: framework.metalSources,
+                metalFlags: framework.metalFlags
+            ))
+        }
+
+        return Plan(app: app, extensions: extensionProducts, frameworks: frameworkProducts)
     }
 
-    // swiftlint:disable cyclomatic_complexity function_parameter_count
+    // swiftlint:disable cyclomatic_complexity function_parameter_count function_body_length
     private func product(
         from graph: PackageGraph,
         matching name: String?,
@@ -123,15 +150,24 @@ public struct Planner: Sendable {
         idSpecifier: PackSchema.IDSpecifier,
         iconPath: String?,
         rootResources: [String]?,
-        entitlementsPath: String?
+        entitlementsPath: String?,
+        parentInfoPlist: [String: any Sendable]? = nil,
+        metalSources: [String]? = nil,
+        metalFlags: [String]? = nil
     ) async throws -> Plan.Product {
-        let library = try selectLibrary(
-            from: graph.root.products?.filter { $0.type == .autoLibrary } ?? [],
-            matching: name
-        )
+        // A framework is a dynamic library product of a package the app depends on.
+        let (package, library) = if type == .framework, let name {
+            try graph.product(name: name)
+        } else {
+            (graph.root, try selectLibrary(
+                from: graph.root.products?.filter { $0.type == .autoLibrary } ?? [],
+                matching: name
+            ))
+        }
+        let frameworkNames = Set((schema.frameworks ?? []).map(\.product))
         var resources: [Plan.Resource] = []
         var visited: Set<String> = []
-        var targets = library.targets.map { (graph.root, $0) }
+        var targets = library.targets.map { (package, $0) }
         while let (targetPackage, targetName) = targets.popLast() {
             guard let target = targetPackage.targets?.first(where: { $0.name == targetName }) else {
                 throw StringError("Could not find target '\(targetName)' in package '\(targetPackage.name)'")
@@ -150,7 +186,8 @@ public struct Planner: Sendable {
             for targetName in (target.targetDependencies ?? []) {
                 targets.append((targetPackage, targetName))
             }
-            for productName in (target.productDependencies ?? []) {
+            // Frameworks are embedded in the app on their own, with their own resources.
+            for productName in (target.productDependencies ?? []) where !frameworkNames.contains(productName) {
                 let (package, product) = try graph.product(name: productName)
                 if product.type == .dynamicLibrary {
                     resources.append(.library(name: productName))
@@ -164,7 +201,7 @@ public struct Planner: Sendable {
         }
 
         let bundleID = idSpecifier.formBundleID(product: library.name)
-        let deploymentTarget = graph.root.platforms?.first { $0.name == "ios" }?.version
+        let deploymentTarget = package.platforms?.first { $0.name == "ios" }?.version
             ?? Self.minSupportedIOSVersion
 
         var infoPlist: [String: Sendable] = [
@@ -176,9 +213,11 @@ public struct Planner: Sendable {
             "CFBundleIdentifier": bundleID,
             "CFBundleName": library.name,
             "CFBundleExecutable": library.name,
-            "CFBundleDisplayName": library.name,
             "CFBundlePackageType": type.fourCharCode,
         ]
+        if type != .framework {
+            infoPlist["CFBundleDisplayName"] = library.name
+        }
 
         switch type {
         case .application:
@@ -194,6 +233,15 @@ public struct Planner: Sendable {
         case .appExtension:
             // Should set default parameters?
             infoPlist["NSExtension"] = [:] as [String: Sendable]
+            // An extension's versions must match its app's (Xcode keeps them in sync
+            // through MARKETING_VERSION / CURRENT_PROJECT_VERSION).
+            for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
+                if let value = parentInfoPlist?[key] {
+                    infoPlist[key] = value
+                }
+            }
+        case .framework:
+            break
         }
 
         if let plist {
@@ -201,10 +249,28 @@ public struct Planner: Sendable {
             let info = try PropertyListSerialization.propertyList(from: data, format: nil)
             if let info = info as? [String: Sendable] {
                 infoPlist.merge(info, uniquingKeysWith: { $1 })
+                // Like Xcode, no generated launch screen for an app with a launch storyboard.
+                if info["UILaunchScreen"] == nil, info.keys.contains(where: { $0.hasPrefix("UILaunchStoryboardName") }) {
+                    infoPlist["UILaunchScreen"] = nil
+                }
+                // Like Xcode, iPad orientations only for an app that runs on iPad.
+                if info["UISupportedInterfaceOrientations~ipad"] == nil,
+                   let families = infoPlist["UIDeviceFamily"] as? [Int], !families.contains(2) {
+                    infoPlist["UISupportedInterfaceOrientations~ipad"] = nil
+                }
             } else {
                 throw StringError("Info.plist has invalid format: expected a dictionary.")
             }
         }
+
+        infoPlist = try Self.finalize(
+            infoPlist: infoPlist,
+            type: type,
+            library: library,
+            bundleID: bundleID,
+            deploymentTarget: deploymentTarget,
+            parentInfoPlist: parentInfoPlist
+        )
 
         return Plan.Product(
             type: type,
@@ -214,8 +280,48 @@ public struct Planner: Sendable {
             infoPlist: infoPlist,
             resources: resources,
             iconPath: iconPath,
-            entitlementsPath: entitlementsPath
+            entitlementsPath: entitlementsPath,
+            mainResourceBundles: library.targets.map { "\(package.name)_\($0).bundle" },
+            modules: library.targets, metalSources: metalSources ?? [], metalFlags: metalFlags
         )
+    }
+
+    private static func finalize(
+        infoPlist: [String: any Sendable],
+        type: Plan.ProductType,
+        library: PackageDump.Product,
+        bundleID: String,
+        deploymentTarget: String,
+        parentInfoPlist: [String: any Sendable]?
+    ) throws -> [String: any Sendable] {
+        var infoPlist = infoPlist
+        // Info.plist files from Xcode projects refer to build settings, e.g.
+        // $(PRODUCT_BUNDLE_IDENTIFIER) or $(PRODUCT_MODULE_NAME).ShareViewController.
+        let buildSettings: [String: String] = [
+            "PRODUCT_BUNDLE_IDENTIFIER": bundleID,
+            "PRODUCT_NAME": library.name,
+            "PRODUCT_MODULE_NAME": library.targets.first ?? library.name,
+            "TARGET_NAME": library.name,
+            "EXECUTABLE_NAME": library.name,
+            "PRODUCT_BUNDLE_PACKAGE_TYPE": type.fourCharCode,
+            "DEVELOPMENT_LANGUAGE": "en",
+            "MARKETING_VERSION": parentInfoPlist?["CFBundleShortVersionString"] as? String ?? "1.0.0",
+            "CURRENT_PROJECT_VERSION": parentInfoPlist?["CFBundleVersion"] as? String ?? "1",
+            "IPHONEOS_DEPLOYMENT_TARGET": deploymentTarget,
+        ]
+        infoPlist = InfoPlistVariables.expand(infoPlist, settings: buildSettings)
+        if type == .appExtension {
+            let ext = infoPlist["NSExtension"] as? [String: any Sendable] ?? [:]
+            if ext["NSExtensionPointIdentifier"] == nil && infoPlist["EXAppExtensionAttributes"] == nil {
+                throw StringError("""
+                App extension '\(library.name)' doesn't say what kind of extension it is. Add \
+                NSExtension > NSExtensionPointIdentifier to its Info.plist (the 'infoPath' in xtool.yml), \
+                e.g. com.apple.widgetkit-extension for widgets and Live Activities.
+                """)
+            }
+        }
+
+        return infoPlist
     }
 
     private func dumpDependencies() async throws -> PackageDependency {
@@ -257,7 +363,7 @@ public struct Planner: Sendable {
             output: .data(limit: .max),
             error: .currentStandardError,
         )
-        .checkSuccess()
+        .checkSuccess(dumpConfig)
         .standardOutput
     }
 
@@ -291,69 +397,6 @@ public struct Planner: Sendable {
                 """)
             }
             return product
-        }
-    }
-}
-
-public struct Plan: Sendable {
-    public var app: Product
-    public var extensions: [Product]
-
-    public var allProducts: [Product] {
-        [app] + extensions
-    }
-
-    public enum Resource: Codable, Sendable, Hashable {
-        case bundle(package: String, target: String)
-        case binaryTarget(name: String)
-        case library(name: String)
-        case root(source: String)
-    }
-
-    public struct Product: Sendable {
-        public var type: ProductType
-        public var product: String
-        public var deploymentTarget: String
-        public var bundleID: String
-        public var infoPlist: [String: any Sendable]
-        public var resources: [Resource]
-        public var iconPath: String?
-        public var entitlementsPath: String?
-
-        public var targetName: String {
-            "\(self.product)-\(self.type.targetSuffix)"
-        }
-
-        public func directory(inApp baseDir: URL) -> URL {
-            switch type {
-            case .application:
-                baseDir
-                    .appendingPathComponent(".", isDirectory: true)
-            case .appExtension:
-                baseDir
-                    .appendingPathComponent("PlugIns", isDirectory: true)
-                    .appendingPathComponent(product, isDirectory: true)
-                    .appendingPathExtension("appex")
-            }
-        }
-    }
-
-    public enum ProductType: Sendable {
-        case application
-        case appExtension
-
-        fileprivate var targetSuffix: String {
-            switch self {
-            case .application: "App"
-            case .appExtension: "Extension"
-            }
-        }
-
-        fileprivate var fourCharCode: String {
-            switch self {
-            case .application: "APPL"
-            case .appExtension: "XPC!"
-            }
         }
     }
 }
@@ -451,3 +494,4 @@ private struct PackageGraph {
         return (package, product)
     }
 }
+#endif

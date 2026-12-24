@@ -22,8 +22,45 @@ public struct PackSchemaBase: Codable, Sendable {
 
     public var extensions: [Extension]?
 
+    /// Frameworks embedded in the app as `Frameworks/<product>.framework`, each built from a
+    /// dynamic library product the app or its extensions use.
+    public var frameworks: [Framework]?
+
+    /// Metal shader files (`.metal`) to compile into the app's `default.metallib`.
+    public var metalSources: [String]?
+    /// Flags for compiling `metalSources` (Xcode's MTL_* settings). Defaults to Xcode's
+    /// defaults: `-ffast-math`, plus `-gline-tables-only -frecord-sources` in Debug.
+    public var metalFlags: [String]?
+
+    /// The app icon sets of the asset catalogs to use. By default the one called "AppIcon".
+    public var appIcons: AppIcons?
+
     /// Skip auto-creating the LSP support file if it's missing.
     public var skipLSP: Bool?
+
+    /// The Apple Developer team to sign with (like Xcode's DEVELOPMENT_TEAM), if the
+    /// logged-in account belongs to it. `--team` overrides it.
+    public var teamID: String?
+
+    /// The version of Xcode the app is built with elsewhere (e.g. "26.3"). xtool then records
+    /// that Xcode's iOS SDK version in the app, so iOS treats it the same. `--sdk-version`
+    /// overrides it.
+    public var xcodeVersion: String?
+
+    /// The iOS SDK version to record in the app (e.g. "26.2") instead of the installed SDK's.
+    public var sdkVersion: String?
+
+    /// Xcode's ASSETCATALOG_COMPILER_* settings for app icons.
+    public struct AppIcons: Codable, Sendable {
+        /// The app's icon.
+        public var primary: String?
+        /// The icons the app can switch to with `setAlternateIconName`.
+        public var alternates: [String]?
+        /// Whether every other app icon set is an alternate icon.
+        public var includeAll: Bool?
+        /// Which icons are also written as PNGs: "default", "none" or "all".
+        public var standalone: String?
+    }
 
     public struct Extension: Codable, Sendable {
         public var product: String
@@ -31,6 +68,18 @@ public struct PackSchemaBase: Codable, Sendable {
         public var infoPath: String
         public var resources: [String]?
         public var entitlementsPath: String?
+        public var metalSources: [String]?
+        public var metalFlags: [String]?
+    }
+
+    public struct Framework: Codable, Sendable {
+        /// The dynamic library product, which names the framework and its binary.
+        public var product: String
+        public var bundleID: String?
+        public var infoPath: String
+        public var resources: [String]?
+        public var metalSources: [String]?
+        public var metalFlags: [String]?
     }
 }
 
@@ -42,7 +91,7 @@ public struct PackSchema: Sendable {
         case orgID(String)
         case bundleID(String)
 
-        func formBundleID(product: String) -> String {
+        package func formBundleID(product: String) -> String {
             switch self {
             case .orgID(let orgID): "\(orgID).\(product)"
             case .bundleID(let bundleID): bundleID

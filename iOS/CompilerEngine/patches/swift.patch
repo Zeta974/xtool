@@ -1,0 +1,43 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e4cbfb8..6b170c4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1559,9 +1559,11 @@ if(SWIFT_INCLUDE_TOOLS)
+   # Always include this after including stdlib/!
+   # Refer to the large comment above the add_subdirectory(stdlib) call.
+   # https://github.com/apple/swift/issues/48534
+-  add_subdirectory(tools)
++  if(NOT XTOOL_COMPILER_LIBRARY_ONLY)
++    add_subdirectory(tools)
++  endif()
+ 
+-  if(SWIFT_NATIVE_SWIFT_TOOLS_PATH)
++  if(SWIFT_NATIVE_SWIFT_TOOLS_PATH AND NOT XTOOL_COMPILER_LIBRARY_ONLY)
+     # Localization targets are configured in a way that assume the swift
+     # frontend is being built, so trying to include them for other builds
+     # (like stdlib) fail!
+diff --git a/lib/CompilerSwiftSyntax/CMakeLists.txt b/lib/CompilerSwiftSyntax/CMakeLists.txt
+index 52d0dc7..8cf14c4 100644
+--- a/lib/CompilerSwiftSyntax/CMakeLists.txt
++++ b/lib/CompilerSwiftSyntax/CMakeLists.txt
+@@ -13,7 +13,7 @@ function(includeSwiftSyntax)
+   set(CMAKE_C_COMPILER_TARGET ${SWIFT_HOST_TRIPLE})
+   set(CMAKE_CXX_COMPILER_TARGET ${SWIFT_HOST_TRIPLE})
+   set(CMAKE_Swift_COMPILER_TARGET ${SWIFT_HOST_TRIPLE})
+-  set(BUILD_SHARED_LIBS ON)
++  set(BUILD_SHARED_LIBS OFF)
+   set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${SWIFT_HOST_LIBRARIES_DEST_DIR}/compiler")
+   set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${SWIFT_HOST_LIBRARIES_DEST_DIR}/compiler")
+   if(SWIFT_HOST_VARIANT_SDK MATCHES "LINUX|ANDROID|OPENBSD|FREEBSD")
+diff --git a/lib/FrontendTool/CMakeLists.txt b/lib/FrontendTool/CMakeLists.txt
+index e21505a..87efeb2 100644
+--- a/lib/FrontendTool/CMakeLists.txt
++++ b/lib/FrontendTool/CMakeLists.txt
+@@ -15,7 +15,6 @@ target_link_libraries(swiftFrontendTool PRIVATE
+     swiftDemangling
+     swiftDependencyScan
+     swiftFrontend
+-    swiftImmediate
+     swiftIndex
+     swiftIRGen
+     swiftMigrator

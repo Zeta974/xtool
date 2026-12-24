@@ -30,6 +30,8 @@ extension EntitlementContainer {
         HomeKitEntitlement.self,
         HealthKitEntitlement.self,
         AppleSignInEntitlement.self,
+        NFCReaderSessionFormatsEntitlement.self,
+        IncreasedMemoryLimitEntitlement.self,
     ]
 }
 
@@ -102,6 +104,21 @@ public struct AssociatedDomainsEntitlement: Entitlement, RawRepresentable {
 
 public struct AppleSignInEntitlement: Entitlement, RawRepresentable {
     public static let identifier = "com.apple.developer.applesignin"
+
+    public var rawValue: [String]
+    public init(rawValue: [String]) { self.rawValue = rawValue }
+
+    public init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode([String].self)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+public struct NFCReaderSessionFormatsEntitlement: Entitlement, RawRepresentable {
+    public static let identifier = "com.apple.developer.nfc.readersession.formats"
 
     public var rawValue: [String]
     public init(rawValue: [String]) { self.rawValue = rawValue }
@@ -189,6 +206,13 @@ public struct WiFiAwareEntitlement: Entitlement, RawRepresentable {
 
 public struct HomeKitEntitlement: Entitlement, RawRepresentable {
     public static let identifier = "com.apple.developer.homekit"
+
+    public var rawValue: Bool
+    public init(rawValue: Bool) { self.rawValue = rawValue }
+}
+
+public struct IncreasedMemoryLimitEntitlement: Entitlement, RawRepresentable {
+    public static let identifier = "com.apple.developer.kernel.increased-memory-limit"
 
     public var rawValue: Bool
     public init(rawValue: Bool) { self.rawValue = rawValue }

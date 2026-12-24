@@ -1,0 +1,4 @@
+_xtool_compiler_run
+_xtool_compiler_can_link
+_xtool_compiler_version
+_swiftscan_*

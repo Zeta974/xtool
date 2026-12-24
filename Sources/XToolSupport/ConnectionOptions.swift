@@ -12,6 +12,11 @@ struct ConnectionOptions: ParsableArguments {
     @OptionGroup var base: WithoutSearchMode
     @Flag var search: ClientDevice.SearchMode = .all
 
+    /// Call before work that takes a while, so that ``client()`` finds the device sooner.
+    func searchEarly() {
+        if search != .usb { WiFiAutoConnect.searchEarly() }
+    }
+
     func client() async throws -> ClientDevice {
         try await base.client(searchMode: search)
     }
@@ -19,6 +24,9 @@ struct ConnectionOptions: ParsableArguments {
 
 extension ConnectionOptions.WithoutSearchMode {
     func client(searchMode search: ClientDevice.SearchMode) async throws -> ClientDevice {
+        if search != .usb {
+            await WiFiAutoConnect.startIfNeeded()
+        }
         d.out.print("Waiting for device to be connected...")
 
         let stream = try await ClientDevice.search(mode: search)

@@ -1,0 +1,6 @@
+version: 1
+bundleID: sh.xtool.ios
+product: XToolApp
+infoPath: Info.plist
+# Building apps takes a lot of memory.
+entitlementsPath: XToolApp.entitlements

@@ -76,6 +76,8 @@ public struct Certificate: Codable, Sendable {
         return normalized(serialNumber) == normalized(self.serialNumber())
     }
 
+    public var expirationDate: Date { raw.notValidAfter }
+
     public func wasIssuedBefore(_ other: Certificate) -> Bool {
         raw.notValidBefore < other.raw.notValidBefore
     }

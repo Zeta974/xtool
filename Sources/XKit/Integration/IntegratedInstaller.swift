@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 import SwiftyMobileDevice
 import ConcurrencyExtras
@@ -8,20 +11,23 @@ extension LockdownClient {
     static let installerLabel = "xtool"
 }
 
-#if !os(iOS)
-
 public protocol IntegratedInstallerDelegate: AnyObject, Sendable {
     func setPresentedMessage(_ message: IntegratedInstaller.Message?)
     func installerDidUpdate(toStage stage: String, progress: Double?)
 
     // defaults to always returning true
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool
+
+    /// Something that didn't stop the install, but that the person should know
+    func installerDidNote(_ note: IntegratedInstaller.Note)
 }
 
 extension IntegratedInstallerDelegate {
     public func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool {
         true
     }
+
+    public func installerDidNote(_ note: IntegratedInstaller.Note) {}
 }
 
 public actor IntegratedInstaller {
@@ -45,7 +51,22 @@ public actor IntegratedInstaller {
         case unlockDevice
     }
 
-    let auth: DeveloperAPIAuthData
+    public enum Note: Sendable {
+        /// The app is signed without these entitlements, because the provisioning profiles don't have them.
+        case leftOut(entitlements: [String])
+        case handedOver
+        /// The app is installed, but it didn't get the files it was meant to.
+        case handoverFailed(any Swift.Error)
+        case nothingToHandOver
+    }
+
+    /// Who signs the apps
+    public enum Identity: Sendable {
+        case developerServices(DeveloperAPIAuthData)
+        case profiles(ProfileIdentity)
+    }
+
+    let identity: Identity
     public weak var delegate: IntegratedInstallerDelegate?
 
     @Dependency(\.zipCompressor) private var compressor
@@ -102,7 +123,14 @@ public actor IntegratedInstaller {
         auth: DeveloperAPIAuthData,
         delegate: IntegratedInstallerDelegate
     ) {
-        self.auth = auth
+        self.init(identity: .developerServices(auth), delegate: delegate)
+    }
+
+    public init(
+        identity: Identity,
+        delegate: IntegratedInstallerDelegate
+    ) {
+        self.identity = identity
         self.delegate = delegate
     }
 
@@ -141,54 +169,20 @@ public actor IntegratedInstaller {
 
         try await updateProgress(to: 2/3)
 
-        // now create a new pair record based off the existing one, but replacing the
-        // SystemBUID and HostID. This is necessary because if two machines with the
-        // same HostID try accessing lockdown with the same device wirelessly, it'll
-        // fail during the heartbeat. The SystemBUID also has to be different because
-        // we can only have one HostID per SystemBUID on iOS 15+
-        let oldRecord = try USBMux.pairRecord(forUDID: udid)
-
-        var plistFormat: PropertyListSerialization.PropertyListFormat = .xml
-        guard var plist = try PropertyListSerialization
-                .propertyList(from: oldRecord, options: [], format: &plistFormat)
-                as? [String: Any],
-              let deviceCert = plist["DeviceCertificate"] as? Data,
-              let hostCert = plist["HostCertificate"] as? Data,
-              let rootCert = plist["RootCertificate"] as? Data,
-              let systemBUIDString = plist["SystemBUID"] as? String,
-              let systemBUID = UUID(uuidString: systemBUIDString)
-        else { throw Error.pairingFailed }
-
-        var bytes = systemBUID.uuid
-        // byte 7 MSBs 4-7 are the uuid version field
-        // byte 8 MSBs 6-7 are the variant field
-        // everything else *should* be fair game to modify
-        // for UUID v4
-        bytes.0 = ~bytes.0
-        let newSystemBUID = UUID(uuid: bytes).uuidString
-        plist["SystemBUID"] = newSystemBUID
-
-        let hostID = UUID().uuidString
-        plist["HostID"] = hostID
-
-        let record = LockdownClient.PairRecord(
-            deviceCertificate: deviceCert,
-            hostCertificate: hostCert,
-            rootCertificate: rootCert,
-            hostID: hostID,
-            systemBUID: newSystemBUID
-        )
-        try await performWithRecovery {
-            try lockdownClient.pair(withRecord: record)
+        // see WirelessPairRecord for why the HostID and SystemBUID are replaced
+        let record: WirelessPairRecord
+        do {
+            record = try WirelessPairRecord.derive(from: USBMux.pairRecord(forUDID: udid), udid: udid)
+        } catch is WirelessPairRecord.Error {
+            throw Error.pairingFailed
         }
-
-        let data = try PropertyListSerialization.data(
-            fromPropertyList: plist, format: plistFormat, options: 0
-        )
+        try await performWithRecovery {
+            try lockdownClient.pair(withRecord: record.lockdownRecord)
+        }
 
         try await updateProgress(to: 1)
 
-        return data
+        return record.fileData
     }
 
     @discardableResult
@@ -197,6 +191,7 @@ public actor IntegratedInstaller {
         udid: String,
         lookupMode: LookupMode,
         configureDevice: Bool,
+        handover: AppHandover = .nothing,
     ) async throws -> String {
         try await self.updateStage(to: "Unpacking app", initialProgress: nil)
 
@@ -263,30 +258,76 @@ public actor IntegratedInstaller {
             targetDevice: .init(udid: udid, name: deviceName),
         )
 
-        try await self.updateStage(to: "Packaging", initialProgress: nil)
-
-        let ipa = try await compressor.compress(
-            directory: payload,
-            progress: { progress in
-                self.queueUpdateTask {
-                    $0.updateProgressIgnoringCancellation(to: progress)
-                }
-            }
+        let appInstaller = AppInstaller(
+            ipa: { try await self.package(payload) },
+            appDirectory: appDir,
+            udid: udid,
+            connectionPreferences: .init(lookupMode: lookupMode)
         )
-
-        try await self.updateProgress(to: 1)
-
-        let appInstaller = AppInstaller(ipa: ipa, udid: udid, connectionPreferences: .init(lookupMode: lookupMode))
         self.appInstaller = appInstaller
-        try await appInstaller.install(
-            progress: { stage in
-                self.queueUpdateTask {
-                    $0.updateStageIgnoringCancellation(to: stage.displayName)
-                    $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
-                }
+        do {
+            try await StepTimer.measure("Send to the device and install") {
+                try await appInstaller.install(
+                    progress: { stage in
+                        self.queueUpdateTask {
+                            $0.updateStageIgnoringCancellation(to: stage.displayName)
+                            $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
+                        }
+                    }
+                )
             }
+        } catch {
+            // The device may have refused the profile, so get a new one next time.
+            ProvisioningCache().removeAll()
+            throw error
+        }
+        try await self.handOver(
+            handover, app: appDir, bundleID: bundleID, udid: udid, preferences: .init(lookupMode: lookupMode)
         )
         return bundleID
+    }
+
+    private func package(_ payload: URL) async throws -> URL {
+        try await updateStage(to: "Packaging", initialProgress: nil)
+        let ipa = try await StepTimer.measure("Package the .ipa") {
+            try await compressor.compress(
+                directory: payload,
+                progress: { progress in
+                    self.queueUpdateTask {
+                        $0.updateProgressIgnoringCancellation(to: progress)
+                    }
+                }
+            )
+        }
+        try await updateProgress(to: 1)
+        return ipa
+    }
+
+    private func handOver(
+        _ handover: AppHandover, app: URL, bundleID: String, udid: String, preferences: Connection.Preferences
+    ) async throws {
+        guard handover != .nothing else { return }
+        let identityID: String? = if case .developerServices(let auth) = identity { auth.identityID } else { nil }
+        var operation = AppHandoverOperation(handover: handover, app: app, udid: udid, identityID: identityID)
+        let note: Note
+        do {
+            if try operation.files().isEmpty {
+                // Nothing was asked for if it's about xtool only and this isn't.
+                guard handover != .toXTool else { return }
+                note = .nothingToHandOver
+            } else {
+                try await updateStage(to: "Setting up the app", initialProgress: nil)
+                let connection = try await Connection.connection(forUDID: udid, preferences: preferences) { _ in }
+                operation.deviceName = try? connection.client.deviceName()
+                try await operation.copy(operation.files(), to: bundleID, over: connection)
+                note = .handedOver
+            }
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            note = .handoverFailed(error)
+        }
+        queueUpdateTask { $0.delegate?.installerDidNote(note) }
     }
 
     @discardableResult
@@ -294,13 +335,20 @@ public actor IntegratedInstaller {
         app: URL,
         targetDevice: SigningContext.TargetDevice? = nil,
     ) async throws -> String {
-        let context = SigningContext(
-            auth: auth,
-            targetDevice: targetDevice,
-        )
-
-        let signer = AutoSigner(context: context) { certs in
-            await self.delegate?.confirmRevocation(of: certs) ?? false
+        let signer: AutoSigner
+        switch identity {
+        case .developerServices(let auth):
+            let context = SigningContext(
+                auth: auth,
+                targetDevice: targetDevice,
+            )
+            signer = AutoSigner(context: context) { certs in
+                await self.delegate?.confirmRevocation(of: certs) ?? false
+            }
+        case .profiles(let profiles):
+            signer = AutoSigner(identity: profiles, udid: targetDevice?.udid) { entitlements in
+                self.queueUpdateTask { $0.delegate?.installerDidNote(.leftOut(entitlements: entitlements)) }
+            }
         }
 
         return try await signer.sign(
@@ -323,5 +371,3 @@ public actor IntegratedInstaller {
     }
 
 }
-
-#endif

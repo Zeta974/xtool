@@ -1,3 +1,4 @@
+#if canImport(Subprocess)
 import Foundation
 import Subprocess
 import XUtils
@@ -15,6 +16,10 @@ public struct BuildSettings: Sendable {
     public let customOptions: [String]
 
     public var sdkOptions: [String]
+    /// Build as if with this SDK version rather than the installed SDK's.
+    public var sdkOverride: SDKVersionOverride?
+    /// The Darwin SDK this build uses; `nil` for the default one.
+    public let darwinSDK: DarwinSDK?
     public var sdkEnvironment: [Environment.Key: String?]
 
     private var configOptions: [String] {
@@ -34,9 +39,11 @@ public struct BuildSettings: Sendable {
         triple: String,
         buildSystem: BuildSystem? = nil,
         packagePath: String = ".",
-        options: [String] = []
+        options: [String] = [],
+        darwinSDK: DarwinSDK? = nil
     ) async throws {
         self.packagePath = packagePath
+        self.darwinSDK = darwinSDK
         self.configuration = configuration
         self.customOptions = options
         self.triple = triple
@@ -55,10 +62,15 @@ public struct BuildSettings: Sendable {
             // just works. See:
             // https://github.com/swiftlang/swift-package-manager/pull/6828
             self.sdkOptions = ["--swift-sdk", triple]
+            // Another installed SDK: point SwiftPM at its own folder, so builds that use
+            // different SDKs at the same time don't affect each other.
+            if let darwinSDK, !darwinSDK.isActive {
+                self.sdkOptions += ["--swift-sdks-path", darwinSDK.bundle.deletingLastPathComponent().path]
+            }
         case .swiftBuild:
             self.sdkOptions = ["--triple", triple]
             #if !os(macOS)
-            let darwinSDK = try DarwinSDK.current()
+            let darwinSDK = try (darwinSDK ?? DarwinSDK.current())
                 .orThrow(StringError("No Darwin SDK configured. Please run `xtool setup`."))
             self.sdkOptions += [
                 "--toolset", "\(darwinSDK.bundle.path)/toolset-swb.json",
@@ -70,6 +82,13 @@ public struct BuildSettings: Sendable {
             ]) { $1 }
             #endif
         }
+
+        #if os(Android)
+        // Swift compilers built for Android use Android's pointer layout for iOS too.
+        if triple.contains("-apple-"), let toolset = try await DarwinFrontend.toolsetForAppleTargets() {
+            self.sdkOptions += ["--toolset", toolset.path]
+        }
+        #endif
     }
 
     #if os(macOS)
@@ -164,35 +183,4 @@ public struct BuildSettings: Sendable {
         try await swiftPMInvocation(forTool: "package", arguments: baseBuildServerArguments)
     }
 }
-
-public enum BuildConfiguration: String, CaseIterable, Sendable {
-    case debug
-    case release
-
-    var swiftBuildValue: String {
-        switch self {
-        case .debug: "Debug"
-        case .release: "Release"
-        }
-    }
-}
-
-public enum BuildSystem: Sendable {
-    case swiftPM
-    case swiftBuild
-
-    public static func `default`() async throws -> Self {
-        if try await SwiftVersion.current.supportsSwiftBuild {
-            return .swiftBuild
-        } else {
-            return .swiftPM
-        }
-    }
-
-    var pmName: String {
-        switch self {
-        case .swiftPM: "native"
-        case .swiftBuild: "swiftbuild"
-        }
-    }
-}
+#endif

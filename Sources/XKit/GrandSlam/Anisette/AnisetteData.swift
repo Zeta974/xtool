@@ -49,18 +49,11 @@ public struct AnisetteData {
     static let oneTimePasswordKey = "X-Apple-I-MD"
     public let oneTimePassword: String
 
-    public let deviceInfo: DeviceInfo
+    public var deviceInfo: DeviceInfo
 
     public var dictionary: [String: String] {
-        // GSA doesn't like "en_US@rg=..."; it has to be just "en_US".
-        let localeIdentifier = if let language = locale.language.languageCode?.identifier,
-                                  let region = locale.region?.identifier {
-            "\(language)_\(region)"
-        } else {
-            "en_US"
-        }
-        return [
-            Self.localeKey: localeIdentifier,
+        [
+            Self.localeKey: Self.localeIdentifier(for: locale),
             Self.timeZoneKey: timeZone.abbreviation() ?? "UTC",
             Self.clientTimeKey: clientTime.formatted(Self.clientTimeFormat),
             Self.routingInfoKey: "\(routingInfo)",
@@ -69,6 +62,22 @@ public struct AnisetteData {
             Self.oneTimePasswordKey: oneTimePassword,
         ]
         .merging(deviceInfo.dictionary) { _, b in b }
+    }
+
+    /// GSA doesn't like "en_US@rg=...", which iPhones have when their region isn't their
+    /// language's; it has to be just "en_US".
+    static func localeIdentifier(for locale: Locale) -> String {
+        guard let language = locale.language.languageCode?.identifier,
+              let region = locale.region?.identifier
+        else { return "en_US" }
+        return "\(language)_\(region)"
+    }
+
+    /// The same anisette for requests to Xcode's services: see ``DeviceInfo/forXcode``.
+    public var forXcode: AnisetteData {
+        var copy = self
+        copy.deviceInfo = deviceInfo.forXcode
+        return copy
     }
 
 }

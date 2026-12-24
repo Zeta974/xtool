@@ -1,0 +1,62 @@
+name: Build libraries for iOS
+
+# Builds the libraries an iOS version of xtool links in-process (XKit, PackLib,
+# XcodeProjects, and SwiftBuild with xtool's PIF conversion) for iPhone, so changes that break them on iOS show up early.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'Sources/**'
+      - 'Vendor/**'
+      - 'iOS/**'
+      # Built by ios-app.yml
+      - '!iOS/XToolApp/**'
+      - 'Package.swift'
+      - 'Package.resolved'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # These use all the others: XKit, and PackLib, XPIF, XcodePIFConversion and SwiftBuild.
+        product: [XWiFi, AppParity, XToolBuild]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          swift --version
+
+      - name: Patch dependencies for iOS
+        run: ./iOS/prepare-deps.sh .
+
+      # SwiftPM rather than xcodebuild: rcodesign ships as a static-library artifact
+      # bundle, which SwiftPM reads but Xcode 26's build system does not.
+      - name: Build ${{ matrix.product }} for iPhone
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: |
+          set -o pipefail
+          status=0
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          swift build --target "$PRODUCT" --triple arm64-apple-ios17.0 --sdk "$sdk" \
+            2>&1 | tee "$RUNNER_TEMP/build.log" || status=$?
+          # Logs aren't always readable from outside GitHub; repeat the first errors as annotations.
+          { grep -E "error: " "$RUNNER_TEMP/build.log" || true; } | sort -u | head -n 40 | while IFS= read -r line; do
+            echo "::error title=$PRODUCT on iOS::${line//%/%25}"
+          done
+          exit $status

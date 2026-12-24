@@ -11,9 +11,22 @@ import Foundation
 struct GrandSlamOperationError: Error, LocalizedError {
     let code: Int
     let message: String
+    /// What Apple refused, e.g. "init, mac-local": the login step and where the anisette came from.
+    /// The same code can come from several steps, so users' reports need it.
+    var context: String?
 
     var errorDescription: String? {
-        "\(message) (\(code))"
+        "\(message) (\(code)\(context.map { "; \($0)" } ?? ""))"
+    }
+
+    /// Runs `body`, adding `context` to Apple's error.
+    static func withContext<T>(_ context: @autoclosure () -> String, _ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch var error as Self {
+            error.context = context()
+            throw error
+        }
     }
 }
 
@@ -81,7 +94,7 @@ extension GrandSlamOperationRequest {
             "pbe": false,
             "prkgen": true,
             "svct": "iCloud",
-            "loc": Locale.current.identifier
+            "loc": AnisetteData.localeIdentifier(for: .current)
         ]
         clientData.merge(anisetteData.dictionary) { _, b in b }
 

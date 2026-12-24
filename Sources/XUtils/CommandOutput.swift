@@ -1,5 +1,8 @@
 // swiftlint:disable prefer_dependency_print
 
+#if canImport(Android)
+import Android
+#endif
 import Dependencies
 import Foundation
 import CXKit
