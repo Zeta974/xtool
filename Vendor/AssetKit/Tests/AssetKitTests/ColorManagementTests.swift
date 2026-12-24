@@ -97,4 +97,23 @@ struct ColorManagementTests {
         #expect(try gamuts("gamma.png", entry: nil) == ["sRGB 4"])
         #expect(try gamuts("grayicc.png", entry: nil) == ["sRGB 4"])
     }
+
+    @Test("An image given only for P3 displays gets a copy for the others too")
+    func onlyWideEntry() throws {
+        func gamuts(_ entries: String) throws -> [String] {
+            let json = #"{ "info": { "version": 1, "author": "xcode" }, "images": [\#(entries)] }"#
+            let set = LoadedImageSet(
+                name: "I",
+                directory: try #require(Bundle.module.url(forResource: "Fixtures/ColorManaged", withExtension: nil)),
+                contents: try JSONDecoder().decode(ImageSetContents.self, from: Data(json.utf8))
+            )
+            return try ImageRenderer.renditions(for: set, svgRasterizer: StubSVGRasterizer())
+                .map { $0.gamut?.rawValue ?? "-" }
+        }
+        let wide = #"{ "idiom": "universal", "display-gamut": "display-P3", "filename": "p3.png" }"#
+        let standard = #"{ "idiom": "universal", "display-gamut": "sRGB", "filename": "gamma.png" }"#
+        #expect(try gamuts(wide) == ["sRGB", "display-P3"])
+        #expect(try gamuts(standard + "," + wide) == ["sRGB", "display-P3"])
+        #expect(try gamuts(standard) == ["sRGB"])
+    }
 }

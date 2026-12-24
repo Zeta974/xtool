@@ -77,8 +77,10 @@ enum Deepmap2 {
     private static func transformed(width: Int, height: Int, pixels: [UInt8], layout: PixelLayout) -> Form? {
         let planes = layout.channels == 2 ? 1 : 3
         let (values, alpha) = transform(pixels, layout: layout)
-        // Per row: alpha, which prediction was used, then two bytes per value.
-        return pieces(method: 2, height: height, bytesPerRow: width + 1 + 2 * planes * width) { rows in
+        // Per row: alpha, which prediction was used, then two bytes per value. actool counts it
+        // as a multiple of 16 when it cuts the image into pieces.
+        let bytesPerRow = (width + 1 + 2 * planes * width + 15) & ~15
+        return pieces(method: 2, height: height, bytesPerRow: bytesPerRow) { rows in
             var predictions: [UInt8] = []
             var high: [UInt8] = [], low: [UInt8] = []
             high.reserveCapacity(rows.count * width * planes)
@@ -120,9 +122,8 @@ enum Deepmap2 {
             if colors.insert(color).inserted, colors.count > 256 { return nil }
             colorOfPixel.append(color)
         }
-        // actool lists the colors by hash: their bytes xored together. How it orders several
-        // colors with one hash isn't worked out; by value is right for every image with few colors.
-        let sorted = colors.sorted { (hash($0), $0) < (hash($1), $1) }
+        // actool lists the colors by hash: their bytes xored together.
+        let sorted = DarwinSort.sorted(colors.sorted()) { Int(hash($0)) }
         let indices = Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, UInt8($0)) })
         let indexed = colorOfPixel.map { indices[$0]! }
         guard let compressed = compress(alpha + indexed) else { return nil }
@@ -215,6 +216,7 @@ private struct RowPredictor {
     let width: Int
     let planes: Int
     private var above: [Int32]
+    private var isFirstRow = true
     private var candidates: [[Int32]]
 
     /// ln(1 + n). Differences are at most a few times 512 (wide color).
@@ -222,6 +224,8 @@ private struct RowPredictor {
 
     /// The order decides ties: none, left, above, gradient, average.
     private static let order = [0, 2, 3, 1, 4]
+    /// The gradient is the same as left there, and actool never uses it.
+    private static let orderInFirstRow = [0, 2, 3, 4]
 
     init(width: Int, planes: Int) {
         self.width = width
@@ -255,11 +259,12 @@ private struct RowPredictor {
         }
         above = row
 
-        var best = Self.order[0], lowest = Float.infinity
-        for method in Self.order {
+        var best = 0, lowest = Float.infinity
+        for method in isFirstRow ? Self.orderInFirstRow : Self.order {
             let cost = cost(of: candidates[method], perPixel: method == 1)
             if cost < lowest { (best, lowest) = (method, cost) }
         }
+        isFirstRow = false
         return (UInt8(best), candidates[best])
     }
 

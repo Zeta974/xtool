@@ -2,91 +2,90 @@ import Foundation
 
 /// Orchestrates the BOM container and CAR-specific blocks/trees.
 ///
-/// Canonical vars-table order is established by call sequence: each
-/// `addBlock` is immediately paired with `setVariable`, and `BOMWriter`
-/// emits the vars table in insertion order. CoreUI's `UIImage(named:)`
-/// lookup walks the vars table in order and rejects catalogs whose
-/// ordering doesn't match the reference shape, so adding a new block out
-/// of sequence here would break iOS lookups silently.
+/// Blocks and variables are in actool's order (Xcode 26.6). The order of the
+/// variables matters: CoreUI's `UIImage(named:)` lookup walks them in order and
+/// silently finds nothing when it doesn't match the reference shape.
 struct CARWriter: Sendable {
     var deploymentTarget: String
     var renditions: [Rendition]
 
     func write() async throws -> Data {
         let layout = CARLayout(renditions: renditions)
-        let attributes = keyFormat(for: renditions)
         var bom = BOMWriter()
 
-        // Canonical vars-table order, established by the call sequence
-        // below: CARHEADER, RENDITIONS, FACETKEYS, APPEARANCEKEYS,
-        // KEYFORMAT, EXTENDED_METADATA, BITMAPKEYS. Reordering or omitting
-        // a `setVariable` here breaks iOS lookups silently.
+        let header = CARHeaderBlock.data(renditionCount: UInt32(layout.renditions.count))
+        bom.setVariable("CARHEADER", blockID: bom.addBlock(header))
 
-        let headerBlockID = bom.addBlock(CARHeaderBlock.data(renditionCount: UInt32(renditions.count)))
-        bom.setVariable("CARHEADER", blockID: headerBlockID)
-
+        let renditionTree = BOMTree(in: &bom)
+        bom.setVariable("RENDITIONS", blockID: renditionTree.headerID)
+        let facetTree = BOMTree(in: &bom)
+        bom.setVariable("FACETKEYS", blockID: facetTree.headerID)
+        // actool leaves this out when the catalog has nothing but data sets.
+        if renditions.contains(where: { if case .data = $0.body { false } else { true } }) {
+            let appearanceTree = BOMTree(in: &bom)
+            bom.setVariable("APPEARANCEKEYS", blockID: appearanceTree.headerID)
+            appearanceTree.fill(AppearanceKeys.entries(used: layout.usedAppearances), in: &bom)
+        }
+        if !layout.localizations.isEmpty {
+            let localizationTree = BOMTree(in: &bom)
+            bom.setVariable("LOCALIZATIONKEYS", blockID: localizationTree.headerID)
+            localizationTree.fill(LocalizationKeys.entries(for: layout.localizations), in: &bom)
+        }
+        facetTree.fill(layout.assets.map { asset in
+            BOMTree.Entry(
+                key: FacetKeys.key(for: asset.name),
+                value: FacetKeys.value(identifier: asset.identifier, kind: asset.kind)
+            )
+        }, in: &bom)
+        bom.setVariable("KEYFORMAT", blockID: bom.addBlock(KeyFormatBlock.data(attributes: layout.attributes)))
         // Compressing the images takes most of the time.
-        let encoded = try await renditions.parallelMap { csiData(for: $0) }
-        let renditionEntries: [BOMTree.Entry] = zip(renditions, encoded).map { rendition, data in
-            BOMTree.Entry(
-                key: RenditionKey(rendition: rendition).encode(attributes: attributes),
-                value: data
-            )
-        }
-        let renditionsTreeID = BOMTree.insert(into: &bom, entries: renditionEntries)
-        bom.setVariable("RENDITIONS", blockID: renditionsTreeID)
-
-        let facetEntries = layout.assets.map { asset in
-            BOMTree.Entry(
-                key: Data(asset.name.utf8),
-                value: FacetKeys.value(for: asset.name, kind: asset.kind)
-            )
-        }
-        let facetTreeID = BOMTree.insert(into: &bom, entries: facetEntries)
-        bom.setVariable("FACETKEYS", blockID: facetTreeID)
-
-        let appearanceTreeID = BOMTree.insert(
-            into: &bom,
-            entries: AppearanceKeys.entries(used: layout.usedAppearances)
+        let encoded = try await layout.renditions.parallelMap { csiData(for: $0) }
+        renditionTree.fill(zip(layout.renditions, encoded).map { item, data in
+            BOMTree.Entry(key: item.key.encode(attributes: layout.attributes), value: data)
+        }, in: &bom)
+        bom.setVariable(
+            "EXTENDED_METADATA",
+            blockID: bom.addBlock(ExtendedMetadata.data(deploymentTarget: deploymentTarget))
         )
-        bom.setVariable("APPEARANCEKEYS", blockID: appearanceTreeID)
 
-        let kfmtBlockID = bom.addBlock(KeyFormatBlock.data(attributes: attributes))
-        bom.setVariable("KEYFORMAT", blockID: kfmtBlockID)
-
-        let extendedMetadataBlockID = bom.addBlock(ExtendedMetadata.data(deploymentTarget: deploymentTarget))
-        bom.setVariable("EXTENDED_METADATA", blockID: extendedMetadataBlockID)
-
-        let bitmapAssets: [(name: String, descriptor: Data)] =
-            layout.assets.compactMap { asset in
-                guard let descriptor = BitmapKeys.descriptor(
-                    forAsset: asset.name,
-                    renditions: asset.renditions,
-                    attributes: attributes
-                ) else { return nil }
-                return (asset.name, descriptor)
-            }
-        if !bitmapAssets.isEmpty {
-            let bitmapKeysTreeID = BOMTree.insertInlineKey(
-                into: &bom,
-                entries: BitmapKeys.entries(for: bitmapAssets),
-                blockSize: 1024
-            )
-            bom.setVariable("BITMAPKEYS", blockID: bitmapKeysTreeID)
+        if !layout.assets.isEmpty {
+            let bitmapTree = BOMTree(in: &bom)
+            bom.setVariable("BITMAPKEYS", blockID: bitmapTree.headerID)
+            let keys = Dictionary(uniqueKeysWithValues: layout.assets.map { ($0.identifier, $0.keys) })
+            var seen: Set<UInt16> = []
+            let identifiers = layout.renditions.map(\.key.identifier).filter { $0 != 0 && seen.insert($0).inserted }
+            bitmapTree.fill(BitmapKeys.order(of: identifiers).map { identifier in
+                BOMTree.InlineKeyEntry(
+                    key: UInt32(identifier),
+                    value: BitmapKeys.descriptor(keys: keys[identifier]!, attributes: layout.attributes)
+                )
+            }, blockSize: 1024, in: &bom)
         }
 
         return bom.finalize()
     }
 
-    private func csiData(for rendition: Rendition) -> Data {
+    private func csiData(for item: KeyedRendition) -> Data {
+        let rendition = item.rendition
         switch rendition.body {
         case .bitmap(let body):
             let scaleFactor = UInt32(rendition.scale?.factor ?? 1) * 100
+            if let link = item.link {
+                return CSIWriter.packedBitmap(
+                    body: body,
+                    link: link,
+                    scaleFactor: scaleFactor,
+                    templateMode: rendition.templateMode,
+                    isMirrored: rendition.variant.isMirrored,
+                    isSymbol: rendition.symbol != nil
+                )
+            }
             return CSIWriter.bitmap(
                 name: rendition.name,
                 body: body,
                 scaleFactor: scaleFactor,
-                templateMode: rendition.templateMode
+                templateMode: rendition.templateMode,
+                isMirrored: rendition.variant.isMirrored
             )
         case .color(let body):
             return CSIWriter.color(name: rendition.name, body: body)

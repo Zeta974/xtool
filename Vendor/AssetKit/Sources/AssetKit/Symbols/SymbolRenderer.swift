@@ -94,6 +94,8 @@ enum SymbolRenderer {
                         body: .bitmap(bitmap(
                             of: shapes, bounds: bounds, pixelsPerEm: size * Double(scale.factor), filename: filename
                         )),
+                        // actool leaves the mode out here: symbols are always tinted.
+                        templateMode: .original,
                         symbol: key
                     ))
                 }

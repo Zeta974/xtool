@@ -22,8 +22,8 @@ import Foundation
 /// takes the rows left over, like actool (Xcode 26.6 AppIconProbe reference):
 /// 1024 -> 341, 341, 341, 1; 180 -> 3x60; 64 -> 32, 32.
 ///
-/// deepmap2 bodies have one payload and no KCBC chunks; its length takes the place of
-/// the chunk count (see `wrap(deepmap2:isOpaque:)`).
+/// deepmap2 bodies of images up to 4 MB have one payload and no KCBC chunks; its length
+/// takes the place of the chunk count (see `deepmap2(width:height:pixels:layout:isOpaque:)`).
 enum MLECBody {
     /// Rows are padded to a multiple of 32 bytes, like actool, and the
     /// `bytesPerRow` TLV says so. App Store Connect never finishes processing
@@ -62,11 +62,11 @@ enum MLECBody {
             }
         }
         let rowsPerChunk = max(32, Int(height) / 3)
-        var chunks: [(rows: UInt32, payload: [UInt8])] = []
+        var chunks: [(rows: Int, payload: [UInt8])] = []
         for start in stride(from: 0, to: Int(height), by: rowsPerChunk) {
             let end = min(start + rowsPerChunk, Int(height))
             let slice = Array(padded[start * bytesPerRow..<end * bytesPerRow])
-            chunks.append((rows: UInt32(end - start), payload: LZFSE.encode(slice, streamed: true)))
+            chunks.append((rows: end - start, payload: LZFSE.encode(slice, streamed: true)))
         }
 
         var w = ByteWriter()
@@ -76,24 +76,54 @@ enum MLECBody {
         w.writeLE(UInt32(chunks.count))
 
         for chunk in chunks {
-            w.writeFourCC("KCBC")
-            w.writeZeros(8)                     // reserved
-            w.writeLE(chunk.rows)               // chunkHeight (rows)
-            w.writeLE(UInt32(chunk.payload.count))
-            w.write(chunk.payload)
+            writeChunk(rows: chunk.rows, payload: chunk.payload, to: &w)
         }
         return w.data
     }
 
-    /// A deepmap2 payload (see `Deepmap2`). The u32 after the magic is 2 for an opaque
-    /// image and 0 for one with transparency.
-    static func wrap(deepmap2 payload: [UInt8], isOpaque: Bool) -> Data {
+    private static let deepmapLimit = 1 << 22
+
+    /// The pixels as deepmap2 (see `Deepmap2`), or nil when that doesn't make them smaller.
+    /// An image over 4 MB is cut into chunks of as many rows as fit in 4 MB, each compressed
+    /// on its own. Gray images count as 4 bytes per pixel too.
+    static func deepmap2(
+        width: Int, height: Int, pixels: [UInt8], layout: Deepmap2.PixelLayout, isOpaque: Bool
+    ) -> Data? {
+        let bytesPerRow = width * layout.bytesPerPixel
+        guard bytesPerRow > 0, pixels.count == bytesPerRow * height else { return nil }
+        let rowsPerChunk = max(1, deepmapLimit / (width * max(4, layout.bytesPerPixel)))
+        var chunks: [(rows: Int, payload: [UInt8])] = []
+        for start in stride(from: 0, to: height, by: rowsPerChunk) {
+            let rows = min(rowsPerChunk, height - start)
+            guard let payload = Deepmap2.encode(
+                width: width, height: rows,
+                pixels: Array(pixels[start * bytesPerRow..<(start + rows) * bytesPerRow]), layout: layout
+            ) else { return nil }
+            chunks.append((rows, payload))
+        }
+
+        // The mode's lowest bit says that there are chunks, the next one that the image is opaque.
         var w = ByteWriter()
         w.writeFourCC("MLEC")
-        w.writeLE(UInt32(isOpaque ? 2 : 0))
+        w.writeLE(UInt32((isOpaque ? 2 : 0) + (chunks.count > 1 ? 1 : 0)))
         w.writeLE(UInt32(11))
+        if chunks.count == 1 {
+            w.writeLE(UInt32(chunks[0].payload.count))
+            w.write(chunks[0].payload)
+        } else {
+            w.writeLE(UInt32(chunks.count))
+            for chunk in chunks {
+                writeChunk(rows: chunk.rows, payload: chunk.payload, to: &w)
+            }
+        }
+        return w.data
+    }
+
+    private static func writeChunk(rows: Int, payload: [UInt8], to w: inout ByteWriter) {
+        w.writeFourCC("KCBC")
+        w.writeZeros(8)                     // reserved
+        w.writeLE(UInt32(rows))
         w.writeLE(UInt32(payload.count))
         w.write(payload)
-        return w.data
     }
 }
