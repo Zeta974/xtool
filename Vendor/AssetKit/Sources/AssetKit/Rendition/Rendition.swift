@@ -37,7 +37,7 @@ struct BitmapBody: Sendable {
         case image
         /// An atlas of small images, see `Atlases`. The free pixels of an opaque one are
         /// transparent, so its pixels don't tell whether it's opaque.
-        case atlas(isOpaque: Bool)
+        case atlas(isOpaque: Bool, isAppIcon: Bool)
     }
 
     var width: UInt32
@@ -59,9 +59,9 @@ struct BitmapBody: Sendable {
     /// as the image's vector representation (always for SVG; for PDF only with
     /// "Preserve Vector Data"). actool adds 0x100 to the flags when it is.
     var preservesVectorRepresentation: Bool = true
-    /// App icon sizes are told apart by the key's dimension2 slot (the "icon index"):
-    /// 1...6 for 20, 29, 40, 60, 76 and 83.5 points, 8 for the 1024-point store icon.
-    /// Matches an actool-built catalog; unused for other kinds.
+    /// App icon sizes are told apart by the key's dimension2 slot (the "icon index"): the
+    /// position of the size in points among all of the icon's sizes, from 1. Unused for other
+    /// kinds.
     var iconIndex: UInt16 = 1
     /// Slices of a resizable image (see `Slicing`); nil for a one-part image.
     var slicing: Slicing?
@@ -135,10 +135,18 @@ struct MultiSizedBody: Sendable {
 }
 
 extension BitmapBody {
+    /// Whether this is an app icon or an atlas of them.
+    var isAppIcon: Bool {
+        switch kind {
+        case .appIcon, .atlas(_, isAppIcon: true): true
+        case .image, .atlas: false
+        }
+    }
+
     /// Whether actool treats the bitmap as one without transparency. Those drawn from a PDF,
     /// an SVG or a symbol never are, even when every pixel is opaque.
     var isOpaque: Bool {
-        if case .atlas(let isOpaque) = kind { return isOpaque }
+        if case .atlas(let isOpaque, _) = kind { return isOpaque }
         guard !derivedFromVector else { return false }
         return stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
     }

@@ -29,8 +29,9 @@ struct VariantTraits: Sendable, Hashable {
         "retina4": 568, "667h": 569, "736h": 570, "1792h": 1792, "2436h": 2436, "2688h": 2688,
     ]
 
-    init(locale: String? = nil) {
+    init(locale: String? = nil, subtype: UInt16 = 0) {
         self.locale = locale
+        self.subtype = subtype
     }
 
     /// The traits of an image set's entry, and the settings of it whose number isn't known.

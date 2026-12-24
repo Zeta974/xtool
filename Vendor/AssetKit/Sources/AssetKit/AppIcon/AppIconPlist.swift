@@ -5,26 +5,31 @@ struct AppIconPlistResult: Sendable {
     var iconName: String
     /// The icons compiled into the car.
     var iconFiles: [IconFile]
-    /// The PNGs copied next to the car, when they aren't `iconFiles` themselves.
-    var looseFiles: [LooseFile]?
-    /// For a single-size icon: the sizes of its multi-sized image rendition.
-    var multiSizes: [MultiSizedBody.Size] = []
-    /// For a single-size icon: the devices it is compiled for, each with its own copy in the car.
-    var multiSizeIdioms: [Idiom] = []
+    /// The PNGs copied next to the car.
+    var looseFiles: [LooseFile]
+    /// The multi-sized image renditions: which sizes the car has for each device.
+    var multiSized: [MultiSizedIcon]
     /// Dark or tinted versions that had to be left out.
     var warnings: [String] = []
 }
 
+/// The sizes of the icon for one kind of device.
+struct MultiSizedIcon: Sendable {
+    var idiom: Idiom
+    var subtype: UInt16 = 0
+    var sizes: [MultiSizedBody.Size]
+}
+
 struct IconFile: Sendable, Hashable {
     var idiom: Idiom
-    var pointSize: Double
+    /// The key's subtype, for an icon that only one iPhone height uses.
+    var subtype: UInt16 = 0
     var scale: Int
     /// Name of the file the pixels came from, or the name actool would give a generated one.
     var sourceName: String
     var image: PNGResizer.Bitmap
-    var outputName: String
-    /// The key's icon index, when not the one of `pointSize`.
-    var iconIndex: UInt16?
+    /// The key's icon index, see `BitmapBody.iconIndex`.
+    var iconIndex: UInt16
     /// The key's appearance: 0, or the one of a dark or tinted version.
     var appearance: UInt16 = 0
 }
@@ -41,66 +46,91 @@ enum AppIconPlistEmitter {
                 appIcon, master: master, targetDevices: targetDevices, standaloneIcons: standaloneIcons
             )
         }
-        var iphoneFiles: [String] = []
-        var ipadFiles: [String] = []
-        var allFiles: [IconFile] = []
+        return try sized(appIcon, targetDevices: targetDevices, standaloneIcons: standaloneIcons)
+    }
 
-        let entries = try iconEntries(for: appIcon)
-        for entry in entries {
-            let bundleName = "\(appIcon.name)\(formatSize(entry.pointSize))x\(formatSize(entry.pointSize))"
-            allFiles.append(IconFile(
-                idiom: entry.idiom,
-                pointSize: entry.pointSize,
-                scale: entry.scale,
-                sourceName: entry.sourceName,
-                image: entry.image,
-                outputName: bundleName
-            ))
-            switch entry.idiom {
-            case .iphone:
-                if !iphoneFiles.contains(bundleName) { iphoneFiles.append(bundleName) }
-            case .ipad:
-                if !ipadFiles.contains(bundleName) { ipadFiles.append(bundleName) }
-            default:
-                break
+    /// An icon with one image per size as actool (Xcode 26.6, CatalogKeysProbe) compiles it:
+    /// every image in the car, also those for devices the app isn't for, a multi-sized image
+    /// rendition for each device listing its sizes, and the same loose PNGs and Info.plist
+    /// keys as for a single-size icon, when the set has images of those sizes.
+    private static func sized(
+        _ appIcon: LoadedAppIcon,
+        targetDevices: Set<TargetDevice>,
+        standaloneIcons: AppIconSelection.StandaloneIcons
+    ) throws -> AppIconPlistResult {
+        let name = appIcon.name
+        var entries: [Entry] = []
+        for entry in try iconEntries(for: appIcon) where !entries.contains(where: { $0.isSameSlot(as: entry) }) {
+            entries.append(entry)
+        }
+        guard !entries.isEmpty else {
+            return AppIconPlistResult(
+                infoPlistAdditions: [:], iconName: name, iconFiles: [], looseFiles: [], multiSized: [],
+                warnings: ["app icon '\(name)' has no images"]
+            )
+        }
+        // The iPhones with a 1792 pixel high screen have scale 2, but show icons of 90 points.
+        if var tall = entries.first(where: { $0.idiom == .iphone && $0.pointSize == 60 && $0.scale == 3 }) {
+            tall.pointSize = 90
+            tall.scale = 2
+            tall.subtype = 1792
+            entries.append(tall)
+        }
+
+        let sizes = Set(entries.map(\.pointSize)).sorted()
+        func index(of pointSize: Double) -> UInt16 { UInt16(sizes.firstIndex(of: pointSize)! + 1) }
+        let slots = Dictionary(grouping: entries) { DeviceSlot(idiom: $0.idiom, subtype: $0.subtype) }
+        let multiSized = slots.map { slot, entries in
+            MultiSizedIcon(
+                idiom: slot.idiom,
+                subtype: slot.subtype,
+                sizes: Set(entries.map(\.pointSize)).sorted().map {
+                    .init(width: UInt32($0), height: UInt32($0), index: index(of: $0))
+                }
+            )
+        }
+
+        var loose: [LooseFile] = []
+        var phoneIcon: [String: any Sendable] = ["CFBundleIconName": name]
+        var padIcon: [String: any Sendable] = [:]
+        if targetDevices.isEmpty || targetDevices.contains(.ipad) || entries.contains(where: { $0.idiom == .ipad }) {
+            padIcon["CFBundleIconName"] = name
+        }
+        if standaloneIcons != .none {
+            func image(_ idiom: Idiom, _ pointSize: Double) -> PNGResizer.Bitmap? {
+                entries.first { $0.idiom == idiom && $0.pointSize == pointSize && $0.scale == 2 }?.image
+            }
+            let phone = image(.iphone, 60), pad = image(.ipad, 76)
+            if let phone {
+                loose.append(LooseFile(name: "\(name)60x60@2x.png", data: AppleIconPNG.encode(phone)))
+                phoneIcon["CFBundleIconFiles"] = ["\(name)60x60"]
+            }
+            if let pad {
+                loose.append(LooseFile(name: "\(name)76x76@2x~ipad.png", data: AppleIconPNG.encode(pad)))
+                padIcon["CFBundleIconFiles"] = (phone == nil ? [] : ["\(name)60x60"]) + ["\(name)76x76"]
             }
         }
-
-        var bundleIcons: [String: any Sendable] = [
-            "CFBundleIconName": appIcon.name,
+        let additions: [String: any Sendable] = [
+            "CFBundleIcons": ["CFBundlePrimaryIcon": phoneIcon] as [String: any Sendable],
+            "CFBundleIcons~ipad": ["CFBundlePrimaryIcon": padIcon] as [String: any Sendable],
         ]
-        if !iphoneFiles.isEmpty {
-            bundleIcons["CFBundlePrimaryIcon"] = [
-                "CFBundleIconName": appIcon.name,
-                "CFBundleIconFiles": iphoneFiles,
-            ] as [String: any Sendable]
-        }
-
-        var additions: [String: any Sendable] = [
-            "CFBundleIcons": bundleIcons,
-            "CFBundleIconName": appIcon.name,
-        ]
-
-        if !ipadFiles.isEmpty {
-            additions["CFBundleIcons~ipad"] = [
-                "CFBundleIconName": appIcon.name,
-                "CFBundlePrimaryIcon": [
-                    "CFBundleIconName": appIcon.name,
-                    "CFBundleIconFiles": ipadFiles,
-                ] as [String: any Sendable],
-            ] as [String: any Sendable]
-        }
-
-        let fallback = Array(Set(iphoneFiles + ipadFiles)).sorted()
-        if !fallback.isEmpty {
-            additions["CFBundleIconFiles"] = fallback
-        }
-
         return AppIconPlistResult(
             infoPlistAdditions: additions,
-            iconName: appIcon.name,
-            iconFiles: allFiles
+            iconName: name,
+            iconFiles: entries.map { entry in
+                IconFile(
+                    idiom: entry.idiom, subtype: entry.subtype, scale: entry.scale, sourceName: entry.sourceName,
+                    image: entry.image, iconIndex: index(of: entry.pointSize)
+                )
+            },
+            looseFiles: loose,
+            multiSized: multiSized
         )
+    }
+
+    private struct DeviceSlot: Hashable {
+        var idiom: Idiom
+        var subtype: UInt16
     }
 
     /// Adds the alternate icons to `additions`, as actool lists them: by name only, their
@@ -161,8 +191,8 @@ enum AppIconPlistEmitter {
         let icons = idioms.flatMap { idiom in
             images.map { image in
                 IconFile(
-                    idiom: idiom, pointSize: 1024, scale: 1, sourceName: image.filename,
-                    image: image.image, outputName: name, iconIndex: 1, appearance: image.appearance
+                    idiom: idiom, scale: 1, sourceName: image.filename,
+                    image: image.image, iconIndex: 1, appearance: image.appearance
                 )
             }
         }
@@ -198,8 +228,7 @@ enum AppIconPlistEmitter {
             iconName: name,
             iconFiles: icons,
             looseFiles: store + loose,
-            multiSizes: [.init(width: 1024, height: 1024, index: 1)],
-            multiSizeIdioms: idioms,
+            multiSized: idioms.map { .init(idiom: $0, sizes: [.init(width: 1024, height: 1024, index: 1)]) },
             warnings: warnings
         )
     }
@@ -245,9 +274,14 @@ enum AppIconPlistEmitter {
     private struct Entry {
         var idiom: Idiom
         var pointSize: Double
+        var subtype: UInt16 = 0
         var scale: Int
         var sourceName: String
         var image: PNGResizer.Bitmap
+
+        func isSameSlot(as other: Entry) -> Bool {
+            idiom == other.idiom && pointSize == other.pointSize && scale == other.scale
+        }
     }
 
     /// The icons to emit: one per `Contents.json` entry, or, for the single-size
@@ -261,9 +295,8 @@ enum AppIconPlistEmitter {
             // Only single-size icons can have dark and tinted versions.
             if !(image.appearances ?? []).isEmpty { continue }
 
-            guard let filename = image.filename, !filename.isEmpty else {
-                throw XCAssetCompilerError.appIconSizeMissing(asset: appIcon.name, size: image.size)
-            }
+            // An empty slot in Xcode.
+            guard let filename = image.filename, !filename.isEmpty else { continue }
             let src = appIcon.directory.appendingPathComponent(filename)
             guard FileManager.default.fileExists(atPath: src.path) else {
                 throw XCAssetCompilerError.missingReferencedFile(asset: appIcon.name, filename: filename)

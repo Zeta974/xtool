@@ -26,6 +26,8 @@ enum Atlases {
         var key: RenditionKey
         var isOpaque: Bool
         var isGray: Bool
+        /// App icons aren't compressed like images, so they have their own atlases.
+        var isAppIcon: Bool
 
         var name: String {
             "ZZZZPackedAsset-\(key.scale).\(isOpaque ? 1 : 0).\(isGray ? 1 : 0)-gamut\(key.displayGamut)"
@@ -43,12 +45,13 @@ enum Atlases {
     static func pack(_ renditions: [KeyedRendition]) -> [KeyedRendition] {
         var groups: [Group: [Candidate]] = [:]
         for (index, item) in renditions.enumerated() {
-            guard case .bitmap(let body) = item.rendition.body, body.kind == .image,
+            guard case .bitmap(let body) = item.rendition.body, body.kind == .image || body.kind == .appIcon,
                   body.width > 0, body.height > 0, fits(body, scale: item.key.scale) else { continue }
             let group = Group(
                 key: item.key.atlasKey,
                 isOpaque: body.isOpaque,
-                isGray: item.key.displayGamut == 0 && body.grayPixels != nil
+                isGray: item.key.displayGamut == 0 && body.grayPixels != nil,
+                isAppIcon: body.isAppIcon
             )
             groups[group, default: []].append(Candidate(
                 index: index, body: body, tokens: keyAttributeOrder.map(item.key.value(for:))
@@ -148,7 +151,7 @@ enum Atlases {
             pixelsBGRA: draw(4, background: background, \.pixelsBGRA),
             widePixels: isWide ? draw(8, background: [UInt8](repeating: 0, count: 8)) { $0.widenedPixels } : nil,
             colorSpaceID: candidates[0].body.colorSpaceID,
-            kind: .atlas(isOpaque: group.isOpaque),
+            kind: .atlas(isOpaque: group.isOpaque, isAppIcon: group.isAppIcon),
             renditionName: group.name
         )
         return Rendition(

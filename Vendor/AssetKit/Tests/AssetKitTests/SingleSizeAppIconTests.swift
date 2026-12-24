@@ -23,7 +23,7 @@ struct SingleSizeAppIconTests {
         #expect(renditions.count == 1)
         let key = RenditionKey(rendition: renditions[0])
         #expect(key.part == 220 && key.idiom == 1 && key.scale == 1 && key.dimension2 == 1)
-        #expect(plist.multiSizes == [.init(width: 1024, height: 1024, index: 1)])
+        #expect(plist.multiSized.allSatisfy { $0.sizes == [.init(width: 1024, height: 1024, index: 1)] })
 
         // Info.plist: Xcode 26.3's keys, no top-level CFBundleIconFiles / CFBundleIconName.
         let bundle = try #require(result.appIconBundle)
@@ -58,7 +58,7 @@ struct SingleSizeAppIconTests {
         for devices: Set<TargetDevice> in [[], [.iphone, .ipad]] {
             let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: devices)
             #expect(plist.iconFiles.map(\.idiom) == [.iphone, .ipad])
-            #expect(plist.multiSizeIdioms == [.iphone, .ipad])
+            #expect(plist.multiSized.map(\.idiom) == [.iphone, .ipad])
             let ipad = plist.infoPlistAdditions["CFBundleIcons~ipad"] as? [String: any Sendable]
             let primary = ipad?["CFBundlePrimaryIcon"] as? [String: any Sendable]
             #expect(primary?["CFBundleIconName"] as? String == "AppIcon")

@@ -53,7 +53,7 @@ struct AppIconVariantsTests {
         let icon = try plainIcon(entries: "")
         defer { try? FileManager.default.removeItem(at: icon.directory) }
         let result = try AppIconPlistEmitter.emit(icon, standaloneIcons: behavior)
-        #expect(result.looseFiles?.map(\.name) == files)
+        #expect(result.looseFiles.map(\.name) == files)
         for (key, expected) in [("CFBundleIcons", phone), ("CFBundleIcons~ipad", pad)] {
             let icons = result.infoPlistAdditions[key] as? [String: any Sendable]
             let primary = icons?["CFBundlePrimaryIcon"] as? [String: any Sendable]
