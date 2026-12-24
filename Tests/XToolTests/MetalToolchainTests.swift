@@ -106,6 +106,135 @@ import Testing
     }
 }
 
+/// A small sealed volume, like the ones in Apple's downloads: `bin/tool`, and the link `current` to `bin`
+@Suite struct APFSVolumeTests {
+    private static let blockSize = 4096
+
+    private static func little<Number: FixedWidthInteger>(_ value: Number) -> Data {
+        withUnsafeBytes(of: value.littleEndian) { Data($0) }
+    }
+
+    private static func block(_ fields: [(offset: Int, data: Data)]) -> Data {
+        var block = Data(count: blockSize)
+        for field in fields { block.replaceSubrange(field.offset..<(field.offset + field.data.count), with: field.data) }
+        return block
+    }
+
+    /// Flags: 1 for the root, 2 for a leaf, 4 for fixed sizes, 8 for hashes
+    private static func node(_ flags: UInt16, _ entries: [(key: Data, value: Data)]) -> Data {
+        var (table, keys, values) = (Data(), Data(), Data())
+        for entry in entries {
+            keys += entry.key
+            values = entry.value + values
+            let sizes = flags & 4 != 0 ? nil : (UInt16(entry.key.count), UInt16(entry.value.count))
+            table += little(UInt16(keys.count - entry.key.count)) + (sizes.map { little($0.0) } ?? Data())
+            table += little(UInt16(values.count)) + (sizes.map { little($0.1) } ?? Data())
+        }
+        let end = blockSize - (flags & 1 != 0 ? 40 : 0)
+        return block([
+            (32, little(flags)), (36, little(UInt32(entries.count))), (42, little(UInt16(table.count))),
+            (56, table + keys), (end - values.count, values),
+        ])
+    }
+
+    private static func map(_ places: [(object: UInt64, block: UInt64)]) -> Data {
+        node(7, places.map { (little($0.object) + little(UInt64(1)), little(UInt64(0)) + little($0.block)) })
+    }
+
+    private static func key(_ object: UInt64, _ kind: UInt64) -> Data { little(object | kind << 60) }
+
+    private static func item(_ name: String, in folder: UInt64, id: UInt64, kind: UInt16) -> (key: Data, value: Data) {
+        let name = Data(name.utf8) + [0]
+        return (
+            key(folder, 9) + little(UInt32(name.count) | 0xABC00) + name,
+            little(id) + little(UInt64(0)) + little(kind)
+        )
+    }
+
+    private static let contents = Data((0..<5000).map { UInt8(truncatingIfNeeded: $0 / 3) })
+
+    private static var volume: Data {
+        let first = [
+            item("bin", in: 2, id: 16, kind: 4), item("current", in: 2, id: 18, kind: 10),
+            item("tool", in: 16, id: 17, kind: 8),
+        ]
+        var inode = Data(count: 92)
+        inode.replaceSubrange(8..<16, with: little(UInt64(17)))
+        // Two more fields: a name, and the size
+        inode += little(UInt16(2)) + little(UInt16(0)) + [4, 0] + little(UInt16(5)) + [8, 0] + little(UInt16(40))
+        inode += Data("tool\0\0\0\0".utf8) + little(UInt64(contents.count)) + Data(count: 32)
+        let name = Data("com.apple.fs.symlink\0".utf8)
+        let second = [
+            (key(17, 3), inode),
+            (key(18, 4) + little(UInt16(name.count)) + name, little(UInt16(2)) + little(UInt16(4)) + Data("bin\0".utf8)),
+        ]
+        func child(_ number: UInt64) -> Data { little(number) + Data(repeating: 0xEE, count: 32) }
+        let blocks = [
+            block([
+                (32, Data("NXSB".utf8)), (36, little(UInt32(blockSize))), (160, little(UInt64(1))),
+                (184, little(UInt64(1026))),
+            ]),
+            block([(48, little(UInt64(2)))]),
+            map([(1026, 3)]),
+            block([
+                (32, Data("APSB".utf8)), (56, little(UInt64(0x28))), (128, little(UInt64(4))),
+                (136, little(UInt64(1028))), (1032, little(UInt64(9))), (1040, little(UInt32(0x4000_0000))),
+            ]),
+            block([(48, little(UInt64(5)))]),
+            map([(1028, 6), (1029, 7), (1030, 8)]),
+            // The numbers of the nodes below count from this one's.
+            node(9, [(first[0].key, child(1)), (key(17, 3), child(2))]),
+            node(10, first),
+            node(10, second),
+            node(7, [
+                (little(UInt64(17)) + little(UInt64(0)), little(UInt64(4096)) + little(UInt64(11))),
+                (little(UInt64(17)) + little(UInt64(4096)), little(UInt64(4096)) + little(UInt64(10))),
+            ]),
+            contents.dropFirst(4096) + Data(count: 8192 - contents.count),
+            contents.prefix(4096),
+        ]
+        return blocks.reduce(Data(), +)
+    }
+
+    /// The volume in a disk image, without compression
+    private static func image() throws -> URL {
+        func big<Number: FixedWidthInteger>(_ value: Number) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
+        let volume = volume
+        let size = UInt64(volume.count)
+        var table = Data(count: 204)
+        table.replaceSubrange(0..<4, with: Data("mish".utf8))
+        table.replaceSubrange(200..<204, with: big(UInt32(1)))
+        table += big(UInt32(1)) + big(UInt32(0)) + big(UInt64(0)) + big(size / 512) + big(UInt64(0)) + big(size)
+        let list = try PropertyListSerialization.data(
+            fromPropertyList: ["resource-fork": ["blkx": [["Name": "disk image (Apple_APFS : 3)", "Data": table]]]],
+            format: .xml, options: 0
+        )
+        var trailer = Data(count: 512)
+        trailer.replaceSubrange(0..<4, with: Data("koly".utf8))
+        trailer.replaceSubrange(216..<224, with: big(size))
+        trailer.replaceSubrange(224..<232, with: big(UInt64(list.count)))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).dmg")
+        try (volume + list + trailer).write(to: url)
+        return url
+    }
+
+    @Test func readsSealedVolumes() throws {
+        let url = try Self.image()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let none = XcodeArchive.Decompressor(zlib: { _, _ in nil }, xz: { _, _ in nil })
+        let volume = try APFSVolume(image: DiskImage(url: url, decompressor: none))
+
+        #expect(try volume.items(in: APFSVolume.rootFolder).map(\.name) == ["bin", "current"])
+        let link = try #require(try volume.item("current", in: APFSVolume.rootFolder))
+        #expect(try volume.target(of: link) == "bin")
+        let folder = try #require(try volume.item("bin", in: APFSVolume.rootFolder))
+        let file = try volume.open(#require(try volume.item("tool", in: folder)))
+        #expect(file.size == UInt64(Self.contents.count))
+        #expect(try file.read(at: 0, count: Self.contents.count) == Self.contents)
+        #expect(try file.read(at: 4000, count: 200) == Self.contents[4000..<4200])
+    }
+}
+
 @Suite struct DeviceProgramTests {
     private func number(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
     private func number(_ value: UInt64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }

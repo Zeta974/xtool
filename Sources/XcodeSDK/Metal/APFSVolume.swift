@@ -41,10 +41,10 @@ final class APFSVolume {
         let container = try newestContainer()
         let containerObjects = try objectMap(at: container.little(at: 160, as: UInt64.self))
         guard let place = try place(of: container.little(at: 184, as: UInt64.self), in: containerObjects) else {
-            throw Self.damaged
+            throw Self.damaged()
         }
         let volume = try block(place)
-        guard volume[32..<36] == Data("APSB".utf8) else { throw Self.damaged }
+        guard volume[32..<36] == Data("APSB".utf8) else { throw Self.damaged() }
         let features = volume.little(at: 56, as: UInt64.self)
         hasHashedNames = features & 0x9 != 0 // ignores case, or how accents are written
         let physical: UInt32 = 0x4000_0000
@@ -63,7 +63,10 @@ final class APFSVolume {
         nodes = [:]
     }
 
-    private static var damaged: InvalidError { InvalidError(description: "The volume in the disk image is damaged.") }
+    /// - Parameter line: Tells which check failed, since nobody else can open these images on an iPhone.
+    private static func damaged(_ line: Int = #line) -> InvalidError {
+        InvalidError(description: "The volume in the disk image is damaged (\(line)).")
+    }
 
     // MARK: - Files
 
@@ -73,7 +76,7 @@ final class APFSVolume {
             let start = hasHashedNames ? 12 : 10
             let length = hasHashedNames
                 ? Int(key.little(at: 8, as: UInt32.self) & 0x3FF) : Int(key.little(at: 8, as: UInt16.self))
-            guard length > 0, key.count >= start + length, value.count >= 18 else { throw Self.damaged }
+            guard length > 0, key.count >= start + length, value.count >= 18 else { throw Self.damaged() }
             let kind: Kind
             switch value.little(at: 16, as: UInt16.self) & 0xF {
             case 4: kind = .folder
@@ -82,7 +85,7 @@ final class APFSVolume {
             default: return nil
             }
             let name = String(decoding: key.dropFirst(start).prefix(length - 1), as: UTF8.self)
-            guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else { throw Self.damaged }
+            guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else { throw Self.damaged() }
             return Item(name: name, kind: kind, id: value.little(at: 0, as: UInt64.self))
         }
     }
@@ -94,13 +97,13 @@ final class APFSVolume {
     /// Where a symbolic link leads
     func target(of link: Item) throws -> String {
         for (key, value) in try records(.attribute, of: link.id) {
-            guard key.count > 10, value.count >= 4 else { throw Self.damaged }
+            guard key.count > 10, value.count >= 4 else { throw Self.damaged() }
             let name = key.dropFirst(10).prefix { $0 != 0 }
             guard name == Data("com.apple.fs.symlink".utf8) else { continue }
             let size = Int(value.little(at: 2, as: UInt16.self))
             return String(decoding: value.dropFirst(4).prefix(size).prefix { $0 != 0 }, as: UTF8.self)
         }
-        throw Self.damaged
+        throw Self.damaged()
     }
 
     /// A file that can be read in parts
@@ -117,13 +120,13 @@ final class APFSVolume {
         fileprivate var volume: APFSVolume
 
         func read(at offset: UInt64, count: Int) throws -> Data {
-            guard offset <= size, UInt64(count) <= size - offset else { throw APFSVolume.damaged }
+            guard offset <= size, UInt64(count) <= size - offset else { throw APFSVolume.damaged() }
             var result = Data()
             result.reserveCapacity(count)
             while result.count < count {
                 let position = offset + UInt64(result.count)
                 guard let extent = extents.last(where: { $0.offset <= position }),
-                      position - extent.offset < extent.size else { throw APFSVolume.damaged }
+                      position - extent.offset < extent.size else { throw APFSVolume.damaged() }
                 let start = position - extent.offset
                 let part = Int(min(UInt64(count - result.count), extent.size - start))
                 result.append(extent.block == 0 ? Data(count: part) : try volume.image.read(
@@ -135,13 +138,13 @@ final class APFSVolume {
     }
 
     func open(_ file: Item) throws -> File {
-        guard let inode = try records(.inode, of: file.id).first?.value, inode.count >= 92 else { throw Self.damaged }
+        guard let inode = try records(.inode, of: file.id).first?.value, inode.count >= 92 else { throw Self.damaged() }
         guard inode.little(at: 68, as: UInt32.self) & 0x20 == 0 else {
             throw InvalidError(description: "\(file.name) is compressed in an unknown way.")
         }
         let id = inode.little(at: 8, as: UInt64.self)
         var places = try records(.extent, of: id, in: extents).map { key, value in
-            guard key.count >= 16, value.count >= 16 else { throw Self.damaged }
+            guard key.count >= 16, value.count >= 16 else { throw Self.damaged() }
             return File.Extent(
                 offset: key.little(at: 8, as: UInt64.self),
                 size: value.little(at: 0, as: UInt64.self) & 0xFF_FFFF_FFFF_FFFF,
@@ -158,10 +161,10 @@ final class APFSVolume {
         let count = Int(inode.little(at: 92, as: UInt16.self))
         var position = 96 + count * 4
         for index in 0..<count {
-            guard inode.count >= 100 + index * 4 else { throw Self.damaged }
+            guard inode.count >= 100 + index * 4 else { throw Self.damaged() }
             let type = inode[inode.startIndex + 96 + index * 4]
             let length = Int(inode.little(at: 98 + index * 4, as: UInt16.self))
-            guard inode.count >= position + length else { throw Self.damaged }
+            guard inode.count >= position + length else { throw Self.damaged() }
             if type == 8, length >= 8 { return inode.little(at: position, as: UInt64.self) }
             position += (length + 7) & ~7
         }
@@ -171,7 +174,7 @@ final class APFSVolume {
     // MARK: - Structures
 
     private func block(_ number: UInt64) throws -> Data {
-        guard number < 1 << 40 else { throw Self.damaged }
+        guard number < 1 << 40 else { throw Self.damaged() }
         return try image.read(at: number * UInt64(blockSize), count: blockSize)
     }
 
@@ -182,7 +185,7 @@ final class APFSVolume {
             throw InvalidError(description: "The disk image has no APFS volume.")
         }
         let size = Int(newest.little(at: 36, as: UInt32.self))
-        guard size >= 4096, size <= 65536, size.nonzeroBitCount == 1 else { throw Self.damaged }
+        guard size >= 4096, size <= 65536, size.nonzeroBitCount == 1 else { throw Self.damaged() }
         if size != blockSize {
             blockSize = size
             newest = try block(0)
@@ -210,7 +213,7 @@ final class APFSVolume {
         try visit(map, isBefore: { $0.little(at: 0, as: UInt64.self) < object }, isAfter: {
             $0.little(at: 0, as: UInt64.self) > object
         }, { key, value in
-            guard key.count >= 16, value.count >= 16 else { throw Self.damaged }
+            guard key.count >= 16, value.count >= 16 else { throw Self.damaged() }
             let version = key.little(at: 8, as: UInt64.self)
             if version >= found?.version ?? 0 { found = (version, value.little(at: 8, as: UInt64.self)) }
         })
@@ -240,6 +243,8 @@ final class APFSVolume {
 
     private struct Node {
         var isLeaf: Bool
+        /// Whether the numbers of the nodes below count from the root's number, as in sealed volumes
+        var isRelative: Bool
         var entries: [(key: Data, value: Data)]
     }
 
@@ -248,15 +253,16 @@ final class APFSVolume {
         _ tree: Tree, isBefore: (Data) -> Bool, isAfter: (Data) -> Bool, _ body: (Data, Data) throws -> Void
     ) throws {
         func visit(_ number: UInt64, depth: Int) throws {
-            guard depth < 16 else { throw Self.damaged }
+            guard depth < 16 else { throw Self.damaged() }
             let node = try node(number, in: tree)
             for (index, entry) in node.entries.enumerated() {
                 if isAfter(entry.key) { break }
                 if node.isLeaf {
                     if !isBefore(entry.key) { try body(entry.key, entry.value) }
                 } else if index + 1 == node.entries.count || !isBefore(node.entries[index + 1].key) {
-                    guard entry.value.count >= 8 else { throw Self.damaged }
-                    try visit(entry.value.little(at: 0, as: UInt64.self), depth: depth + 1)
+                    guard entry.value.count >= 8 else { throw Self.damaged() }
+                    let next = entry.value.little(at: 0, as: UInt64.self)
+                    try visit(node.isRelative ? tree.root &+ next : next, depth: depth + 1)
                 }
             }
         }
@@ -266,7 +272,7 @@ final class APFSVolume {
     private func node(_ number: UInt64, in tree: Tree) throws -> Node {
         var place = number
         if !tree.isPhysical {
-            guard let objects, let found = try self.place(of: number, in: objects) else { throw Self.damaged }
+            guard let objects, let found = try self.place(of: number, in: objects) else { throw Self.damaged() }
             place = found
         }
         if let known = nodes[place] { return known }
@@ -284,13 +290,13 @@ final class APFSVolume {
         // The root ends with facts about the whole tree, among them the sizes of all keys and values.
         let end = isRoot ? block.count - 40 : block.count
         let entrySize = hasFixedSizes ? 4 : 8
-        guard count <= block.count / entrySize, table + count * entrySize <= keys, keys <= end else { throw damaged }
+        guard count <= block.count / entrySize, table + count * entrySize <= keys, keys <= end else { throw damaged() }
 
         func part(_ start: Int, _ size: Int) throws -> Data {
-            guard start >= keys, size >= 0, start <= end else { throw damaged }
+            guard start >= keys, size >= 0, start <= end else { throw damaged() }
             return Data(block[start..<min(start + size, end)])
         }
-        return Node(isLeaf: isLeaf, entries: try (0..<count).map { index in
+        return Node(isLeaf: isLeaf, isRelative: flags & 8 != 0, entries: try (0..<count).map { index in
             let entry = table + index * entrySize
             func field(_ number: Int) -> Int { Int(block.little(at: entry + number * 2, as: UInt16.self)) }
             if hasFixedSizes {
@@ -298,7 +304,7 @@ final class APFSVolume {
                 return (try part(keys + field(0), 16), try part(end - field(1), isLeaf ? 16 : 8))
             }
             let key = try part(keys + field(0), field(1))
-            guard key.count >= 8 else { throw damaged }
+            guard key.count >= 8 else { throw damaged() }
             return (key, try part(end - field(2), field(3)))
         })
     }
