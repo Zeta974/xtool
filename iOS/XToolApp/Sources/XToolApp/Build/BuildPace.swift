@@ -43,7 +43,7 @@ struct BuildEstimate: Sendable {
     private let last: BuildPace?
     private(set) var pace = BuildPace()
     /// How many things SwiftBuild has started
-    private(set) var count = 0
+    private(set) var started = 0
     private var total = 0
     private var reachedAt: TimeInterval = 0
     /// From 0 to 1. Never goes back.
@@ -54,23 +54,23 @@ struct BuildEstimate: Sendable {
 
     mutating func update(_ message: String, at time: TimeInterval) {
         guard let match = message.firstMatch(of: /(\d+) \/ (\d+)$/),
-              let count = Int(match.1), let total = Int(match.2), count > self.count
+              let started = Int(match.1), let total = Int(match.2), started > self.started
         else { return }
-        self.count = count
+        self.started = started
         self.total = max(total, self.total)
         reachedAt = time
-        pace.add(count: count, at: time)
+        pace.add(count: started, at: time)
     }
 
     mutating func advance(to time: TimeInterval) {
         let new: Double
         if let last {
             // While one thing takes long, the time that it took last time goes by.
-            let span = last.span(of: count)
+            let span = last.span(of: started)
             new = min(span.lowerBound + time - reachedAt, span.upperBound) / last.duration
         } else {
             // Usually about a third more turns up while it builds.
-            new = total == 0 ? 0 : Double(count) / Double(total) / 1.3
+            new = total == 0 ? 0 : Double(started) / Double(total) / 1.3
         }
         // Only the end of the build is 100%.
         fraction = max(fraction, min(new, 0.99))
@@ -86,7 +86,7 @@ struct BuildEstimate: Sendable {
     var secondsLeft: TimeInterval? {
         guard let last else { return nil }
         // This build may be faster or slower than the last one, for example because the iPhone is hot.
-        let before = last.span(of: count).lowerBound
+        let before = last.span(of: started).lowerBound
         let speed = before < last.duration / 10 ? 1 : min(max(reachedAt / before, 0.5), 2)
         return last.duration * (1 - fraction) * speed
     }

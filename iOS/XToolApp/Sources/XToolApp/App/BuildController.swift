@@ -168,12 +168,12 @@ final class BuildController {
         estimate.advance(to: time.seconds(at: .now))
         progress = max(progress, estimate.fraction)
         timeLeft = estimate.secondsLeft
-        count = if estimate.count == 0 {
+        count = if estimate.started == 0 {
             nil
         } else if let total = estimate.expectedTotal {
-            String(localized: "\(estimate.count) of \(total)")
+            String(localized: "\(estimate.started) of \(total)")
         } else {
-            String(localized: "\(estimate.count) done")
+            String(localized: "\(estimate.started) done")
         }
     }
 

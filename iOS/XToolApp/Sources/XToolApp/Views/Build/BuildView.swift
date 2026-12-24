@@ -203,7 +203,9 @@ private struct BuildRunView: View {
             }
         }
         // Also after a build, which gets the newest code.
-        .task(id: "\(build.project?.id ?? "") \(build.project?.projectFile ?? "") \(build.isRunning)") { await build.findProjectFiles() }
+        .task(id: [build.project?.id, build.project?.projectFile, build.isRunning ? "running" : nil]) {
+            await build.findProjectFiles()
+        }
         .overlay {
             if build.project == nil {
                 ContentUnavailableView {
