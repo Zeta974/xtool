@@ -3,7 +3,8 @@ import Foundation
 public struct CompileResult: Sendable {
     /// The compiled `Assets.car` bytes. Always present, even if the catalog
     /// contained no assets (callers receive a structurally valid empty CAR).
-    public var carData: Data
+    /// `nil` when the catalog has nothing to compile: actool writes no `Assets.car` then.
+    public var carData: Data?
 
     /// Glue needed to ship an `.appiconset` as part of an iOS app bundle.
     /// `nil` if the catalog doesn't have the primary icon of the compiler's `appIcons`.
@@ -12,7 +13,7 @@ public struct CompileResult: Sendable {
     /// What was left out of the car.
     public var warnings: [String]
 
-    public init(carData: Data, appIconBundle: AppIconBundle? = nil, warnings: [String] = []) {
+    public init(carData: Data?, appIconBundle: AppIconBundle? = nil, warnings: [String] = []) {
         self.carData = carData
         self.appIconBundle = appIconBundle
         self.warnings = warnings
@@ -136,10 +137,9 @@ public struct XCAssetCompiler: Sendable {
             warnings += plist.warnings
         }
 
-        let writer = CARWriter(deploymentTarget: deploymentTarget, renditions: renditions)
-        let bytes = try await writer.write()
-
-        return CompileResult(carData: bytes, appIconBundle: appIconBundle, warnings: warnings)
+        let carData = renditions.isEmpty
+            ? nil : try await CARWriter(deploymentTarget: deploymentTarget, renditions: renditions).write()
+        return CompileResult(carData: carData, appIconBundle: appIconBundle, warnings: warnings)
     }
 
     private static func renditions(for appIcon: LoadedAppIcon, plist: AppIconPlistResult) -> [Rendition] {

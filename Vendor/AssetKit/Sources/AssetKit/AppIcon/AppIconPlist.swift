@@ -59,14 +59,12 @@ enum AppIconPlistEmitter {
         standaloneIcons: AppIconSelection.StandaloneIcons
     ) throws -> AppIconPlistResult {
         let name = appIcon.name
-        var entries: [Entry] = []
-        for entry in try iconEntries(for: appIcon) where !entries.contains(where: { $0.isSameSlot(as: entry) }) {
-            entries.append(entry)
-        }
+        let devices = [Idiom.iphone, .ipad].filter { isTarget($0, of: targetDevices) }
+        var (entries, warnings) = try iconEntries(for: appIcon, devices: devices)
         guard !entries.isEmpty else {
             return AppIconPlistResult(
                 infoPlistAdditions: [:], iconName: name, iconFiles: [], looseFiles: [], multiSized: [],
-                warnings: ["app icon '\(name)' has no images"]
+                warnings: warnings + ["app icon '\(name)' has no images"]
             )
         }
         // The iPhones with a 1792 pixel high screen have scale 2, but show icons of 90 points.
@@ -90,30 +88,43 @@ enum AppIconPlistEmitter {
             )
         }
 
-        var loose: [LooseFile] = []
-        var phoneIcon: [String: any Sendable] = ["CFBundleIconName": name]
-        var padIcon: [String: any Sendable] = [:]
-        if targetDevices.isEmpty || targetDevices.contains(.ipad) || entries.contains(where: { $0.idiom == .ipad }) {
-            padIcon["CFBundleIconName"] = name
+        // The PNGs: all sizes, or the two that Xcode always leaves next to the car, made from
+        // the device's 1024 pixel image when the set doesn't have them.
+        let generated = [(Idiom.iphone, 60.0), (.ipad, 76.0)].compactMap { idiom, pointSize -> Entry? in
+            guard let master = entries.first(where: { $0.idiom == idiom && $0.pointSize == 1024 }) else { return nil }
+            let pixels = Int(pointSize) * 2
+            let entry = Entry(
+                idiom: idiom, pointSize: pointSize, scale: 2, sourceName: master.sourceName,
+                image: PNGResizer.resize(master.image, width: pixels, height: pixels), isGenerated: true
+            )
+            return entries.contains { $0.isSameSlot(as: entry) } ? nil : entry
         }
-        if standaloneIcons != .none {
-            func image(_ idiom: Idiom, _ pointSize: Double) -> PNGResizer.Bitmap? {
-                entries.first { $0.idiom == idiom && $0.pointSize == pointSize && $0.scale == 2 }?.image
+        let loose = (entries + generated).filter { entry in
+            guard entry.subtype == 0 else { return false }
+            return switch (standaloneIcons, entry.idiom) {
+            case (.all, .iphone), (.all, .ipad): entry.pointSize < 1024
+            case (.default, .iphone): entry.pointSize == 60 && entry.scale == 2
+            case (.default, .ipad): entry.pointSize == 76 && entry.scale == 2
+            default: false
             }
-            let phone = image(.iphone, 60), pad = image(.ipad, 76)
-            if let phone {
-                loose.append(LooseFile(name: "\(name)60x60@2x.png", data: AppleIconPNG.encode(phone)))
-                phoneIcon["CFBundleIconFiles"] = ["\(name)60x60"]
-            }
-            if let pad {
-                loose.append(LooseFile(name: "\(name)76x76@2x~ipad.png", data: AppleIconPNG.encode(pad)))
-                padIcon["CFBundleIconFiles"] = (phone == nil ? [] : ["\(name)60x60"]) + ["\(name)76x76"]
-            }
+        }.sorted { ($0.pointSize, $0.scale) < ($1.pointSize, $1.scale) }
+        func baseName(_ pointSize: Double) -> String {
+            let points = String(format: "%g", pointSize)
+            return "\(name)\(points)x\(points)"
         }
-        let additions: [String: any Sendable] = [
-            "CFBundleIcons": ["CFBundlePrimaryIcon": phoneIcon] as [String: any Sendable],
-            "CFBundleIcons~ipad": ["CFBundlePrimaryIcon": padIcon] as [String: any Sendable],
-        ]
+        func icon(sizesOf idioms: Set<Idiom>) -> [String: any Sendable] {
+            let sizes = Set(loose.filter { idioms.contains($0.idiom) }.map(\.pointSize)).sorted()
+            var icon: [String: any Sendable] = ["CFBundleIconName": name]
+            if !sizes.isEmpty { icon["CFBundleIconFiles"] = sizes.map(baseName) }
+            return ["CFBundlePrimaryIcon": icon]
+        }
+        var additions: [String: any Sendable] = ["CFBundleIcons": icon(sizesOf: [.iphone])]
+        // The iPad falls back to the iPhone's files, which are only listed next to its own.
+        if loose.contains(where: { $0.idiom == .ipad }) {
+            additions["CFBundleIcons~ipad"] = icon(sizesOf: [.iphone, .ipad])
+        } else if devices.contains(.ipad) || entries.contains(where: { $0.idiom == .ipad }) {
+            additions["CFBundleIcons~ipad"] = icon(sizesOf: [])
+        }
         return AppIconPlistResult(
             infoPlistAdditions: additions,
             iconName: name,
@@ -123,8 +134,15 @@ enum AppIconPlistEmitter {
                     image: entry.image, iconIndex: index(of: entry.pointSize)
                 )
             },
-            looseFiles: loose,
-            multiSized: multiSized
+            looseFiles: loose.map { entry in
+                LooseFile(
+                    name: baseName(entry.pointSize) + (entry.scale == 1 ? "" : "@\(entry.scale)x")
+                        + (entry.idiom == .ipad ? "~ipad" : "") + ".png",
+                    data: AppleIconPNG.encode(entry.image, isGenerated: entry.isGenerated)
+                )
+            },
+            multiSized: multiSized,
+            warnings: warnings
         )
     }
 
@@ -183,9 +201,7 @@ enum AppIconPlistEmitter {
             )
         }
         let name = appIcon.name
-        let idioms = [Idiom.iphone, .ipad].filter { idiom in
-            targetDevices.isEmpty || targetDevices.contains { $0.rawValue == idiom.rawValue }
-        }
+        let idioms = [Idiom.iphone, .ipad].filter { isTarget($0, of: targetDevices) }
         let (variants, warnings) = singleSizeVariants(of: appIcon)
         let images = [(appearance: AppearanceKeys.any, filename: master.filename, image: decoded)] + variants
         let icons = idioms.flatMap { idiom in
@@ -278,16 +294,24 @@ enum AppIconPlistEmitter {
         var scale: Int
         var sourceName: String
         var image: PNGResizer.Bitmap
+        /// Whether the image was scaled from a larger one.
+        var isGenerated = false
 
         func isSameSlot(as other: Entry) -> Bool {
             idiom == other.idiom && pointSize == other.pointSize && scale == other.scale
         }
     }
 
-    /// The icons to emit: one per `Contents.json` entry, or, for the single-size
-    /// format, the sizes generated from the 1024x1024 master.
-    private static func iconEntries(for appIcon: LoadedAppIcon) throws -> [Entry] {
+    private static func isTarget(_ idiom: Idiom, of targetDevices: Set<TargetDevice>) -> Bool {
+        targetDevices.isEmpty || targetDevices.contains { $0.rawValue == idiom.rawValue }
+    }
+
+    /// The images of an icon set, with a universal one repeated for each of `devices`.
+    private static func iconEntries(
+        for appIcon: LoadedAppIcon, devices: [Idiom]
+    ) throws -> (entries: [Entry], warnings: [String]) {
         var entries: [Entry] = []
+        var warnings: [String] = []
         for image in appIcon.contents.images {
             if let platform = image.platform, platform != "ios" {
                 throw XCAssetCompilerError.unsupportedAppIconPlatform(asset: appIcon.name, platform: platform)
@@ -303,69 +327,26 @@ enum AppIconPlistEmitter {
             }
             let bitmap = try decode(Data(contentsOf: src), filename: filename, appIcon: appIcon)
 
-            if image.isSingleSizeMaster {
-                entries.append(contentsOf: try expandMaster(bitmap, filename: filename, appIcon: appIcon))
-                continue
-            }
-            guard let (w, _) = image.pointSize, let scale = image.scale?.factor else {
+            guard let (points, _) = image.pointSize, let scale = image.scale?.factor ?? (points == 1024 ? 1 : nil) else {
                 throw XCAssetCompilerError.appIconSizeMissing(asset: appIcon.name, size: image.size)
             }
-            entries.append(Entry(idiom: image.idiom, pointSize: w, scale: scale, sourceName: filename, image: bitmap))
-        }
-        return entries
-    }
-
-    /// Point sizes and scales actool generates from a single-size master for iOS.
-    private static let generatedSizes: [(idiom: Idiom, points: Double, scale: Int)] = [
-        (.iphone, 20, 2), (.iphone, 20, 3),
-        (.iphone, 29, 2), (.iphone, 29, 3),
-        (.iphone, 40, 2), (.iphone, 40, 3),
-        (.iphone, 60, 2), (.iphone, 60, 3),
-        (.ipad, 20, 1), (.ipad, 20, 2),
-        (.ipad, 29, 1), (.ipad, 29, 2),
-        (.ipad, 40, 1), (.ipad, 40, 2),
-        (.ipad, 76, 1), (.ipad, 76, 2),
-        (.ipad, 83.5, 2),
-    ]
-
-    private static func expandMaster(
-        _ master: PNGResizer.Bitmap, filename: String, appIcon: LoadedAppIcon
-    ) throws -> [Entry] {
-        guard master.width == 1024, master.height == 1024 else {
-            throw XCAssetCompilerError.appIconSourceSizeMismatch(
-                asset: appIcon.name,
-                filename: filename,
-                expected: "1024x1024",
-                actual: "\(master.width)x\(master.height)"
-            )
-        }
-        var resized: [Int: PNGResizer.Bitmap] = [:]
-        var out: [Entry] = []
-        for size in generatedSizes {
-            let pixels = Int((size.points * Double(size.scale)).rounded())
-            if resized[pixels] == nil {
-                resized[pixels] = PNGResizer.resize(master, width: pixels, height: pixels)
+            let pixels = Int((points * Double(scale)).rounded())
+            guard bitmap.width == pixels, bitmap.height == pixels else {
+                warnings.append(
+                    "\(appIcon.name).appiconset/\(filename) is \(bitmap.width)x\(bitmap.height)"
+                        + " but should be \(pixels)x\(pixels)."
+                )
+                continue
             }
-            let suffix = size.scale == 1 ? "" : "@\(size.scale)x"
-            let name = "\(formatSize(size.points))x\(formatSize(size.points))"
-            out.append(Entry(
-                idiom: size.idiom,
-                pointSize: size.points,
-                scale: size.scale,
-                sourceName: "\(appIcon.name)-\(name)\(suffix).png",
-                image: resized[pixels]!
-            ))
+            for idiom in image.idiom == .universal ? devices : [image.idiom] {
+                let entry = Entry(idiom: idiom, pointSize: points, scale: scale, sourceName: filename, image: bitmap)
+                if entries.contains(where: { $0.isSameSlot(as: entry) }) {
+                    warnings.append("The app icon set \"\(appIcon.name)\" has an unassigned child.")
+                } else {
+                    entries.append(entry)
+                }
+            }
         }
-        // The store icon is the master itself.
-        out.append(Entry(idiom: .marketing, pointSize: 1024, scale: 1, sourceName: filename, image: master))
-        return out
-    }
-
-    private static func formatSize(_ n: Double) -> String {
-        let rounded = n.rounded()
-        if abs(n - rounded) < 0.001 {
-            return String(format: "%.0f", n)
-        }
-        return String(format: "%g", n)
+        return (entries, warnings)
     }
 }

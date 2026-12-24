@@ -6,11 +6,12 @@ import Foundation
 /// iDOT chunk that splits the rows into two independently compressed halves, so iOS can
 /// decode them in parallel. Given the same pixels, the file is byte-identical to Xcode's.
 enum AppleIconPNG {
-    static func encode(_ bitmap: PNGResizer.Bitmap) -> Data {
-        encode(width: bitmap.width, height: bitmap.height, pixelsBGRA: bitmap.pixels)
+    /// `isGenerated` is false for one of the icon set's own images, whose file has no Exif data.
+    static func encode(_ bitmap: PNGResizer.Bitmap, isGenerated: Bool = true) -> Data {
+        encode(width: bitmap.width, height: bitmap.height, pixelsBGRA: bitmap.pixels, isGenerated: isGenerated)
     }
 
-    static func encode(width: Int, height: Int, pixelsBGRA: [UInt8]) -> Data {
+    static func encode(width: Int, height: Int, pixelsBGRA: [UInt8], isGenerated: Bool = true) -> Data {
         let stride = width * 4
         // Every row uses PNG filter 0 (none), as Xcode's do.
         var rows = [UInt8]()
@@ -32,7 +33,7 @@ enum AppleIconPNG {
         out.appendChunk("gAMA", bigEndian(45455))
         out.appendChunk("sRGB", [0])
         out.appendChunk("cHRM", bigEndian(31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000))
-        out.appendChunk("eXIf", exif(width: width, height: height))
+        if isGenerated { out.appendChunk("eXIf", exif(width: width, height: height)) }
         // Segments, first row of the first one, its rows, offset from this chunk to its IDAT
         // (this chunk is 40 bytes), then the same for the second segment.
         out.appendChunk("iDOT", bigEndian(

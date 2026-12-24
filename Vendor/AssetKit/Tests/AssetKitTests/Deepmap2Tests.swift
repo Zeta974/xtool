@@ -94,7 +94,7 @@ struct Deepmap2Tests {
         #expect(written(.image, [10, 20, 30, 128]) == [11, 0, 128])
         #expect(written(.image, [10, 10, 10, 255]) == [11, 2, 32])
         #expect(written(.image, [10, 10, 10, 128]) == [11, 0, 128])
-        #expect(written(.appIcon, [10, 20, 30, 255]) == [4, 3, 128])
+        #expect(written(.appIcon, [10, 20, 30, 255]) == [4, 2, 128])
     }
 
     @Test("An image that doesn't get smaller is left to LZFSE")

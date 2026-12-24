@@ -73,7 +73,7 @@ struct PreservedSourceTests {
         // the compiled CAR.
         let compiler = XCAssetCompiler(deploymentTarget: "16.0", svgRasterizer: StubSVGRasterizer())
         let result = try await compiler.compile(catalog: fixtureURL)
-        let bytes = [UInt8](result.carData)
+        let bytes = [UInt8](try #require(result.carData))
         // The encoded DWAR envelopes from our two fixtures must appear
         // verbatim somewhere in the compiled CAR.
         let svg = try loadFixture("Svg.imageset/Svg.svg")

@@ -14,7 +14,7 @@ struct SingleSizeAppIconTests {
 
         let result = try await XCAssetCompiler(deploymentTarget: "17.0", targetDevices: [.iphone])
             .compile(catalog: catalog)
-        #expect(result.carData.prefix(8) == Data("BOMStore".utf8))
+        #expect(result.carData?.prefix(8) == Data("BOMStore".utf8))
 
         // In the car: the master alone, as an iPhone icon at scale 1 with icon index 1.
         let appIcon = try loadAppIcon(at: catalog)
@@ -148,11 +148,11 @@ private func makeCatalog(entries: [String], master: Data) throws -> URL {
 }
 
 /// The AppIconProbe icon. (Encoding a 1024 px PNG here takes a minute in a debug build.)
-private func masterPNG() throws -> Data {
+func masterPNG() throws -> Data {
     try Data(contentsOf: #require(Bundle.module.resourceURL).appendingPathComponent("Fixtures/AppIcon/AppIcon.png"))
 }
 
-private func solidPNG(size: Int, rgba: (UInt8, UInt8, UInt8, UInt8)) -> Data {
+func solidPNG(size: Int, rgba: (UInt8, UInt8, UInt8, UInt8)) -> Data {
     let pixel = PNG.RGBA<UInt8>(rgba.0, rgba.1, rgba.2, rgba.3)
     // swiftlint-free force try: a failure here is a broken test helper
     return try! encode([PNG.RGBA<UInt8>](repeating: pixel, count: size * size), size: size)

@@ -7,21 +7,27 @@ struct AppIconPlistTests {
     private func emit(
         _ slots: [(idiom: String, size: String, scale: Int)],
         filenames: Bool = true,
-        targetDevices: Set<TargetDevice> = []
+        pixels: Int? = nil,
+        targetDevices: Set<TargetDevice> = [],
+        standaloneIcons: AppIconSelection.StandaloneIcons = .default
     ) throws -> AppIconPlistResult {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppIcon-\(UUID().uuidString).appiconset", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let images = try slots.enumerated().map { index, slot in
-            try solidPNG().write(to: directory.appendingPathComponent("\(index).png"))
+            let points = try #require(Double(slot.size.prefix { $0 != "x" }))
+            let side = pixels ?? Int(points * Double(slot.scale))
+            let image = try side == 1024 ? masterPNG() : solidPNG(size: side, rgba: (1, 2, 3, 255))
+            try image.write(to: directory.appendingPathComponent("\(index).png"))
             let filename = filenames ? #", "filename": "\#(index).png""# : ""
             return #"{"idiom": "\#(slot.idiom)", "size": "\#(slot.size)", "scale": "\#(slot.scale)x"\#(filename)}"#
         }
         let json = #"{"images": [\#(images.joined(separator: ","))], "info": {"version": 1, "author": "xcode"}}"#
         let contents = try JSONDecoder().decode(AppIconContents.self, from: Data(json.utf8))
         return try AppIconPlistEmitter.emit(
-            LoadedAppIcon(name: "MyIcon", directory: directory, contents: contents), targetDevices: targetDevices
+            LoadedAppIcon(name: "MyIcon", directory: directory, contents: contents),
+            targetDevices: targetDevices, standaloneIcons: standaloneIcons
         )
     }
 
@@ -68,18 +74,50 @@ struct AppIconPlistTests {
         #expect(result.multiSized.allSatisfy { $0.subtype == 0 })
     }
 
+    @Test("An app only for iPhone, without iPad images, has no iPad keys")
+    func sizedIconForIPhoneOnly() throws {
+        let result = try emit([("iphone", "60x60", 2)], targetDevices: [.iphone])
+        #expect(Set(result.infoPlistAdditions.keys) == ["CFBundleIcons"])
+    }
+
+    // CatalogKeysProbe's icon-loose-all-sized.
+    @Test("All sizes but the store's can be written next to the car")
+    func allStandaloneIcons() throws {
+        let result = try emit([
+            ("iphone", "20x20", 2), ("iphone", "60x60", 2), ("iphone", "60x60", 3), ("ipad", "20x20", 1),
+            ("ipad", "83.5x83.5", 2), ("ios-marketing", "1024x1024", 1),
+        ], standaloneIcons: .all)
+        #expect(Set(result.looseFiles.map(\.name)) == [
+            "MyIcon20x20@2x.png", "MyIcon60x60@2x.png", "MyIcon60x60@3x.png",
+            "MyIcon20x20~ipad.png", "MyIcon83.5x83.5@2x~ipad.png",
+        ])
+        let phone = primaryIcon(result, "CFBundleIcons"), pad = primaryIcon(result, "CFBundleIcons~ipad")
+        #expect(phone?["CFBundleIconFiles"] as? [String] == ["MyIcon20x20", "MyIcon60x60"])
+        #expect(pad?["CFBundleIconFiles"] as? [String] == ["MyIcon20x20", "MyIcon60x60", "MyIcon83.5x83.5"])
+    }
+
+    // CatalogKeysProbe's icon-single-and-sized.
+    @Test("A universal image next to sized ones is stored for each device")
+    func universalImage() throws {
+        let result = try emit([("iphone", "60x60", 2), ("universal", "1024x1024", 1)])
+        #expect(result.iconFiles.map(\.idiom) == [.iphone, .iphone, .ipad])
+        #expect(result.iconFiles.map(\.iconIndex) == [1, 2, 2])
+    }
+
+    @Test("Images of another size than their slot, or in a taken slot, are left out with a warning")
+    func unusableImages() throws {
+        let wrong = try emit([("iphone", "60x60", 2)], pixels: 100)
+        #expect(wrong.iconFiles.isEmpty)
+        #expect(wrong.warnings.first == "MyIcon.appiconset/0.png is 100x100 but should be 120x120.")
+        let twice = try emit([("iphone", "60x60", 2), ("iphone", "60x60", 2)])
+        #expect(twice.iconFiles.map(\.sourceName) == ["0.png"])
+        #expect(twice.warnings.count == 1)
+    }
+
     @Test("Empty slots are skipped")
     func emptySlots() throws {
         let result = try emit([("iphone", "60x60", 2)], filenames: false)
         #expect(result.iconFiles.isEmpty && result.infoPlistAdditions.isEmpty)
         #expect(result.warnings.count == 1)
     }
-}
-
-// A 1x1 transparent PNG
-private func solidPNG() -> Data {
-    Data(base64Encoded: """
-        iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8A\
-        AAAASUVORK5CYII=
-        """)!
 }

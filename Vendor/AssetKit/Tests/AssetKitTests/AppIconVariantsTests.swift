@@ -17,8 +17,8 @@ struct AppIconVariantsTests {
         let expected = try Data(contentsOf: fixtures.appendingPathComponent("Reference/IconVariants.car"))
         // 2 devices x (3 + 3 + 1 images, and the list of sizes of each icon)
         #expect(renditions(in: expected).values.reduce(0, +) == 20)
-        #expect(renditions(in: result.carData) == renditions(in: expected))
-        #expect(result.carData.range(of: Data("ISAppearanceTintable".utf8)) != nil)
+        #expect(renditions(in: try #require(result.carData)) == renditions(in: expected))
+        #expect(result.carData?.range(of: Data("ISAppearanceTintable".utf8)) != nil)
 
         let bundle = try #require(result.appIconBundle)
         #expect(bundle.primaryIconName == "AppIcon")

@@ -65,24 +65,28 @@ struct CSIWriterTests {
 
     @Test("Bitmap rows are chunked like actool's")
     func chunks() {
-        func rows(_ height: Int) -> [UInt32] {
-            let pixels = [UInt8](repeating: 0, count: height * 4)
-            let data = MLECBody.encode(width: 1, height: UInt32(height), pixels: pixels)
+        func rows(_ width: Int, _ height: Int) -> [UInt32] {
+            let pixels = [UInt8](repeating: 0, count: width * height * 4)
+            let data = MLECBody.encode(width: UInt32(width), height: UInt32(height), pixels: pixels)
             func u32(_ offset: Int) -> UInt32 {
                 data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).littleEndian }
             }
+            guard u32(4) & 1 == 1 else { return [] }
             var offset = 16
             return (0..<u32(12)).map { _ in
                 defer { offset += 20 + Int(u32(offset + 16)) }
                 return u32(offset + 12)
             }
         }
-        // Heights and chunks seen in the Xcode 26.6 AppIconProbe reference.
-        #expect(rows(1024) == [341, 341, 341, 1])
-        #expect(rows(184) == [61, 61, 61, 1])
-        #expect(rows(170) == [56, 56, 56, 2])
-        #expect(rows(180) == [60, 60, 60])
-        #expect(rows(64) == [32, 32])
+        // Heights and chunks seen in the Xcode 26.6 AppIconProbe and CatalogKeysProbe references.
+        #expect(rows(1024, 1024) == [341, 341, 341, 1])
+        #expect(rows(206, 184) == [61, 61, 61, 1])
+        #expect(rows(324, 170) == [56, 56, 56, 2])
+        #expect(rows(180, 180) == [60, 60, 60])
+        #expect(rows(128, 76) == [25, 25, 25, 1])
+        #expect(rows(92, 60) == [20, 20, 20])
+        #expect(rows(64, 64) == [32, 32])
+        #expect(rows(86, 44) == [])
     }
 
     @Test("Color CSI body starts with COLR magic and four IEEE-754 doubles")
@@ -96,17 +100,28 @@ struct CSIWriterTests {
         #expect(Array(magic) == Array("RLOC".utf8))
     }
 
-    @Test("MLEC pixel mode is 1 for images and 3 only when asked (app icon catalogs)")
-    func mlecPixelMode() {
-        func mode(_ pixelMode: MLECBody.PixelMode?) -> UInt32 {
-            let pixels: [UInt8] = [0, 0, 0, 255, 0, 0, 0, 255]
-            let data = pixelMode.map { MLECBody.encode(width: 2, height: 1, pixels: pixels, pixelMode: $0) }
-                ?? MLECBody.encode(width: 2, height: 1, pixels: pixels)
-            return UInt32(littleEndian: data.subdata(in: 4..<8).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
+    @Test("The MLEC mode says whether there are chunks and whether the image is opaque")
+    func mlecMode() {
+        func mode(_ side: Int, isOpaque: Bool) -> [UInt8] {
+            let pixels = [UInt8](repeating: 0, count: side * side * 4)
+            let data = MLECBody.encode(
+                width: UInt32(side), height: UInt32(side), pixels: pixels, isOpaque: isOpaque
+            )
+            return [data[4], data[8]]
         }
-        // actool writes 1 even for fully opaque images outside app icon catalogs.
-        #expect(mode(nil) == 1)
-        #expect(mode(.alpha) == 1)
-        #expect(mode(.opaque) == 3)
+        #expect(mode(180, isOpaque: false) == [1, 4])
+        #expect(mode(180, isOpaque: true) == [3, 4])
+        #expect(mode(50, isOpaque: false) == [0, 4])
+        #expect(mode(50, isOpaque: true) == [2, 4])
+        #expect(mode(20, isOpaque: true) == [2, 1])
+    }
+
+    // From CatalogKeysProbe's icon-alpha catalog (Xcode 26.6), cut to two pixels.
+    @Test("Tiny icons are stored as plain rows, equal ones only once")
+    func plainRows() {
+        let first: [UInt8] = [0x14, 0, 0, 0x80, 0x14, 0, 1, 0x80], second: [UInt8] = [0x14, 1, 0, 0x80, 0x14, 1, 1, 0x80]
+        let rows = PlainRows.encode(width: 2, height: 3, pixels: first + second + second, bytesPerPixel: 4)
+        #expect(rows == [4, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 24, 0, 0, 0, 36, 0, 0, 0, 36, 0, 0, 0]
+            + [2, 0, 0, 0] + first + [2, 0, 0, 0] + second)
     }
 }

@@ -118,7 +118,8 @@ struct SymbolSetTests {
         { "symbols": [ { "filename": "ring.svg", "idiom": "universal" } ],
           "info": { "author": "xcode", "version": 1 } }
         """.utf8).write(to: set.appendingPathComponent("Contents.json"))
-        let car = try await XCAssetCompiler(deploymentTarget: "18.0").compile(catalog: catalog).carData
+        let result = try await XCAssetCompiler(deploymentTarget: "18.0").compile(catalog: catalog)
+        let car = try #require(result.carData)
         #expect(car.range(of: Data("ring.svg".utf8)) != nil)
         #expect(car.starts(with: Data("BOMStore".utf8)))
     }

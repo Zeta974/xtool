@@ -29,15 +29,12 @@ enum CSIWriter {
             payload = deepmap
             describedBytesPerPixel = layout == .grayAlpha ? (body.isOpaque ? 1 : 4) : bytesPerPixel
         } else {
-            // actool writes 1 in the MLEC field after the magic for images and 3
-            // for opaque app icons (see MLECBody). With 3, iOS draws an image's
-            // transparent pixels black.
             payload = MLECBody.encode(
                 width: body.width,
                 height: body.height,
                 pixels: pixels,
                 bytesPerPixel: bytesPerPixel,
-                pixelMode: body.isAppIcon && body.isOpaque ? .opaque : .alpha
+                isOpaque: body.isOpaque
             )
             describedBytesPerPixel = bytesPerPixel
         }

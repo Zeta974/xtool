@@ -40,7 +40,7 @@ struct AssetutilParseTests {
         )
         let result = try await compiler.compile(catalog: fixtureURL)
         let carURL = scratch.appendingPathComponent("Assets.car")
-        try result.carData.write(to: carURL)
+        try #require(result.carData).write(to: carURL)
 
         let invocation = try ProcessLauncher.run(
             executable: "/usr/bin/xcrun",

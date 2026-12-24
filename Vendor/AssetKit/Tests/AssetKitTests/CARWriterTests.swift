@@ -45,8 +45,8 @@ struct CARWriterTests {
             svgRasterizer: StubSVGRasterizer()
         )
         let result = try await compiler.compile(catalog: tmp)
-        #expect(result.carData.count > 600)
-        #expect(Array(result.carData.prefix(8)) == Array("BOMStore".utf8))
+        #expect(try #require(result.carData).count > 600)
+        #expect(Array(try #require(result.carData).prefix(8)) == Array("BOMStore".utf8))
         #expect(result.appIconBundle == nil)
     }
 }
