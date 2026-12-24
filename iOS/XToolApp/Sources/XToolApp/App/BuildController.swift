@@ -92,8 +92,8 @@ final class BuildController {
         let request = BuildRequest(project: project, configuration: configuration, sdk: sdk)
         task = Task {
             // Another SDK means that everything is built again.
-            let hasApp = await engine.builtApp(project) != nil
-            let isFirst = !hasApp || BuildPace.last(for: request, isFirst: true) == nil
+            let canContinue = await engine.canContinue(project)
+            let isFirst = !canContinue || BuildPace.last(for: request, isFirst: true) == nil
             estimate = BuildEstimate(last: .last(for: request, isFirst: isFirst))
             let stream = engine.build(request)
             let logging = Task {

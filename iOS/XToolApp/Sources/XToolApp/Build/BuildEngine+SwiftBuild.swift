@@ -10,6 +10,7 @@ extension BuildEngine {
         projectFiles: { await files(of: $0) },
         targets: { await targets(of: $0) },
         builtApp: { await builtApp(of: $0) },
+        canContinue: { await canContinue($0) },
         build: { request in
             AsyncThrowingStream { continuation in
                 let task = Task {
@@ -62,8 +63,16 @@ extension BuildEngine {
         return apps.max { date($0) < date($1) }.map { BuiltApp(url: $0, commit: checkout.commit) }
     }
 
+    @concurrent
+    private static func canContinue(_ project: Project) async -> Bool {
+        let folder = SourceCheckout(project: project).folder
+        let files = ProjectFiles.find(in: folder)
+        guard let file = files.first(where: { $0 == project.projectFile }) ?? files.first else { return false }
+        return DerivedData(for: folder.appendingPathComponent(file)).canContinue
+    }
+
     /// Where the apps go, next to the project
-    private static let outputFolder = "xtool"
+    fileprivate static let outputFolder = "xtool"
 
     @concurrent
     private static func run(_ request: BuildRequest, send: @escaping @Sendable (BuildEvent) -> Void) async throws {
@@ -113,6 +122,7 @@ extension BuildEngine {
         let library = try BuildLibrary()
         let compiler = try await findCompiler(for: request.sdk, certificates: certificates, send: send)
         try BuildLibrary.checkCompiler(compiler)
+        try DerivedData(for: url).prepare()
         func compile(_ project: URL, scheme: String?) async throws -> URL {
             let root = url.deletingLastPathComponent()
             let product = try await library.build(.init(
@@ -242,6 +252,33 @@ private final class BuildPhases: Sendable {
         step.state = result
         state.current = nil
         send(.step(step))
+    }
+}
+#endif
+
+#if canImport(XKit)
+/// What SwiftBuild keeps for the next build of a project.
+private struct DerivedData {
+    private let folder: URL
+    /// Where the folder was in the last build
+    private var place: URL { folder.appendingPathComponent("xtool-place.txt") }
+
+    init(for project: URL) {
+        folder = project.deletingLastPathComponent()
+            .appendingPathComponent(BuildEngine.outputFolder, isDirectory: true)
+            .appendingPathComponent(".xtool-tmp/DerivedData", isDirectory: true)
+    }
+
+    /// iOS may move the app's files when it updates the app. SwiftBuild goes by whole paths, so it
+    /// would build everything again, and warn about each file at its old place.
+    var canContinue: Bool { (try? String(contentsOf: place, encoding: .utf8)) == folder.path }
+
+    func prepare() throws {
+        guard !canContinue else { return }
+        let files = FileManager.default
+        if files.fileExists(atPath: folder.path) { try files.removeItem(at: folder) }
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(folder.path.utf8).write(to: place)
     }
 }
 #endif
