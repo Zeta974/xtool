@@ -257,18 +257,18 @@ private func normalizedPhrases(_ yaml: String) -> String {
     return output.joined(separator: "\n")
 }
 
-/// Xcode 26's `{"valueKind": "RawLiteral", "value": "nil"}` as Swift 6.4 writes it.
-private func withNilLiterals(_ value: JSONValue) -> JSONValue {
+/// `{"valueKind": "NilLiteral"}`, as Xcode 26.6 and Swift 6.4 write `nil`, the way Xcode 26.3 does.
+private func withRawNils(_ value: JSONValue) -> JSONValue {
     switch value {
     case .object(var object):
-        object = object.mapValues(withNilLiterals)
-        if object["valueKind"]?.string == "RawLiteral", object["value"]?.string == "nil" {
-            object["valueKind"] = "NilLiteral"
-            object["value"] = nil
+        object = object.mapValues(withRawNils)
+        if object["valueKind"]?.string == "NilLiteral" {
+            object["valueKind"] = "RawLiteral"
+            object["value"] = "nil"
         }
         return .object(object)
     case .array(let values):
-        return .array(values.map(withNilLiterals))
+        return .array(values.map(withRawNils))
     default:
         return value
     }
@@ -276,17 +276,17 @@ private func withNilLiterals(_ value: JSONValue) -> JSONValue {
 
 /// Fixtures/LibraryIntentsProbe (intents, entity, query, enum and App Shortcuts with French
 /// phrases), built by Xcode 26.6 (17F113, iOS 26.5 SDK);
-/// also with `nil` written the way open source Swift 6.4 does, which xtool builds with.
+/// also with `nil` written the way Xcode 26.3 does.
 @Test(arguments: [false, true])
-func appIntentsMetadataMatchesXcodeForLibrary(swift64: Bool) throws {
+func appIntentsMetadataMatchesXcodeForLibrary(rawNils: Bool) throws {
     var entries: [JSONValue] = []
     for name in ["BookEntity", "LibraryIntents", "LibraryShortcuts", "ProbeApp"] {
         let data = try Data(contentsOf: library.appendingPathComponent("\(name).swiftconstvalues"))
         entries += try JSONValue(parsing: data).array ?? []
     }
-    if swift64 {
+    if rawNils {
         let original = entries
-        entries = entries.map(withNilLiterals)
+        entries = entries.map(withRawNils)
         #expect(entries != original)
     }
     let context = AppIntentsMetadata.Context(
@@ -411,7 +411,7 @@ func siriPhrasesMatchXcode(fixture: URL, folder: String, language: String, times
     )
 
     let phrases = try SiriPhrases(ssuYAML: Data(yaml.utf8))
-    #expect(try phrases.write(to: bundle) == ["Metadata.appintents/nlu", "fr.lproj/nlu.appintents"])
+    #expect(try phrases.write(to: bundle).sorted() == ["Metadata.appintents/nlu", "fr.lproj/nlu.appintents"])
     for archive in phrases.archives {
         let folder = archive.language == "fr" ? "fr.lproj/nlu.appintents" : "Metadata.appintents/nlu"
         let files = try FileManager.default.contentsOfDirectory(atPath: bundle.appendingPathComponent(folder).path)
