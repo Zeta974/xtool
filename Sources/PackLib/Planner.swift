@@ -95,12 +95,7 @@ public struct Planner: Sendable {
             metalFlags: schema.metalFlags
         )
         if let appIcons = schema.appIcons {
-            plannedApp.appIcons = AppIconSelection(
-                primary: appIcons.primary,
-                alternates: appIcons.alternates ?? [],
-                includesAll: appIcons.includeAll ?? false,
-                standaloneIcons: appIcons.standalone.flatMap(AppIconSelection.StandaloneIcons.init) ?? .default
-            )
+            plannedApp.appIcons = appIcons.selection
         }
         let app = plannedApp
 

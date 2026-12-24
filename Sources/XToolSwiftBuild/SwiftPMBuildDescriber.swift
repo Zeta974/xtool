@@ -79,7 +79,9 @@ struct SwiftPMBuildDescriber {
         project: inout XPIF.Project
     ) throws -> XPIF.Target {
         let id = product.targetGUID
-        let settings = try bundleSettings(product, root: root)
+        let compiledResources = compiledResources(of: product, root: root, project: project)
+        var settings = try bundleSettings(product, root: root)
+        addAssetCatalogSettings(for: compiledResources, of: product, to: &settings)
         let sourceReference = project.mainGroup.addFileReference { _ in
             XPIF.FileReference(id: "\(id):source-ref", path: source.path, pathBase: .absolute)
         }
@@ -101,14 +103,7 @@ struct SwiftPMBuildDescriber {
                 .init(id: "\(id):product", ref: .targetProduct(id: product.packageProduct.id)),
             ])),
         ]
-        let resources = resourceBuildFiles(product, root: root, project: &project)
-        if !resources.isEmpty {
-            // Copy verbatim, including directory resources, just as the original packer did.
-            phases.append(.copyFiles(.init(
-                common: .init(id: "\(id):resources", files: resources),
-                destinationSubfolder: .resources
-            )))
-        }
+        phases += resourcePhases(product, compiled: compiledResources, root: root, project: &project)
         if !extensions.isEmpty {
             phases.append(.copyFiles(.init(
                 common: .init(id: "\(id):extensions", files: extensions.map { ext in
@@ -179,32 +174,13 @@ struct SwiftPMBuildDescriber {
         return settings
     }
 
-    private func resourceBuildFiles(
-        _ product: ProjectProduct, root: URL, project: inout XPIF.Project
-    ) -> [XPIF.BuildFile] {
-        var visited: Set<String> = []
-        let paths = product.resources + (product.iconPath.map { [$0] } ?? [])
-        return paths.enumerated().compactMap { index, path in
-            let url = URL(fileURLWithPath: path, relativeTo: root).standardizedFileURL
-            guard visited.insert(url.path).inserted else { return nil }
-            var isDirectory: ObjCBool = false
-            _ = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-            let id: XPIF.GUID = "\(product.targetGUID):resource:\(index)"
-            let reference = project.mainGroup.addFileReference { _ in
-                XPIF.FileReference(id: "\(id):ref", path: url.path, pathBase: .absolute,
-                                   fileType: isDirectory.boolValue ? "folder" : nil)
-            }
-            return .init(id: id, fileRef: reference)
-        }
-    }
-
     private func writeIfChanged(_ data: Data, to url: URL) throws {
         guard (try? Data(contentsOf: url)) != data else { return }
         try data.write(to: url)
     }
 }
 
-private extension ProjectProduct {
+extension ProjectProduct {
     var targetGUID: XPIF.GUID {
         isExtension ? "xtool:extension:\(product)" : "xtool:main-app"
     }
