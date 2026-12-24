@@ -134,11 +134,13 @@ int runClang(ArrayRef<const char *> originalArgs) {
   std::string resources;
   addResourceDirectory(args, args[0], "clang", resources);
 
-  auto ownedOptions = clang::CreateAndPopulateDiagOpts(args);
 #if LLVM_VERSION_MAJOR >= 21
+  auto ownedOptions = clang::CreateAndPopulateDiagOpts(args);
   clang::DiagnosticOptions &options = *ownedOptions;
 #else
-  clang::DiagnosticOptions *options = &*ownedOptions;
+  // The printer and the engine share it, and the last of them deletes it.
+  IntrusiveRefCntPtr<clang::DiagnosticOptions> ownedOptions = clang::CreateAndPopulateDiagOpts(args);
+  clang::DiagnosticOptions *options = ownedOptions.get();
 #endif
   auto *printer = new clang::TextDiagnosticPrinter(errs(), options);
   printer->setPrefix("clang");
