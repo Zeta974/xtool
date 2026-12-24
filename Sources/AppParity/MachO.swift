@@ -117,8 +117,19 @@ struct MachO {
         }
     }
 
+    /// The bytes of all architectures' signatures. Xcode's reference builds have none.
+    func signatureSize() throws -> Int {
+        try slices.reduce(0) { try $0 + Self.signatureSize(of: $1) }
+    }
+
+    private static func signatureSize(of slice: ByteReader) throws -> Int {
+        guard let signature = try loadCommands(of: slice).first(where: { $0.command == Command.codeSignature })
+        else { return 0 }
+        return Int(try slice.le32(signature.offset + 12))
+    }
+
     /// The bytes that each part of the first architecture takes in the file, by section name.
-    /// `__LINKEDIT` has the symbols and the signature.
+    /// `__LINKEDIT` has the symbols; the signature in it isn't counted.
     func sectionSizes() throws -> [String: Int] {
         var sizes: [String: Int] = [:]
         guard let slice = slices.first else { return sizes }
@@ -129,6 +140,7 @@ struct MachO {
             let segment = try name(at: offset + 8)
             if segment == "__LINKEDIT" {
                 sizes[segment] = Int(clamping: try slice.integer(UInt64.self, at: offset + 48))
+                    - (try Self.signatureSize(of: slice))
             }
             for index in 0..<Int(try slice.le32(offset + 64)) {
                 let section = offset + 72 + 80 * index

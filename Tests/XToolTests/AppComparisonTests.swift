@@ -88,6 +88,19 @@ import XKit
         #expect(throws: ByteReader.OutOfBounds.self) { try binary.entitlements() }
     }
 
+    @Test func signaturesDontCountAsSize() throws {
+        func words(_ values: UInt32...) -> Data {
+            values.reduce(into: Data()) { data, value in withUnsafeBytes(of: value.littleEndian) { data += $0 } }
+        }
+        var data = words(0xFEED_FACF, 0x0100_000C, 0, 6, 2, 88, 0, 0)
+        data += words(0x19, 72) + Data("__LINKEDIT".utf8) + Data(count: 6)
+        data += words(0, 0, 0x4000, 0, 0, 0, 500, 0, 1, 1, 0, 0) // 500 bytes in the file, no sections
+        data += words(0x1D, 16, 320, 300) // the last 300 are the signature
+        let binary = try #require(MachO(data))
+        #expect(try binary.signatureSize() == 300)
+        #expect(try binary.sectionSizes() == ["__LINKEDIT": 200])
+    }
+
     /// XTL_PARITY_APPS="<reference.app>:<candidate.app>" compares two real builds.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["XTL_PARITY_APPS"] != nil))
     func realApps() throws {

@@ -289,7 +289,12 @@ private struct Comparer {
             if let oldCode = try? oldBinary.unsigned(), let newCode = try? newBinary.unsigned(), oldCode == newCode {
                 return
             }
-            add(.contents, path, "code differs, besides signature and UUID (\(bytes))\(Self.sizes(oldBinary, newBinary))")
+            let oldSize = sizes.0 - ((try? oldBinary.signatureSize()) ?? 0)
+            let newSize = sizes.1 - ((try? newBinary.signatureSize()) ?? 0)
+            add(
+                .contents, path, "code differs, besides signature and UUID "
+                    + "(\(newSize) bytes, Xcode has \(oldSize))\(Self.sizes(oldBinary, newBinary))"
+            )
             return
         }
         if path.hasSuffix(".car"),
