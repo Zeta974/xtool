@@ -273,6 +273,13 @@ private struct Comparer {
             guard oldPlist != newPlist else { return }
             if isStrings, let oldStrings = oldPlist.dictionary, let newStrings = newPlist.dictionary {
                 compareStrings(path, oldStrings, newStrings)
+            } else if let oldValues = oldPlist.dictionary, let newValues = newPlist.dictionary {
+                // Bundles of Swift packages say too which machine built them.
+                let ignored = path.hasSuffix("/Info.plist") ? Self.ignoredInfoKeys : []
+                compareKeys(
+                    .contents, oldValues.filter { !ignored.contains($0.key) },
+                    newValues.filter { !ignored.contains($0.key) }, prefix: "\(path) › "
+                )
             } else {
                 add(.contents, path, "values differ (\(bytes))")
             }
@@ -282,7 +289,7 @@ private struct Comparer {
             if let oldCode = try? oldBinary.unsigned(), let newCode = try? newBinary.unsigned(), oldCode == newCode {
                 return
             }
-            add(.contents, path, "code differs, besides signature and UUID (\(bytes))")
+            add(.contents, path, "code differs, besides signature and UUID (\(bytes))\(Self.sizes(oldBinary, newBinary))")
             return
         }
         if path.hasSuffix(".car"),
@@ -290,6 +297,16 @@ private struct Comparer {
             compareAssets(path, oldAssets, newAssets)
         }
         add(.contents, path, "contents differ (\(bytes))")
+    }
+
+    /// The parts of a binary whose sizes differ most
+    private static func sizes(_ old: MachO, _ new: MachO) -> String {
+        guard let old = try? old.sectionSizes(), let new = try? new.sectionSizes() else { return "" }
+        let changes = Set(old.keys).union(new.keys).map { ($0, (new[$0] ?? 0) - (old[$0] ?? 0)) }
+            .filter { $0.1 != 0 }
+            .sorted { (abs($0.1), $1.0) > (abs($1.1), $0.0) }
+            .prefix(6).map { "\($0.0) \($0.1 > 0 ? "+" : "")\($0.1)" }
+        return changes.isEmpty ? "" : "; sizes: \(changes.joined(separator: ", "))"
     }
 
     /// Changed values one by one; whole missing sets (often hundreds of keys) in one line.

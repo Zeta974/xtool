@@ -60,6 +60,18 @@ import XKit
         }
     }
 
+    @Test func namesTheValuesOfNestedPlists() throws {
+        try withApps { reference, candidate in
+            let path = "Kit.bundle/Info.plist"
+            try write(["BuildMachineOSBuild": "1", "DTXcode": "2660", "Same": 1], to: reference, path)
+            try write(["DTXcode": "2630", "Same": 1], to: candidate, path)
+            let report = try AppComparison(reference: reference, candidate: candidate)
+            #expect(report.differences.map { "\($0.subject)|\($0.detail)" } == [
+                "Kit.bundle/Info.plist › DTXcode|\"2630\", Xcode has \"2660\"",
+            ])
+        }
+    }
+
     @Test func readsArchives() throws {
         try withApps { reference, candidate in
             let archive = candidate.deletingLastPathComponent().appendingPathComponent("App.zip")

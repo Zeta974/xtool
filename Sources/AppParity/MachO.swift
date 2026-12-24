@@ -117,6 +117,30 @@ struct MachO {
         }
     }
 
+    /// The bytes that each part of the first architecture takes in the file, by section name.
+    /// `__LINKEDIT` has the symbols and the signature.
+    func sectionSizes() throws -> [String: Int] {
+        var sizes: [String: Int] = [:]
+        guard let slice = slices.first else { return sizes }
+        func name(at offset: Int) throws -> String {
+            String(decoding: try slice.slice(offset, 16).prefix { $0 != 0 }, as: UTF8.self)
+        }
+        for (command, offset, _) in try Self.loadCommands(of: slice) where command == Command.segment64 {
+            let segment = try name(at: offset + 8)
+            if segment == "__LINKEDIT" {
+                sizes[segment] = Int(clamping: try slice.integer(UInt64.self, at: offset + 48))
+            }
+            for index in 0..<Int(try slice.le32(offset + 64)) {
+                let section = offset + 72 + 80 * index
+                // Zero-filled ones aren't in the file.
+                guard ![0x1, 0xC, 0x12].contains(try slice.le32(section + 64) & 0xFF) else { continue }
+                let size = Int(clamping: try slice.integer(UInt64.self, at: section + 40))
+                sizes["\(segment),\(try name(at: section))", default: 0] += size
+            }
+        }
+        return sizes
+    }
+
     /// The first architecture's entitlements; nil when it isn't signed.
     func entitlements() throws -> [String: PlistValue]? {
         guard let slice = slices.first,

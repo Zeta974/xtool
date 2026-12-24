@@ -59,19 +59,32 @@ final class ParityController {
         if !chosen.contains(.xtool), inputs[.xtool] != built { set(built, for: .xtool) }
 
         guard !chosen.contains(.xcode) else { return }
+        let xcode = Self.xcodeVersion(of: app.url)
         // Xcode's builds are often kept in a repo of their own.
         var repos = [project.fullName, "\(project.owner)/xtool-android-port"]
         for other in projects where !repos.contains(other.fullName) { repos.append(other.fullName) }
         for repo in repos {
             guard let releases = try? await gitHub.releases(repo), !Task.isCancelled else { continue }
             let found = XcodeReference.find(
-                in: releases, project: project.name, commit: app.commit, configuration: configuration.rawValue
+                in: releases, project: project.name, commit: app.commit, configuration: configuration.rawValue,
+                xcode: xcode
             )
             guard let (release, asset) = found else { continue }
             let input = Input.release(repo: repo, tag: release.tagName, asset: asset)
             if !isWorking, !chosen.contains(.xcode), inputs[.xcode] != input { set(input, for: .xcode) }
             return
         }
+    }
+
+    /// The Xcode whose SDK an app was built with, such as "26.3"
+    private static func xcodeVersion(of app: URL) -> String? {
+        guard let data = try? Data(contentsOf: app.appending(path: "Info.plist")),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let version = (info["DTXcode"] as? String).flatMap(Int.init)
+        else { return nil }
+        // 2630 is 26.3, and 1641 is 16.4.1.
+        let patch = version % 10
+        return "\(version / 100).\(version / 10 % 10)" + (patch == 0 ? "" : ".\(patch)")
     }
 
     /// Whether Xcode's build is from other code than the last one here, as far as its name tells.
@@ -155,9 +168,10 @@ final class ParityController {
 enum XcodeReference {
     static let prefix = "xcode-ref-"
 
-    /// The build of the same commit, or else the newest one.
+    /// Best a build with the same Xcode, since another one's differs in many places. Of those the
+    /// build of the same commit, or else the newest one.
     static func find(
-        in releases: [GitHubRelease], project: String, commit: String?, configuration: String
+        in releases: [GitHubRelease], project: String, commit: String?, configuration: String, xcode: String?
     ) -> (GitHubRelease, GitHubRelease.Asset)? {
         let start = "\(prefix)\(project)-".lowercased()
         let fitting = releases.compactMap { release -> (GitHubRelease, GitHubRelease.Asset)? in
@@ -167,7 +181,9 @@ enum XcodeReference {
             else { return nil }
             return (release, asset)
         }
-        return fitting.first { release, _ in commit.map { release.tagName.contains($0.prefix(12)) } ?? false }
-            ?? fitting.max { ($0.0.publishedAt ?? .distantPast) < ($1.0.publishedAt ?? .distantPast) }
+        let sameXcode = fitting.filter { release, _ in xcode.map { release.tagName.hasSuffix("-xcode\($0)") } ?? false }
+        let best = sameXcode.isEmpty ? fitting : sameXcode
+        return best.first { release, _ in commit.map { release.tagName.contains($0.prefix(12)) } ?? false }
+            ?? best.max { ($0.0.publishedAt ?? .distantPast) < ($1.0.publishedAt ?? .distantPast) }
     }
 }
