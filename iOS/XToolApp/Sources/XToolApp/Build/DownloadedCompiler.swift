@@ -13,13 +13,6 @@ struct DownloadedCompiler: Sendable {
     private static let release = URL(string: "https://github.com/Zeta974/xtool/releases/download")!
         .appendingPathComponent("compiler-engine-\(version)/XToolCompiler.xcframework.zip")
 
-    /// The newest Xcode whose SDK the app's own compiler can read
-    private static let newestIncluded = "26.3"
-
-    static func isNeeded(forXcode version: String) -> Bool {
-        version.compare(newestIncluded, options: .numeric) == .orderedDescending
-    }
-
     private static let folder = URL.applicationSupportDirectory
         .appendingPathComponent("Compilers", isDirectory: true).appendingPathComponent(version, isDirectory: true)
     private static let framework = folder.appendingPathComponent("XToolCompiler.framework", isDirectory: true)
@@ -64,10 +57,10 @@ struct DownloadedCompiler: Sendable {
 
     /// Makes the compiler and the SDK ready for each other.
     @concurrent
-    static func prepare(certificates: [Data]) async throws {
+    static func prepare(for sdk: InstalledSDK, certificates: [Data]) async throws {
         try await download()
         try sign(certificates: certificates)
-        try installHeaders()
+        try installHeaders(in: sdk)
     }
 
     /// Only once for each installation of xtool, whose certificate may be a new one.
@@ -81,11 +74,11 @@ struct DownloadedCompiler: Sendable {
     }
 
     /// Clang's own headers have to fit the compiler. The SDK comes with those of the app's compiler.
-    private static func installHeaders() throws {
+    private static func installHeaders(in sdk: InstalledSDK) throws {
         let files = FileManager.default
-        let marker = SDKClient.bundle.appendingPathComponent("compiler-version.txt")
+        let marker = sdk.bundle.appendingPathComponent("compiler-version.txt")
         guard (try? String(contentsOf: marker, encoding: .utf8)) != version else { return }
-        let include = SDKClient.bundle.appendingPathComponent(
+        let include = sdk.bundle.appendingPathComponent(
             "Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang/include", isDirectory: true
         )
         try? files.removeItem(at: include)

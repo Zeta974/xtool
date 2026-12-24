@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// Downloads Xcode and keeps its iPhone SDK, for Settings › SDK.
+/// Downloads Xcode and keeps their iPhone SDKs, for Settings › SDK.
 @MainActor
 @Observable
 final class SDKController {
@@ -14,7 +14,8 @@ final class SDKController {
         case gettingCompiler
     }
 
-    private(set) var installed: InstalledSDK?
+    /// Newest first
+    private(set) var installed: [InstalledSDK] = []
     private(set) var activity: Activity?
     /// Xcode is downloaded, but its SDK isn't unpacked, for example because the app was closed.
     private(set) var hasDownload = false
@@ -47,6 +48,14 @@ final class SDKController {
         installed = await SDKClient.installed()
     }
 
+    /// The one that was picked for a project. Otherwise the newest that works with the app's own
+    /// compiler, since only one compiler works each time that the app is opened.
+    func sdk(for project: Project?) -> InstalledSDK? {
+        installed.first { $0.id == project?.sdk }
+            ?? installed.first { !BuildEngine.needsOtherCompiler($0) }
+            ?? installed.first
+    }
+
     // MARK: - Download
 
     func download(with account: AppleAccount) {
@@ -55,7 +64,7 @@ final class SDKController {
         activity = .preparing
         task = Task {
             do {
-                try SDKClient.prepareFolder()
+                try SDKClient.prepareFolders()
                 let next: URLSessionDownloadTask
                 if let resumeData {
                     next = session.downloadTask(withResumeData: resumeData)
@@ -102,7 +111,7 @@ final class SDKController {
             UIApplication.shared.isIdleTimerDisabled = true
             let isScoped = xip.startAccessingSecurityScopedResource()
             do {
-                try await client.install(xip) { progress in
+                let sdk = try await client.install(xip) { progress in
                     Task { @MainActor in
                         if case .unpacking(let last) = self.activity, last < progress {
                             self.activity = .unpacking(progress)
@@ -112,7 +121,7 @@ final class SDKController {
                 if file == nil { try? FileManager.default.removeItem(at: xip) }
                 // A build gets it too, if this fails.
                 activity = .gettingCompiler
-                try await client.getCompiler()
+                try await client.getCompiler(sdk)
                 activity = nil
             } catch {
                 fail(error)
@@ -134,9 +143,9 @@ final class SDKController {
         hasDownload = false
     }
 
-    func removeSDK() async {
+    func remove(_ sdk: InstalledSDK) async {
         do {
-            try FileManager.default.removeItem(at: SDKClient.bundle)
+            try FileManager.default.removeItem(at: sdk.bundle)
         } catch {
             fail(error)
         }

@@ -98,7 +98,7 @@ extension BuildPace {
         let project = request.project
         return [
             "pace", project.id, project.projectFile ?? "", project.target ?? "",
-            request.configuration.rawValue, isFirst ? "first" : "next"
+            request.configuration.rawValue, request.sdk.id, isFirst ? "first" : "next"
         ].joined(separator: " ")
     }
 

@@ -9,7 +9,7 @@ struct SDKView: View {
     @Environment(SDKController.self) private var controller
     @Environment(AccountController.self) private var account
     @State private var isPickingFile = false
-    @State private var isConfirmingRemoval = false
+    @State private var removing: InstalledSDK?
 
     var body: some View {
         Form {
@@ -39,19 +39,24 @@ struct SDKView: View {
 
     @ViewBuilder
     private var installed: some View {
-        if let sdk = controller.installed {
+        if !controller.installed.isEmpty {
             Section {
-                LabeledContent("From", value: sdk.xcodeVersion.map { "Xcode \($0)" } ?? "Xcode")
-                LabeledContent("Size", value: sdk.size.byteCount)
-                Button("Remove", role: .destructive) { isConfirmingRemoval = true }
-                    .confirmationDialog(
-                        "Apps can't be built on this iPhone without it.",
-                        isPresented: $isConfirmingRemoval, titleVisibility: .visible
-                    ) {
-                        Button("Remove SDK", role: .destructive) { Task { await controller.removeSDK() } }
-                    }
+                ForEach(controller.installed) { sdk in
+                    LabeledContent(sdk.name, value: sdk.size.byteCount)
+                        .swipeActions { Button("Remove", role: .destructive) { removing = sdk } }
+                        .contextMenu { Button("Remove", role: .destructive) { removing = sdk } }
+                }
             } header: {
                 Text("On this iPhone")
+            } footer: {
+                Text("Swipe to remove one. With several, the Build page lets you pick one for each project.")
+            }
+            .confirmationDialog(
+                "Remove the SDK of \(removing?.name ?? "Xcode")?",
+                isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } },
+                titleVisibility: .visible, presenting: removing
+            ) { sdk in
+                Button("Remove SDK", role: .destructive) { Task { await controller.remove(sdk) } }
             }
         }
     }

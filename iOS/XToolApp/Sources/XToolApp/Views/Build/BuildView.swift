@@ -90,6 +90,7 @@ private struct BuildRunView: View {
                     Picker("Configuration", selection: $build.configuration) {
                         ForEach(BuildRequest.Configuration.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
+                    if sdk.installed.count > 1 { sdkPicker(for: project) }
                     if !devices.paired.isEmpty { devicePicker }
                     if account.accounts.count + account.certificates.count > 1 {
                         AccountPicker(title: "Sign with").disabled(isInstalling)
@@ -106,7 +107,7 @@ private struct BuildRunView: View {
                     }
                 } else if let activity = sdk.activity {
                     Section { SDKProgress(activity: activity) }
-                } else if sdk.installed == nil {
+                } else if sdk.installed.isEmpty {
                     Section {
                         NavigationLink {
                             SDKView()
@@ -360,6 +361,19 @@ private struct BuildRunView: View {
         build.select(project)
     }
 
+    private func sdkPicker(for project: Project) -> some View {
+        let selection = Binding { sdk.sdk(for: project)?.id } set: { id in
+            store.update(project.id) { $0.sdk = id }
+            var project = project
+            project.sdk = id
+            build.select(project)
+        }
+        return Picker("SDK", selection: selection) {
+            ForEach(sdk.installed) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+        }
+        .disabled(isBusy)
+    }
+
     private func targetPicker(for project: Project) -> some View {
         let target = Binding { project.target } set: { choose(target: $0, for: project) }
         return Picker("App", selection: target) {
@@ -384,9 +398,10 @@ private struct BuildRunView: View {
     }
 
     private func start() {
+        guard let sdk = sdk.sdk(for: build.project) else { return }
         // Building stops while the app is in the background, so the screen stays on.
         UIApplication.shared.isIdleTimerDisabled = true
-        build.start(onBuilt: installApp, onEnd: { UIApplication.shared.isIdleTimerDisabled = false })
+        build.start(sdk: sdk, onBuilt: installApp, onEnd: { UIApplication.shared.isIdleTimerDisabled = false })
     }
 
     private func installApp(_ app: URL) {
@@ -422,7 +437,7 @@ private struct BuildRunView: View {
                         .fontWeight(.semibold)
                 }
                 .primaryButton()
-                .disabled(!build.canBuild || sdk.installed == nil || sdk.activity != nil)
+                .disabled(!build.canBuild || sdk.installed.isEmpty || sdk.activity != nil)
             }
         }
         .controlSize(.large)

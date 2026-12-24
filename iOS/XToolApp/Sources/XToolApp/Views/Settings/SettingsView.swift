@@ -115,7 +115,7 @@ struct SettingsView: View {
     }
 
     private var sdkStatus: String {
-        sdk.installed.map { $0.xcodeVersion.map { "Xcode \($0)" } ?? "Xcode" } ?? String(localized: "None")
+        sdk.installed.isEmpty ? String(localized: "None") : sdk.installed.map(\.name).joined(separator: ", ")
     }
 
     private var version: String {

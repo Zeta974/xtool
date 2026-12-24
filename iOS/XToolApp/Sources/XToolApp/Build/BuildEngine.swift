@@ -5,6 +5,7 @@ import Foundation
 struct BuildRequest: Sendable, Hashable {
     var project: Project
     var configuration: Configuration = .debug
+    var sdk: InstalledSDK
 
     enum Configuration: String, Sendable, Hashable, CaseIterable {
         case debug = "Debug"
@@ -56,6 +57,15 @@ struct BuildEngine: Sendable {
     /// The newest app that was built from a project here
     var builtApp: @Sendable (Project) async -> BuiltApp?
     var build: @Sendable (BuildRequest) -> AsyncThrowingStream<BuildEvent, any Error>
+}
+
+extension BuildEngine {
+    /// The newest Xcode whose SDK the app's own compiler can read. Newer ones need `DownloadedCompiler`.
+    private static let newestXcode = "26.3"
+
+    static func needsOtherCompiler(_ sdk: InstalledSDK) -> Bool {
+        sdk.xcodeVersion?.compare(newestXcode, options: .numeric) == .orderedDescending
+    }
 }
 
 extension BuildEngine: DependencyKey {

@@ -111,7 +111,7 @@ extension BuildEngine {
         send: @escaping @Sendable (BuildEvent) -> Void
     ) async throws -> URL? {
         let library = try BuildLibrary()
-        let compiler = try await findCompiler(certificates: certificates, send: send)
+        let compiler = try await findCompiler(for: request.sdk, certificates: certificates, send: send)
         try BuildLibrary.checkCompiler(compiler)
         func compile(_ project: URL, scheme: String?) async throws -> URL {
             let root = url.deletingLastPathComponent()
@@ -121,6 +121,7 @@ extension BuildEngine {
                 scheme: scheme,
                 configuration: request.configuration.rawValue.lowercased(),
                 output: root.appendingPathComponent(outputFolder, isDirectory: true).path,
+                configurationDirectory: request.sdk.folder.path,
                 compiler: compiler
             ), sign: { library in
                 // Only projects with Swift packages come here.
@@ -155,15 +156,13 @@ extension BuildEngine {
         }
     }
 
-    /// The library with the compiler that can read the installed SDK
+    /// The library with the compiler that can read the SDK
     private static func findCompiler(
-        certificates: [Data], send: @escaping @Sendable (BuildEvent) -> Void
+        for sdk: InstalledSDK, certificates: [Data], send: @escaping @Sendable (BuildEvent) -> Void
     ) async throws -> String {
-        guard let version = SDKClient.xcodeVersion(), DownloadedCompiler.isNeeded(forXcode: version) else {
-            return BuildLibrary.file("XToolCompiler").path
-        }
-        if !DownloadedCompiler.isInstalled { send(.log("Downloading the compiler for the SDK of Xcode \(version)…\n")) }
-        try await DownloadedCompiler.prepare(certificates: certificates)
+        guard needsOtherCompiler(sdk) else { return BuildLibrary.file("XToolCompiler").path }
+        if !DownloadedCompiler.isInstalled { send(.log("Downloading the compiler for the SDK of \(sdk.name)…\n")) }
+        try await DownloadedCompiler.prepare(for: sdk, certificates: certificates)
         return DownloadedCompiler.library.path
     }
 

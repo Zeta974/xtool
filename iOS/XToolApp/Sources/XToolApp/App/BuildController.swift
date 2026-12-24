@@ -84,14 +84,16 @@ final class BuildController {
         error = nil
     }
 
-    func start(onBuilt: @escaping (URL) -> Void, onEnd: @escaping () -> Void) {
+    func start(sdk: InstalledSDK, onBuilt: @escaping (URL) -> Void, onEnd: @escaping () -> Void) {
         guard let project, !isRunning else { return }
         reset()
         isRunning = true
         time.start()
-        let request = BuildRequest(project: project, configuration: configuration)
+        let request = BuildRequest(project: project, configuration: configuration, sdk: sdk)
         task = Task {
-            let isFirst = await engine.builtApp(project) == nil
+            // Another SDK means that everything is built again.
+            let hasApp = await engine.builtApp(project) != nil
+            let isFirst = !hasApp || BuildPace.last(for: request, isFirst: true) == nil
             estimate = BuildEstimate(last: .last(for: request, isFirst: isFirst))
             let stream = engine.build(request)
             let logging = Task {
