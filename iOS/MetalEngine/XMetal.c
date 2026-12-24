@@ -93,6 +93,7 @@ static const struct mach_header_64 *load(struct run *run) {
 
 static int (*system_sigaltstack)(const stack_t *, stack_t *);
 static int (*system_sigaction)(int, const struct sigaction *, struct sigaction *);
+static size_t (*system_confstr)(int, char *, size_t);
 
 static void *run_thread(void *context) {
     struct run *run = context;
@@ -166,6 +167,7 @@ static void find_system_functions(void) {
     void *system = dlopen("/usr/lib/libSystem.B.dylib", RTLD_NOW);
     system_sigaction = dlsym(system, "sigaction");
     system_sigaltstack = dlsym(system, "sigaltstack");
+    system_confstr = dlsym(system, "confstr");
 }
 
 EXPORTED int32_t xtool_metal_run(const char *program, int32_t argc, const char *const *argv,
@@ -259,6 +261,19 @@ EXPORTED int sigaltstack(const stack_t *restrict new, stack_t *restrict old) {
     (void)new;
     if (old) memset(old, 0, sizeof *old);
     return 0;
+}
+
+/// Compilers keep Metal's own headers, once compiled, in the user's cache folder. iOS doesn't say where
+/// that is, and then they try `~/.cache`, where apps may not write.
+EXPORTED size_t confstr(int name, char *buffer, size_t size) {
+#ifndef TEST_WITHOUT_CACHE_FOLDER
+    size_t length = system_confstr(name, buffer, size);
+    if (length || name != _CS_DARWIN_USER_CACHE_DIR) return length;
+#else
+    if (name != _CS_DARWIN_USER_CACHE_DIR) return system_confstr(name, buffer, size);
+#endif
+    const char *home = getenv("HOME");
+    return home ? (size_t)snprintf(buffer, size, "%s/Library/Caches/", home) + 1 : 0;
 }
 
 // Tools have ended when posix_spawn returns. Their numbers aren't any that iOS gives to processes.

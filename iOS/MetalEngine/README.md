@@ -12,7 +12,8 @@ system that iOS has too. So:
    use XMetal instead of `libSystem`.
 3. The app signs them with its own certificate. iOS only loads code signed like the app.
 4. [XMetal](include/XMetal.h) loads a program and calls its `main`. It has everything of `libSystem`, except
-   that `exit` only ends the run, and that starting a program runs it in the same process.
+   that `exit` only ends the run, that starting a program runs it in the same process, and that the cache
+   folder is the app's.
 
 The *Metal engine* workflow publishes the library as release `metal-engine-<version>`. To change it, raise
 `version` in `version.env` and push; then put the new URL and the checksum from the release's notes in

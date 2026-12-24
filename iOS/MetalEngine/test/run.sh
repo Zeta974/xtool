@@ -29,6 +29,8 @@ done
 mkdir -p "$work/XMetal.framework"
 ../compile.sh macosx x86_64-apple-macos15 "$work/XMetal.framework/XMetal"
 xcrun clang -target x86_64-apple-macos15 -I../include main.c "$work/XMetal.framework/XMetal" -Wl,-rpath,"$work" -o "$work/test"
+mkdir -p "$work/like-iOS/XMetal.framework"
+../compile.sh macosx x86_64-apple-macos15 "$work/like-iOS/XMetal.framework/XMetal" -DTEST_WITHOUT_CACHE_FOLDER
 
 xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 cp Shaders.metal "$work/"
@@ -53,6 +55,12 @@ echo "--- Link"
 time ./test "$times" . 0 Mac/bin/metal "${link[@]}"
 ./test 1 . 0 Mac/bin/metal "${release[@]}"
 ./test 1 . 0 Mac/bin/metal "${release_link[@]}"
+echo "--- Without a cache folder from the system, as on iOS"
+mv Release.air Before.air
+HOME=$work/home DYLD_FRAMEWORK_PATH=$work/like-iOS ./test 2 . 0 Mac/bin/metal "${release[@]}"
+cmp Release.air Before.air
+find home -name '*.pcm' | grep '^home/Library/Caches/clang/ModuleCache/.*/metal_stdlib-'
+[[ ! -e home/.cache ]]
 echo "--- With an error"
 ./test 2 . 1 Mac/bin/metal -c -target air64-apple-ios17.0 -isysroot "$sdk" Broken.metal -o Broken.air 2>&1 | tee errors.txt
 grep -q "Broken.metal:1:24: error: use of undeclared identifier 'nonsense'" errors.txt
