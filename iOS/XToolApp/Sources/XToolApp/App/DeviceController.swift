@@ -37,7 +37,13 @@ final class DeviceController {
     /// Whether that's the iPhone this app runs on
     var isThisDeviceSelected: Bool {
         guard let selected else { return false }
-        return selected.isThisDevice || found[selected.udid]?.isDirect == true
+        return isThisDevice(selected)
+    }
+    /// The iPhone this app runs on, as far as that's known
+    var thisDevice: PairedDevice? { paired.first(where: isThisDevice) }
+
+    private func isThisDevice(_ device: PairedDevice) -> Bool {
+        device.isThisDevice || found[device.udid]?.isDirect == true
     }
 
     func name(of udid: String) -> String {

@@ -62,7 +62,12 @@ apps: SideStore, LiveContainer, StikTest and ByeTunes get it where they look for
 
 ## A new version of xtool, installed by xtool
 
-Open xtool's own .ipa in the app and install it on this iPhone, signed by the same team as the one that runs.
+Settings › Update gets xtool's newest code from GitHub, builds it on the iPhone and installs it over the running
+version. It needs an SDK, this iPhone among the devices, and an account to sign with. "Build an .ipa" stops before
+signing and gives you the file. The first build takes longest and downloads several hundred MB. Only versions
+built this way know their commit; it's `XToolCommit` in their Info.plist.
+
+You can also open xtool's own .ipa in the app and install it on this iPhone, signed by the same team as the one that runs.
 iOS ends xtool while it does that; a notification says when to open the new one. Projects, accounts and
 SDKs stay. If the new version doesn't start, install one from another device with `xtool dev`.
 
@@ -77,12 +82,12 @@ installed again if its certificate was revoked. In a terminal: `xtool refresh`, 
 
 ## Building on the iPhone
 
-1. In Settings › SDK, download Xcode 26.0 to 26.3 with your Apple ID. The app keeps only the
-   iPhone parts. Newer SDKs can't be read by the compiler in the app.
+1. In Settings › SDK, download Xcode with your Apple ID. The app keeps only the iPhone parts. SDKs newer
+   than Xcode 26.3's need a second compiler, which the app downloads for the first build.
 2. Open a project, tap Build & Run. If the repo has several projects, pick one.
    `iOS/BuildEngine/test/Hello` in xtool's own repo is a small one to try.
 
-Not possible yet: projects with Swift packages, Metal shaders or run scripts, and dSYMs.
+Not possible yet: Swift packages with macros or build plugins, Metal shaders, run scripts, and dSYMs.
 
 ## Adding a device
 

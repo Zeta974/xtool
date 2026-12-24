@@ -94,6 +94,11 @@ struct SettingsView: View {
                 }
 
                 Section("App") {
+                    NavigationLink {
+                        UpdateView()
+                    } label: {
+                        Label("Update", plain: .download)
+                    }
                     Picker(selection: $appearance) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                     } label: {

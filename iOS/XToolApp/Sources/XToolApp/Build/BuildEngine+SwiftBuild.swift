@@ -10,6 +10,7 @@ extension BuildEngine {
         projectFiles: { await files(of: $0) },
         targets: { await targets(of: $0) },
         builtApp: { await builtApp(of: $0) },
+        commit: { SourceCheckout(project: $0).commit },
         canContinue: { await canContinue($0) },
         build: { request in
             AsyncThrowingStream { continuation in

@@ -21,6 +21,7 @@ final class AppModel {
     let parity = ParityController()
     let sdk = SDKController()
     let refresh = RefreshController()
+    let update = UpdateController()
 
     private(set) var user: GitHubUser?
     private(set) var tokenKind: StoredToken.Kind?
