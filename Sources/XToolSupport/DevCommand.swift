@@ -247,7 +247,7 @@ struct PackOperation {
             buildSettings: buildSettings,
             schema: schema
         )
-        let plan = try await planner.createPlan()
+        let plan = try await StepTimer.measure("Plan") { try await planner.createPlan() }
 
         if xcode {
             return try await XcodePacker(plan: plan).createProject()
@@ -260,6 +260,7 @@ struct PackOperation {
         let bundle = try await packer.pack()
         if let runScripts, var context = scriptContext {
             context.appBundle = bundle.absoluteURL
+            context.compiledModulesDirectory = packer.binDirectory.absoluteURL
             try await runScripts.0.run(.afterCompile, context: context)
         }
 
@@ -291,8 +292,8 @@ struct PackOperation {
 }
 
 extension PackOperation {
-    /// The running xtool executable, which build scripts reach through the `xcrun` and
-    /// `PlistBuddy` stand-ins.
+    /// The running xtool executable, which build scripts reach through the `xcrun`,
+    /// `PlistBuddy` and `ditto` stand-ins.
     static func xtoolExecutable() -> URL? {
         if let url = Bundle.main.executableURL, FileManager.default.isExecutableFile(atPath: url.path) {
             return url
@@ -563,6 +564,12 @@ struct DevRunCommand: AsyncParsableCommand {
     ) var launch = false
 
     func run() async throws {
+        #if os(macOS)
+        if !simulator { connectionOptions.searchEarly() }
+        #else
+        connectionOptions.searchEarly()
+        #endif
+
         let built = try await PackOperation(triple: triple, buildOptions: packOptions).run()
         let output = built.url
 
@@ -580,7 +587,9 @@ struct DevRunCommand: AsyncParsableCommand {
         )
         await signing.warnAboutPaidEntitlements(in: output)
 
-        let client = try await connectionOptions.client()
+        let client = try await StepTimer.measure("Find the device") {
+            try await connectionOptions.client()
+        }
         d.out.print("Installing to device: \(client.deviceName) (udid: \(client.udid))")
 
         let installDelegate = XToolInstallerDelegate()

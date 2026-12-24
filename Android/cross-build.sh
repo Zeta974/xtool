@@ -39,7 +39,8 @@ t0=$SECONDS
 # -lz: the SDK's static FoundationNetworking (libcurl) needs zlib. xtool gets it through its
 # other dependencies; xtool-swb, which has none of them, must ask for it.
 # The Swift SDK for Android ships a BoringSSL-flavoured libcrypto that lacks some OpenSSL
-# APIs (e.g. PKCS7_dataDecode) used by CXKit, so link Termux's OpenSSL explicitly.
+# APIs, so link Termux's OpenSSL explicitly. Functions both have still come from BoringSSL,
+# and the two can't read each other's objects: don't use OpenSSL's API in xtool itself.
 cd "$xtool_dir"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"

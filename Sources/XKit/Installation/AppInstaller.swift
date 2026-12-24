@@ -75,14 +75,15 @@ public actor AppInstaller {
         }
     }
 
-    public let ipa: URL
+    /// Makes the .ipa. Only called if the app can't be streamed, as packaging a big app takes a while.
+    public let ipa: @Sendable () async throws -> URL
     /// The unpacked .app inside `ipa`. When given, the app is streamed to the device like
     /// Xcode does (with progress on the home screen), falling back to uploading `ipa`.
     public let appDirectory: URL?
     public let udid: String
     public let connectionPreferences: Connection.Preferences
     public init(
-        ipa: URL,
+        ipa: @escaping @Sendable () async throws -> URL,
         appDirectory: URL? = nil,
         udid: String,
         connectionPreferences: Connection.Preferences
@@ -101,6 +102,8 @@ public actor AppInstaller {
         if let appDirectory, try await installStreaming(appDirectory, progress: progress) {
             return
         }
+
+        let ipa = try await ipa()
 
         let (connection, uploader, installer) = try await connect(progress: progress)
 

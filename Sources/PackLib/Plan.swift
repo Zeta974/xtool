@@ -1,9 +1,12 @@
+import AssetKit
 import Foundation
 import XUtils
 
 public struct Plan: Sendable {
     public var app: Product
     public var extensions: [Product]
+    /// Frameworks embedded in the app (`Frameworks/<product>.framework`).
+    public var frameworks: [Product] = []
 
     public var allProducts: [Product] {
         [app] + extensions
@@ -24,6 +27,8 @@ public struct Plan: Sendable {
         public var infoPlist: [String: any Sendable]
         public var resources: [Resource]
         public var iconPath: String?
+        /// The app icon sets to compile from the asset catalogs, for an app without `iconPath`.
+        package var appIcons = AppIconSelection()
         public var entitlementsPath: String?
         /// SwiftPM resource bundles of the product's own targets (not its dependencies).
         /// Like resources of an Xcode app target, their asset and string catalogs are also
@@ -52,6 +57,11 @@ public struct Plan: Sendable {
                     .appendingPathComponent("PlugIns", isDirectory: true)
                     .appendingPathComponent(product, isDirectory: true)
                     .appendingPathExtension("appex")
+            case .framework:
+                baseDir
+                    .appendingPathComponent("Frameworks", isDirectory: true)
+                    .appendingPathComponent(product, isDirectory: true)
+                    .appendingPathExtension("framework")
             }
         }
     }
@@ -59,11 +69,13 @@ public struct Plan: Sendable {
     public enum ProductType: Sendable {
         case application
         case appExtension
+        case framework
 
         var targetSuffix: String {
             switch self {
             case .application: "App"
             case .appExtension: "Extension"
+            case .framework: "Framework"
             }
         }
 
@@ -71,6 +83,7 @@ public struct Plan: Sendable {
             switch self {
             case .application: "APPL"
             case .appExtension: "XPC!"
+            case .framework: "FMWK"
             }
         }
     }

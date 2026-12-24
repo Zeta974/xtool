@@ -39,7 +39,13 @@ shuffles assets with one name in different folders in the header.
 Local change (xtool): images are compressed with `Deepmap2` like Xcode's, no longer with
 LZFSE (app icons still are, as in Xcode). The file layout was read with carfile-go's
 decoder (MIT, https://github.com/devcxm/carfile-go); 62 of Convoy's 64 images come out with
-Xcode's bytes. Not worked out: the order of the colors in a palette.
+Xcode's bytes. Not worked out: the order of palette colors whose bytes xor to the same
+value (right for images with a handful of colors), and how images over 4 MB are cut.
+
+Local change (xtool): dark and tinted versions of single-size icons, alternate icons and
+loose icon choices (`AppIconSelection`; actool's `--alternate-app-icon`,
+`--include-all-app-icons`, `--standalone-icon-behavior`). Checked against the
+IconVariantsProbe reference: Info.plist keys, rendition keys and rendition bytes are Xcode's.
 
 Ported by hand from upstream `main` (21b630e): other idioms' entries and other platforms'
 asset folders skipped, color entries without a color dropped, entries thinned for the
@@ -58,3 +64,7 @@ so SwiftBuild's `actool` invocations can be emulated
 (`xtool dev build --swiftbuild`). `ACTool.compiler` is injectable (upstream compiles with
 `XCAssetCompiler` directly): xtool passes PackLib's `AssetCatalogBuilder`. Asset symbols come
 from xtool's own `AssetSymbolGenerator`, not upstream's.
+
+Local change (xtool): image and symbol sets, and the compression of their renditions, are
+processed on all cores (`Array.parallelMap`, which keeps the order, so `Assets.car` is
+byte-identical to the serial version). `CARWriter.write()` is therefore `async`.

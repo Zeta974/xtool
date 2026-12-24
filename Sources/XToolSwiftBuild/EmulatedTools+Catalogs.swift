@@ -34,7 +34,7 @@ struct AssetCatalogTool: EmulatedTool {
 private struct BuilderCompiler: ACToolCompiler {
     func compile(
         catalogs: [URL],
-        appIcon: String?,
+        appIcons: AppIconSelection?,
         deploymentTarget: String,
         targetDevices: Set<TargetDevice>,
         outputDirectory: URL
@@ -43,8 +43,7 @@ private struct BuilderCompiler: ACToolCompiler {
         let builder = AssetCatalogBuilder(
             deploymentTarget: deploymentTarget,
             targetDevices: targetDevices,
-            includeAppIcon: appIcon != nil,
-            appIconName: appIcon,
+            appIcons: appIcons,
             warn: { warnings.add($0) }
         )
         var output = try await builder.compile(catalogs: catalogs, into: outputDirectory)
