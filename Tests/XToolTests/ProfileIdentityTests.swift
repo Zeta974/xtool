@@ -176,6 +176,39 @@ private final class Fixture {
     }
 }
 
+@Test func builtAppGetsItsEntitlements() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let app = folder.appendingPathComponent("Hello.app")
+    let widget = app.appendingPathComponent("PlugIns/Widget.appex")
+    for (bundle, name) in [(app, "Hello"), (widget, "Widget")] {
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleExecutable": name, "CFBundleIdentifier": "com.example.\(name)"], format: .xml, options: 0
+        ).write(to: bundle.appendingPathComponent("Info.plist"))
+        try smallLibrary().write(to: bundle.appendingPathComponent(name))
+    }
+    let key = "com.apple.developer.kernel.increased-memory-limit"
+    let derivedData = folder.appendingPathComponent("DerivedData")
+    for (configuration, bundle, entitlements) in [
+        ("Debug", "Hello.app", [key: true]), ("Release", "Hello.app", ["other": true]), ("Debug", "Widget.appex", [:]),
+    ] {
+        let target = derivedData.appendingPathComponent("Intermediates.noindex/P.build/\(configuration)-iphoneos/T.build")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
+            .write(to: target.appendingPathComponent("\(bundle).xcent"))
+    }
+
+    let added = try BuiltEntitlements.add(to: app, from: derivedData, configuration: "Debug")
+    #expect(added == ["Hello.app": [key]])
+    let signer = RCodesignSigner()
+    let data = try #require(try await signer.analyze(executable: app.appendingPathComponent("Hello")))
+    let entitlements = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Bool]
+    #expect(entitlements == [key: true])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: app.path).sorted() == ["Hello", "Info.plist", "PlugIns"])
+    #expect(try Data(contentsOf: widget.appendingPathComponent("Widget")) == smallLibrary())
+}
+
 /// The least that counts as a library for iPhones: its code and the part where the signature goes.
 private func smallLibrary() -> Data {
     func numbers(_ values: UInt32...) -> Data {
