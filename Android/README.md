@@ -40,6 +40,8 @@ Without a Mac, `xtool sdk get 26.3` on the phone downloads that Xcode with the A
 - `adopt-sdk.sh`: deprecated; `xtool sdk install darwin.xtoolsdk` now makes an SDK built on a PC usable from Termux.
 - `prepare-rcodesign.sh`: add an Android slice to the swift-rcodesign artifact bundle.
 - `build-idevice.sh <lib-dir>`: build libidevice_ffi.so (iOS 17+ CoreDevice tunnel, launch, developer disk image), loaded by xtool at runtime.
+- `build-devicelink.sh`: build `libdevicelink.so` ([iOS/DeviceLink](../iOS/DeviceLink)), which pairs with iPhones
+  without a cable and talks to them afterwards, loaded by xtool at runtime.
 - `build-usbmuxd.sh`: build `xtool-usbmuxd`, usbmuxd with an fd mode (`usbmuxd/fd-mode.patch`): it adopts a USB
   device fd (`USBMUXD_USB_FD`) instead of scanning USB, so it runs without root.
 - `xtool-link` (run it as `xtool link`): phone side of `xtool-mac link` (SSH key from the Mac, sshd started with Termux).
@@ -50,6 +52,9 @@ Without a Mac, `xtool sdk get 26.3` on the phone downloads that Xcode with the A
 
 - **Wi-Fi**: on a computer with the iPhone plugged in, `xtool wifi pair` writes `<udid>.plist`. Copy it to the
   phone, then `xtool wifi serve --pairing-file <udid>.plist --address <iPhone IP>` and use xtool in another session.
+- **Wi-Fi without a cable (iOS 27 or later)**: `xtool wifi pair --wireless`, then on the iPhone open Settings ›
+  Privacy & Security › Developer Mode, pick "xtool on Android", enter the iPhone's passcode, then type the code xtool shows. `xtool dev` and `xtool install`
+  then find the iPhone by themselves.
 - **USB (no root)**: `xtool-usb`, accept the Android prompt, and use xtool in another session.
 
 ## Metal shaders

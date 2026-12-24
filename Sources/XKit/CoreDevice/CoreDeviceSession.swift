@@ -29,10 +29,19 @@ public final class CoreDeviceSession: @unchecked Sendable {
         case disabled
     }
 
+    /// How to reach a Wi-Fi device without going through usbmuxd.
+    public enum Direct: Sendable {
+        /// Lockdown at an IPv4 address, as SideStore and StikDebug do.
+        case lockdown(address: String, pairingFile: URL)
+        /// The remote pairing service of a device that was paired from its own settings (iOS 27).
+        /// It opens the same kind of tunnel, and there's no lockdown outside of it.
+        case remotePairing(address: String, port: Int, pairingFile: URL)
+    }
+
     private let lib: IDeviceLibrary
     public let udid: String
     private let usbmuxdSocket: String
-    private let direct: (address: String, pairingFile: URL)?
+    private let direct: Direct?
 
     /// Kept alive as long as the session, e.g. the lockdown heartbeat a Wi-Fi device needs
     /// before it keeps service connections open.
@@ -45,9 +54,8 @@ public final class CoreDeviceSession: @unchecked Sendable {
     /// - Parameters:
     ///   - udid: The device to connect to.
     ///   - usbmuxdSocket: Path of the usbmuxd socket to go through.
-    ///   - direct: For a Wi-Fi device, its IPv4 address and pairing file: talk to lockdown
-    ///     over TCP directly (as SideStore and StikDebug do) instead of through usbmuxd.
-    public init(udid: String, usbmuxdSocket: String, direct: (address: String, pairingFile: URL)? = nil) throws {
+    ///   - direct: Where a Wi-Fi device is, to not go through usbmuxd.
+    public init(udid: String, usbmuxdSocket: String, direct: Direct? = nil) throws {
         self.lib = try IDeviceLibrary.shared()
         self.udid = udid
         self.usbmuxdSocket = usbmuxdSocket
@@ -56,7 +64,11 @@ public final class CoreDeviceSession: @unchecked Sendable {
 
     /// How lockdown is reached, for messages.
     public var route: String {
-        direct.map { "TCP to \($0.address)" } ?? "usbmuxd at \(usbmuxdSocket)"
+        switch direct {
+        case .lockdown(let address, _): "TCP to \(address)"
+        case .remotePairing(let address, let port, _): "a tunnel to \(address):\(port)"
+        case nil: "usbmuxd at \(usbmuxdSocket)"
+        }
     }
 
     deinit {
@@ -83,7 +95,14 @@ public final class CoreDeviceSession: @unchecked Sendable {
 
     /// Creates a fresh idevice provider (a factory for lockdown connections) for the device.
     private func makeProvider() throws -> OpaquePointer {
-        if let direct { return try makeTCPProvider(address: direct.address, pairingFile: direct.pairingFile) }
+        switch direct {
+        case .lockdown(let address, let pairingFile):
+            return try makeTCPProvider(address: address, pairingFile: pairingFile)
+        case .remotePairing:
+            throw Error(message: "This device was paired without a cable, so it only has the tunnel.")
+        case nil:
+            break
+        }
         var conn: OpaquePointer?
         try lib.check("usbmuxd connect", usbmuxdSocket.withCString { lib.unixSocketConnectionNew($0, 0, &conn) })
         defer { lib.usbmuxdConnectionFree(conn) }
@@ -125,15 +144,12 @@ public final class CoreDeviceSession: @unchecked Sendable {
         var pairing: OpaquePointer?
         try lib.check("read pairing file", pairingFile.path.withCString { lib.pairingFileRead($0, &pairing) })
 
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = UInt16(62078).bigEndian
-        #if canImport(Darwin)
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        #endif
-        guard address.withCString({ inet_pton(AF_INET, $0, &addr.sin_addr) }) == 1 else {
+        var addr: sockaddr_in
+        do {
+            addr = try Self.socketAddress(address, port: 62078)
+        } catch {
             lib.pairingFileFree(pairing)
-            throw Error(message: "Not an IPv4 address: \(address)")
+            throw error
         }
         var provider: OpaquePointer?
         // consumes the pairing file on success
@@ -144,6 +160,19 @@ public final class CoreDeviceSession: @unchecked Sendable {
         try lib.check("TCP provider", error)
         guard let provider else { throw Error(message: "idevice returned no provider") }
         return provider
+    }
+
+    private static func socketAddress(_ address: String, port: UInt16) throws -> sockaddr_in {
+        var result = sockaddr_in()
+        result.sin_family = sa_family_t(AF_INET)
+        result.sin_port = port.bigEndian
+        #if canImport(Darwin)
+        result.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        #endif
+        guard address.withCString({ inet_pton(AF_INET, $0, &result.sin_addr) }) == 1 else {
+            throw Error(message: "Not an IPv4 address: \(address)")
+        }
+        return result
     }
 
     /// How the image mounter was reached.
@@ -274,6 +303,9 @@ public final class CoreDeviceSession: @unchecked Sendable {
     /// Idempotent.
     public func openTunnel() throws {
         guard adapter == nil else { return }
+        if case .remotePairing(let address, let port, let pairingFile) = direct {
+            return try openTunnel(address: address, port: port, pairingFile: pairingFile)
+        }
         let provider = try makeProvider()
         defer { lib.providerFree(provider) }
 
@@ -305,6 +337,27 @@ public final class CoreDeviceSession: @unchecked Sendable {
             throw error
         }
         self.rsdPort = port
+        self.adapter = newAdapter
+        self.handshake = newHandshake
+    }
+
+    /// Opens the tunnel with a remote pairing file. idevice does the handshake as well.
+    private func openTunnel(address: String, port: Int, pairingFile: URL) throws {
+        guard let port = UInt16(exactly: port) else { throw Error(message: "Not a port: \(port)") }
+        var addr = try Self.socketAddress(address, port: port)
+        var pairing: OpaquePointer?
+        try lib.check("read pairing file", pairingFile.path.withCString { lib.rpPairingFileRead($0, &pairing) })
+        defer { lib.rpPairingFileFree(pairing) }
+
+        var newAdapter: OpaquePointer?
+        var newHandshake: OpaquePointer?
+        let length = UInt32(MemoryLayout<sockaddr_in>.size)
+        let error = withUnsafePointer(to: &addr) { addr in
+            "xtool".withCString {
+                lib.tunnelCreateRPPairing(addr, length, $0, pairing, nil, nil, &newAdapter, &newHandshake)
+            }
+        }
+        try lib.check("open tunnel", error)
         self.adapter = newAdapter
         self.handshake = newHandshake
     }

@@ -5,14 +5,16 @@ import Foundation
 ///
 /// Stored as `<persistent dir>/wifi/remote/<udid>.plist`. The keys other tools use for such a
 /// file are kept as they are, so it also works with them.
-struct RemotePairings {
-    struct Entry: Sendable {
-        var url: URL
-        var udid: String
-        var name: String?
+package struct RemotePairings {
+    package struct Entry: Sendable {
+        package var url: URL
+        package var udid: String
+        package var name: String?
         /// The device this process runs on. It's only reachable through a loopback VPN.
         var isThisDevice: Bool
-        var lastAddress: String?
+        package var lastAddress: String?
+        /// The port at that address.
+        package var lastPort: Int
     }
 
     /// Where a device listens for the computers it was paired with, unless Bonjour says otherwise.
@@ -27,13 +29,14 @@ struct RemotePairings {
         static let name = "DeviceName"
         static let isThisDevice = "XToolThisDevice"
         static let lastAddress = "XToolLastAddress"
+        static let lastPort = "XToolLastPort"
     }
 
     static var directory: URL {
         WiFiPairings.directory.appendingPathComponent("remote", isDirectory: true)
     }
 
-    static func all() -> [Entry] {
+    package static func all() -> [Entry] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "plist" }.sorted { $0.path < $1.path }.compactMap(entry(at:))
     }
@@ -45,7 +48,8 @@ struct RemotePairings {
             udid: plist[Key.udid] as? String ?? url.deletingPathExtension().lastPathComponent,
             name: plist[Key.name] as? String,
             isThisDevice: plist[Key.isThisDevice] as? Bool ?? false,
-            lastAddress: plist[Key.lastAddress] as? String
+            lastAddress: plist[Key.lastAddress] as? String,
+            lastPort: plist[Key.lastPort] as? Int ?? port
         )
     }
 
@@ -58,15 +62,22 @@ struct RemotePairings {
         return plist
     }
 
+    /// Saves `data` if it's a remote pairing file, and returns nil if it's something else.
+    package static func importFile(_ data: Data, udid: String?) throws -> Entry? {
+        try parse(data).map { _ in try save(data, udid: udid) }
+    }
+
     @discardableResult
     static func save(
-        _ data: Data, udid: String? = nil, name: String? = nil, isThisDevice: Bool? = nil, address: String? = nil
+        _ data: Data, udid: String? = nil, name: String? = nil, isThisDevice: Bool? = nil,
+        address: String? = nil, port: Int? = nil
     ) throws -> Entry {
         guard var plist = parse(data) else { throw NetworkMux.Error.invalidPairingFile }
         if let udid { plist[Key.udid] = udid }
         if let name { plist[Key.name] = name }
         if let isThisDevice { plist[Key.isThisDevice] = isThisDevice }
         if let address { plist[Key.lastAddress] = address }
+        if let port { plist[Key.lastPort] = port }
         // The UDID becomes a file name.
         guard let udid = plist[Key.udid] as? String, !udid.isEmpty,
               udid.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })
@@ -83,9 +94,9 @@ struct RemotePairings {
         return entry
     }
 
-    static func remember(address: String, for entry: Entry) {
-        guard entry.lastAddress != address, let data = try? Data(contentsOf: entry.url) else { return }
-        _ = try? save(data, udid: entry.udid, address: address)
+    package static func remember(address: String, port: Int = port, for entry: Entry) {
+        guard entry.lastAddress != address || entry.lastPort != port, let data = try? Data(contentsOf: entry.url) else { return }
+        _ = try? save(data, udid: entry.udid, address: address, port: port)
     }
 
     static func remove(udid: String) throws {

@@ -38,7 +38,7 @@ extension [String: DeviceTunnelService] {
 ///
 /// That one already trusts us, so it has no sessions, and it starts no services: those are
 /// listed with the tunnel. This answers such requests itself, and passes the others on.
-struct TunnelLockdown {
+package struct TunnelLockdown {
     var services: [String: DeviceTunnelService]
     private var received = Data()
 
@@ -61,6 +61,12 @@ struct TunnelLockdown {
     /// only uses the names in it.
     static func pairRecord(udid: String) -> [String: Any] {
         ["HostID": hostID, "SystemBUID": hostID, "UDID": udid]
+    }
+
+    /// Whether `record` is one of ours, so that the device it's for is behind a tunnel.
+    package static func isPairRecord(_ record: Data) -> Bool {
+        let object = try? PropertyListSerialization.propertyList(from: record, format: nil)
+        return (object as? [String: Any])?["HostID"] as? String == hostID
     }
 
     private static let hostID = "00000000-0000-4000-8000-000000000000"
