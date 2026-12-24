@@ -1,0 +1,46 @@
+name: Save the compiler engine's work
+
+# Copies what ccache kept from GitHub's cache into a release. GitHub deletes the oldest caches once a
+# repository has 10 GB of them, which took one of these within four hours.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - '.github/workflows/compiler-engine-save.yml'
+
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        versions: [versions.env, versions-6.4.env]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .ccache
+          key: ${{ matrix.versions }}-${{ github.run_id }}-save
+          restore-keys: ${{ matrix.versions }}-
+
+      - name: Save it
+        if: steps.cache.outputs.cache-matched-key != ''
+        run: du -sh .ccache; iOS/CompilerEngine/ci-cache.sh save
+
+      - name: List the caches
+        if: always()
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage"
+          gh api "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" \
+            --jq '.actions_caches[] | "\(.size_in_bytes / 1000000 | floor) MB \(.created_at) \(.last_accessed_at) \(.ref) \(.key)"'
