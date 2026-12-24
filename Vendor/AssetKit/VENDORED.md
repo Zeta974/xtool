@@ -18,11 +18,11 @@ the default rasterizer (`defaultSVGRasterizer()`) reports SVG sources as unsuppo
 
 Local change (xtool): bitmap images without a `scale` ("single scale") are keyed as 1x
 instead of 0, as actool does; CoreUI never finds a bitmap stored at scale 0
-(`RenditionKey.bitmapScale`). Found with Convoy's `Cars/` images on iOS 27.
+(`RenditionKey.bitmapScale`). Found with an app's single-scale images on iOS 27.
 
 Local change (xtool): image sets' "Render As" (`template-rendering-intent`) is written
 in bits 3...5 of the CSI header's renditionFlags as actool does (0x10 default, 0x08
-template), so iOS tints template images. Found with Centrale's logos; checked against
+template), so iOS tints template images. Found with an app's logos; checked against
 the ColorProbe Xcode reference.
 
 Local change (xtool): app icons follow Xcode 26.6 (checked against the AppIconProbe
@@ -38,7 +38,7 @@ shuffles assets with one name in different folders in the header.
 
 Local change (xtool): images are compressed with `Deepmap2` like Xcode's, no longer with
 LZFSE (app icons still are, as in Xcode). The file layout was read with carfile-go's
-decoder (MIT, https://github.com/devcxm/carfile-go); 62 of Convoy's 64 images come out with
+decoder (MIT, https://github.com/devcxm/carfile-go); 62 of the 64 images of an app come out with
 Xcode's bytes. Not worked out: the order of palette colors whose bytes xor to the same
 value (right for images with a handful of colors), and how images over 4 MB are cut.
 

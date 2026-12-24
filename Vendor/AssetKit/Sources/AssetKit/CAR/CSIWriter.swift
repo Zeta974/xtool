@@ -196,8 +196,8 @@ enum CSIWriter {
         return header + tvl + envelope
     }
 
-    /// Multi-sized image of a single-size app icon, like actool (Xcode 26.3,
-    /// Convoy reference): an empty header with layout 1010, TVL 1004 (0, 0)
+    /// Multi-sized image of a single-size app icon, like actool
+    /// (Xcode 26.3): an empty header with layout 1010, TVL 1004 (0, 0)
     /// and 1006, then "SISM", version 1, the count and each width, height and
     /// icon index (u16, then a zero u16).
     static func multiSized(name: String, body: MultiSizedBody) -> Data {
