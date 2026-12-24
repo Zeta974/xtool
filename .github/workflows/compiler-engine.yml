@@ -4,6 +4,7 @@ name: Compiler engine
 # new versions. One job may take 6 hours at most, so the first one hands what it compiled to the next.
 # Both use Intel Macs, which GitHub has more of. Only the test needs the other kind: the simulator
 # has to run the iPhone's code. Each versions*.env is a compiler of its own; published ones are skipped.
+# ci-cache.sh keeps what was compiled, and stops builds that would start from zero by accident.
 on:
   push:
     branches-ignore:
@@ -16,7 +17,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A build can have hours of work behind it. The next push waits.
+  cancel-in-progress: false
 
 env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -34,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       new: ${{ steps.new.outputs.files }}
+      unsaved: ${{ steps.new.outputs.unsaved }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,10 +46,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=()
+          unsaved=()
+          saved=$(gh release view compiler-engine-cache --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name' 2> /dev/null || true)
           for file in versions*.env; do
             tag="compiler-engine-$(sed -n 's/^version=//p' "$file")"
             gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || files+=("$file")
+            grep -qx "ccache-${file%.env}.tar" <<< "$saved" || unsaved+=("$file")
           done
+          echo "unsaved=$(jq -cn '$ARGS.positional' --args "${unsaved[@]}")" | tee -a "$GITHUB_OUTPUT"
           echo "files=$(jq -cn '$ARGS.positional' --args "${files[@]}")" | tee -a "$GITHUB_OUTPUT"
 
   compile:
@@ -59,6 +67,8 @@ jobs:
     timeout-minutes: 350
     env:
       XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -84,6 +94,11 @@ jobs:
           key: ${{ matrix.versions }}-${{ github.run_id }}-compile
           restore-keys: ${{ matrix.versions }}-
 
+      - name: Make sure there is something to reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh restore
+
       - name: Configure
         run: |
           swift --version
@@ -94,13 +109,7 @@ jobs:
       - name: Compile
         run: |
           set -o pipefail
-          status=0
-          perl -e 'setpgrp; $SIG{ALRM} = sub { kill INT => -$$; }; $SIG{INT} = "IGNORE"; alarm 18000;
-            $pid = fork // die; if (!$pid) { $SIG{INT} = "DEFAULT"; exec @ARGV } waitpid $pid, 0;
-            waitpid $pid, 0 if $!; exit(($? & 127) || $? >> 8 == 130 ? 75 : $? >> 8)' \
-            ./build.sh build 2>&1 | tee -a "$RUNNER_TEMP/build.log" || status=$?
-          if [ "$status" = 75 ]; then echo "Out of time; the next job goes on."; exit 0; fi
-          exit "$status"
+          ./ci-cache.sh compile 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Show errors
         if: failure()
@@ -117,6 +126,12 @@ jobs:
         with:
           path: .ccache
           key: ${{ matrix.versions }}-${{ github.run_id }}-compile
+
+      - name: Keep it for all branches
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh save
 
   library:
     needs: [versions, compile]
@@ -156,6 +171,12 @@ jobs:
         run: |
           set -o pipefail
           ./build.sh all 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Keep what was compiled
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh save
 
       - uses: actions/upload-artifact@v4
         with:
@@ -218,3 +239,31 @@ jobs:
           fi
           (cd out && for archive in *.zip; do unzip -q "$archive"; done)
           ./test/run.sh
+
+  # For versions that were built before ci-cache.sh, or whose saved work got lost.
+  keep:
+    needs: versions
+    if: needs.versions.outputs.new == '[]' && needs.versions.outputs.unsaved != '[]'
+    strategy:
+      matrix:
+        versions: ${{ fromJSON(needs.versions.outputs.unsaved) }}
+    # Caches made on a Mac can't be read elsewhere.
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ${{ matrix.versions }}-${{ github.run_id }}-keep
+          restore-keys: ${{ matrix.versions }}-
+
+      - name: Keep what was compiled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh save
