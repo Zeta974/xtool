@@ -19,9 +19,12 @@ public struct ProvisionedApp: Sendable, Identifiable {
     struct Installed: Sendable {
         var bundleID: String
         var name: String
+        /// Whether it's from TestFlight or the App Store
+        var isSignedByApple = false
     }
 
-    /// Finds the profiles of each app. Apps without one, such as those from the App Store, are left out.
+    /// Finds the profiles of each app. Apps without one are left out, and so are those from TestFlight and
+    /// the App Store: they don't use a profile, but one can be left from when the app was installed by a developer.
     static func apps(_ installed: [Installed], profiles: [ProfileIdentity.Profile]) -> [ProvisionedApp] {
         // An extension's bundle ID starts with its app's. So may another app's.
         let bundleIDs = installed.map(\.bundleID).sorted { $0.count > $1.count }
@@ -32,7 +35,7 @@ public struct ProvisionedApp: Sendable, Identifiable {
             bundleIDs.first { profile.bundleID == $0 || profile.bundleID.hasPrefix($0 + ".") }
         }
         return installed.compactMap { app in
-            guard let main = newest[app.bundleID] else { return nil }
+            guard !app.isSignedByApple, let main = newest[app.bundleID] else { return nil }
             // All of them were made together, so older ones are of extensions that the app no longer has.
             let oldest = main.expirationDate.addingTimeInterval(-24 * 60 * 60)
             let extensions = (byApp[app.bundleID] ?? [])
@@ -65,15 +68,32 @@ public struct AppRefresher: Sendable {
         }
     }
 
-    private struct AppInfo: Decodable {
+    struct AppInfo: Decodable {
         var bundleID: String
         var displayName: String?
         var name: String?
+        var signer: String?
+        var entitlements: Entitlements?
+
+        struct Entitlements: Decodable {
+            var isBeta: Bool?
+
+            private enum CodingKeys: String, CodingKey {
+                case isBeta = "beta-reports-active"
+            }
+        }
+
+        var isSignedByApple: Bool {
+            entitlements?.isBeta == true
+                || ["TestFlight Beta Distribution", "Apple iPhone OS Application Signing"].contains(signer)
+        }
 
         private enum CodingKeys: String, CodingKey, CaseIterable {
             case bundleID = "CFBundleIdentifier"
             case displayName = "CFBundleDisplayName"
             case name = "CFBundleName"
+            case signer = "SignerIdentity"
+            case entitlements = "Entitlements"
         }
 
         static let attributes = CodingKeys.allCases.map(\.rawValue)
@@ -97,7 +117,9 @@ public struct AppRefresher: Sendable {
             found.withValue { found in found = found.flatMap { known in apps.map { known + $0 } } }
         }
         let installed = try found.value.get().map {
-            ProvisionedApp.Installed(bundleID: $0.bundleID, name: $0.displayName ?? $0.name ?? $0.bundleID)
+            ProvisionedApp.Installed(
+                bundleID: $0.bundleID, name: $0.displayName ?? $0.name ?? $0.bundleID, isSignedByApple: $0.isSignedByApple
+            )
         }
         return try await ProvisionedApp.apps(installed, profiles: ProfileManager(connection: connection).profiles())
     }

@@ -46,6 +46,22 @@ struct AppRefresherTests {
         #expect(apps[0].expirationDate == Self.start.addingTimeInterval(5.9 * Self.day))
     }
 
+    @Test func leavesOutAppsSignedByApple() throws {
+        func isSignedByApple(_ signer: String, _ entitlements: [String: Any]) throws -> Bool {
+            let data = try PropertyListSerialization.data(fromPropertyList: [
+                "CFBundleIdentifier": "a", "SignerIdentity": signer, "Entitlements": entitlements,
+            ], format: .xml, options: 0)
+            return try PropertyListDecoder().decode(AppRefresher.AppInfo.self, from: data).isSignedByApple
+        }
+        #expect(try isSignedByApple("Something", ["beta-reports-active": true]))
+        #expect(try isSignedByApple("TestFlight Beta Distribution", [:]))
+        #expect(try !isSignedByApple("Apple Development: A (B)", ["get-task-allow": true, "groups": ["a"]]))
+
+        // Left from when the app was installed by its developer
+        let old = try profile("a", days: 3)
+        #expect(ProvisionedApp.apps([.init(bundleID: "a", name: "A", isSignedByApple: true)], profiles: [old]).isEmpty)
+    }
+
     @Test func noticesWhatANewProfileLacks() throws {
         let old = try profile("a", days: 1, entitlements: ["memory", "groups"])
         #expect(try profile("a", days: 7, entitlements: ["memory"]).missingEntitlements(from: old) == ["groups"])
