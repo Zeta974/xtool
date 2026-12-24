@@ -20,7 +20,7 @@ struct BuildLibrary: Sendable {
         var metal: String?
         var manifests: String? = BuildLibrary.file("XToolManifests").path
         var cache: String? = URL.cachesDirectory.appendingPathComponent("SwiftPackages").path
-        var resources = BuildLibrary.file("XToolBuild").deletingLastPathComponent().path
+        var resources: String
     }
 
     struct Product: Decodable, Sendable {
@@ -53,6 +53,9 @@ struct BuildLibrary: Sendable {
         let headers = file("XToolCompiler").deletingLastPathComponent().appendingPathComponent("clang/include")
         return FileManager.default.fileExists(atPath: headers.path) ? headers : nil
     }
+
+    /// Where SwiftBuild's own files are
+    static var resources: URL { file("XToolBuild").deletingLastPathComponent() }
 
     static func file(_ name: String) -> URL {
         (Bundle.main.privateFrameworksURL ?? Bundle.main.bundleURL)
