@@ -60,6 +60,12 @@ when it opens and deletes the file (`Documents/xtool-setup.plist`). For an .ipa:
 apps: SideStore, LiveContainer, StikTest and ByeTunes get it where they look for it, all others as
 `Documents/pairingFile.plist` (Feather, StikDebug...). Only use it for apps you trust.
 
+## A new version of xtool, installed by xtool
+
+Open xtool's own .ipa in the app and install it on this iPhone, signed by the same team as the one that runs.
+iOS ends xtool while it does that; a notification says when to open the new one. Projects, accounts and
+SDKs stay. If the new version doesn't start, install one from another device with `xtool dev`.
+
 ## Refreshing installed apps
 
 Apps signed with a free account stop opening after 7 days, because their provisioning profile expires.

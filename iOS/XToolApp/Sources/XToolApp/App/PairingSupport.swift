@@ -27,7 +27,7 @@ final class BackgroundTime {
 /// Tells the person something while they're in another app, such as the pairing code.
 @MainActor
 enum Notice {
-    enum Subject: String { case pairing, sdk, build, refresh }
+    enum Subject: String { case pairing, sdk, build, refresh, update }
 
     static func requestPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])

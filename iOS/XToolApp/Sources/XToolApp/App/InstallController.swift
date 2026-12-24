@@ -33,6 +33,8 @@ final class InstallController {
     /// Entitlements that the installed app was signed without
     private(set) var leftOut: [String] = []
     private(set) var warning: String?
+    /// This app is about to be replaced by a new version of itself.
+    private(set) var replacesThisApp = false
     /// Whether the app gets the device's pairing file. Only for apps the person trusts, so it's asked each time.
     var givesAccess = false
     /// Certificates that must be revoked before going on; the sheet asks about them.
@@ -132,6 +134,7 @@ final class InstallController {
         time.start()
         leftOut = []
         warning = nil
+        replacesThisApp = false
         // Faster while the app is on the screen.
         UIApplication.shared.isIdleTimerDisabled = true
         task = Task {
@@ -142,21 +145,15 @@ final class InstallController {
                 let app = try await file(for: source)
                 if info == nil { info = try? await client.describe(app) }
                 let events = client.install(InstallRequest(
-                    app: app, udid: target, signer: signer, givesAccess: givesAccess,
+                    app: app, udid: target, isThisDevice: devices.isThisDeviceSelected, signer: signer, givesAccess: givesAccess,
                     confirmRevocation: { await self.askToRevoke($0) }
                 ))
-                for try await event in events {
-                    switch event {
-                    case .stage(let stage, let progress): phase = .working(stage: stage, progress: progress)
-                    case .hint(let text): hint = text
-                    case .leftOut(let entitlements): leftOut = entitlements
-                    case .warning(let text): warning = text
-                    case .installed(let bundleID): phase = .installed(bundleID: bundleID)
-                    }
-                }
+                for try await event in events { handle(event) }
                 try Task.checkCancellation()
+                if replacesThisApp { await makeWay() }
             } catch {
                 if let udid { devices.markLost(udid) }
+                Notice.schedule(.update, at: nil, title: "", body: "")
                 phase = .failed(error.userMessage)
             }
             answerRevocation(false)
@@ -166,6 +163,35 @@ final class InstallController {
             UIApplication.shared.isIdleTimerDisabled = false
             task = nil
         }
+    }
+
+    private func handle(_ event: InstallEvent) {
+        switch event {
+        case .stage(let stage, let progress):
+            phase = .working(stage: stage, progress: progress)
+            if replacesThisApp { announceUpdate(after: 20) }
+        case .hint(let text): hint = text
+        case .leftOut(let entitlements): leftOut = entitlements
+        case .warning(let text): warning = text
+        case .replacesThisApp: replacesThisApp = true
+        case .installed(let bundleID): phase = .installed(bundleID: bundleID)
+        }
+    }
+
+    /// iOS ends this app without a word, so the message is on its way before. Each call puts it off.
+    private func announceUpdate(after seconds: TimeInterval) {
+        Notice.schedule(
+            .update, at: .now.addingTimeInterval(seconds),
+            title: String(localized: "xtool was replaced"), body: String(localized: "Tap to open the new version.")
+        )
+    }
+
+    /// The new version is installed, but iOS left this one running, without its files.
+    private func makeWay() async {
+        announceUpdate(after: 2)
+        background.end(succeeded: true)
+        try? await Task.sleep(for: .seconds(1))
+        exit(0)
     }
 
     private func showProgress() {

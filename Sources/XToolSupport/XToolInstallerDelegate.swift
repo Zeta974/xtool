@@ -86,6 +86,8 @@ actor XToolInstallerDelegate: IntegratedInstallerDelegate {
             output.print("\nThe app got its files. It reads them when it's opened.")
         case .handoverFailed(let error):
             output.print("\nwarning: The app is installed, but couldn't get its files: \(error)")
+        case .replacesThisApp:
+            break
         case .nothingToHandOver:
             output.print("\nwarning: There was nothing to give the app. Pair the device with `xtool wifi pair` first.")
         }

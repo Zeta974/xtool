@@ -132,6 +132,8 @@ struct AppInfo: Hashable, Sendable {
 struct InstallRequest: Sendable {
     var app: URL
     var udid: String
+    /// Whether that's the iPhone this app runs on
+    var isThisDevice: Bool
     var signer: AppSigner
     /// Gives the app the device's pairing file, and the certificate if it's xtool.
     var givesAccess: Bool
@@ -147,6 +149,8 @@ enum InstallEvent: Hashable, Sendable {
     case leftOut([String])
     /// The app is installed, but something didn't work.
     case warning(String)
+    /// It's a new version of xtool for this iPhone. iOS ends this one while it installs it.
+    case replacesThisApp
     case installed(bundleID: String)
 }
 

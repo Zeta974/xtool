@@ -29,12 +29,14 @@ enum ProjectFiles {
 
     /// What to build in one folder.
     private static func projects(among names: Set<String>) -> [String] {
+        // An xtool.yml is there for xtool, so it goes before other ways to build the same app.
+        if names.isSuperset(of: ["Package.swift", "xtool.yml"]) { return ["Package.swift"] }
         // The .xcodeproj comes from the spec, and a workspace contains its projects.
         for spec in ["project.yml", "project.yaml"] where names.contains(spec) { return [spec] }
         for type in [".xcworkspace", ".xcodeproj"] {
             let matches = names.filter { $0.hasSuffix(type) }.sorted()
             if !matches.isEmpty { return matches }
         }
-        return names.isSuperset(of: ["Package.swift", "xtool.yml"]) ? ["Package.swift"] : []
+        return []
     }
 }
