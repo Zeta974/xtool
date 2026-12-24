@@ -50,7 +50,7 @@ jobs:
           done
 
       # Published versions never change: XToolKit names their checksum. No --target:
-      # GitHub refused it once for this branch (HTTP 403, cause unknown), so the notes name the commit.
+      # GitHub refuses it (HTTP 403) when the branch has newer commits by now. The notes name the commit.
       - name: Publish if this version is new
         env:
           GH_TOKEN: ${{ github.token }}
