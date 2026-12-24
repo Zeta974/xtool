@@ -7,11 +7,6 @@ import XToolSwiftBuild
 
 /// The compilers as a library: see iOS/CompilerEngine.
 struct CompilerLibrary: Sendable {
-    typealias Run = @convention(c) (
-        _ argc: Int32, _ argv: UnsafePointer<UnsafePointer<CChar>?>?,
-        _ directory: UnsafePointer<CChar>?, _ output: Int32
-    ) -> Int32
-
     struct LoadError: Error, CustomStringConvertible {
         var description: String
     }
@@ -33,25 +28,25 @@ struct CompilerLibrary: Sendable {
     let version: String
     private let toolchain: URL
     private let macros: MacroLibrary?
-    private let run: Run
-    // The library runs one tool at a time.
-    private let queue = DispatchQueue(label: "sh.xtool.compiler", qos: .userInitiated)
+    private let pool: CompilerPool
 
-    /// - Parameter toolchain: Xcode's toolchain, with `usr/lib/swift`
-    init(library: String, macros: String?, toolchain: URL) throws {
+    /// - Parameters:
+    ///   - toolchain: Xcode's toolchain, with `usr/lib/swift`
+    ///   - copies: Where to put copies of the library, which allow for several tools at once
+    init(library: String, macros: String?, toolchain: URL, copies: CompilerCopies? = nil) throws {
         self.toolchain = toolchain
         let handle = try Self.open(library)
-        guard let run = dlsym(handle, "xtool_compiler_run"), let version = dlsym(handle, "xtool_compiler_version") else {
+        guard let version = dlsym(handle, "xtool_compiler_version") else {
             throw LoadError(description: "\(library) isn't xtool's compiler")
         }
-        self.run = unsafeBitCast(run, to: Run.self)
+        self.pool = try CompilerPools.shared.pool(for: library, handle: handle, copies: copies)
         typealias Version = @convention(c) () -> UnsafePointer<CChar>
         self.version = String(cString: unsafeBitCast(version, to: Version.self)())
         self.macros = try macros.map(MacroLibrary.init(path:))
     }
 
-    fileprivate static func open(_ library: String) throws -> UnsafeMutableRawPointer {
-        if let handle = dlopen(library, RTLD_NOW) { return handle }
+    static func open(_ library: String) throws -> UnsafeMutableRawPointer {
+        if let handle = dlopen(library, RTLD_NOW | RTLD_LOCAL) { return handle }
         throw LoadError(description: dlerror().map { String(cString: $0) } ?? "can't load \(library)")
     }
 
@@ -81,9 +76,7 @@ struct CompilerLibrary: Sendable {
         try Task.checkCancellation()
         let commandLine = [toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments
         let (status, output) = try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                continuation.resume(with: Result { try start(commandLine, in: command.workingDirectory) })
-            }
+            start(commandLine, in: command.workingDirectory) { continuation.resume(with: $0) }
         }
         // The library mixes both kinds of output. SwiftBuild reads some tools' stdout.
         return status == 0
@@ -91,11 +84,16 @@ struct CompilerLibrary: Sendable {
             : .result(status: .exit(status), stdout: Data(), stderr: output)
     }
 
-    /// Runs a tool on this thread, and returns all that it wrote.
+    /// Runs a tool while this thread waits, and returns all that it wrote.
     func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: Data) {
-        try queue.sync {
-            try start([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: nil)
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result: Result<(Int32, Data), any Error>?
+        start([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: nil) {
+            result = $0
+            done.signal()
         }
+        done.wait()
+        return try result!.get()
     }
 
     /// Links with ``LinkerTool`` as other devices do, where Clang starts it as a program.
@@ -114,7 +112,22 @@ struct CompilerLibrary: Sendable {
         )
     }
 
-    private func start(_ commandLine: [String], in directory: String?) throws -> (Int32, Data) {
+    private func start(
+        _ commandLine: [String], in directory: String?,
+        completion: @escaping @Sendable (Result<(Int32, Data), any Error>) -> Void
+    ) {
+        pool.run(in: directory) { run, directory in
+            let result: Result<(Int32, Data), any Error> = Result {
+                try Self.run(commandLine, with: run, in: directory)
+            }
+            completion(result)
+            return (try? result.get().0) ?? 1
+        }
+    }
+
+    private static func run(
+        _ commandLine: [String], with run: CompilerPool.Run, in directory: String?
+    ) throws -> (Int32, Data) {
         var ends: [Int32] = [-1, -1]
         guard pipe(&ends) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EMFILE) }
         // The pipe has to be emptied while the tool runs, or the tool waits forever.
