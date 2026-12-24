@@ -11,7 +11,7 @@ on:
 
 concurrency:
   group: metal-probe
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -22,16 +22,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { runner: macos-26-intel, part: image }
           - { runner: macos-26, part: all }
-          - { runner: macos-26-intel, part: macos }
-          - { runner: macos-26-intel, part: simulator }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env:
       PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
-      - run: bash .github/metal-probe/run.sh 2>&1 | tee probe.txt
+      - run: bash .github/metal-probe/${{ matrix.part == 'image' && 'image' || 'run' }}.sh 2>&1 | tee probe.txt
       - name: Keep the results as a release
         if: always()
         env:

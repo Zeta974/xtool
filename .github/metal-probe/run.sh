@@ -23,15 +23,18 @@ for t in metal metallib air-lld metal-ld metal-cc1; do [ -f "$bin/$t" ] || conti
   nm -u -arch arm64 "$bin/$t" 2>/dev/null | grep -v '__Z' | tr '\n' ' '; echo; done
 section invocations
 cd "$here"
-xcrun metal -c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math Shaders.metal -o "$out/Shaders.air"
+xcrun metal -c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math "$here/Shaders.metal" -o "$out/Shaders.air"
 xcrun metal -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/default.metallib" "$out/Shaders.air"
+xcrun metal -c -target air64-apple-ios17.0 -isysroot "$sdk" -gline-tables-only -frecord-sources -ffast-math "$here/Shaders.metal" -o "$out/Debug.air"
+xcrun metal -target air64-apple-ios17.0 -isysroot "$sdk" -frecord-sources -o "$out/Debug.metallib" "$out/Debug.air"
+xcrun metal -### -target air64-apple-ios17.0 -isysroot "$sdk" -frecord-sources -o "$out/Debug.metallib" "$out/Debug.air"
 xcrun metal -### -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/default.metallib" "$out/Shaders.air"
 shasum -a 256 "$out"/*; ls -l "$out"
 
 section "in one process"
 arch=$(uname -m); cd "$here"; work=$root/work; mkdir -p "$work"
 
-flags=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math Shaders.metal)
+flags=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math "$here/Shaders.metal")
 try() { # name, platform, sdk, target, runner...
   local name=$1 platform=$2 sdkname=$3 target=$4; shift 4
   local tree=$work/$name; cp -R "$top" "$tree"; chmod -R u+w "$tree"
@@ -43,6 +46,11 @@ try() { # name, platform, sdk, target, runner...
   time limit 120 "$@" "$tree/host" "$b/metal" "${flags[@]}" -o "$out/$name.air"; echo "exit $?"
   echo "--- $name link"
   time limit 120 "$@" "$tree/host" "$b/metal" -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/$name.metallib" "$out/Shaders.air"; echo "exit $?"
+  echo "--- $name debug"
+  limit 120 "$@" "$tree/host" "$b/metal" "${flags[@]}" -gline-tables-only -frecord-sources -o "$out/$name-debug.air"
+  limit 120 "$@" "$tree/host" "$b/metal" -target air64-apple-ios17.0 -isysroot "$sdk" -frecord-sources -o "$out/$name-debug.metallib" "$out/Debug.air"
+  cmp "$out/$name-debug.air" "$out/Debug.air" && echo "$name: SAME DEBUG AIR as Xcode"
+  cmp "$out/$name-debug.metallib" "$out/Debug.metallib" && echo "$name: SAME DEBUG METALLIB as Xcode"
   echo "--- $name error"; echo 'kernel void bad() { nonsense; }' > "$work/bad.metal"
   limit 60 "$@" "$tree/host" "$b/metal" -c -target air64-apple-ios17.0 -isysroot "$sdk" "$work/bad.metal" -o "$work/bad.air"
   cmp "$out/$name.air" "$out/Shaders.air" && echo "$name: SAME AIR as Xcode"
