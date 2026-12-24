@@ -5,7 +5,7 @@ import XEmulatedTools
 @testable import XToolSwiftBuild
 
 struct AssetCatalogToolTests {
-    /// Files and Info.plist keys as in Xcode's builds of Convoy (iPhone only) and
+    /// Files and Info.plist keys as in Xcode's builds of an iPhone-only app and
     /// AppIconProbe (iPhone and iPad): only the icon name under `~ipad` depends on the devices.
     @Test(arguments: [["iphone"], ["iphone", "ipad"]])
     func actoolCompilesTheAppIconForTheTargetDevices(devices: [String]) async throws {

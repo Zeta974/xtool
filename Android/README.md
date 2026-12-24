@@ -22,7 +22,7 @@ xtool-mac link                 # prints `xtool link <address>`: run that in Term
 xtool-mac sdk                  # the SDK of this Mac's Xcode, installed on the phone
 xtool-mac sdk --xcode 26.2     # another Xcode on this Mac
 xtool-mac sdk 27.2             # an Xcode this Mac lacks: the phone downloads it with your Apple ID
-xtool-mac compare ~/Convoy-swift ~/src/Convoy-swift   # build on both, diff the apps
+xtool-mac compare ~/MyApp ~/src/MyApp   # build on both, diff the apps
 xtool-mac push file… / pull path… / run xtool doctor
 ```
 
