@@ -60,6 +60,8 @@ public actor IntegratedInstaller {
         case nothingToHandOver
         /// The app that's about to be installed takes the place of this one, so iOS may end this one any time.
         case replacesThisApp
+        /// The device has the whole app and is installing it. Comes again with each step, named as the device does.
+        case deviceStatus(String)
     }
 
     /// Who signs the apps
@@ -280,6 +282,9 @@ public actor IntegratedInstaller {
                         self.queueUpdateTask {
                             $0.updateStageIgnoringCancellation(to: stage.displayName)
                             $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
+                            if case .installing(let status, _) = stage {
+                                $0.delegate?.installerDidNote(.deviceStatus(status))
+                            }
                         }
                     }
                 )

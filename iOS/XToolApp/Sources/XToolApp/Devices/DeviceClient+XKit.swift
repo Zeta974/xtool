@@ -271,6 +271,8 @@ private final class InstallProgress: IntegratedInstallerDelegate {
             break
         case .replacesThisApp:
             continuation.yield(.replacesThisApp)
+        case .deviceStatus(let status):
+            continuation.yield(.deviceStatus(status))
         case .handoverFailed(let error):
             continuation.yield(.warning(String(localized: "The app didn't get the pairing file: \(error.userMessage)")))
         case .nothingToHandOver:

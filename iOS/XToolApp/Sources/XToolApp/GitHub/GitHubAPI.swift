@@ -39,6 +39,8 @@ struct GitHubAPI: Sendable {
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
+        // GitHub allows answers to be reused for a minute, which hides what was just pushed.
+        request.cachePolicy = .reloadRevalidatingCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         if let token = try await auth.validToken() {
@@ -156,6 +158,20 @@ extension GitHubAPI {
             URLQueryItem(name: "sha", value: branch),
             URLQueryItem(name: "per_page", value: "50"),
         ])
+    }
+
+    /// How many commits lead up to this one, itself included
+    func commitCount(_ repo: String, upTo commit: String) async throws -> Int {
+        let (data, response) = try await request("GET", "repos/\(repo)/commits", query: [
+            URLQueryItem(name: "sha", value: commit),
+            URLQueryItem(name: "per_page", value: "1"),
+        ])
+        // With one commit per page, the last page's number is the count.
+        if let link = response.value(forHTTPHeaderField: "Link"),
+           let last = link.firstMatch(of: /[?&]page=([0-9]+)[^>]*>; *rel="last"/), let count = Int(last.1) {
+            return count
+        }
+        return try Self.decoder.decode([GitHubCommitSummary].self, from: data).count
     }
 
     func pullRequests(_ repo: String, state: String = "open") async throws -> [GitHubPullRequest] {

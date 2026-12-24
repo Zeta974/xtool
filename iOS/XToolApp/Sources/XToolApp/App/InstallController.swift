@@ -35,6 +35,7 @@ final class InstallController {
     private(set) var warning: String?
     /// This app is about to be replaced by a new version of itself.
     private(set) var replacesThisApp = false
+    @ObservationIgnored private var hasLeftScreen = false
     /// Whether the app gets the device's pairing file. Only for apps the person trusts, so it's asked each time.
     var givesAccess = false
     /// Certificates that must be revoked before going on; the sheet asks about them.
@@ -50,10 +51,18 @@ final class InstallController {
     /// How far `background` was when this began, after a build
     @ObservationIgnored private var firstFraction = 0.0
     @ObservationIgnored private var stages: [String] = []
+    /// The build whose log this goes on with
+    @ObservationIgnored private var build: BuildController?
+    @ObservationIgnored private var lastLine = ""
     @ObservationIgnored private var revocationReply: CheckedContinuation<Bool, Never>?
 
     var isWorking: Bool {
         if case .working = phase { true } else { false }
+    }
+
+    /// What's being done, in a word or two
+    var stage: String? {
+        if case .working(let stage, _) = phase { stage } else { nil }
     }
 
     var appName: String {
@@ -108,12 +117,14 @@ final class InstallController {
         if source == .file(url) { info = found }
     }
 
-    /// - Parameter background: What showed the build of the app, if it was just built
-    func start(signer: AppSigner, devices: DeviceController, background: BackgroundProgress? = nil) {
+    /// - Parameter build: The one that just made the app. Its log and its progress on the Lock Screen go on.
+    func start(signer: AppSigner, devices: DeviceController, after build: BuildController? = nil) {
         guard let source, !isWorking else { return }
         wasStopped = false
-        self.background = background ?? BackgroundProgress()
-        firstFraction = self.background.isRunning ? self.background.fraction : 0
+        self.build = build
+        lastLine = ""
+        background = build?.background ?? BackgroundProgress()
+        firstFraction = background.isRunning ? background.fraction : 0
         stages = []
         let name = info?.name ?? appName
         let onStop = { [weak self] in
@@ -122,10 +133,10 @@ final class InstallController {
                 .build, title: String(localized: "The install stopped"), body: String(localized: "Open xtool to try again.")
             )
         }
-        if self.background.isRunning {
-            self.background.goOn(onStop: onStop)
+        if background.isRunning {
+            background.goOn(onStop: onStop)
         } else {
-            self.background.start(name, detail: String(localized: "Installing"), onStop: onStop)
+            background.start(name, detail: String(localized: "Installing"), onStop: onStop)
             Task { await Notice.requestPermission() }
         }
         phase = .working(stage: String(localized: "Looking for the device"), progress: nil)
@@ -135,6 +146,7 @@ final class InstallController {
         leftOut = []
         warning = nil
         replacesThisApp = false
+        hasLeftScreen = false
         // Faster while the app is on the screen.
         UIApplication.shared.isIdleTimerDisabled = true
         task = Task {
@@ -155,6 +167,7 @@ final class InstallController {
                 if let udid { devices.markLost(udid) }
                 Notice.schedule(.update, at: nil, title: "", body: "")
                 phase = .failed(error.userMessage)
+                log("error: \(error.userMessage)")
             }
             answerRevocation(false)
             hint = nil
@@ -169,12 +182,46 @@ final class InstallController {
         switch event {
         case .stage(let stage, let progress):
             phase = .working(stage: stage, progress: progress)
+            log(stage)
             if replacesThisApp { announceUpdate(after: 20) }
-        case .hint(let text): hint = text
-        case .leftOut(let entitlements): leftOut = entitlements
-        case .warning(let text): warning = text
+        case .hint(let text):
+            hint = text
+            if let text { log(text) }
+        case .leftOut(let entitlements):
+            leftOut = entitlements
+            log("warning: Signed without \(entitlements.joined(separator: ", "))")
+        case .warning(let text):
+            warning = text
+            log("warning: \(text)")
         case .replacesThisApp: replacesThisApp = true
-        case .installed(let bundleID): phase = .installed(bundleID: bundleID)
+        case .deviceStatus(let status):
+            log("The device says: \(status)")
+            if replacesThisApp { leaveScreen() }
+        case .installed(let bundleID):
+            phase = .installed(bundleID: bundleID)
+            log("Installed as \(bundleID)")
+        }
+    }
+
+    /// Writes to the build's log, each line once: a stage comes again whenever its progress changes.
+    private func log(_ line: String) {
+        guard line != lastLine else { return }
+        lastLine = line
+        build?.add(log: line)
+    }
+
+    /// Goes to the Home Screen. iOS doesn't replace an app while it's on the screen: the install just waits.
+    /// There's no public way to do this.
+    private func leaveScreen() {
+        guard !hasLeftScreen else { return }
+        hasLeftScreen = true
+        log("Going to the Home Screen, so that iOS can replace xtool")
+        Task {
+            // Long enough to see why it closes
+            try? await Task.sleep(for: .seconds(1))
+            let suspend = Selector(("suspend"))
+            guard UIApplication.shared.responds(to: suspend) else { return }
+            UIApplication.shared.perform(suspend)
         }
     }
 

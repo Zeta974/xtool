@@ -151,6 +151,8 @@ enum InstallEvent: Hashable, Sendable {
     case warning(String)
     /// It's a new version of xtool for this iPhone. iOS ends this one while it installs it.
     case replacesThisApp
+    /// The device has the whole app, and this is what it's doing with it, in its own words.
+    case deviceStatus(String)
     case installed(bundleID: String)
 }
 
