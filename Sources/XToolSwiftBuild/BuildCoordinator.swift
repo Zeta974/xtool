@@ -44,10 +44,12 @@ public actor BuildCoordinator {
             #else
             self.darwinSwiftc = nil
             #endif
-            #if os(macOS)
+            #if os(macOS) || !canImport(Subprocess)
             self.moduleCache = nil
             #else
-            self.moduleCache = try await SharedModuleCache.directory(sdk: sessionManager.darwinSDK)
+            // It's named after the compiler programs, and the iPhone app has a library instead.
+            self.moduleCache = d.toolRunner.startsPrograms
+                ? try await SharedModuleCache.directory(sdk: sessionManager.darwinSDK) : nil
             #endif
         } catch {
             await sessionManager.close()
@@ -145,7 +147,6 @@ public actor BuildCoordinator {
         ]
     }
 
-    // swiftlint:disable:next function_body_length
     func makeBuildRequest() -> SWBBuildRequest {
         // buildTargetInfo validates the triple's structure. Like SwiftPM's archName,
         // preserve the architecture spelling from its first component.
