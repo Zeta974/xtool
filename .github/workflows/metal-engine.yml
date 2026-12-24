@@ -49,8 +49,8 @@ jobs:
             echo "::error title=Metal engine::${line//%/%25}"
           done
 
-      # Published versions never change: XToolKit names their checksum. The release's tag isn't on this
-      # commit: GitHub refuses that if the workflows here differ from the default branch's.
+      # Published versions never change: XToolKit names their checksum. No --target:
+      # GitHub refused it once for this branch (HTTP 403, cause unknown), so the notes name the commit.
       - name: Publish if this version is new
         env:
           GH_TOKEN: ${{ github.token }}
