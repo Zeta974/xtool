@@ -1,0 +1,68 @@
+name: Metal engine
+
+# Builds iOS/MetalEngine (runs Apple's Metal compiler inside the iPhone app), and publishes new versions.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'iOS/MetalEngine/**'
+      - 'Sources/XcodeSDK/**'
+      - '.github/workflows/metal-engine.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  metal-engine:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: iOS/MetalEngine
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XMetal
+          path: iOS/MetalEngine/out/*.xcframework.zip
+
+      - name: Compile shaders with it, and compare them with Xcode's
+        run: |
+          set -o pipefail
+          test/run.sh 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      - name: Show errors
+        if: failure()
+        run: |
+          { tail -n 25 "$RUNNER_TEMP/test.log" || true; } | while IFS= read -r line; do
+            echo "::error title=Metal engine::${line//%/%25}"
+          done
+
+      # Published versions never change: XToolKit names their checksum.
+      - name: Publish if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source version.env
+          tag="metal-engine-$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag is already published."
+            exit 0
+          fi
+          checksums=$(cd out && shasum -a 256 *.xcframework.zip)
+          gh release create "$tag" out/*.xcframework.zip --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Metal engine $version" \
+            --notes "Runs Apple's Metal compiler inside the xtool iPhone app. It doesn't contain Apple's compiler. Checksums:
+
+          $checksums"

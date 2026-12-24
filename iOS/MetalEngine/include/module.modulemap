@@ -1,0 +1,4 @@
+framework module XMetal {
+    header "XMetal.h"
+    export *
+}

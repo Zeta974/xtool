@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Gets Apple's Metal toolchain with the app's code, and compares what it makes with Xcode's. For a
+# Mac with an Intel processor. Apple's programs stay on this Mac.
+#
+# usage: run.sh [<how often to compile>]
+set -euo pipefail
+cd "$(dirname "$0")"
+times=${1:-40}
+work=$(mktemp -d)
+sources=../../../Sources/XcodeSDK
+sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+build=$(xcodebuild -version | sed -n 's/Build version //p')
+
+# shellcheck disable=SC2046
+xcrun swiftc -swift-version 6 -O -target x86_64-apple-macos15 $(find "$sources" -name '*.swift') main.swift \
+    -o "$work/get-toolchain"
+"$work/get-toolchain" "$build" "$work/toolchain.aar" "$work/iPhone" "$work/Mac"
+du -sh "$work/iPhone"
+
+echo "--- For iPhones"
+for tool in metal air-lld; do
+    codesign -f -s - "$work/iPhone/bin/$tool" "$work/Mac/bin/$tool"
+    codesign -v "$work/iPhone/bin/$tool"
+    file "$work/iPhone/bin/$tool"
+    xcrun vtool -show-build "$work/iPhone/bin/$tool"
+    otool -L "$work/iPhone/bin/$tool"
+done
+
+mkdir -p "$work/XMetal.framework"
+../compile.sh macosx x86_64-apple-macos15 "$work/XMetal.framework/XMetal"
+xcrun clang -target x86_64-apple-macos15 -I../include main.c "$work/XMetal.framework/XMetal" -Wl,-rpath,"$work" -o "$work/test"
+
+xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+cp Shaders.metal "$work/"
+echo 'kernel void broken() { nonsense; }' > "$work/Broken.metal"
+compile=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -gline-tables-only -frecord-sources -ffast-math
+    -serialize-diagnostics Shaders.dia -MMD -MT dependencies -MF Shaders.dat Shaders.metal -o)
+link=(-target air64-apple-ios17.0 -isysroot "$sdk" -frecord-sources -o default.metallib Shaders.air)
+release=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math Shaders.metal -o Release.air)
+
+cd "$work"
+mkdir xcode
+xcrun metal "${compile[@]}" Shaders.air
+xcrun metal "${link[@]}"
+xcrun metal "${release[@]}"
+mv Shaders.air Shaders.dat default.metallib Release.air xcode/
+
+echo "--- Compile"
+time ./test "$times" . 0 Mac/bin/metal "${compile[@]}" Shaders.air
+echo "--- Link"
+time ./test "$times" . 0 Mac/bin/metal "${link[@]}"
+./test 1 . 0 Mac/bin/metal "${release[@]}"
+echo "--- With an error"
+./test 2 . 1 Mac/bin/metal -c -target air64-apple-ios17.0 -isysroot "$sdk" Broken.metal -o Broken.air 2>&1 | tee errors.txt
+grep -q "Broken.metal:1:24: error: use of undeclared identifier 'nonsense'" errors.txt
+[[ -z $(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'xtool-*' 2> /dev/null) ]]
+
+echo "--- Like Xcode's?"
+# Debug files name the folder of the compiler.
+cmp Release.air xcode/Release.air
+cmp Shaders.dat xcode/Shaders.dat
+for file in Shaders.air default.metallib; do
+    cmp "$file" "xcode/$file" || diff <(strings - "$file") <(strings - "xcode/$file") | head -n 20 || true
+done
