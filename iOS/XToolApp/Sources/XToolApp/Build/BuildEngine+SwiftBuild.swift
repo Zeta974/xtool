@@ -104,6 +104,7 @@ private final class BuildPhases: Sendable {
         var current: BuildStep?
         /// The library said which phase it's in: newer ones do.
         var hasPhases = false
+        var targets: Set<String> = []
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -127,7 +128,10 @@ private final class BuildPhases: Sendable {
                 }
             }
             send(.progress(progress.fraction, progress.message))
-            send(.log(progress.message))
+            // The bar shows the rest; hundreds of counts would hide the warnings.
+            if let target = progress.target, state.withLock({ $0.targets.insert(target).inserted }) {
+                send(.log(String(localized: "Building \(target)")))
+            }
         } else {
             send(.log(text))
         }
@@ -188,6 +192,12 @@ struct BuildPhaseLine: Equatable {
 struct BuildProgress: Equatable {
     var fraction: Double
     var message: String
+
+    /// What's being built, if the message names it: "MyApp 12 / 34"
+    var target: String? {
+        guard let match = message.wholeMatch(of: /(.+?)(?:-product)? \d+ \/ \d+/), match.1 != "Building" else { return nil }
+        return String(match.1)
+    }
 
     init?(_ output: String) {
         guard let match = output.wholeMatch(of: /\x{1B}\[2K\r\[([0-9.]+)%\] (.*)/),
