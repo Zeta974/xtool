@@ -45,7 +45,7 @@ jobs:
       - name: Show errors
         if: failure()
         run: |
-          { tail -n 25 "$RUNNER_TEMP/test.log" || true; } | while IFS= read -r line; do
+          { tail -n 40 "$RUNNER_TEMP/test.log" || true; } | while IFS= read -r line; do
             echo "::error title=Metal engine::${line//%/%25}"
           done
 

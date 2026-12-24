@@ -14,7 +14,7 @@ build=$(xcodebuild -version | sed -n 's/Build version //p')
 # shellcheck disable=SC2046
 xcrun swiftc -swift-version 6 -O -target x86_64-apple-macos15 $(find "$sources" -name '*.swift') main.swift \
     -o "$work/get-toolchain"
-"$work/get-toolchain" "$build" "$work/toolchain.aar" "$work/iPhone" "$work/Mac"
+"$work/get-toolchain" "$build" "$work/toolchain.aar" "$work/iPhone" "$work/Mac" | tee "$work/get.txt"
 du -sh "$work/iPhone"
 
 echo "--- For iPhones"
@@ -62,3 +62,4 @@ cmp Shaders.dat xcode/Shaders.dat
 for file in Shaders.air default.metallib; do
     cmp "$file" "xcode/$file" || diff <(strings - "$file") <(strings - "xcode/$file") | head -n 20 || true
 done
+! grep "NOT OPENED BY OUR CODE" "$work/get.txt"
