@@ -124,6 +124,10 @@ extension BuildEngine {
         let library = try BuildLibrary()
         let compiler = try await findCompiler(for: request.sdk, certificates: certificates, send: send)
         try BuildLibrary.checkCompiler(compiler)
+        try CompilerFeatures.write(
+            isNewerCompiler: needsOtherCompiler(request.sdk),
+            to: request.sdk.bundle.appendingPathComponent("Developer/Toolchains/XcodeDefault.xctoolchain")
+        )
         try DerivedData(for: url).prepare()
         func compile(_ project: URL, scheme: String?) async throws -> URL {
             let root = url.deletingLastPathComponent()
