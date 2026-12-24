@@ -474,19 +474,6 @@ struct PredicateParser {
 
     /// A string the parser made. It's a new object each time, unless it fits in a tagged pointer.
     private func name(_ string: String) -> ArchiveValue {
-        Self.isTagged(string) ? .string(string) : .freshString(string)
-    }
-
-    /// Whether Foundation stores a string in the pointer itself: strings of up to 7 ASCII characters,
-    /// up to 9 of its 64 most common characters, or up to 11 of the most common 32.
-    private static func isTagged(_ string: String) -> Bool {
-        let common = "eilotrm.apdnsIc ufkMShjTRxgC4013bDNvwyUL2O856P-B79AFKEWV_zGJ/HYX"
-        guard string.utf8.allSatisfy({ $0 < 128 }) else { return false }
-        switch string.utf8.count {
-        case 1...7: return true
-        case 8...9: return string.allSatisfy { common.contains($0) }
-        case 10...11: return string.allSatisfy { common.prefix(32).contains($0) }
-        default: return false
-        }
+        string.isTaggedPointer ? .string(string) : .freshString(string)
     }
 }

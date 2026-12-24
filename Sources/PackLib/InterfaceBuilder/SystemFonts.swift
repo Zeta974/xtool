@@ -1,7 +1,7 @@
 /// The fonts that come with iOS, with the traits UIKit gives them.
 enum SystemFonts {
     /// PostScript name → `UIFontTraits` (1 italic, 2 bold), as ibtool of Xcode 26.6 archives them
-    /// (the `FT-allFonts` probe). Fonts UIKit replaces with another one are left out.
+    /// (the `FT-allFonts` probe).
     static let traits: [String: Int] = [
         "AcademyEngravedLetPlain": 0, "AlNile": 0, "AlNile-Bold": 2, "AmericanTypewriter": 0,
         "AmericanTypewriter-Bold": 2, "AmericanTypewriter-Condensed": 0, "AmericanTypewriter-CondensedBold": 2,
@@ -78,6 +78,13 @@ enum SystemFonts {
         "Thonburi-Bold": 2, "Thonburi-Light": 0, "TimesNewRomanPS-BoldItalicMT": 3, "TimesNewRomanPS-BoldMT": 2,
         "TimesNewRomanPS-ItalicMT": 1, "TimesNewRomanPSMT": 0, "Trebuchet-BoldItalic": 3, "TrebuchetMS": 0,
         "TrebuchetMS-Bold": 2, "TrebuchetMS-Italic": 1, "Verdana": 0, "Verdana-Bold": 2, "Verdana-BoldItalic": 3,
-        "Verdana-Italic": 1, "ZapfDingbatsITC": 0, "Zapfino": 0,
+        "Verdana-Italic": 1, "ZapfDingbatsITC": 0, "Zapfino": 0, "STIXTwoText_Bold": 2, "STIXTwoText-Italic_Bold-Italic": 3,
+    ]
+
+    /// Older names, which UIKit replaces.
+    static let replacements = [
+        "BanglaSangamMN": "KohinoorBangla-Regular", "BanglaSangamMN-Bold": "KohinoorBangla-Semibold",
+        "STIXTwoText-Bold": "STIXTwoText_Bold", "STIXTwoText-BoldItalic": "STIXTwoText-Italic_Bold-Italic",
+        "TeluguSangamMN": "KohinoorTelugu-Regular", "TeluguSangamMN-Bold": "KohinoorTelugu-Medium",
     ]
 }

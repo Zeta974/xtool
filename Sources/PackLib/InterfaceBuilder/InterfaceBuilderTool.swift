@@ -1,8 +1,8 @@
 import Foundation
 
-/// Xcode's `ibtool` command line, as SwiftBuild runs it: `--compilation-directory` compiles a
-/// storyboard, `--link` copies compiled storyboards into the product, with the same compiler
-/// as the converter path (``StoryboardCompiler``).
+/// Xcode's `ibtool` command line, as SwiftBuild runs it: `--compile` compiles a XIB,
+/// `--compilation-directory` a storyboard, and `--link` copies compiled storyboards into the
+/// product, with the same compiler as the converter path (``InterfaceDocument``).
 package struct InterfaceBuilderTool: Sendable {
     package struct Result: Sendable {
         package var output = Data()
@@ -23,21 +23,31 @@ package struct InterfaceBuilderTool: Sendable {
             try link(inputs(["storyboardc"]), into: product)
             return Result()
         }
-        guard let directory = value(of: "--compilation-directory") else {
-            throw ToolError("""
-            xtool can't compile \(inputs(["xib"]).first?.lastPathComponent ?? "this file") yet: only storyboards \
-            are supported, not XIBs
-            """)
-        }
+        let module = option("--module")
         var warnings: [String] = []
-        for storyboard in inputs(["storyboard"]) {
-            if let warning = try Self.compile(storyboard, into: directory) { warnings.append(warning) }
-        }
-        if arguments.contains("--companion-strings-file") {
-            warnings.append("""
-            \(inputs(["storyboard"]).first?.lastPathComponent ?? "storyboard"): its translations (.strings) are left \
-            out, xtool doesn't compile them yet
-            """)
+        let translations = translations()
+        if let directory = value(of: "--compilation-directory") {
+            for storyboard in inputs(["storyboard"]) {
+                if let warning = try Self.compile(storyboard, into: directory, module: module) { warnings.append(warning) }
+                // `--link` puts them into the product.
+                if !translations.isEmpty {
+                    let name = storyboard.deletingPathExtension().lastPathComponent
+                    try PropertyListSerialization.data(
+                        fromPropertyList: translations.mapValues(\.path), format: .binary, options: 0
+                    ).write(to: directory.appendingPathComponent("\(name).storyboardc/\(Self.translationsFile)"))
+                }
+            }
+        } else if let output = value(of: "--compile"), let xib = inputs(["xib"]).first {
+            do {
+                try InterfaceDocument.compile(xib, into: output.deletingLastPathComponent(), module: module)
+            } catch {
+                throw ToolError("\(xib.lastPathComponent): \(error)")
+            }
+            try Self.copy(
+                translations, named: xib.deletingPathExtension().lastPathComponent, nextTo: output.deletingLastPathComponent()
+            )
+        } else {
+            throw ToolError("xtool's ibtool only compiles storyboards and XIBs, and links compiled storyboards")
         }
         if let info = value(of: "--output-partial-info-plist") {
             try FileManager.default.createDirectory(
@@ -53,9 +63,34 @@ package struct InterfaceBuilderTool: Sendable {
         URL(fileURLWithPath: path, relativeTo: workingDirectory).standardizedFileURL
     }
 
-    private func value(of option: String) -> URL? {
-        guard let index = arguments.firstIndex(of: option), index + 1 < arguments.endIndex else { return nil }
-        return url(arguments[index + 1])
+    private func option(_ name: String) -> String? {
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.endIndex else { return nil }
+        return arguments[index + 1]
+    }
+
+    private func value(of name: String) -> URL? { option(name).map(url) }
+
+    /// The document's `.strings` files by language: `--companion-strings-file fr:<path>`, once for each.
+    private func translations() -> [String: URL] {
+        var translations: [String: URL] = [:]
+        for (option, value) in zip(arguments, arguments.dropFirst()) where option == "--companion-strings-file" {
+            guard let colon = value.firstIndex(of: ":") else { continue }
+            translations[String(value[..<colon])] = url(String(value[value.index(after: colon)...]))
+        }
+        return translations
+    }
+
+    /// Where a compiled storyboard says which translations it has, until it's linked.
+    private static let translationsFile = "StringsFiles.plist"
+
+    /// Copies translations as they are to `<lang>.lproj/<name>.strings`, beside the `Base.lproj` at `folder`.
+    private static func copy(_ translations: [String: URL], named name: String, nextTo folder: URL) throws {
+        let root = folder.pathExtension == "lproj" ? folder.deletingLastPathComponent() : folder
+        for (language, strings) in translations {
+            let directory = root.appendingPathComponent("\(language).lproj", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(contentsOf: strings).write(to: directory.appendingPathComponent("\(name).strings"))
+        }
     }
 
     /// The files to compile or link; option values never have these extensions.
@@ -66,20 +101,20 @@ package struct InterfaceBuilderTool: Sendable {
     /// Compiles one storyboard. A launch screen that uses more than xtool can compile becomes
     /// a plain one in the same background color, and the returned warning says so: without
     /// any launch screen iOS would letterbox the app.
-    private static func compile(_ storyboard: URL, into directory: URL) throws -> String? {
+    private static func compile(_ storyboard: URL, into directory: URL, module: String?) throws -> String? {
         do {
-            try StoryboardCompiler.compileStoryboard(at: storyboard, into: directory)
+            try InterfaceDocument.compile(storyboard, into: directory, module: module)
             return nil
         } catch let error as StoryboardError {
-            let compiler = try StoryboardCompiler(contentsOf: storyboard)
-            guard compiler.document.attributes["launchScreen"] == "YES" else {
+            let document = try InterfaceDocument(contentsOf: storyboard)
+            guard document.element.attributes["launchScreen"] == "YES" else {
                 throw ToolError("\(storyboard.lastPathComponent): \(error)")
             }
             let name = storyboard.deletingPathExtension().lastPathComponent
             for keepsColor in [true, false] {
-                let plain = StoryboardCompiler(document: compiler.plainLaunchScreen(keepsColor: keepsColor))
-                guard let files = try? plain.compile() else { continue }
-                try StoryboardCompiler.write(files, to: directory.appendingPathComponent("\(name).storyboardc"))
+                guard let files = try? StoryboardCompiler(document: document.plainLaunchScreen(keepsColor: keepsColor)).compile()
+                else { continue }
+                try InterfaceDocument.write(files, to: directory.appendingPathComponent("\(name).storyboardc"))
                 return "\(storyboard.lastPathComponent): shown without its content, only the background (\(error))"
             }
             throw ToolError("\(storyboard.lastPathComponent): \(error)")
@@ -97,6 +132,14 @@ package struct InterfaceBuilderTool: Sendable {
             let output = destination.appendingPathComponent(storyboard.lastPathComponent)
             if fileManager.fileExists(atPath: output.path) { try fileManager.removeItem(at: output) }
             try fileManager.copyItem(at: storyboard, to: output)
+            let translationsFile = output.appendingPathComponent(Self.translationsFile)
+            guard let data = try? Data(contentsOf: translationsFile) else { continue }
+            let paths = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String] ?? [:]
+            try Self.copy(
+                paths.mapValues { URL(fileURLWithPath: $0) },
+                named: storyboard.deletingPathExtension().lastPathComponent, nextTo: destination
+            )
+            try fileManager.removeItem(at: translationsFile)
         }
     }
 
@@ -116,9 +159,10 @@ package struct InterfaceBuilderTool: Sendable {
     }
 }
 
-extension StoryboardCompiler {
+extension InterfaceDocument {
     /// This storyboard's initial view controller with an empty view.
-    func plainLaunchScreen(keepsColor: Bool) -> Element {
+    func plainLaunchScreen(keepsColor: Bool) throws -> InterfaceDocument {
+        let document = element
         func find(_ element: Element, _ matches: (Element) -> Bool) -> Element? {
             if matches(element) { return element }
             for child in element.children {
@@ -160,7 +204,7 @@ extension StoryboardCompiler {
         let scene = Element(name: "scene", attributes: [:], children: [
             Element(name: "objects", attributes: [:], children: [object]),
         ])
-        return Element(
+        return try InterfaceDocument(element: Element(
             name: "document",
             attributes: [
                 "type": "com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB", "version": "3.0",
@@ -169,6 +213,6 @@ extension StoryboardCompiler {
             ],
             children: [Element(name: "scenes", attributes: [:], children: [scene])]
                 + document.children.filter { $0.name == "resources" }
-        )
+        ), isBase: isBase)
     }
 }

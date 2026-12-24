@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import PackLib
 
@@ -12,4 +13,35 @@ import Testing
     #expect(Packer.cfBundleSupportedPlatforms(for: "x86_64-apple-macosx") == ["MacOSX"])
 
     #expect(Packer.cfBundleSupportedPlatforms(for: "unknown-triple") == ["iPhoneOS"])
+}
+
+/// The generated package stays in place between builds, so each build writes over the last one's.
+@Test func writesTheBuilderPackageAgain() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-packer-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(
+        at: root.appendingPathComponent("Packages"), withIntermediateDirectories: true
+    )
+    let lockfile = root.appendingPathComponent("Package.resolved")
+    let package = root.appendingPathComponent("xtool/.xtool-tmp")
+    let copy = package.appendingPathComponent("Package.resolved")
+
+    let app = Plan.Product(
+        type: .application, product: "Hello", deploymentTarget: "17.0",
+        bundleID: "com.example.Hello", infoPlist: [:], resources: []
+    )
+    let packer = Packer(
+        buildSettings: try await BuildSettings(configuration: .debug, triple: "arm64-apple-ios", buildSystem: .swiftPM),
+        plan: Plan(app: app, extensions: [])
+    )
+
+    for contents in ["1", "1", "2"] {
+        try Data(contents.utf8).write(to: lockfile)
+        try packer.writeBuilderPackage(of: root, in: package)
+        #expect(try String(contentsOf: copy, encoding: .utf8) == contents)
+    }
+    try FileManager.default.removeItem(at: lockfile)
+    try packer.writeBuilderPackage(of: root, in: package)
+    #expect(!FileManager.default.fileExists(atPath: copy.path))
+    #expect(FileManager.default.fileExists(atPath: package.appendingPathComponent("Package.swift").path))
 }

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+<scenes>
+<scene sceneID="SCN-00-001">
+<objects>
+<navigationController  id="VC0-00-001" sceneMemberID="viewController">
+<navigationBar key="navigationBar" contentMode="scaleToFill"  id="NBR-00-001"><rect key="frame" x="0.0" y="118" width="393" height="54"/><autoresizingMask key="autoresizingMask"/></navigationBar>
+<connections><segue destination="VC0-00-002" kind="relationship" relationship="rootViewController" id="SEG-00-001"></segue></connections></navigationController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="900" y="0.0"/>
+</scene>
+<scene sceneID="SCN-00-002">
+<objects>
+<tableViewController  id="VC0-00-002" sceneMemberID="viewController">
+<tableView key="view" clipsSubviews="YES" contentMode="scaleToFill" alwaysBounceVertical="YES" dataMode="static" style="insetGrouped" separatorStyle="default" rowHeight="-1" estimatedRowHeight="-1" sectionHeaderHeight="18" sectionFooterHeight="18"   id="TBL-00-001">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/><sections><tableViewSection headerTitle="General" id="SEC-00-001"><cells><tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" style="IBUITableViewCellStyleDefault" textLabel="CLB-00-001" accessoryType="disclosureIndicator" id="CEL-00-001"><rect key="frame" x="0.0" y="50" width="393" height="44"/><autoresizingMask key="autoresizingMask"/>
+<tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" tableViewCell="CEL-00-001" id="CCV-00-001"><rect key="frame" x="0.0" y="0.0" width="393" height="44"/><autoresizingMask key="autoresizingMask"/><subviews><label key="textLabel" opaque="NO" multipleTouchEnabled="YES" contentMode="left" insetsLayoutMarginsFromSafeArea="NO" text="Title" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" id="CLB-00-001"><rect key="frame" x="16" y="0.0" width="361" height="44"/><autoresizingMask key="autoresizingMask"/><fontDescription key="fontDescription" type="system" pointSize="17"/><nil key="textColor"/><nil key="highlightedColor"/></label></subviews></tableViewCellContentView><connections><segue destination="VC0-00-003" kind="show"  id="SEG-00-005"></segue></connections></tableViewCell>
+</cells></tableViewSection></sections><connections><outlet property="dataSource" destination="VC0-00-002" id="OUT-00-003"/><outlet property="delegate" destination="VC0-00-002" id="OUT-00-004"/></connections>
+</tableView>
+<navigationItem key="navigationItem" title="Settings" id="NAV-00-001"/></tableViewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-002" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="1800" y="0.0"/>
+</scene>
+<scene sceneID="SCN-00-003">
+<objects>
+<viewController  id="VC0-00-003" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="VW0-00-003">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-003"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-003" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="2700" y="0.0"/>
+</scene>
+</scenes>
+<resources>
+<systemColor name="systemBackgroundColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+</resources>
+</document>

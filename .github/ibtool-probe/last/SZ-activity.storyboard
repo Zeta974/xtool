@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+<scenes>
+<scene sceneID="SCN-00-001">
+<objects>
+<viewController  id="VC0-00-001" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="VW0-00-001">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<activityIndicatorView contentMode="scaleToFill" hidden="YES" animating="YES" translatesAutoresizingMaskIntoConstraints="NO" id="ACT-00-100">
+<rect key="frame" x="0" y="0" width="20" height="20"/>
+
+</activityIndicatorView>
+<activityIndicatorView contentMode="scaleToFill" hidden="YES" hidesWhenStopped="YES" translatesAutoresizingMaskIntoConstraints="NO" id="ACT-00-101">
+<rect key="frame" x="0" y="40" width="20" height="20"/>
+
+</activityIndicatorView>
+<activityIndicatorView contentMode="scaleToFill" hidden="YES" hidesWhenStopped="YES" animating="YES" translatesAutoresizingMaskIntoConstraints="NO" id="ACT-00-102">
+<rect key="frame" x="0" y="80" width="20" height="20"/>
+
+</activityIndicatorView>
+<activityIndicatorView contentMode="scaleToFill" hidden="YES" translatesAutoresizingMaskIntoConstraints="NO" id="ACT-00-103">
+<rect key="frame" x="0" y="120" width="20" height="20"/>
+
+</activityIndicatorView>
+<activityIndicatorView contentMode="scaleToFill" animating="YES" translatesAutoresizingMaskIntoConstraints="NO" id="ACT-00-104">
+<rect key="frame" x="0" y="160" width="20" height="20"/>
+<color key="tintColor" systemColor="systemRedColor"/>
+</activityIndicatorView>
+<activityIndicatorView contentMode="scaleToFill"  translatesAutoresizingMaskIntoConstraints="NO" id="ACT-00-105">
+<rect key="frame" x="0" y="200" width="20" height="20"/>
+<color key="tintColor" systemColor="systemRedColor"/><color key="color" systemColor="systemGreenColor"/>
+</activityIndicatorView>
+
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="900" y="0.0"/>
+</scene>
+</scenes>
+<resources>
+<systemColor name="systemBackgroundColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+<systemColor name="systemGreenColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+<systemColor name="systemRedColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+</resources>
+</document>
