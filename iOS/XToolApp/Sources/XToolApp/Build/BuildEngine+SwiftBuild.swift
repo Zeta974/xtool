@@ -149,7 +149,14 @@ extension BuildEngine {
             }, log: { data in
                 phases.receive(String(decoding: data, as: UTF8.self))
             })
-            return URL(fileURLWithPath: product.app, isDirectory: true)
+            let app = URL(fileURLWithPath: product.app, isDirectory: true)
+            let entitlements = try BuiltEntitlements.add(
+                to: app, from: DerivedData(for: url).folder, configuration: request.configuration.rawValue
+            )
+            for (bundle, names) in entitlements.sorted(by: { $0.key < $1.key }) {
+                send(.log("Entitlements of \(bundle): \(names.joined(separator: ", "))\n"))
+            }
+            return app
         }
         func compile(oneOf targets: [AppTarget], in project: URL) async throws -> URL? {
             guard let target = targets.first(where: { $0.name == request.project.target })
@@ -294,7 +301,7 @@ private final class BuildPhases: Sendable {
 #if canImport(XKit)
 /// What SwiftBuild keeps for the next build of a project.
 private struct DerivedData {
-    private let folder: URL
+    let folder: URL
     /// Where the folder was in the last build
     private var place: URL { folder.appendingPathComponent("xtool-place.txt") }
 

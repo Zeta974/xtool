@@ -5,11 +5,19 @@ import Foundation
 /// SwiftPM leaves the choice of the program that links an app to SwiftBuild, which takes `swiftc`
 /// for Swift code. That one starts other programs, which iOS doesn't allow. Xcode links apps with
 /// `clang`, which is also what Xcode projects ask for.
+///
+/// Swift files are compiled in two batches per module, because the compilers here do one thing at
+/// a time: SwiftBuild asks for one batch per processor core, and each has to load the SDK's modules again.
 enum ToolchainSettings {
     private struct Info: Encodable {
         /// The one SwiftBuild makes up for a toolchain without this file
         var identifier = "org.swift.XcodeDefault.xctoolchain"
-        var overrides = ["LINKER_DRIVER": "clang"]
+        var overrides = [
+            "LINKER_DRIVER": "clang",
+            "OTHER_SWIFT_FLAGS": "$(inherited) -driver-batch-count 2",
+            // As in Xcode's SDKs for devices. The others hold the entitlements in the program itself.
+            "ENTITLEMENTS_DESTINATION": "Signature",
+        ]
 
         private enum CodingKeys: String, CodingKey {
             case identifier = "Identifier"
