@@ -28,11 +28,6 @@ private func paths(_ name: String) -> (source: URL, reference: URL) {
 
 /// Storyboards xtool refuses rather than write something else than Xcode, and why.
 private let refused: [String: String] = [
-    "FT-allFonts": "fonts that aren't part of iOS",
-    "IC05": "rendering modes of symbol configurations",
-    "IC10-style": "symbol configurations with a font",
-    "LC09-MyBrand-Regular": "fonts of the app",
-    "LC10-MyBrand-Bold": "fonts of the app",
     "X04-adobeRGB": "Adobe RGB colors",
 ]
 
@@ -51,12 +46,11 @@ private let reorderedConstraints: Set<String> = ["O00-everyPair", "O01-everyPair
 @Test(arguments: referenceCases)
 func storyboardCompilesLikeXcode(name: String) throws {
     let (source, reference) = paths(name)
-    let compiler = try StoryboardCompiler(contentsOf: source)
     if let reason = refused[name] {
-        withKnownIssue("\(reason)") { _ = try compiler.compile() }
+        withKnownIssue("\(reason)") { _ = try InterfaceDocument.compile(source) }
         return
     }
-    let files = try compiler.compile()
+    let files = try StoryboardCompiler(document: InterfaceDocument(contentsOf: source)).compile()
     #expect(try files.keys.sorted() == FileManager.default.contentsOfDirectory(atPath: reference.path).sorted())
     let differing = try files.filter { path, data in
         let xcode = try Data(contentsOf: reference.appendingPathComponent(path))
@@ -69,6 +63,174 @@ func storyboardCompilesLikeXcode(name: String) throws {
         withKnownIssue { #expect(differing.isEmpty) }
     } else {
         #expect(differing.isEmpty, "\(name).storyboardc differs from Xcode's")
+    }
+}
+
+/// Documents of the ibtool probe, and Xcode's output for them: `controls` has storyboards and XIBs with
+/// one feature each, `screens` has combined options and whole screens as apps have them, `rest` and `last` have the rest.
+private struct InterfaceProbe {
+    let name: String
+    let outputs: [String]
+
+    init(_ name: String) {
+        self.name = name
+        func contents(_ folder: String) -> [String] {
+            let path = Self.reference(name).appendingPathComponent(folder).path
+            return ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []).sorted().map { folder + $0 }
+        }
+        self.outputs = contents("").filter { $0 != "Base.lproj" } + contents("Base.lproj/")
+    }
+
+    static func reference(_ name: String) -> URL {
+        testsDirectory.appendingPathComponent("Fixtures/IBTool\(name.capitalized)-Xcode")
+    }
+
+    /// The files of an output that aren't like Xcode's.
+    func differences(_ output: String, from folder: URL? = nil) throws -> [String] {
+        let parts = output.split(separator: "/").map(String.init)
+        let subfolder = parts.count > 1 ? "\(parts[0])/" : ""
+        let output = parts.last ?? ""
+        let reference = Self.reference(name).appendingPathComponent(subfolder)
+        let document = URL(fileURLWithPath: output).deletingPathExtension().lastPathComponent
+        let isXIB = output.hasSuffix(".nib")
+        let source = (folder ?? repository.appendingPathComponent(".github/ibtool-probe/\(name)"))
+            .appendingPathComponent("\(subfolder)\(document).\(isXIB ? "xib" : "storyboard")")
+        let files = try InterfaceDocument.compile(source, module: "Probe")
+        let expected = isXIB ? [output]
+            : try FileManager.default.contentsOfDirectory(atPath: reference.appendingPathComponent(output).path)
+                .map { "\(output)/\($0)" }
+        #expect(files.keys.sorted() == expected.sorted())
+        return try files.filter { try $1 != Data(contentsOf: reference.appendingPathComponent($0)) }.keys.sorted()
+    }
+}
+
+private let controls = InterfaceProbe("controls")
+private let screens = InterfaceProbe("screens")
+private let rest = InterfaceProbe("rest")
+private let last = InterfaceProbe("last")
+
+@Test(arguments: controls.outputs)
+func interfaceCompilesLikeXcode(output: String) throws {
+    #expect(try controls.differences(output).isEmpty)
+}
+
+@Test(arguments: screens.outputs)
+func screenCompilesLikeXcode(output: String) throws {
+    let differences = try screens.differences(output)
+    switch output {
+    case "AL-textField.storyboardc", "AT-paragraph.storyboardc", "EN-textView.storyboardc":
+        // The reference was made on an Intel Mac, where ibtool swaps the numbers of centered and right-aligned.
+        withKnownIssue { #expect(differences.isEmpty) }
+    default:
+        #expect(differences.isEmpty)
+    }
+}
+
+/// Styled texts, variations, long texts and rare options.
+@Test(arguments: rest.outputs)
+func rareOptionsCompileLikeXcode(output: String) throws {
+    let differences = try rest.differences(output)
+    switch output {
+    case "RT-label-paragraph.storyboardc", "RT-side-center.storyboardc", "RT-side-right.storyboardc",
+         "RT-view-paragraph.storyboardc":
+        // The numbers of an Intel Mac, see above.
+        withKnownIssue { #expect(differences.isEmpty) }
+    default:
+        #expect(differences.isEmpty)
+    }
+}
+
+/// Styled texts with several parts, nested containers, sizes that UIKit decides, and other fonts.
+@Test(arguments: last.outputs)
+func remainingOptionsCompileLikeXcode(output: String) throws {
+    let differences = try last.differences(output)
+    switch output {
+    case "ST-sides.storyboardc":
+        // The numbers of an Intel Mac, see above.
+        withKnownIssue { #expect(differences.isEmpty) }
+    case "VA-masksOrder.storyboardc":
+        // The order of a set, which Xcode has another way in VA-masks.
+        withKnownIssue { #expect(differences.isEmpty) }
+    default:
+        #expect(differences.isEmpty)
+    }
+}
+
+/// ibtool stops at these, too.
+@Test(arguments: ["SZ-countDownTimer-compact-narrow", "SZ-countDownTimer-inline-wide", "VA-traits-accessibilityContrast-high"])
+func documentsThatXcodeRefusesFail(name: String) throws {
+    let source = repository.appendingPathComponent(".github/ibtool-probe/last/\(name).storyboard")
+    #expect(throws: (any Error).self) { try InterfaceDocument.compile(source) }
+}
+
+/// The same documents in `Base.lproj`, where their texts can be translated.
+@Test func translatableScreensCompileLikeXcode() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("ibtool \(UUID().uuidString)")
+    let base = root.appendingPathComponent("Base.lproj")
+    try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
+    for folder in ["controls", "screens", "localized/Base.lproj"] {
+        let documents = repository.appendingPathComponent(".github/ibtool-probe/\(folder)")
+        for name in try fileManager.contentsOfDirectory(atPath: documents.path) {
+            try fileManager.copyItem(at: documents.appendingPathComponent(name), to: base.appendingPathComponent(name))
+        }
+    }
+    let probe = InterfaceProbe("base")
+    #expect(!probe.outputs.isEmpty)
+    // These have the numbers of an Intel Mac, see above.
+    let known: Set = ["AL-textField.storyboardc", "AT-paragraph.storyboardc", "EN-textView.storyboardc"]
+    for output in probe.outputs where !known.contains(output) {
+        #expect(try probe.differences(output, from: base).isEmpty, "\(output) differs from Xcode's")
+    }
+}
+
+private let localizedDocuments = repository.appendingPathComponent(".github/ibtool-probe/localized")
+private let localizedReference = testsDirectory.appendingPathComponent("Fixtures/IBToolLocalized-Xcode")
+
+/// SwiftBuild's `ibtool` steps for documents in `Base.lproj`, with French translations, and in `en.lproj`,
+/// without any: the texts of the first can be translated.
+@Test(arguments: ["Base", "en"])
+func localizedInterfacesCompileLikeXcode(language: String) throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("ibtool \(UUID().uuidString)")
+    try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let reference = localizedReference.appendingPathComponent("\(language).lproj")
+    let compiled = root.appendingPathComponent("compiled/\(language).lproj")
+    let product = root.appendingPathComponent("Hello.app")
+    func ibtool(_ arguments: [String]) throws {
+        #expect(try InterfaceBuilderTool(arguments: arguments, workingDirectory: root).run().warnings.isEmpty)
+    }
+    for output in try fileManager.contentsOfDirectory(atPath: reference.path) {
+        let name = URL(fileURLWithPath: output).deletingPathExtension().lastPathComponent
+        let french = localizedDocuments.appendingPathComponent("fr.lproj/\(name).strings")
+        let translations = language == "Base" ? ["--companion-strings-file", "fr:\(french.path)"] : []
+        let isXIB = output.hasSuffix(".nib")
+        let source = localizedDocuments.appendingPathComponent("\(language).lproj/\(name).\(isXIB ? "xib" : "storyboard")")
+        if isXIB {
+            try ibtool(["--module", "Probe"] + translations + [
+                "--compile", product.appendingPathComponent("\(language).lproj/\(output)").path, source.path,
+            ])
+        } else {
+            try ibtool(["--module", "Probe"] + translations + ["--compilation-directory", compiled.path, source.path])
+            try ibtool(["--link", product.path, compiled.appendingPathComponent(output).path])
+        }
+        let copy = product.appendingPathComponent("fr.lproj/\(name).strings")
+        if language == "Base" {
+            #expect(try Data(contentsOf: copy) == Data(contentsOf: french))
+        } else {
+            #expect(!fileManager.fileExists(atPath: copy.path))
+        }
+    }
+    let files = { (folder: URL) in try fileManager.subpathsOfDirectory(atPath: folder.path).sorted() }
+    let result = product.appendingPathComponent("\(language).lproj")
+    #expect(try files(result) == files(reference))
+    for path in try files(reference) where path.contains(".nib") || path.hasSuffix(".plist") {
+        #expect(
+            try Data(contentsOf: result.appendingPathComponent(path)) == Data(contentsOf: reference.appendingPathComponent(path)),
+            "\(path) differs from Xcode's"
+        )
     }
 }
 
@@ -152,14 +314,14 @@ private final class WarningLog: @unchecked Sendable {
     let versions = try PropertyListSerialization.propertyList(from: version, format: nil) as? [String: [String: String]]
     #expect(versions?["com.apple.ibtool.version"]?["bundle-version"] != nil)
 
-    for (name, isComplete) in [("LaunchScreen", true), ("Splash", true), ("IC05", false)] {
+    for (name, isComplete) in [("LaunchScreen", true), ("Splash", true), ("X04-adobeRGB", false)] {
         let result = try InterfaceBuilderTool(arguments: [
             "--errors", "--warnings", "--notices", "--module", "Probe", "--output-partial-info-plist", info.path,
             "--target-device", "iphone", "--minimum-deployment-target", "17.0",
             "--output-format", "human-readable-text", paths(name).source.path,
             "--compilation-directory", compiled.path,
         ], workingDirectory: root).run()
-        // IC05 has a symbol rendering mode we refuse: it becomes a plain launch screen.
+        // X04 has a color space we refuse: it becomes a plain launch screen.
         #expect(result.warnings.isEmpty == isComplete)
         #expect(fileManager.fileExists(atPath: info.path))
         _ = try InterfaceBuilderTool(arguments: [
@@ -175,7 +337,12 @@ private final class WarningLog: @unchecked Sendable {
             }
         }
     }
-    #expect(throws: InterfaceBuilderTool.ToolError.self) {
-        try InterfaceBuilderTool(arguments: ["--compile", "A.nib", "A.xib"], workingDirectory: root).run()
-    }
+    let xib = "XB-gesture"
+    _ = try InterfaceBuilderTool(arguments: [
+        "--errors", "--module", "Probe", "--output-format", "human-readable-text",
+        "--compile", app.appendingPathComponent("\(xib).nib").path,
+        repository.appendingPathComponent(".github/ibtool-probe/controls/\(xib).xib").path,
+    ], workingDirectory: root).run()
+    #expect(try Data(contentsOf: app.appendingPathComponent("\(xib).nib"))
+        == Data(contentsOf: InterfaceProbe.reference("controls").appendingPathComponent("\(xib).nib")))
 }

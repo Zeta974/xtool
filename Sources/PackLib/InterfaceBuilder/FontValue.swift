@@ -6,9 +6,13 @@ struct FontValue: Hashable {
         /// `UIFont.systemFont(ofSize:weight:)`, by its CoreText usage.
         case system(usage: String)
         case boldSystem
+        /// The font bars use for a title, at its default size: a variant of a text style's.
+        case barTitle(String)
         case italicSystem
         case textStyle(String)
         case named
+        /// A font the simulator doesn't have, such as one of the app.
+        case missing
     }
 
     var kind: Kind
@@ -23,10 +27,51 @@ struct FontValue: Hashable {
     var nominalSize: Double
 
     /// The font of a label that names none.
-    static let labelFont = FontValue(
-        kind: .system(usage: "CTFontRegularUsage"), name: ".SFUI-Regular", pointSize: 17, traits: 0, archivedSize: 17,
-        nominalSize: 17
-    )
+    static let labelFont = system(size: 17)
+
+    /// The font of styled text that names none.
+    static let plainText = FontValue(kind: .named, name: "Helvetica", pointSize: 12, traits: 0, archivedSize: 12, nominalSize: 12)
+
+    static func system(size: Double) -> FontValue {
+        FontValue(kind: .system(usage: "CTFontRegularUsage"), name: ".SFUI-Regular", pointSize: size, traits: 0,
+                  archivedSize: size, nominalSize: size)
+    }
+
+    static func boldSystem(size: Double) -> FontValue {
+        FontValue(kind: .boldSystem, name: ".SFUI-Bold", pointSize: size, traits: 2, archivedSize: size, nominalSize: size)
+    }
+
+    static func largeBarTitle(style: String, size: Double) -> FontValue {
+        FontValue(kind: .barTitle("UICTFontTextStyle\(style)"), name: ".SFUI-Bold", pointSize: size, traits: 2,
+                  archivedSize: size, nominalSize: size)
+    }
+
+    static func barTitle(style: String, size: Double, archivedSize: Double) -> FontValue {
+        FontValue(kind: .barTitle("UICTFontTextStyle\(style)"), name: ".SFUI-Semibold", pointSize: size, traits: 2,
+                  archivedSize: archivedSize, nominalSize: size)
+    }
+
+    /// The `<font>` of a piece of styled text.
+    init(textFont element: CoreDataModel.Element) throws {
+        let metaFont = element.attributes["metaFont"]
+        guard let size = element.attributes["size"].flatMap(Double.init) ?? (metaFont == "message" ? 13 : nil) else {
+            throw StoryboardError.unsupported("a font without a size")
+        }
+        switch metaFont {
+        case "system", "message", "menu": self = .system(size: size)
+        case "systemBold": self = .boldSystem(size: size)
+        case let name? where name.hasPrefix("system"):
+            let suffix = name.dropFirst("system".count)
+            guard let weight = Self.weights[suffix.prefix(1).lowercased() + suffix.dropFirst()] else {
+                throw StoryboardError.unsupported("the font \(name)")
+            }
+            self = .system(weight, size: size)
+        case nil:
+            guard let name = element.attributes["name"] else { throw StoryboardError.unsupported("a font without a name") }
+            self = .named(name, size: size)
+        case let name?: throw StoryboardError.unsupported("the font \(name)")
+        }
+    }
 
     /// Weight name → font name suffix, CoreText usage, traits.
     private static let weights: [String: (suffix: String, usage: String, traits: Int)] = [
@@ -57,8 +102,21 @@ struct FontValue: Hashable {
         self.nominalSize = nominalSize
     }
 
+    private static func named(_ name: String, size: Double) -> FontValue {
+        let name = SystemFonts.replacements[name] ?? name
+        // UIKit knows nothing about a font it doesn't have, not even whether it's bold.
+        let traits = SystemFonts.traits[name]
+        return FontValue(kind: traits == nil ? .missing : .named, name: name, pointSize: size, traits: traits ?? 0,
+                         archivedSize: size, nominalSize: size)
+    }
+
+    private static func system(_ weight: (suffix: String, usage: String, traits: Int), size: Double) -> FontValue {
+        FontValue(kind: .system(usage: weight.usage), name: ".SFUI-\(weight.suffix)", pointSize: size, traits: weight.traits,
+                  archivedSize: size, nominalSize: size)
+    }
+
     init(_ element: CoreDataModel.Element) throws {
-        let attributes = AttributeReader(element, ignoring: ["key"])
+        let attributes = ElementReader(element)
         if let style = attributes.string("style") {
             guard let size = Self.textStyleSizes[style] else { throw StoryboardError.unsupported("text style \(style)") }
             let isBold = style == "UICTFontTextStyleHeadline"
@@ -91,10 +149,7 @@ struct FontValue: Hashable {
         case nil:
             guard let fontName = attributes.string("name") else { throw StoryboardError.unsupported("a font without a name") }
             _ = attributes.string("family")
-            guard let fontTraits = SystemFonts.traits[fontName] else {
-                throw StoryboardError.unsupported("the font \(fontName), which isn't part of iOS")
-            }
-            (kind, name, traits) = (.named, fontName, fontTraits)
+            self = .named(fontName, size: size)
         case let type?:
             throw StoryboardError.unsupported("font type \(type)")
         }
@@ -112,12 +167,15 @@ extension NibObjectFactory {
                 values.append(("UIFontDescriptor", fontDescriptor(font)))
             }
             var isSystem = true
-            if case .named = font.kind { isSystem = false }
+            if [.named, .missing].contains(font.kind) { isSystem = false }
+            values.append(("UIFontPointSize", .double(font.pointSize ?? 0)))
+            if font.kind != .missing {
+                values += [
+                    ("UIFontTextStyleForScaling", .nil), ("UIFontPointSizeForScaling", .double(0)),
+                    ("UIFontMaximumPointSizeAfterScaling", .double(0)),
+                ]
+            }
             values += [
-                ("UIFontPointSize", .double(font.pointSize ?? 0)),
-                ("UIFontTextStyleForScaling", .nil),
-                ("UIFontPointSizeForScaling", .double(0)),
-                ("UIFontMaximumPointSizeAfterScaling", .double(0)),
                 ("UIFontTraits", .integer(Int64(font.traits))),
                 ("UISystemFont", .bool(isSystem)),
                 ("NSName", string(font.name)),
@@ -140,15 +198,17 @@ extension NibObjectFactory {
             mutable = true
             entries = [usage, string("CTFontEmphasizedUsage"),
                        string("NSCTFontUIUsageOverrideAttribute"), string("CTFontBoldUsage")]
+        case .barTitle(let name):
+            entries = [string("NSCTFontSizeCategoryAttribute"), self.number(integer: 3), usage, string(name)]
         case .italicSystem:
             entries = [string("NSCTFontTraitsAttribute"),
                        dictionary([string("NSCTFontSymbolicTrait"), number(integer: 1)]),
                        usage, string("CTFontObliqueUsage")]
-        case .named, .textStyle:
-            options = 0x8000_0000
+        case .named, .textStyle, .missing:
+            options = font.kind == .missing ? 0 : 0x8000_0000
             entries = [string("NSFontNameAttribute"), string(font.name)]
         }
-        entries += [string("NSFontSizeAttribute"), number(font.archivedSize)]
+        entries += [string("NSFontSizeAttribute"), number(font.pointSize ?? font.archivedSize)]
         return .object(Object("UIFontDescriptor", [
             ("UIFontDescriptorAttributes", dictionary(entries, mutable: mutable)),
             ("UIFontDescriptorOptions", .integer(options)),
