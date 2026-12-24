@@ -9,12 +9,12 @@ enum XToolArchive {
     /// In Info.plist: the commit that the app was built from
     static let commitKey = "XToolCommit"
 
-    /// The version for people, e.g. 1.0 beta 1120
-    /// - Parameter number: Goes up with every commit. Only versions that xtool built itself have it in their Info.plist.
+    /// The version for people, e.g. 1.0 (1120)
+    /// - Parameter number: The build, which goes up with every commit. Only versions that xtool built itself have it in their Info.plist.
     static func version(number: Int?) -> String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let main = version.split(separator: ".").prefix(2).joined(separator: ".")
-        return "\(main) beta" + (number.map { " \($0)" } ?? "")
+        return main + (number.map { " (\($0))" } ?? "")
     }
 
     /// This app's own version
