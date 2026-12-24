@@ -49,7 +49,8 @@ jobs:
             echo "::error title=Metal engine::${line//%/%25}"
           done
 
-      # Published versions never change: XToolKit names their checksum.
+      # Published versions never change: XToolKit names their checksum. The release's tag isn't on this
+      # commit: GitHub refuses that if the workflows here differ from the default branch's.
       - name: Publish if this version is new
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,7 +63,7 @@ jobs:
           fi
           checksums=$(cd out && shasum -a 256 *.xcframework.zip)
           gh release create "$tag" out/*.xcframework.zip --prerelease \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Metal engine $version" \
-            --notes "Runs Apple's Metal compiler inside the xtool iPhone app. It doesn't contain Apple's compiler. Checksums:
+            --repo "$GITHUB_REPOSITORY" --title "Metal engine $version" \
+            --notes "Runs Apple's Metal compiler inside the xtool iPhone app. It doesn't contain Apple's compiler. Built from $GITHUB_SHA. Checksums:
 
           $checksums"
