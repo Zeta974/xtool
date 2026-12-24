@@ -1,0 +1,176 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add a ${kind} in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute une ${kind} dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "Add a book in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute un livre dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "Add a note in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute une note dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "Close my ${applicationName} book": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferme mon livre ${applicationName}"
+          }
+        }
+      }
+    },
+    "Close the book in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferme le livre dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "Count my ${applicationName} books": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compte mes livres ${applicationName}"
+          }
+        }
+      }
+    },
+    "Find my ${applicationName} book": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouve mon livre ${applicationName}"
+          }
+        }
+      }
+    },
+    "Get my ${applicationName} book link": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lien de mon livre ${applicationName}"
+          }
+        }
+      }
+    },
+    "How long is my ${applicationName} book": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combien de pages reste-t-il dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "How many books do I have in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combien de livres j’ai dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "New ${applicationName} book": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau livre ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open ${book} in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre ${book} dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open a book in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre un livre dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open my ${applicationName} book": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre mon livre ${applicationName}"
+          }
+        }
+      }
+    },
+    "Pages left in ${applicationName}": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages restantes dans ${applicationName}"
+          }
+        }
+      }
+    },
+    "Share my ${applicationName} book": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partage mon livre ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show my ${applicationName} book on the shelf": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Montre mon livre ${applicationName} sur l’étagère"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

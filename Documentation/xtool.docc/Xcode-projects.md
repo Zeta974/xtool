@@ -101,10 +101,15 @@ to Xcode's. Warning settings (`CLANG_WARN_*`, `GCC_TREAT_WARNINGS_AS_ERRORS`) ar
 
 xtool warns about what it skips:
 
-- Storyboards and XIBs, Core Data models, Metal shaders and other files that need Apple's closed compilers. A launch storyboard is replaced by a plain launch screen.
+- Storyboards and XIBs that use something xtool can't compile yet, such as Adobe RGB colors. A launch storyboard it can't compile is replaced by a plain launch screen.
+- Core Data mapping models.
+- Sprite atlases, texture sets, AR resource groups and sticker packs in asset catalogs.
+- Embedded targets other than app extensions and frameworks, such as watch apps.
 - Objective-C headers of framework targets (`#import <Framework/Header.h>`) and the framework's
   `-Swift.h` for other targets.
 - Swift code also sees `SWIFT_PACKAGE`, which SwiftPM defines and Xcode doesn't.
-- Run Script build phases.
-- Resources of frameworks (their code is linked into the app).
-- CocoaPods and Carthage dependencies.
+- CocoaPods and Carthage dependencies, unless you build with `--swiftbuild`.
+
+Metal shaders need Apple's compiler: run `xtool metal-toolchain install` once. Run Script phases run
+with the tools of your device, and stand-ins for a few macOS ones such as `PlistBuddy`, `xcrun` and
+`ditto`, so a script that needs other macOS tools fails.

@@ -1,12 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Install or update xtool in Termux. Your login, config and Darwin SDK are not touched.
 #
-#   xtool-update                   latest build of the main Android branch ("android-latest")
+#   xtool-update                   latest build of the main branch ("android-latest")
 #   xtool-update --pr 11           latest build of a pull request, to test it before merging
 #   xtool-update --branch <name>   latest build of a branch
 #
 # First install, in one line:
-#   curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/claude/project-thread-22r9zr/Android/xtool-update | bash
+#   curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/main/Android/xtool-update | bash
 set -euo pipefail
 repo="${XTOOL_UPDATE_REPO:-Zeta974/xtool}"
 asset="xtool-android-aarch64.tar.gz"
@@ -34,7 +34,7 @@ esac
 
 if [[ -n "${XTOOL_UPDATE_URL:-}" ]]; then
     url="$XTOOL_UPDATE_URL"
-elif [[ -n "$branch" && "$branch" != "claude/project-thread-22r9zr" ]]; then
+elif [[ -n "$branch" && "$branch" != "main" ]]; then
     url="https://github.com/$repo/releases/download/android-branch-${branch//\//-}/$asset"
 else
     url="https://github.com/$repo/releases/download/android-latest/$asset"

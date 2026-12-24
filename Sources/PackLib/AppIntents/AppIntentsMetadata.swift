@@ -14,8 +14,8 @@ import Foundation
 /// - `root.ssu.yaml`: the App Shortcut phrases for Siri, in every language they're
 ///   translated to.
 ///
-/// Checked against Xcode 26.3 and 26.6 with fixtures/AppIntentsProbe and
-/// fixtures/ConvoyIntentsProbe of xtool-android-port. Where Xcode itself differs from one
+/// Checked against Xcode 26.3 and 26.6 with the AppIntentsProbe and
+/// LibraryIntentsProbe fixtures. Where Xcode itself differs from one
 /// build to the next (the order of `resolvableInputTypes`, of languages and of parameter
 /// variables in `root.ssu.yaml`), a fixed order is used. Not written yet, so Siri has no
 /// compiled phrases: `nlu/` (`<lang>.lproj/nlu.appintents` when localized), a compressed
