@@ -27,8 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Cache Swift toolchain and Android SDK
-        uses: actions/cache@v4
+      # From android.yml's run on main
+      - name: Get the cached Swift toolchain and Android SDK
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.swift-toolchains
