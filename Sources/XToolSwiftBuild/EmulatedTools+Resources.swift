@@ -3,7 +3,7 @@ import Foundation
 import PackLib
 import XEmulatedTools
 
-/// Xcode's `ibtool` (storyboards), with the converter path's compiler.
+/// Xcode's `ibtool` (storyboards and XIBs), with the converter path's compiler.
 struct StoryboardTool: EmulatedTool {
     var name: String { "ibtool" }
 

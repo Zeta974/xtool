@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+<objects>
+<placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner"></placeholder>
+<placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+<view  contentMode="scaleToFill" id="VW0-00-001">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews><label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="In" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LBL-00-001">
+<rect key="frame" x="10" y="10" width="42" height="21"/>
+<fontDescription key="fontDescription" type="system" pointSize="17"/>
+<nil key="textColor"/>
+<nil key="highlightedColor"/>
+</label>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Not translated" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LBL-00-002">
+<rect key="frame" x="10" y="10" width="42" height="21"/>
+<fontDescription key="fontDescription" type="system" pointSize="17"/>
+<nil key="textColor"/>
+<nil key="highlightedColor"/>
+</label>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="BTN-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<state key="normal" title="Button"/>
+
+</button>
+<textField opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" textAlignment="natural" minimumFontSize="17" borderStyle="roundedRect" text="Hello" placeholder="Name" translatesAutoresizingMaskIntoConstraints="NO" id="TXF-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<fontDescription key="fontDescription" type="system" pointSize="14"/>
+<textInputTraits key="textInputTraits"/>
+</textField>
+<textView clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" textAlignment="natural"  translatesAutoresizingMaskIntoConstraints="NO" id="TXV-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/>
+<string key="text">Lorem ipsum</string>
+<color key="textColor" systemColor="labelColor"/>
+<fontDescription key="fontDescription" type="system" pointSize="14"/>
+<textInputTraits key="textInputTraits" autocapitalizationType="sentences"/>
+
+</textView>
+<segmentedControl opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" segmentControlStyle="plain" selectedSegmentIndex="0" translatesAutoresizingMaskIntoConstraints="NO" id="SEG-00-011">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<segments><segment title="First"/><segment title="Second"/></segments>
+</segmentedControl>
+<searchBar contentMode="redraw" text="A" prompt="B" placeholder="C" translatesAutoresizingMaskIntoConstraints="NO" id="SCH-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<textInputTraits key="textInputTraits"/>
+</searchBar>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="BTN-00-011">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<buttonConfiguration key="configuration" style="plain" title="Configured" subtitle="Sub"></buttonConfiguration>
+</button>
+<toolbar opaque="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="TLB-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<items><barButtonItem title="Go" id="ITM-00-011"></barButtonItem></items>
+</toolbar>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="PLN-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<accessibility key="accessibilityConfiguration" hint="Hint" label="Label"/><userDefinedRuntimeAttributes><userDefinedRuntimeAttribute type="string" keyPath="name" value="Text"/></userDefinedRuntimeAttributes>
+</view>
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/></view>
+</objects>
+<resources>
+<systemColor name="labelColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+<systemColor name="systemBackgroundColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+</resources>
+</document>

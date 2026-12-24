@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+<scenes>
+<scene sceneID="SCN-00-001">
+<objects>
+<viewController  id="VC0-00-001" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="VW0-00-001">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-263">
+<rect key="frame" x="20" y="20" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" cornerStyle="fixed"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-264">
+<rect key="frame" x="20" y="30" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" cornerStyle="small"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-265">
+<rect key="frame" x="20" y="40" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" cornerStyle="medium"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-266">
+<rect key="frame" x="20" y="50" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" cornerStyle="large"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-267">
+<rect key="frame" x="20" y="60" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" cornerStyle="capsule"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-268">
+<rect key="frame" x="20" y="70" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" cornerStyle="dynamic"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-269">
+<rect key="frame" x="20" y="80" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" buttonSize="mini"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-270">
+<rect key="frame" x="20" y="90" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" buttonSize="small"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-271">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" buttonSize="medium"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-272">
+<rect key="frame" x="20" y="110" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" buttonSize="large"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-273">
+<rect key="frame" x="20" y="120" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" buttonSize="large" cornerStyle="capsule"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-274">
+<rect key="frame" x="20" y="130" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" buttonSize="small" cornerStyle="large"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-275">
+<rect key="frame" x="20" y="140" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" buttonSize="mini" cornerStyle="medium"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-276">
+<rect key="frame" x="20" y="150" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" imagePlacement="top" image="star" catalog="system"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-277">
+<rect key="frame" x="20" y="160" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" imagePlacement="bottom" image="LaunchLogo"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-278">
+<rect key="frame" x="20" y="170" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" imagePlacement="leading" imagePadding="4"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-279">
+<rect key="frame" x="20" y="180" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" titleAlignment="leading"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-280">
+<rect key="frame" x="20" y="190" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" titleAlignment="trailing"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-281">
+<rect key="frame" x="20" y="200" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" titleAlignment="automatic"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-282">
+<rect key="frame" x="20" y="210" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" image="star" catalog="system"></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-283">
+<rect key="frame" x="20" y="220" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" ></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-284">
+<rect key="frame" x="20" y="230" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A"><color key="baseBackgroundColor" systemColor="systemGreenColor"/></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-285">
+<rect key="frame" x="20" y="240" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A"><backgroundConfiguration key="background" cornerRadius="9"/></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-286">
+<rect key="frame" x="20" y="250" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A"><backgroundConfiguration key="background" strokeWidth="2" strokeOutset="1"/></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-287">
+<rect key="frame" x="20" y="260" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A"><backgroundConfiguration key="background" image="LaunchLogo" imageContentMode="scaleAspectFill"/></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-288">
+<rect key="frame" x="20" y="270" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A"><backgroundConfiguration key="background"><color key="backgroundColor" systemColor="systemGreenColor"/></backgroundConfiguration></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-289">
+<rect key="frame" x="20" y="280" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A"><backgroundConfiguration key="background"><visualEffectView key="visualEffect"><blurEffect style="regular"/></visualEffectView></backgroundConfiguration></buttonConfiguration>
+</button>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation"  translatesAutoresizingMaskIntoConstraints="NO" id="AUT-00-290">
+<rect key="frame" x="20" y="290" width="200" height="40"/>
+<state key="normal" title="Button"/><buttonConfiguration key="configuration" style="tinted" title="A" subtitle="B" macIdiomStyle="bordered"></buttonConfiguration>
+</button>
+
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="900" y="0.0"/>
+</scene>
+</scenes>
+<resources>
+<image name="LaunchLogo" width="200" height="200"/>
+<image name="star" catalog="system" width="128" height="122"/>
+<systemColor name="systemBackgroundColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+<systemColor name="systemGreenColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+</resources>
+</document>

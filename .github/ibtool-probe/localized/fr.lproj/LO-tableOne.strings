@@ -1,0 +1,57 @@
+/* A comment */
+"LBL-00-001.text" = "Dans";
+
+/* A comment */
+"BTN-00-001.normalTitle" = "Bouton";
+
+/* A comment */
+"CTL-00-001.normalTitle" = "Bouton";
+
+/* A comment */
+"TXF-00-001.text" = "Bonjour";
+
+/* A comment */
+"TXF-00-001.placeholder" = "Nom";
+
+/* A comment */
+"TXV-00-001.text" = "Texte";
+
+/* A comment */
+"SEG-00-011.segmentTitles[0]" = "Un";
+
+/* A comment */
+"SEG-00-011.segmentTitles[1]" = "Deux";
+
+/* A comment */
+"SCH-00-001.text" = "a";
+
+/* A comment */
+"SCH-00-001.prompt" = "b";
+
+/* A comment */
+"SCH-00-001.placeholder" = "c";
+
+/* A comment */
+"BTN-00-011.configuration.title" = "Configuré";
+
+/* A comment */
+"BTN-00-011.configuration.subtitle" = "Sous";
+
+/* A comment */
+"ITM-00-011.title" = "Aller";
+
+/* A comment */
+"PLN-00-001.ibExternalAccessibilityConfiguration.label" = "Nom";
+
+/* A comment */
+"PLN-00-001.ibExternalAccessibilityConfiguration.hint" = "Aide";
+
+/* A comment */
+"NAV-00-001.title" = "Accueil";
+
+/* A comment */
+"TAB-00-001.title" = "Un";
+
+/* A comment */
+"VC0-00-001.title" = "Titre";
+

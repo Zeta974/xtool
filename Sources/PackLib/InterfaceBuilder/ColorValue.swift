@@ -25,6 +25,14 @@ struct ColorValue: Hashable, CustomStringConvertible {
         self.catalogName = catalogName
     }
 
+    static let label = system("labelColor")
+    /// Labels are drawn in it while they are highlighted, unless they say otherwise.
+    static let highlightedText = ColorValue(components: .white(0, alpha: 1), systemName: "blackColor")
+    static let clear = ColorValue(components: .white(0, alpha: 0), systemName: "clearColor")
+
+    /// One of UIKit's named colors.
+    static func system(_ name: String) -> ColorValue { ColorValue(components: systemColors[name]!, systemName: name) }
+
     /// Reads a `<color>` element.
     init(_ element: CoreDataModel.Element, resources: Resources) throws {
         let attributes = element.attributes

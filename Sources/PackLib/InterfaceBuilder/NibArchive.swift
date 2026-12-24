@@ -33,6 +33,8 @@ struct NibArchive {
         case data(Data)
         case `nil`
         case object(Object)
+        /// An object that something else archives (`encodeConditionalObject(_:forKey:)`).
+        case reference(Object)
     }
 
     /// The root object's values, in encoding order.
@@ -44,6 +46,9 @@ struct NibArchive {
     static let classFallbacks: [String: [String]] = [
         "UIColor": ["NSColor"],
         "UIFont": ["NSFont"],
+        "UITableViewCellContentView": ["UIView"],
+        "_UILayoutGuide": ["UIView"],
+        "_UILayoutSupportConstraint": ["NSLayoutConstraint"],
     ]
 
     func encode() -> Data {
@@ -86,7 +91,7 @@ struct NibArchive {
         var start = 0
         for (index, scoped) in byScope.enumerated() {
             Self.appendVarint(objectClasses[index], to: &objectBytes)
-            Self.appendVarint(start, to: &objectBytes)
+            Self.appendVarint(scoped.isEmpty ? 0 : start, to: &objectBytes)
             Self.appendVarint(scoped.count, to: &objectBytes)
             start += scoped.count
         }
@@ -165,7 +170,7 @@ struct NibArchive {
             data.append(bytes)
         case .nil:
             data.append(9)
-        case .object(let object):
+        case .object(let object), .reference(let object):
             data.append(10)
             appendLE(UInt32(objectIDs[ObjectIdentifier(object)]!), to: &data)
         }

@@ -2,241 +2,305 @@ import Foundation
 
 /// Compiles an iOS storyboard to a `.storyboardc` folder the way Xcode 26's `ibtool` does.
 ///
-/// Covers one view controller whose views are plain views, labels, image views and stack views,
-/// with colors, Auto Layout constraints and the safe area. Xcode encodes nibs of plain views
-/// itself (its "local nib encoder") and hands the others to UIKit in a simulator; `ViewNib`
-/// reproduces both. Anything else throws `StoryboardError.unsupported`.
+/// Each view controller gets a nib and its view another one, which is loaded when the view is needed.
+/// The view controllers inside a container (navigation, tab bar, split view) are part of its nib. What
+/// isn't supported throws `StoryboardError.unsupported`.
 struct StoryboardCompiler {
     typealias Element = CoreDataModel.Element
 
-    let document: Element
+    let document: InterfaceDocument
+    private let scenes: [String: Scene]
+    private let sceneOrder: [String]
 
-    init(contentsOf url: URL) throws {
-        document = try XMLTree.parse(Data(contentsOf: url))
+    private struct Scene {
+        var controller: Element
+        /// Gesture recognizers, views and other objects next to the view controller.
+        var extras: [Element] = []
+        var firstResponderID: String?
+        var connections = InterfaceConnections()
+
+        var id: String { controller.attributes["id"] ?? "" }
+        var isPlaceholder: Bool { controller.name == "viewControllerPlaceholder" }
+
+        /// What the app instantiates the view controller by.
+        var name: String {
+            if let identifier = controller.attributes["storyboardIdentifier"] { return identifier }
+            let className = switch controller.name {
+            case "viewControllerPlaceholder": "UIViewController"
+            case "hostingController": "UIHostingController"
+            default: InterfaceClasses.name(of: controller) ?? ""
+            }
+            return "\(className)-\(id)"
+        }
+
+        /// The view controllers inside this container, by relationship.
+        var children: [String] {
+            connections.segues.filter { $0.kind == "relationship" && !$0.isCompact }.map(\.destination)
+        }
+
+        /// What a split view shows where there's no room for its columns.
+        var compact: String? { connections.segues.last { $0.kind == "relationship" && $0.isCompact }?.destination }
+
+        /// The segues to other view controllers, which the app performs.
+        var segues: [InterfaceConnections.Segue] { connections.segues.filter { $0.kind != "relationship" } }
     }
 
-    init(document: Element) {
+    init(document: InterfaceDocument) throws {
         self.document = document
+        guard document.kind == .storyboard else { throw StoryboardError.invalid("not a storyboard") }
+        var scenes: [String: Scene] = [:]
+        var order: [String] = []
+        for element in document.element.child("scenes")?.children ?? [] where element.name == "scene" {
+            guard let scene = try Self.scene(element) else { continue }
+            scenes[scene.id] = scene
+            order.append(scene.id)
+        }
+        self.scenes = scenes
+        sceneOrder = order
     }
+
+    private static func scene(_ element: Element) throws -> Scene? {
+        let objects = element.child("objects")?.children ?? []
+        let controllers = objects.filter { InterfaceClasses.controllers[$0.name] != nil }
+        guard let controller = controllers.first else {
+            guard let object = objects.first(where: { !["placeholder", "exit"].contains($0.name) }) else { return nil }
+            throw StoryboardError.unsupported("<\(object.name)> scenes")
+        }
+        guard controllers.count == 1 else { throw StoryboardError.invalid("a scene with several view controllers") }
+        var scene = Scene(controller: controller)
+        for object in objects where object != controller {
+            switch object.name {
+            case "placeholder" where object.attributes["placeholderIdentifier"] == "IBFirstResponder":
+                scene.firstResponderID = object.attributes["id"]
+            case "exit": continue
+            default: scene.extras.append(object)
+            }
+        }
+        scene.connections = try InterfaceConnections(in: [controller] + scene.extras)
+        return scene
+    }
+
+    // MARK: Which scenes are compiled
+
+    /// The scenes with a nib of their own: those the app can get to, from the initial one or by an identifier.
+    private func reachableScenes() throws -> [Scene] {
+        let initial = document.element.attributes["initialViewController"]
+        var queue = sceneOrder.filter { $0 == initial || scenes[$0]?.controller.attributes["storyboardIdentifier"] != nil }
+        var ownNib = Set(queue)
+        var seen = ownNib
+        var next = 0
+        while next < queue.count {
+            guard let scene = scenes[queue[next]] else {
+                throw StoryboardError.invalid("nothing in the document has the id \(queue[next])")
+            }
+            next += 1
+            for child in scene.children + [scene.compact].compactMap({ $0 }) where seen.insert(child).inserted { queue.append(child) }
+            for segue in scene.segues where segue.kind != "unwind" {
+                ownNib.insert(segue.destination)
+                if seen.insert(segue.destination).inserted { queue.append(segue.destination) }
+            }
+        }
+        return sceneOrder.filter(ownNib.contains).compactMap { scenes[$0] }
+    }
+
+    /// The size of the container view that shows a scene.
+    private func embeddedSize(of id: String) -> CGSize? {
+        for scene in scenes.values {
+            for segue in scene.segues where segue.kind == "embed" && segue.destination == id {
+                guard let rect = segue.source.child("rect", key: "frame")?.attributes,
+                      let width = rect["width"].flatMap(Double.init), let height = rect["height"].flatMap(Double.init)
+                else { continue }
+                return CGSize(width: width, height: height)
+            }
+        }
+        return nil
+    }
+
+    /// The size set in Interface Builder for a scene of any size.
+    private func freeformSize(of controller: Element) -> CGSize? {
+        guard let size = controller.child("size", key: "freeformSize")?.attributes,
+              let width = size["width"].flatMap(Double.init), let height = size["height"].flatMap(Double.init)
+        else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    // MARK: Compiling
 
     /// The files of the compiled `.storyboardc`, by path inside it.
-    func compile() throws -> [String: Data] { // swiftlint:disable:this cyclomatic_complexity
-        guard document.name == "document",
-              document.attributes["type"] == "com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB"
-        else { throw StoryboardError.unsupported("not an iOS storyboard") }
-        for (attribute, value) in document.attributes {
-            switch attribute {
-            case "type", "version", "toolsVersion", "targetRuntime", "propertyAccessControl", "launchScreen",
-                 "useTraitCollections", "useSafeAreas", "colorMatched", "initialViewController":
-                continue
-            case "useAutolayout" where value == "YES":
-                continue
-            default:
-                throw StoryboardError.unsupported("document attribute \(attribute)=\"\(value)\"")
+    func compile() throws -> [String: Data] {
+        let reachable = try reachableScenes()
+        var files: [String: Data] = [:]
+        for scene in reachable {
+            let nib = InterfaceNib(document: document)
+            nib.firstResponderID = scene.firstResponderID
+            let controller = try addController(scene, to: nib)
+            for node in controllers(in: controller) {
+                guard let context = node.controller, let viewNib = context.viewNib, let name = context.viewNibName else { continue }
+                files["\(name).nib"] = try viewNib.archive().encode()
             }
+            files["\(scene.name).nib"] = try nib.archive().encode()
         }
-        let scenes = document.child("scenes")?.children.filter { $0.name == "scene" } ?? []
-        guard let initialID = document.attributes["initialViewController"] else {
-            throw StoryboardError.unsupported("a storyboard without an initial view controller")
-        }
-        guard scenes.count == 1 else { throw StoryboardError.unsupported("\(scenes.count) scenes") }
-        let objects = scenes[0].child("objects")?.children ?? []
-        var controller: Element?
-        for object in objects {
-            switch object.name {
-            case "viewController": controller = object
-            case "placeholder" where object.attributes["placeholderIdentifier"] == "IBFirstResponder": continue
-            default: throw StoryboardError.unsupported("scene object <\(object.name)>")
-            }
-        }
-        guard let controller, controller.attributes["id"] == initialID else {
-            throw StoryboardError.unsupported("the initial view controller isn't a plain view controller")
-        }
-        for (attribute, value) in controller.attributes where !["id", "sceneMemberID"].contains(attribute) {
-            throw StoryboardError.unsupported("view controller attribute \(attribute)=\"\(value)\"")
-        }
-        let viewControllerChildren = controller.children.filter { $0.name != "extendedEdge" }
-        guard viewControllerChildren.count == 1, let rootView = viewControllerChildren.first,
-              rootView.name == "view", rootView.attributes["key"] == "view", let viewID = rootView.attributes["id"]
-        else { throw StoryboardError.unsupported("view controller content other than its view") }
+        files["Info.plist"] = info(reachable)
+        return files
+    }
 
-        let resources = Resources(document.child("resources"))
-        let controllerName = "UIViewController-\(initialID)"
-        let viewNibName = "\(initialID)-view-\(viewID)"
-        let controllerNib = ViewControllerNib(nibName: viewNibName).archive()
-        let viewNib = try ViewNib(rootView: rootView, resources: resources).archive()
+    private func controllers(in node: InterfaceNode) -> [InterfaceNode] {
+        [node] + ((node.controller?.children ?? []) + [node.controller?.compact].compactMap { $0 }).flatMap(controllers)
+    }
 
-        // Each use of the controller's name is its own string object in Xcode's file.
-        let info = PlistNode.dictionary(CFHashOrder.order([
-            "UIStoryboardVersion", "UIViewControllerIdentifiersToNibNames", "UIStoryboardDesignatedEntryPointIdentifier",
-        ]).map { key -> (PlistNode, PlistNode) in
-            switch key {
-            case "UIStoryboardVersion": (.string(key), .integer(1))
-            case "UIViewControllerIdentifiersToNibNames":
-                (.string(key), .dictionary([
-                    (.string(controllerName, identity: 1), .string(controllerName, identity: 2)),
-                ]))
-            default: (.string(key), .string(controllerName, identity: 3))
+    /// Builds the nib of a scene's view controller, with those of its view and the objects in it.
+    private func addController(_ scene: Scene, to nib: InterfaceNib) throws -> InterfaceNode {
+        for extra in scene.extras { try nib.add(topLevel: extra) }
+        let extras = nib.topLevel
+        let node = try controllerNode(scene, parent: nil, in: nib)
+        node.controller?.keptAlive = extras
+        nib.add(topLevel: node)
+
+        let own = controllers(in: node)
+        let placeholders = own.map { _ in InterfaceNib.Object("UIProxyObject") }
+        nib.leadingProxies = placeholders.dropFirst().reversed().map { ($0, "UIStoryboardPlaceholder") }
+        nib.trailingProxies = [(placeholders[0], "UIStoryboardPlaceholder")]
+        if !scene.isPlaceholder {
+            nib.ownConnections = zip(own, placeholders).map { ("storyboard", $0.object, $1) }
+        }
+        nib.extraOutlets.append(("sceneViewController", nib.filesOwner, node.object))
+        return node
+    }
+
+    /// The nib of a controller's view.
+    private func add(
+        _ view: Element, to context: InterfaceNode.Controller, of scene: Scene, _ element: Element, in nib: InterfaceNib
+    ) throws {
+        let viewNib = InterfaceNib(document: document, enclosing: nib)
+        viewNib.firstResponderID = scene.firstResponderID
+        let root = try viewNib.add(topLevel: view)
+        if let size = embeddedSize(of: scene.id) ?? freeformSize(of: element) {
+            root.frame = CGRect(origin: root.documentFrame.origin, size: size)
+        }
+        for guide in element.child("layoutGuides")?.children ?? [] {
+            guard let id = guide.attributes["id"], let kind = LayoutGuide.Kind(rawValue: guide.attributes["type"] ?? "") else {
+                throw StoryboardError.unsupported("the layout guide \(guide.attributes["type"] ?? "")")
             }
-        })
-        return [
-            "Info.plist": BinaryPlistWriter.data(info),
-            "\(controllerName).nib": controllerNib.encode(),
-            "\(viewNibName).nib": viewNib.encode(),
+            root.guides.append(LayoutGuide(id: id, kind: kind, owner: root))
+        }
+        viewNib.register(root)
+        viewNib.extraOutlets.append(("view", viewNib.filesOwner, root.object))
+        context.viewNib = viewNib
+        context.viewNibName = "\(scene.id)-view-\(root.id)"
+        try viewNib.resolveConstraints()
+    }
+
+    private func controllerNode(_ scene: Scene, parent: InterfaceNode?, in nib: InterfaceNib) throws -> InterfaceNode {
+        var element = scene.controller
+        var view = element.children.first { $0.attributes["key"] == "view" }
+        element.children.removeAll { $0.attributes["key"] == "view" }
+        if let refreshControl = element.children.first(where: { $0.attributes["key"] == "refreshControl" }) {
+            // It belongs to the table.
+            element.children.removeAll { $0.attributes["key"] == "refreshControl" }
+            view?.children.append(refreshControl)
+        }
+        let isEntryPoint = parent == nil && scene.id == document.element.attributes["initialViewController"]
+        let isCreatedByApp = scenes.values.contains { other in
+            other.segues.contains { $0.destination == scene.id && $0.element.attributes["destinationCreationSelector"] != nil }
+        }
+        let node = try InterfaceTree(nib: nib).node(
+            element, parent: nil,
+            isSwapped: !scene.isPlaceholder
+                && (isEntryPoint || isCreatedByApp || element.attributes["storyboardIdentifier"] != nil)
+        )
+        let context = InterfaceNode.Controller(name: scene.name)
+        context.parent = parent
+        node.controller = context
+        context.templates = try scene.segues.map { segue in
+            let template = try InterfaceTree(nib: nib).node(segue.element, parent: nil)
+            template.destinationName = scenes[segue.destination]?.name
+            return template
+        }
+        // By class, the last ones first.
+        let templates = Array(context.templates.reversed())
+        for className in Set(templates.map(\.className)).sorted() {
+            nib.extraOutlets += templates.filter { $0.className == className }.map { ("viewController", $0.object, node.object) }
+        }
+        for id in scene.children {
+            guard let child = scenes[id] else { throw StoryboardError.invalid("nothing in the document has the id \(id)") }
+            context.children.append(try controllerNode(child, parent: node, in: nib))
+        }
+        context.compact = try scene.compact.flatMap { scenes[$0] }.map { try controllerNode($0, parent: nil, in: nib) }
+        sortLinks(of: node)
+
+        if let view { try add(view, to: context, of: scene, element, in: nib) }
+        let nibs = [nib] + (context.viewNib.map(\.withPrototypes) ?? [])
+        for connection in scene.connections.connections { try connect(connection, in: nibs) }
+        for segue in scene.segues {
+            guard let id = segue.element.attributes["id"], let trigger = try segue.trigger(template: id) else { continue }
+            try connect(trigger, in: nibs)
+            if let anchor = segue.element.attributes["popoverAnchorView"] {
+                try connect(.init(label: "anchorView", source: id, destination: anchor), in: nibs)
+            }
+            if let anchor = segue.element.attributes["popoverAnchorBarButtonItem"] {
+                try connect(.init(label: "anchorBarButtonItem", source: id, destination: anchor), in: nibs)
+            }
+        }
+        return node
+    }
+
+    /// A connection belongs to the innermost nib with one of its ends.
+    private func connect(_ connection: InterfaceNib.Connection, in nibs: [InterfaceNib]) throws {
+        let nib = nibs.last { $0.owns(connection.source) || $0.owns(connection.destination) }
+        try (nib ?? nibs[0]).connect(connection)
+    }
+
+    /// Xcode goes through what belongs to a view controller by the names of the properties.
+    private func sortLinks(of node: InterfaceNode) {
+        var links = node.named.map { ($0.key, [$0.value]) }
+        links.append(("compactColumnViewController", [node.controller?.compact].compactMap { $0 }))
+        links.append(("storyboardSegueTemplates", node.controller?.templates ?? []))
+        links.append(("toolbarItems", node.links.filter { $0.className == "UIBarButtonItem" }))
+        let children = node.controller?.children ?? []
+        // The last column of a split view comes before the others.
+        let isSplit = node.className == "UISplitViewController"
+        links.append(("viewControllers", isSplit ? children.suffix(1) + children.dropLast() : children))
+        node.links = links.sorted { $0.0 < $1.0 }.flatMap(\.1)
+    }
+
+    // MARK: Info.plist
+
+    private func info(_ scenes: [Scene]) -> Data {
+        // Each use of a name is its own string object in Xcode's file.
+        var identity = 0
+        func string(_ value: String) -> PlistNode {
+            identity += 1
+            return .string(value, identity: identity)
+        }
+        func dictionary(_ entries: [(key: String, value: () -> PlistNode)]) -> PlistNode {
+            let values = Dictionary(uniqueKeysWithValues: entries.map { ($0.key, $0.value) })
+            return .dictionary(CFHashOrder.order(entries.map(\.key)).map { key in (names[key] ?? string(key), values[key]!()) })
+        }
+        // A storyboard identifier is one object wherever it is used as an identifier.
+        var names: [String: PlistNode] = [:]
+        for case let name? in scenes.map({ $0.controller.attributes["storyboardIdentifier"] }) { names[name] = string(name) }
+        var entries: [(key: String, value: () -> PlistNode)] = [
+            ("UIStoryboardVersion", { .integer(1) }),
+            ("UIViewControllerIdentifiersToNibNames", {
+                dictionary(scenes.map { scene in (scene.name, { string(scene.name) }) })
+            }),
         ]
-    }
-}
-
-extension StoryboardCompiler {
-    /// Compiles `source` (`<Name>.storyboard`) into `<Name>.storyboardc` inside `directory`,
-    /// like `ibtool --compile` followed by `ibtool --link`.
-    @discardableResult
-    static func compileStoryboard(at source: URL, into directory: URL) throws -> URL {
-        let files = try StoryboardCompiler(contentsOf: source).compile()
-        let output = directory.appendingPathComponent(source.deletingPathExtension().lastPathComponent + ".storyboardc")
-        try write(files, to: output)
-        return output
-    }
-
-    static func write(_ files: [String: Data], to output: URL) throws {
-        let fileManager = FileManager.default
-        try? fileManager.removeItem(at: output)
-        try fileManager.createDirectory(at: output, withIntermediateDirectories: true)
-        for (name, data) in files {
-            try data.write(to: output.appendingPathComponent(name))
+        if let initial = scenes.first(where: { $0.id == document.element.attributes["initialViewController"] }) {
+            entries.append(("UIStoryboardDesignatedEntryPointIdentifier", { names[initial.name] ?? string(initial.name) }))
         }
-    }
-}
-
-enum StoryboardError: Error, CustomStringConvertible {
-    case unsupported(String)
-    case invalid(String)
-
-    var description: String {
-        switch self {
-        case .unsupported(let what): "not supported yet: \(what)"
-        case .invalid(let what): "invalid storyboard: \(what)"
+        let references = scenes.filter(\.isPlaceholder)
+        if !references.isEmpty {
+            entries.append(("UIViewControllerIdentifiersToExternalStoryboardReferences", {
+                dictionary(references.map { scene in
+                    (scene.name, {
+                        dictionary([("referencedIdentifier", "UIReferencedControllerIdentifier"),
+                                    ("storyboardName", "UIReferencedStoryboardName")].compactMap { attribute, key in
+                            scene.controller.attributes[attribute].map { value in (key, { string(value) }) }
+                        })
+                    })
+                })
+            }))
         }
-    }
-}
-
-extension CoreDataModel.Element {
-    func child(_ name: String, key: String? = nil) -> Self? {
-        children.first { $0.name == name && (key == nil || $0.attributes["key"] == key) }
-    }
-}
-
-// MARK: - Archiving helpers
-
-/// Builds nib objects the way Xcode's encoders do: equal strings, numbers, colors, fonts and
-/// images are shared.
-final class NibObjectFactory {
-    typealias Object = NibArchive.Object
-    typealias Value = NibArchive.Value
-
-    /// Whether UIKit archives the nib in a simulator, rather than Xcode's local nib encoder.
-    private let usesUIKit: Bool
-    private var sharedObjects: [String: Object] = [:]
-
-    init(usesUIKit: Bool = false) {
-        self.usesUIKit = usesUIKit
-    }
-
-    func shared(_ key: String, _ make: () -> Object) -> Value {
-        if let existing = sharedObjects[key] { return .object(existing) }
-        let object = make()
-        sharedObjects[key] = object
-        return .object(object)
-    }
-
-    func string(_ value: String) -> Value {
-        shared("string \(value)") { Object("NSString", [("NS.bytes", .data(Data(value.utf8)))]) }
-    }
-
-    func number(_ value: Double) -> Value {
-        shared("double \(value)") { Object("NSNumber", [("NS.dblval", .double(value))]) }
-    }
-
-    func number(integer value: Int64) -> Value {
-        shared("integer \(value)") { Object("NSNumber", [("NS.intval", .integer(value))]) }
-    }
-
-    /// `entries`: keys and values, alternating.
-    func dictionary(_ entries: [Value], mutable: Bool = false) -> Value {
-        .object(Object(mutable ? "NSMutableDictionary" : "NSDictionary",
-                       [("NSInlinedValue", .bool(true))] + entries.map { ("UINibEncoderEmptyKey", $0) }))
-    }
-
-    func array(_ items: [Value], mutable: Bool = false) -> Value {
-        .object(Object(mutable ? "NSMutableArray" : "NSArray",
-                       [("NSInlinedValue", .bool(true))] + items.map { ("UINibEncoderEmptyKey", $0) }))
-    }
-
-    func proxy(_ identifier: String) -> Value {
-        .object(Object("UIProxyObject", [("UIProxiedObjectIdentifier", string(identifier))]))
-    }
-
-    func outlet(_ label: String, from source: Value, to destination: Value) -> Value {
-        .object(Object("UIRuntimeOutletConnection", [
-            ("UILabel", string(label)), ("UISource", source), ("UIDestination", destination),
-        ]))
-    }
-
-    func color(_ color: ColorValue) -> Value {
-        shared("color \(color)") {
-            Object("UIColor", (usesUIKit ? color.uiKitValue : color).nibValues(string: string))
-        }
-    }
-
-    /// `CGRect`, `CGPoint` and `CGSize` values: a 7 (double) tag byte, then the fields.
-    static func geometry(_ values: Double...) -> Value {
-        var data = Data([7])
-        for value in values { withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) } }
-        return .data(data)
-    }
-}
-
-/// The nib for a storyboard view controller: a class swapper that loads the view nib.
-struct ViewControllerNib {
-    var nibName: String
-    var className = "UIViewController"
-
-    func archive() -> NibArchive {
-        let factory = NibObjectFactory()
-        let filesOwner = factory.proxy("IBFilesOwner")
-        let firstResponder = factory.proxy("IBFirstResponder")
-        let placeholder = factory.proxy("UIStoryboardPlaceholder")
-        let controller = NibArchive.Value.object(NibArchive.Object("UIClassSwapper", [
-            ("UIExternalObjectsTableForViewLoading", factory.dictionary([])),
-            ("UINibName", factory.string(nibName)),
-            ("UIClassName", factory.string(className)),
-            ("UIOriginalClassName", factory.string(className)),
-        ]))
-        let topLevel = [filesOwner, firstResponder, placeholder, controller]
-        let empty = factory.array([])
-        return NibArchive(rootValues: [
-            ("UINibTopLevelObjectsKey", factory.array(topLevel)),
-            ("UINibObjectsKey", factory.array(topLevel)),
-            ("UINibConnectionsKey", factory.array([
-                factory.outlet("storyboard", from: controller, to: placeholder),
-                factory.outlet("sceneViewController", from: filesOwner, to: controller),
-            ])),
-            ("UINibVisibleWindowsKey", empty),
-            ("UINibAccessibilityConfigurationsKey", empty),
-            ("UINibTraitStorageListsKey", empty),
-            ("UINibKeyValuePairsKey", empty),
-            ("IBUINibLNEVersionKey", .integer(1)),
-        ], localNibEncoding: true)
-    }
-}
-
-/// Named colors defined in the document's `<resources>`.
-struct Resources {
-    var namedColors: [String: CoreDataModel.Element] = [:]
-
-    init(_ element: CoreDataModel.Element?) {
-        for child in element?.children ?? [] where child.name == "namedColor" {
-            if let name = child.attributes["name"], let color = child.child("color") { namedColors[name] = color }
-        }
+        return BinaryPlistWriter.data(dictionary(entries))
     }
 }
