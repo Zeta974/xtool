@@ -99,6 +99,7 @@ extension BuildEngine {
         }
 
         let url = source.appendingPathComponent(file)
+        try PackageState.correctPaths(in: source, project: url.deletingLastPathComponent())
         let certificates = await AccountController.savedCertificates()
         let metal = try await findMetal(for: source, sdk: request.sdk, certificates: certificates, send: send)
         let phases = BuildPhases(send: send)
@@ -304,7 +305,9 @@ private struct DerivedData {
     func prepare() throws {
         guard !canContinue else { return }
         let files = FileManager.default
-        if files.fileExists(atPath: folder.path) { try files.removeItem(at: folder) }
+        // The packages of an Xcode project are in a folder that's named after the project's whole path.
+        let packages = folder.deletingLastPathComponent().appendingPathComponent("packages", isDirectory: true)
+        for old in [folder, packages] where files.fileExists(atPath: old.path) { try files.removeItem(at: old) }
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(folder.path.utf8).write(to: place)
     }
