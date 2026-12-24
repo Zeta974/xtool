@@ -41,6 +41,7 @@ public struct ProfileIdentity: Sendable {
         /// The .mobileprovision file
         public let data: Data
         public let name: String
+        let uuid: String?
         public let teamID: String
         public let expirationDate: Date
         /// The app ID without its prefix. It ends in "*" if it's for several apps.
@@ -49,7 +50,7 @@ public struct ProfileIdentity: Sendable {
         fileprivate let devices: Set<String>
         fileprivate let allowsAllDevices: Bool
         let certificates: [Data]
-        fileprivate let entitlements: Data
+        let entitlements: Data
 
         public init(data: Data) throws {
             guard let digest = try? Mobileprovision(data: data).digestData() else { throw Error.unreadableProfile }
@@ -68,6 +69,7 @@ public struct ProfileIdentity: Sendable {
             else { throw Error.unreadableProfile }
             self.data = data
             self.name = name
+            self.uuid = digest["UUID"] as? String
             self.teamID = teamID
             self.expirationDate = expirationDate
             self.bundleID = String(appID[appID.index(after: dot)...])
