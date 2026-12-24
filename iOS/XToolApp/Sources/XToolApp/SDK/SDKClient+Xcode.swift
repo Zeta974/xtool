@@ -15,8 +15,8 @@ extension SDKClient {
             return request
         },
         install: { xip, progress in try await unpack(xip, progress: progress) },
-        getCompiler: { sdk in
-            guard BuildEngine.needsOtherCompiler(sdk) else { return }
+        getCompiler: { version in
+            guard BuildEngine.needsOtherCompiler(xcode: version) else { return }
             try await DownloadedCompiler.download()
         }
     )

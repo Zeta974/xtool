@@ -12,6 +12,27 @@ struct AppTarget: Hashable, Sendable {
     var project: URL
     /// False if it's certainly for another device, such as a Mac or an Apple Watch
     var isForIPhone: Bool
+    var bundleID: String?
+    var version: String?
+    /// For example "iPhone, iPad"
+    var devices: String?
+    /// The largest picture of its icon
+    var icon: URL?
+
+    /// What the person needs to know to pick one
+    struct Summary: Hashable, Sendable, Identifiable {
+        var name: String
+        var bundleID: String?
+        var version: String?
+        var devices: String?
+        var icon: URL?
+
+        var id: String { name }
+    }
+
+    var summary: Summary {
+        Summary(name: name, bundleID: bundleID, version: version, devices: devices, icon: icon)
+    }
 
     /// The apps in an `.xcodeproj` or `.xcworkspace`, those for the iPhone if there are any.
     ///
@@ -61,11 +82,34 @@ struct AppTarget: Hashable, Sendable {
             func setting(_ name: String) -> String? {
                 values(name, of: target).first ?? values(name, of: root).first
             }
+            /// Nil if it needs settings that aren't known here
+            func text(_ value: String?) -> String? {
+                guard var text = value else { return nil }
+                // Settings can name each other, even in a circle.
+                for _ in 0..<5 {
+                    text.replace(/\$\((\w+)\)/) { match in
+                        match.1 == "TARGET_NAME" ? name : setting(String(match.1)) ?? String(match.0)
+                    }
+                }
+                return text.contains("$") ? nil : text
+            }
+            let icon = setting("ASSETCATALOG_COMPILER_APPICON_NAME") ?? "AppIcon"
             return AppTarget(
                 name: name, id: id, project: project,
-                isForIPhone: isForIPhone(sdk: setting("SDKROOT"), platforms: setting("SUPPORTED_PLATFORMS"))
+                isForIPhone: isForIPhone(sdk: setting("SDKROOT"), platforms: setting("SUPPORTED_PLATFORMS")),
+                bundleID: text(setting("PRODUCT_BUNDLE_IDENTIFIER")),
+                version: text(setting("MARKETING_VERSION")),
+                devices: devices(setting("TARGETED_DEVICE_FAMILY")),
+                icon: AppIconFinder(objects: objects, project: project, root: root).icon(icon, of: target)
             )
         }
+    }
+
+    private static func devices(_ families: String?) -> String? {
+        let names = (families ?? "").split(separator: ",").compactMap {
+            ["1": "iPhone", "2": "iPad", "7": "Apple Vision"][$0.trimmingCharacters(in: .whitespaces)]
+        }
+        return names.isEmpty ? nil : names.joined(separator: ", ")
     }
 
     private static func isForIPhone(sdk: String?, platforms: String?) -> Bool {

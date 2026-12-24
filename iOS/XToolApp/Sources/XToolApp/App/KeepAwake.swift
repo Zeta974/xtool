@@ -5,6 +5,8 @@ import AVFoundation
 @MainActor
 final class KeepAwake {
     private var player: AVAudioPlayer?
+    /// How many of these play
+    private static var players = 0
 
     func start() {
         guard player == nil else { return }
@@ -15,6 +17,7 @@ final class KeepAwake {
             player.numberOfLoops = -1
             player.play()
             self.player = player
+            Self.players += 1
         } catch {
             // It then runs for half a minute in the background.
         }
@@ -24,6 +27,8 @@ final class KeepAwake {
         guard let player else { return }
         player.stop()
         self.player = nil
+        Self.players -= 1
+        guard Self.players < 1 else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

@@ -132,11 +132,14 @@ private struct BuildRunView: View {
 
                 if !build.targetChoices.isEmpty {
                     Section("Which app do you want to build?") {
-                        ForEach(build.targetChoices, id: \.self) { target in
-                            Button(target) {
-                                choose(target: target, for: project)
+                        ForEach(build.targetChoices) { target in
+                            Button {
+                                choose(target: target.name, for: project)
                                 start()
+                            } label: {
+                                AppTargetRow(target: target)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -376,12 +379,29 @@ private struct BuildRunView: View {
 
     private func targetPicker(for project: Project) -> some View {
         let target = Binding { project.target } set: { choose(target: $0, for: project) }
-        return Picker("App", selection: target) {
-            if project.target.map({ !build.targets.contains($0) }) ?? true {
-                Text("Choose").tag(project.target)
+        return Menu {
+            Picker("App", selection: target) {
+                ForEach(build.targets) { app in
+                    Label {
+                        Text(verbatim: app.name)
+                        if let bundleID = app.bundleID { Text(verbatim: bundleID) }
+                    } icon: {
+                        if let icon = AppTargetRow.picture(app.icon) { Image(uiImage: icon) }
+                    }
+                    .tag(Optional(app.name))
+                }
             }
-            ForEach(build.targets, id: \.self) { Text(verbatim: $0).tag(Optional($0)) }
+        } label: {
+            HStack {
+                if let app = build.targets.first(where: { $0.name == project.target }) {
+                    AppTargetRow(target: app)
+                } else {
+                    LabeledContent("App", value: String(localized: "Choose"))
+                }
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.secondary)
+            }
         }
+        .buttonStyle(.plain)
         .disabled(isBusy)
     }
 

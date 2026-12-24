@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct XToolApp: App {
     @State private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appearance") private var appearance: Appearance = .system
 
     init() {
@@ -36,6 +37,7 @@ struct XToolApp: App {
                     if url.isFileURL { model.install.open(url) } else { MobileData.handle(url) }
                 }
                 .preferredColorScheme(appearance.colorScheme)
+                .onChange(of: scenePhase) { if scenePhase == .active { model.sdk.appBecameActive() } }
                 .task { await model.refreshAccount() }
                 .task { await model.sdk.start() }
                 .task { await model.devices.findNames() }

@@ -32,12 +32,12 @@ extension BuildEngine {
     }
 
     @concurrent
-    private static func targets(of project: Project) async -> [String] {
+    private static func targets(of project: Project) async -> [AppTarget.Summary] {
         let folder = SourceCheckout(project: project).folder
         let files = ProjectFiles.find(in: folder)
         guard let file = files.first(where: { $0 == project.projectFile }) ?? (files.count == 1 ? files.first : nil)
         else { return [] }
-        return AppTarget.find(in: xcodeProject(for: folder.appendingPathComponent(file))).map(\.name)
+        return AppTarget.find(in: xcodeProject(for: folder.appendingPathComponent(file))).map(\.summary)
     }
 
     /// Itself, or what XcodeGen made from it in an earlier build
@@ -145,7 +145,7 @@ extension BuildEngine {
             guard let target = targets.first(where: { $0.name == request.project.target })
                 ?? (targets.count == 1 ? targets.first : nil)
             else {
-                send(.targets(targets.map(\.name)))
+                send(.targets(targets.map(\.summary)))
                 return nil
             }
             send(.log("Building the app \(target.name)\n"))

@@ -24,9 +24,9 @@ final class BuildController {
     /// The repo's projects, when the person has to pick one to build
     private(set) var choices: [String] = []
     /// The project's apps, when the person has to pick one to build
-    private(set) var targetChoices: [String] = []
+    private(set) var targetChoices: [AppTarget.Summary] = []
     /// All of the picked project's apps, as far as they're known
-    private(set) var targets: [String] = []
+    private(set) var targets: [AppTarget.Summary] = []
     /// All of the repo's projects, as far as they're known
     private(set) var projectFiles: [String] = []
     /// The app of the last build, not signed yet

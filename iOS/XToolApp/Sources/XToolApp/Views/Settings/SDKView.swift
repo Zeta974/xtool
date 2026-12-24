@@ -108,32 +108,13 @@ struct SDKProgress: View {
         HStack(spacing: 12) {
             XcodeIcon()
             VStack(alignment: .leading, spacing: 6) {
-                switch activity {
-                case .preparing:
-                    ProgressView().progressViewStyle(.linear)
-                    Text("Asking Apple for Xcode…")
-                case .downloading(let received, let total):
-                    if let total {
-                        ProgressView(value: Double(received), total: Double(total))
-                        Text("Downloading: \(Int(received).byteCount) of \(Int(total).byteCount)")
-                    } else {
-                        ProgressView().progressViewStyle(.linear)
-                        Text("Downloading…")
-                    }
-                    Text("The download goes on when you leave the app.")
-                case .unpacking(let done):
-                    ProgressView(value: done)
-                    Text("Unpacking: \(done.formatted(.percent.precision(.fractionLength(0))))")
-                    Text("Keep the app open.")
-                case .gettingCompiler:
-                    ProgressView().progressViewStyle(.linear)
-                    Text("Downloading the compiler for this SDK…")
-                    Text("Keep the app open.")
-                }
+                Text(verbatim: controller.name)
+                ProgressView(value: activity.fraction).progressViewStyle(.linear)
+                Text(verbatim: activity.text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
             Button("Cancel") { controller.cancel() }
                 .font(.footnote)
                 .buttonStyle(.borderless)

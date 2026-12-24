@@ -47,8 +47,8 @@ struct SDKClient: Sendable {
     var request: @Sendable (_ version: String, AppleAccount) async throws -> URLRequest
     /// Unpacks the SDK in an Xcode `.xip`, replacing one of the same version. Reports from 0 to 1.
     var install: @Sendable (_ xip: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws -> InstalledSDK
-    /// Downloads the compiler that an SDK needs, unless it's here or part of the app.
-    var getCompiler: @Sendable (InstalledSDK) async throws -> Void
+    /// Downloads the compiler that an Xcode version's SDK needs, unless it's here or part of the app.
+    var getCompiler: @Sendable (_ version: String?) async throws -> Void
 
     /// Newest first
     @concurrent

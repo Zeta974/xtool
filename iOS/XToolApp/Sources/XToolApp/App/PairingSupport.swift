@@ -24,28 +24,28 @@ final class BackgroundTime {
     }
 }
 
-/// Shows the pairing code over the Settings app.
+/// Tells the person something while they're in another app, such as the pairing code.
 @MainActor
-enum PairingNotice {
-    private static let identifier = "pairing"
+enum Notice {
+    enum Subject: String { case pairing, sdk }
 
     static func requestPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
     /// Does nothing while the app is on screen: it shows the same itself.
-    static func show(title: String, body: String) {
+    static func show(_ subject: Subject = .pairing, title: String, body: String) {
         guard UIApplication.shared.applicationState != .active else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+            UNNotificationRequest(identifier: subject.rawValue, content: content, trigger: nil)
         )
     }
 
-    static func clear() {
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [identifier])
+    static func clear(_ subject: Subject = .pairing) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [subject.rawValue])
     }
 }
