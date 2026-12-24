@@ -32,8 +32,11 @@ jobs:
           key: spm-android-${{ hashFiles('Package.resolved') }}
 
       # Swift toolchain + Swift SDK for Android (~1.5 GB of downloads otherwise).
-      - name: Cache Swift toolchain and Android SDK
-        uses: actions/cache@v4
+      # Only main saves it (last step): GitHub keeps 10 GB for all branches together, and each branch
+      # can read main's copy. A branch with another Swift version downloads it in each run.
+      - name: Get the cached Swift toolchain and Android SDK
+        id: toolchain
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.swift-toolchains
@@ -88,6 +91,15 @@ jobs:
             dist/xtool-android-aarch64.tar.gz
             dist/xtool-android-aarch64-unstripped.gz
 
+      - name: Cache the Swift toolchain and Android SDK for all branches
+        if: github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.swift-toolchains
+            ~/.swiftpm/swift-sdks
+            ~/.config/swiftpm/swift-sdks
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
 
   # The SwiftBuild helper (xtool-swb). Reused from the android-prebuilt release when nothing
   # it's built from changed (any branch); otherwise built here, alongside the build job.
@@ -105,8 +117,8 @@ jobs:
           path: .build/checkouts
           key: spm-android-${{ hashFiles('Package.resolved') }}
 
-      - name: Cache Swift toolchain and Android SDK
-        uses: actions/cache@v4
+      - name: Get the cached Swift toolchain and Android SDK
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.swift-toolchains
