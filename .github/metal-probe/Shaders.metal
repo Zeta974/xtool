@@ -2,7 +2,7 @@
 #include <simd/simd.h>
 using namespace metal;
 struct VertexOut { float4 position [[position]]; float2 uv; };
-vertex VertexOut quad(uint id [[vertex_id]]) {
+vertex VertexOut corner(uint id [[vertex_id]]) {
     VertexOut out; out.uv = float2(id & 1, id >> 1);
     out.position = float4(out.uv * 2 - 1, 0, 1); return out;
 }

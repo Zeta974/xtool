@@ -35,6 +35,8 @@ for folder, _, names in os.walk(root):
                 data[at + start:at + size] = new.ljust(size - start, b"\0")
                 notes.append(new.decode())
             at += size
+        if arch == "x86_64" and platform != 1:  # old Mac names that iOS never had
+            data = data.replace(b"$INODE64", bytes(8))
         open(path, "wb").write(data)
         signed = subprocess.run(["codesign", "-f", "-s", "-", path], capture_output=True, text=True)
         print(path, "kind", kind, notes, "" if signed.returncode == 0 else signed.stderr)

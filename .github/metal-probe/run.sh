@@ -35,7 +35,7 @@ flags=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math Shaders.metal
 try() { # name, platform, sdk, target, runner...
   local name=$1 platform=$2 sdkname=$3 target=$4; shift 4
   local tree=$work/$name; cp -R "$top" "$tree"; chmod -R u+w "$tree"
-  find "$tree/bin" -type f ! -name metal ! -name air-lld -delete; find "$tree/bin" -type l ! -name metallib ! -name metal-lld -delete; du -sh "$tree"/*
+  find "$tree/bin" -type f ! -name metal ! -name air-lld -delete; find "$tree/bin" -type l ! -name metallib ! -name metal-lld -delete; find "$tree/lib" -maxdepth 1 -mindepth 1 ! -name clang -exec rm -rf {} +; du -sh "$tree"/* "$tree"/lib/clang/*/*; ls -l "$tree/bin"
   python3 convert.py "$tree" "$arch" "$platform" > "$out/convert-$name.txt" 2>&1; cut -c1-400 "$out/convert-$name.txt" | head -40
   xcrun --sdk "$sdkname" clang -target "$target" -fno-builtin -dynamiclib -Wl,-reexport-lSystem -install_name @rpath/libMetalShim.dylib shim.c -o "$tree/libMetalShim.dylib" &&
   xcrun --sdk "$sdkname" clang -target "$target" host.c "$tree/libMetalShim.dylib" -Wl,-rpath,"$tree" -o "$tree/host" || return
