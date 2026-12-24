@@ -1,23 +1,13 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Android)
-import Android
-#elseif canImport(Glibc)
-import Glibc
-#endif
 import Foundation
+import XUtils
 
 /// Runtime binding to [idevice](https://github.com/jkcoxson/idevice)'s C API
 /// (`libidevice_ffi`), which implements the iOS 17+ CoreDevice stack: the
 /// CoreDeviceProxy tunnel with a userspace TCP stack, RemoteServiceDiscovery,
 /// DVT process control and personalized developer disk image mounting.
 ///
-/// The library is loaded with `dlopen` rather than linked, so xtool builds and runs
-/// without it; only the CoreDevice features need it. Signatures here must match the
-/// pinned idevice version (see `Android/build-idevice.sh`).
-///
-/// Search order: `$XTL_IDEVICE_LIB`, `<exe>/../lib`, `$PREFIX/lib` (Termux), then the
-/// dynamic linker's default search path.
+/// The library is a ``DynamicLibrary`` (`$XTL_IDEVICE_LIB`): only the CoreDevice features need
+/// it. Signatures here must match the pinned idevice version (see `Android/build-idevice.sh`).
 public final class IDeviceLibrary: @unchecked Sendable {
     public enum Error: Swift.Error, LocalizedError {
         case notFound(tried: [String], lastError: String?)
@@ -37,14 +27,6 @@ public final class IDeviceLibrary: @unchecked Sendable {
         }
     }
 
-    public static let fileName: String = {
-        #if canImport(Darwin)
-        "libidevice_ffi.dylib"
-        #else
-        "libidevice_ffi.so"
-        #endif
-    }()
-
     private static let loadResult = Result { () throws(Error) -> IDeviceLibrary in try IDeviceLibrary() }
 
     /// The process-wide instance, loaded on first use.
@@ -52,41 +34,21 @@ public final class IDeviceLibrary: @unchecked Sendable {
         try loadResult.get()
     }
 
-    private let handle: UnsafeMutableRawPointer
+    private let library: DynamicLibrary
 
     private init() throws(Error) {
-        var candidates: [String] = []
-        let env = ProcessInfo.processInfo.environment
-        if let path = env["XTL_IDEVICE_LIB"], !path.isEmpty {
-            candidates.append(path)
+        do {
+            library = try DynamicLibrary("idevice_ffi", environmentKey: "XTL_IDEVICE_LIB")
+        } catch {
+            throw .notFound(tried: error.tried, lastError: error.lastError)
         }
-        let exe = URL(fileURLWithPath: CommandLine.arguments.first ?? "").resolvingSymlinksInPath()
-        candidates.append(
-            exe.deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("lib/\(Self.fileName)").path
-        )
-        if let prefix = env["PREFIX"], !prefix.isEmpty {
-            candidates.append("\(prefix)/lib/\(Self.fileName)")
-        }
-        candidates.append(Self.fileName)
-
-        var lastError: String?
-        for candidate in candidates {
-            if candidate.contains("/"), !FileManager.default.fileExists(atPath: candidate) { continue }
-            if let handle = dlopen(candidate, RTLD_NOW | RTLD_LOCAL) {
-                self.handle = handle
-                try bindAll()
-                enableLogging()
-                return
-            }
-            lastError = dlerror().map { String(cString: $0) }
-        }
-        throw .notFound(tried: candidates, lastError: lastError)
+        try bindAll()
+        enableLogging()
     }
 
     private func symbol<T>(_ name: String) throws(Error) -> T {
-        guard let pointer = dlsym(handle, name) else { throw .missingSymbol(name) }
-        return unsafeBitCast(pointer, to: T.self)
+        guard let function: T = library.symbol(name) else { throw .missingSymbol(name) }
+        return function
     }
 
     // MARK: - Function table
@@ -95,6 +57,8 @@ public final class IDeviceLibrary: @unchecked Sendable {
     typealias Handle = OpaquePointer?
     typealias Out = UnsafeMutablePointer<OpaquePointer?>?
     typealias ProgressCallback = @convention(c) (Int, Int, UnsafeMutableRawPointer?) -> Void
+
+    typealias PINCallback = @convention(c) (UnsafeMutableRawPointer?) -> UnsafePointer<CChar>?
 
     private(set) var errorFree: @convention(c) (UnsafeMutableRawPointer?) -> Void = { _ in }
     private(set) var dataFree: @convention(c) (UnsafeMutablePointer<UInt8>?, Int) -> Void = { _, _ in }
@@ -117,6 +81,12 @@ public final class IDeviceLibrary: @unchecked Sendable {
     private(set) var tcpProviderNew: @convention(c) (
         UnsafeRawPointer?, Handle, UnsafePointer<CChar>?, Out
     ) -> Err = { _, _, _, _ in nil }
+    private(set) var rpPairingFileRead: @convention(c) (UnsafePointer<CChar>?, Out) -> Err = { _, _ in nil }
+    private(set) var rpPairingFileFree: @convention(c) (Handle) -> Void = { _ in }
+    private(set) var tunnelCreateRPPairing: @convention(c) (
+        UnsafeRawPointer?, UInt32, UnsafePointer<CChar>?, Handle,
+        PINCallback?, UnsafeMutableRawPointer?, Out, Out
+    ) -> Err = { _, _, _, _, _, _, _, _ in nil }
     private(set) var coreDeviceProxyConnect: @convention(c) (Handle, Out) -> Err = { _, _ in nil }
     private(set) var coreDeviceProxyGetServerRSDPort: @convention(c) (Handle, UnsafeMutablePointer<UInt16>?) -> Err = { _, _ in nil }
     private(set) var coreDeviceProxyCreateTCPAdapter: @convention(c) (Handle, Out) -> Err = { _, _ in nil }
@@ -177,6 +147,9 @@ public final class IDeviceLibrary: @unchecked Sendable {
         pairingFileRead = try symbol("idevice_pairing_file_read")
         pairingFileFree = try symbol("idevice_pairing_file_free")
         tcpProviderNew = try symbol("idevice_tcp_provider_new")
+        rpPairingFileRead = try symbol("rp_pairing_file_read")
+        rpPairingFileFree = try symbol("rp_pairing_file_free")
+        tunnelCreateRPPairing = try symbol("tunnel_create_rppairing")
         coreDeviceProxyConnect = try symbol("core_device_proxy_connect")
         coreDeviceProxyGetServerRSDPort = try symbol("core_device_proxy_get_server_rsd_port")
         coreDeviceProxyCreateTCPAdapter = try symbol("core_device_proxy_create_tcp_adapter")
