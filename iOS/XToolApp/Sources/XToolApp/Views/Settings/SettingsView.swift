@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(SDKController.self) private var sdk
     @Environment(RefreshController.self) private var refresh
     @AppStorage("appearance") private var appearance: Appearance = .system
+    @AppStorage(CompileJobs.key) private var compileJobs = CompileJobs.automatically
     @State private var cacheCleared = false
 
     var body: some View {
@@ -79,6 +80,12 @@ struct SettingsView: View {
                         } label: {
                             Label("Signing and profiles", plain: .shieldLock)
                         }
+                    }
+                    Picker(selection: $compileJobs) {
+                        Text("Automatic").tag(CompileJobs.automatically)
+                        ForEach(CompileJobs.choices, id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                    } label: {
+                        Label("Compile at the same time", plain: .tools)
                     }
                     Button {
                         URLCache.shared.removeAllCachedResponses()

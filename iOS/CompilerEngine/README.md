@@ -11,6 +11,9 @@ programs, so the app calls the compiler instead: see
   library the compilers need. `patches` leaves out what an app can't use, like the JIT.
   They also make LLD's files more like those of Apple's linker: names stored once, string sections
   such as `__oslogstring` kept apart, no padding after `__unwind_info`.
+  They also let copies of the library work at the same time: each prints to its own output instead
+  of the app's stdout, and passes on the crashes of others. The builder loads up to four copies
+  (`Sources/XToolBuild/CompilerPool.swift`).
 - `Macros`: Xcode's macros, such as `@Observable`, and the server that runs them in the compiler's
   process. Packages with macros of their own can't be built on an iPhone: a macro is a program too.
 - `test/run.sh` compiles a small app with the library in the iPhone simulator.
