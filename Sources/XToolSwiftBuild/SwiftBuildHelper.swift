@@ -17,6 +17,7 @@ import XUtils
 /// also runs its build service (SWBBuildService) as a process of its own.
 public enum SwiftBuildHelper {
     public static func main() async {
+        StepTimer.setup()
         TemporaryDirectory.prepare()
         let task = Task {
             do {
@@ -168,6 +169,11 @@ private struct HelperEmulateToolCommand: AsyncParsableCommand {
     var arguments: [String] = []
 
     func run() async throws {
+        #if !os(macOS)
+        if let command = try ScriptTools.command(tool: toolName, arguments: arguments) {
+            try ScriptTools.become(command)
+        }
+        #endif
         try await d.emulatedTools.runAsCommand(toolName: toolName, arguments: arguments)
     }
 }

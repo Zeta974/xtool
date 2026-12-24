@@ -5,6 +5,8 @@ import XUtils
 public struct Plan: Sendable {
     public var app: Product
     public var extensions: [Product]
+    /// Frameworks embedded in the app (`Frameworks/<product>.framework`).
+    public var frameworks: [Product] = []
 
     public var allProducts: [Product] {
         [app] + extensions
@@ -55,6 +57,11 @@ public struct Plan: Sendable {
                     .appendingPathComponent("PlugIns", isDirectory: true)
                     .appendingPathComponent(product, isDirectory: true)
                     .appendingPathExtension("appex")
+            case .framework:
+                baseDir
+                    .appendingPathComponent("Frameworks", isDirectory: true)
+                    .appendingPathComponent(product, isDirectory: true)
+                    .appendingPathExtension("framework")
             }
         }
     }
@@ -62,11 +69,13 @@ public struct Plan: Sendable {
     public enum ProductType: Sendable {
         case application
         case appExtension
+        case framework
 
         var targetSuffix: String {
             switch self {
             case .application: "App"
             case .appExtension: "Extension"
+            case .framework: "Framework"
             }
         }
 
@@ -74,6 +83,7 @@ public struct Plan: Sendable {
             switch self {
             case .application: "APPL"
             case .appExtension: "XPC!"
+            case .framework: "FMWK"
             }
         }
     }

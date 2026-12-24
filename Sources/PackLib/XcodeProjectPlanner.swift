@@ -1,4 +1,3 @@
-// swiftlint:disable file_length
 import Foundation
 import XcodeProjects
 import XUtils
@@ -91,6 +90,12 @@ public struct XcodeProjectPlanner: Sendable {
     }
 
     public func generate(appTarget app: XcodeBuildGraph.Target) throws -> Result {
+        try GeneratedFiles.regenerate(["Sources", "Support", "Libraries", "Package.swift"], in: outputDirectory) {
+            try writePackage(appTarget: app)
+        }
+    }
+
+    private func writePackage(appTarget app: XcodeBuildGraph.Target) throws -> Result { // swiftlint:disable:this function_body_length
         for warning in graph.warnings { warn(warning) }
 
         // The app, the extensions it embeds and the frameworks/libraries they all use.
@@ -129,9 +134,6 @@ public struct XcodeProjectPlanner: Sendable {
 
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-        for generated in ["Sources", "Support", "Package.swift"] {
-            try? fileManager.removeItem(at: outputDirectory.appendingPathComponent(generated))
-        }
         try fileManager.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
 
         // Files that scripts before Compile Sources generate may not exist yet.
@@ -147,20 +149,57 @@ public struct XcodeProjectPlanner: Sendable {
         }
 
         let appModule = modules[0]
-        let extensionModules = modules.dropFirst().filter { $0.target.kind == .appExtension }
+        let extensionModules = Array(modules.dropFirst().filter { $0.target.kind == .appExtension })
         let libraryModules = modules.filter { $0.target.kind == .framework || $0.target.kind == .staticLibrary }
-        let libraryNames = Set(libraryModules.map(\.target.name))
-        for module in libraryModules where !module.target.resources.isEmpty {
-            warn("Resources of framework '\(module.target.name)' aren't bundled yet; only its code is linked into the app.")
+        for module in libraryModules where !module.isDynamicFramework && !module.target.resources.isEmpty {
+            warn("Resources of static library '\(module.target.name)' aren't bundled; only its code is linked into the app.")
+        }
+
+        // Like Xcode, each framework is its own dynamic library, embedded in the app as
+        // `Frameworks/<Name>.framework`. A target can only link a dynamic library product of
+        // another package, so every library target gets a package of its own.
+        let libraryPackages = Dictionary(
+            libraryModules.map { ($0.target.name, libraryPackageDirectory(for: $0)) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for module in libraryModules {
+            let directory = libraryPackages[module.target.name]!
+            let targets = module.targetNames.map(Self.literal).joined(separator: ", ")
+            try Data(packageManifest(
+                name: directory.lastPathComponent,
+                deploymentTarget: module.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0",
+                modules: [module],
+                products: [module.isDynamicFramework
+                    ? ".library(name: \(Self.literal(module.name)), type: .dynamic, targets: [\(targets)])"
+                    : ".library(name: \(Self.literal(module.name)), targets: [\(targets)])"],
+                all: modules,
+                libraryPackages: libraryPackages
+            ).utf8).write(to: directory.appendingPathComponent("Package.swift"))
         }
 
         try Data(packageManifest(
-            app: appModule,
-            products: [appModule] + extensionModules,
+            name: Self.packageName(for: graph),
+            deploymentTarget: appModule.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0",
+            modules: [appModule] + extensionModules,
+            products: ([appModule] + extensionModules).map {
+                ".library(name: \(Self.literal($0.name)), targets: [\($0.targetNames.map(Self.literal).joined(separator: ", "))])"
+            },
             all: modules,
-            libraryNames: libraryNames
+            libraryPackages: libraryPackages
         ).utf8).write(to: outputDirectory.appendingPathComponent("Package.swift"))
         try seedPackageResolved()
+
+        var frameworkSchemas: [PackSchemaBase.Framework] = []
+        for module in libraryModules where module.isDynamicFramework {
+            frameworkSchemas.append(PackSchemaBase.Framework(
+                product: module.name,
+                bundleID: module.bundleID,
+                infoPath: try writeInfoPlist(for: module),
+                resources: try resources(of: module, generated: generated[module.target.name] ?? []),
+                metalSources: metalSources(of: module),
+                metalFlags: metalFlags(of: module)
+            ))
+        }
 
         let appInfo = try writeInfoPlist(for: appModule)
         var extensionSchemas: [PackSchemaBase.Extension] = []
@@ -184,6 +223,7 @@ public struct XcodeProjectPlanner: Sendable {
             entitlementsPath: try writeEntitlements(for: appModule),
             resources: try resources(of: appModule, generated: generated[appModule.target.name] ?? []),
             extensions: extensionSchemas.isEmpty ? nil : extensionSchemas,
+            frameworks: frameworkSchemas.isEmpty ? nil : frameworkSchemas,
             metalSources: metalSources(of: appModule),
             metalFlags: metalFlags(of: appModule),
             appIcons: appIcons(of: appModule),
@@ -197,6 +237,21 @@ public struct XcodeProjectPlanner: Sendable {
             scripts: scripts,
             builtProductsDirectory: builtProductsDirectory
         )
+    }
+
+    /// The package a library target is built in, `Libraries/<module>-xtool`.
+    func libraryPackageDirectory(for module: Module) -> URL {
+        outputDirectory.appendingPathComponent("Libraries/\(module.name.lowercased())-xtool", isDirectory: true)
+    }
+
+    /// Where the SwiftPM targets of a module go: `Sources`, or its library package's.
+    private func sourcesDirectory(for module: Module) -> URL {
+        switch module.target.kind {
+        case .framework, .staticLibrary:
+            libraryPackageDirectory(for: module).appendingPathComponent("Sources", isDirectory: true)
+        default:
+            sourcesDirectory
+        }
     }
 
     /// Where `Packer`, run in the generated package, leaves the app.
@@ -267,6 +322,12 @@ public struct XcodeProjectPlanner: Sendable {
 
         var bundleID: String {
             settings["PRODUCT_BUNDLE_IDENTIFIER"] ?? "com.example.\(name)"
+        }
+
+        /// A framework that's linked dynamically and embedded, unless it's built as a static
+        /// library (`MACH_O_TYPE = staticlib`).
+        var isDynamicFramework: Bool {
+            target.kind == .framework && settings["MACH_O_TYPE"] != "staticlib"
         }
 
         func path(_ setting: String) -> URL? {
@@ -394,15 +455,15 @@ public struct XcodeProjectPlanner: Sendable {
             case .swift: swiftFiles.append(source)
             case .c, .cxx: break
             case nil:
-                // Shaders of the app and its extensions are compiled after the build (see metalSources(of:)).
-                if source.pathExtension == "metal" && module.target.kind != .framework
-                    && module.target.kind != .staticLibrary { continue }
+                // Shaders of bundles are compiled after the build (see metalSources(of:)).
+                if source.pathExtension == "metal" && (module.target.kind != .staticLibrary && module.target.kind != .framework
+                    || module.isDynamicFramework) { continue }
                 skipped[source.pathExtension, default: []].append(source.lastPathComponent)
             }
         }
         for (ext, files) in skipped.sorted(by: { $0.key < $1.key }) {
             let reason = switch ext {
-            case "metal": "shaders of frameworks aren't compiled yet"
+            case "metal": "shaders of static libraries aren't compiled"
             default: "xtool can't compile .\(ext) files"
             }
             warn("Skipping \(files.count) .\(ext) file(s) of '\(module.target.name)' (\(reason)): \(Self.list(files)).")
@@ -417,7 +478,8 @@ public struct XcodeProjectPlanner: Sendable {
             try link(swiftFiles, of: module, into: module.name, generated: generatedPaths)
             _ = try writeCoreDataClasses(
                 of: module,
-                into: sourcesDirectory.appendingPathComponent(module.name).appendingPathComponent("CoreDataGenerated")
+                into: sourcesDirectory(for: module).appendingPathComponent(module.name)
+                    .appendingPathComponent("CoreDataGenerated")
             )
         }
         try writeAssetSymbols(
@@ -432,7 +494,8 @@ public struct XcodeProjectPlanner: Sendable {
             try link(headers, of: module, into: group.name, onlyMissing: true)
             // An empty public headers folder: the files are the target's own, not an API.
             try FileManager.default.createDirectory(
-                at: sourcesDirectory.appendingPathComponent(group.name).appendingPathComponent(Self.publicHeadersPath),
+                at: sourcesDirectory(for: module).appendingPathComponent(group.name)
+                    .appendingPathComponent(Self.publicHeadersPath),
                 withIntermediateDirectories: true
             )
         }
@@ -447,7 +510,7 @@ public struct XcodeProjectPlanner: Sendable {
         generated generatedPaths: Set<String> = [],
         onlyMissing: Bool = false
     ) throws {
-        let directory = sourcesDirectory.appendingPathComponent(targetName)
+        let directory = sourcesDirectory(for: module).appendingPathComponent(targetName)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (index, source) in files.enumerated() {
             guard FileManager.default.fileExists(atPath: source.path)
@@ -539,98 +602,6 @@ public struct XcodeProjectPlanner: Sendable {
 // MARK: - Package.swift
 
 extension XcodeProjectPlanner {
-
-    private func packageManifest(
-        app: Module,
-        products: [Module],
-        all modules: [Module],
-        libraryNames: Set<String>
-    ) throws -> String {
-        let deploymentTarget = app.settings["IPHONEOS_DEPLOYMENT_TARGET"] ?? "16.0"
-
-        var usedPackages: [XcodeBuildGraph.SwiftPackage] = []
-        func package(for product: XcodeBuildGraph.PackageProduct, of module: Module) throws -> XcodeBuildGraph.SwiftPackage {
-            let candidates = graph.packages.filter { $0.identity == product.package }
-            if let package = candidates.first ?? (graph.packages.count == 1 ? graph.packages.first : nil) {
-                if !usedPackages.contains(package) { usedPackages.append(package) }
-                return package
-            }
-            throw StringError("""
-            Target '\(module.target.name)' uses the package product '\(product.name)', but xtool couldn't tell \
-            which of the project's packages provides it.
-            """)
-        }
-
-        var targets: [String] = []
-        for module in modules {
-            var dependencies: [String] = module.target.dependencies
-                .filter { libraryNames.contains($0) }
-                .compactMap { name in modules.first { $0.target.name == name } }
-                .flatMap { $0.targetNames.map(Self.literal) }
-            for product in module.target.packageProducts {
-                let package = try package(for: product, of: module)
-                dependencies.append(".product(name: \(Self.literal(product.name)), package: \(Self.literal(package.identity)))")
-            }
-            let linkerSettings = module.target.linkedFrameworks.map { ".linkedFramework(\(Self.literal($0)))" }
-            if module.hasSwift {
-                targets.append(Self.targetDeclaration(
-                    name: module.name,
-                    dependencies: dependencies,
-                    settings: [("swiftSettings", swiftSettings(for: module)), ("linkerSettings", linkerSettings)]
-                ))
-            }
-            for (index, group) in module.clangGroups.enumerated() {
-                // Objective-C sees Swift through the Swift target's generated header.
-                let groupDependencies = (module.hasSwift ? [Self.literal(module.name)] : []) + dependencies
-                let flags = clangFlags(for: module, group: group)
-                targets.append(Self.targetDeclaration(
-                    name: group.name,
-                    dependencies: groupDependencies,
-                    publicHeadersPath: Self.publicHeadersPath,
-                    settings: [
-                        ("cSettings", flags.isEmpty ? [] : [".unsafeFlags(\(Self.array(flags.map(Self.literal), indent: 16)))"]),
-                        ("linkerSettings", !module.hasSwift && index == 0 ? linkerSettings : []),
-                    ]
-                ))
-            }
-        }
-
-        let productLines = products.map {
-            ".library(name: \(Self.literal($0.name)), targets: [\($0.targetNames.map(Self.literal).joined(separator: ", "))])"
-        }
-        let dependencyLines = usedPackages.map { package in
-            switch package.location {
-            case .local(let url):
-                return ".package(path: \(Self.literal(url.path)))"
-            case .remote(let url, let requirement):
-                let requirementCode = switch requirement {
-                case .upToNextMajor(let version): "from: \(Self.literal(version))"
-                case .upToNextMinor(let version): ".upToNextMinor(from: \(Self.literal(version)))"
-                case .exact(let version): "exact: \(Self.literal(version))"
-                case .range(let from, let to): "\(Self.literal(from))..<\(Self.literal(to))"
-                case .branch(let branch): "branch: \(Self.literal(branch))"
-                case .revision(let revision): "revision: \(Self.literal(revision))"
-                }
-                return ".package(url: \(Self.literal(url)), \(requirementCode))"
-            }
-        }
-
-        return """
-        // swift-tools-version: 6.2
-        // Generated by xtool from \(graph.url.lastPathComponent) (\(graph.configuration)). \
-        Rewritten on every build: edit the Xcode project instead.
-        import PackageDescription
-
-        let package = Package(
-            name: \(Self.literal(Self.packageName(for: graph))),
-            platforms: [.iOS(\(Self.literal(deploymentTarget)))],
-            products: \(Self.array(productLines, indent: 4)),
-            dependencies: \(Self.array(dependencyLines, indent: 4)),
-            targets: \(Self.array(targets, indent: 4))
-        )
-
-        """
-    }
 
     static func targetDeclaration(
         name: String,
@@ -839,13 +810,14 @@ extension XcodeProjectPlanner {
         if plist["CFBundleName"] == nil, let productName = settings["PRODUCT_NAME"] {
             plist["CFBundleName"] = productName
         }
-        if plist["CFBundleDisplayName"] == nil {
+        if plist["CFBundleDisplayName"] == nil && !module.isDynamicFramework {
             plist["CFBundleDisplayName"] = plist["CFBundleName"] ?? module.name
         }
         if plist["CFBundleDevelopmentRegion"] == nil, let language = settings["DEVELOPMENT_LANGUAGE"] {
             plist["CFBundleDevelopmentRegion"] = language
         }
         let isBundle = module.target.kind == .application || module.target.kind == .appExtension
+            || module.isDynamicFramework
         if isBundle && plist["UIDeviceFamily"] == nil {
             let families = (settings["TARGETED_DEVICE_FAMILY"] ?? "1,2")
                 .split(separator: ",")

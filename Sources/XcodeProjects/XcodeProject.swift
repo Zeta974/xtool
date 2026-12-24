@@ -60,6 +60,7 @@ public struct XcodeProject: Equatable, Sendable {
         } else if FileManager.default.fileExists(atPath: pbxprojURL.path) {
             let data = try Data(contentsOf: pbxprojURL)
             let pbxproj = try PBXProj(data: data)
+            pbxproj.dropDefaultHeaderRoles()
             self.project = try XCSchema.Project(jsonRepresentation: pbxproj.xcprojData())
             self.projectDirPath = try pbxproj.rootProject()?.projectDirPath ?? ""
             self.format = .pbxproj

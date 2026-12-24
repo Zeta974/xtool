@@ -99,33 +99,41 @@ public struct Planner: Sendable {
         }
         let app = plannedApp
 
-        let extensionProducts: [Plan.Product]
-        if let extensions = schema.extensions, !extensions.isEmpty {
-            extensionProducts = try await withThrowingTaskGroup(of: Plan.Product.self) { group in
-                for ext in extensions {
-                    group.addTask {
-                        try await product(
-                            from: graph,
-                            matching: ext.product,
-                            type: .appExtension,
-                            plist: ext.infoPath,
-                            idSpecifier: ext.bundleID.flatMap(PackSchema.IDSpecifier.bundleID) ?? .orgID(app.bundleID),
-                            iconPath: nil,
-                            rootResources: ext.resources,
-                            entitlementsPath: ext.entitlementsPath,
-                            parentInfoPlist: app.infoPlist,
-                            metalSources: ext.metalSources,
-                            metalFlags: ext.metalFlags
-                        )
-                    }
-                }
-                return try await group.reduce(into: []) { $0.append($1) }
-            }
-        } else {
-            extensionProducts = []
+        // In the schema's order, so that the package generated from the plan is the same each time.
+        let extensionProducts = try await (schema.extensions ?? []).concurrentMap { ext in
+            try await product(
+                from: graph,
+                matching: ext.product,
+                type: .appExtension,
+                plist: ext.infoPath,
+                idSpecifier: ext.bundleID.flatMap(PackSchema.IDSpecifier.bundleID) ?? .orgID(app.bundleID),
+                iconPath: nil,
+                rootResources: ext.resources,
+                entitlementsPath: ext.entitlementsPath,
+                parentInfoPlist: app.infoPlist,
+                metalSources: ext.metalSources,
+                metalFlags: ext.metalFlags
+            )
         }
 
-        return Plan(app: app, extensions: extensionProducts)
+        var frameworkProducts: [Plan.Product] = []
+        for framework in schema.frameworks ?? [] {
+            frameworkProducts.append(try await product(
+                from: graph,
+                matching: framework.product,
+                type: .framework,
+                plist: framework.infoPath,
+                idSpecifier: framework.bundleID.flatMap(PackSchema.IDSpecifier.bundleID)
+                    ?? .orgID(app.bundleID),
+                iconPath: nil,
+                rootResources: framework.resources,
+                entitlementsPath: nil,
+                metalSources: framework.metalSources,
+                metalFlags: framework.metalFlags
+            ))
+        }
+
+        return Plan(app: app, extensions: extensionProducts, frameworks: frameworkProducts)
     }
 
     // swiftlint:disable cyclomatic_complexity function_parameter_count function_body_length
@@ -142,13 +150,19 @@ public struct Planner: Sendable {
         metalSources: [String]? = nil,
         metalFlags: [String]? = nil
     ) async throws -> Plan.Product {
-        let library = try selectLibrary(
-            from: graph.root.products?.filter { $0.type == .autoLibrary } ?? [],
-            matching: name
-        )
+        // A framework is a dynamic library product of a package the app depends on.
+        let (package, library) = if type == .framework, let name {
+            try graph.product(name: name)
+        } else {
+            (graph.root, try selectLibrary(
+                from: graph.root.products?.filter { $0.type == .autoLibrary } ?? [],
+                matching: name
+            ))
+        }
+        let frameworkNames = Set((schema.frameworks ?? []).map(\.product))
         var resources: [Plan.Resource] = []
         var visited: Set<String> = []
-        var targets = library.targets.map { (graph.root, $0) }
+        var targets = library.targets.map { (package, $0) }
         while let (targetPackage, targetName) = targets.popLast() {
             guard let target = targetPackage.targets?.first(where: { $0.name == targetName }) else {
                 throw StringError("Could not find target '\(targetName)' in package '\(targetPackage.name)'")
@@ -167,7 +181,8 @@ public struct Planner: Sendable {
             for targetName in (target.targetDependencies ?? []) {
                 targets.append((targetPackage, targetName))
             }
-            for productName in (target.productDependencies ?? []) {
+            // Frameworks are embedded in the app on their own, with their own resources.
+            for productName in (target.productDependencies ?? []) where !frameworkNames.contains(productName) {
                 let (package, product) = try graph.product(name: productName)
                 if product.type == .dynamicLibrary {
                     resources.append(.library(name: productName))
@@ -181,7 +196,7 @@ public struct Planner: Sendable {
         }
 
         let bundleID = idSpecifier.formBundleID(product: library.name)
-        let deploymentTarget = graph.root.platforms?.first { $0.name == "ios" }?.version
+        let deploymentTarget = package.platforms?.first { $0.name == "ios" }?.version
             ?? Self.minSupportedIOSVersion
 
         var infoPlist: [String: Sendable] = [
@@ -193,9 +208,11 @@ public struct Planner: Sendable {
             "CFBundleIdentifier": bundleID,
             "CFBundleName": library.name,
             "CFBundleExecutable": library.name,
-            "CFBundleDisplayName": library.name,
             "CFBundlePackageType": type.fourCharCode,
         ]
+        if type != .framework {
+            infoPlist["CFBundleDisplayName"] = library.name
+        }
 
         switch type {
         case .application:
@@ -218,6 +235,8 @@ public struct Planner: Sendable {
                     infoPlist[key] = value
                 }
             }
+        case .framework:
+            break
         }
 
         if let plist {
@@ -257,7 +276,7 @@ public struct Planner: Sendable {
             resources: resources,
             iconPath: iconPath,
             entitlementsPath: entitlementsPath,
-            mainResourceBundles: library.targets.map { "\(graph.root.name)_\($0).bundle" },
+            mainResourceBundles: library.targets.map { "\(package.name)_\($0).bundle" },
             modules: library.targets, metalSources: metalSources ?? [], metalFlags: metalFlags
         )
     }

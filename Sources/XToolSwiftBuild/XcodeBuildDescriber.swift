@@ -63,6 +63,12 @@ struct XcodeBuildDescriber {
 
     func describe(pif: XPIF.Container) throws -> XPIF.Container {
         var pif = pif
+        #if !os(macOS)
+        let searchPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        pif.workspace.projects = try pif.workspace.projects.map {
+            try $0.withAdaptedScripts(searchPath: searchPath)
+        }
+        #endif
         let projectIndex = try pif.workspace.projects.indices.first
             .orThrow(Console.Error("Xcode workspace contains no projects."))
         try pif.workspace.addUmbrellaTarget(toProjectAt: projectIndex)

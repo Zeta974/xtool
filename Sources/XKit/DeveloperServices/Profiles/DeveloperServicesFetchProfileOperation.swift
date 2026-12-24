@@ -27,7 +27,33 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
         self.signingInfo = signingInfo
     }
 
+    private func certificates() async throws -> [DeveloperServicesCertificate] {
+        // match locally rather than with filter[serialNumber]: server-side matching bugs out
+        // when the serial has leading zeroes (#305)
+        try await DeveloperAPIPages(\.links.next) {
+            try await context.developerAPIClient.certificatesGetCollection().ok.body.json
+        }
+        .map(\.data)
+        .reduce(into: [], +=)
+        .filter { $0.attributes?.serialNumber.map(signingInfo.certificate.hasSerialNumber) == true }
+    }
+
+    private func devices() async throws -> [Components.Schemas.Device] {
+        try await DeveloperAPIPages(\.links.next) {
+            try await context.developerAPIClient.devicesGetCollection().ok.body.json
+        }
+        .map(\.data)
+        .reduce(into: [], +=)
+        .filter {
+            $0.attributes?.status?.value1 != .disabled
+            && $0.attributes?.deviceClass?.value1?.supportsIOSApps == true
+        }
+    }
+
     public func perform() async throws -> Mobileprovision {
+        // Three independent lists, so ask for them at the same time.
+        async let matchingCertificates = certificates()
+        async let registeredDevices = devices()
         let bundleIDs = try await context.developerAPIClient
             .bundleIdsGetCollection(query: .init(
                 filter_lbrack_identifier_rbrack_: [bundleID],
@@ -49,24 +75,8 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
             throw Errors.tooManyMatchingBundleIDs
         }
 
-        // match locally rather than with filter[serialNumber]: server-side matching bugs out
-        // when the serial has leading zeroes (#305)
-        let certs = try await DeveloperAPIPages(\.links.next) {
-            try await context.developerAPIClient.certificatesGetCollection().ok.body.json
-        }
-        .map(\.data)
-        .reduce(into: [], +=)
-        .filter { $0.attributes?.serialNumber.map(signingInfo.certificate.hasSerialNumber) == true }
-
-        let allDevices = try await DeveloperAPIPages(\.links.next) {
-            try await context.developerAPIClient.devicesGetCollection().ok.body.json
-        }
-        .map(\.data)
-        .reduce(into: [], +=)
-        .filter {
-            $0.attributes?.status?.value1 != .disabled
-            && $0.attributes?.deviceClass?.value1?.supportsIOSApps == true
-        }
+        let certs = try await matchingCertificates
+        let allDevices = try await registeredDevices
 
         try Task.checkCancellation()
 
