@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26-intel, part: image }
-          - { runner: macos-26, part: all }
+          - { runner: macos-26-intel, part: macos }
+          - { runner: macos-26-intel, part: simulator }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env:
