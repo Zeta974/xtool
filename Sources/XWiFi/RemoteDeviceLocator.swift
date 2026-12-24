@@ -52,6 +52,7 @@ struct RemoteDeviceLocator {
         case connected(RemoteDeviceTunnel, method: String)
         case problem(String, address: String, method: String)
         case noVPN
+        case blockedByMobileData(address: String)
         case notThere
     }
 
@@ -74,6 +75,9 @@ struct RemoteDeviceLocator {
         for address in addresses {
             guard await LocalNetwork.isOpen(address, port: RemotePairings.port, timeout: .seconds(3)) else { continue }
             return await connect(entry, to: .init(ipAddress: address, port: RemotePairings.port), method: method)
+        }
+        if let blocked = addresses.first(where: { NetworkInterface.mobileDataBlocks($0) }) {
+            return .blockedByMobileData(address: blocked)
         }
         return .noVPN
     }
@@ -106,6 +110,12 @@ extension RemoteDeviceLocator.Results {
             locations.append(.init(
                 udid: entry.udid, address: RemotePairings.loopbackVPNAddress, method: "loopback VPN",
                 problem: "LocalDevVPN is off, so this device can't reach itself.", needsVPN: true
+            ))
+        case .blockedByMobileData(let address):
+            locations.append(.init(
+                udid: entry.udid, address: address, method: "loopback VPN",
+                problem: "Mobile data must be off for a moment while xtool connects to this device.",
+                needsMobileDataOff: true
             ))
         case .notThere:
             break
