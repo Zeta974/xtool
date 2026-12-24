@@ -58,7 +58,7 @@ struct SingleSizeAppIconTests {
         for devices: Set<TargetDevice> in [[], [.iphone, .ipad]] {
             let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: devices)
             #expect(plist.iconFiles.map(\.idiom) == [.iphone, .ipad])
-            #expect(plist.multiSized.map(\.idiom) == [.iphone, .ipad])
+            #expect(Set(plist.multiSized.map(\.idiom)) == [.iphone, .ipad])
             let ipad = plist.infoPlistAdditions["CFBundleIcons~ipad"] as? [String: any Sendable]
             let primary = ipad?["CFBundlePrimaryIcon"] as? [String: any Sendable]
             #expect(primary?["CFBundleIconName"] as? String == "AppIcon")
@@ -103,15 +103,17 @@ struct SingleSizeAppIconTests {
         #expect(try AppIconPlistEmitter.emit(appIcon).iconFiles.count == 1)
     }
 
-    @Test("A master that is not 1024x1024 is rejected")
-    func wrongSizeThrows() throws {
+    @Test("A master that is not 1024x1024 is left out with a warning")
+    func wrongSize() throws {
         let catalog = try makeCatalog(entries: [
             #"{ "filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }"#,
         ], master: solidPNG(size: 64, rgba: (1, 2, 3, 255)))
         defer { try? FileManager.default.removeItem(at: catalog) }
 
         let appIcon = try loadAppIcon(at: catalog)
-        #expect(throws: XCAssetCompilerError.self) { _ = try AppIconPlistEmitter.emit(appIcon) }
+        let plist = try AppIconPlistEmitter.emit(appIcon)
+        #expect(plist.iconFiles.isEmpty && plist.looseFiles.isEmpty)
+        #expect(plist.warnings.first == "AppIcon.appiconset/icon.png is 64x64 but should be 1024x1024.")
     }
 
     @Test("A non-iOS platform is rejected")

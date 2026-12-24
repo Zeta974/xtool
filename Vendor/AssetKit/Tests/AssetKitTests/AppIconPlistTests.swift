@@ -104,6 +104,28 @@ struct AppIconPlistTests {
         #expect(result.iconFiles.map(\.iconIndex) == [1, 2, 2])
     }
 
+    // CatalogKeysProbe's icon-universal-loose-all and icon-universal-phone-only.
+    @Test("An icon with all sizes for every device")
+    func allSizes() throws {
+        let slots = [("universal", "20x20", 2), ("universal", "60x60", 2), ("universal", "76x76", 2)]
+        let all = try emit(slots, standaloneIcons: .all)
+        #expect(Set(all.looseFiles.map(\.name)) == [
+            "MyIcon20x20@2x.png", "MyIcon60x60@2x.png", "MyIcon76x76@2x.png", "MyIcon76x76@2x~ipad.png",
+        ])
+        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+            #expect(primaryIcon(all, key)?["CFBundleIconFiles"] as? [String] == [
+                "MyIcon20x20", "MyIcon60x60", "MyIcon76x76",
+            ])
+        }
+
+        let phone = try emit(slots, targetDevices: [.iphone])
+        #expect(phone.looseFiles.map(\.name) == ["MyIcon60x60@2x.png", "MyIcon76x76@2x~ipad.png"])
+        let pad = primaryIcon(phone, "CFBundleIcons~ipad")
+        #expect(pad?["CFBundleIconName"] == nil)
+        #expect(pad?["CFBundleIconFiles"] as? [String] == ["MyIcon60x60", "MyIcon76x76"])
+        #expect(phone.iconFiles.allSatisfy { $0.idiom == .iphone })
+    }
+
     @Test("Images of another size than their slot, or in a taken slot, are left out with a warning")
     func unusableImages() throws {
         let wrong = try emit([("iphone", "60x60", 2)], pixels: 100)
@@ -112,6 +134,7 @@ struct AppIconPlistTests {
         let twice = try emit([("iphone", "60x60", 2), ("iphone", "60x60", 2)])
         #expect(twice.iconFiles.map(\.sourceName) == ["0.png"])
         #expect(twice.warnings.count == 1)
+        #expect(try emit([("ipad", "57x57", 1)]).iconFiles.isEmpty)
     }
 
     @Test("Empty slots are skipped")

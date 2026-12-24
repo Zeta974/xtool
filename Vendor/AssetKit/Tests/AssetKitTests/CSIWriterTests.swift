@@ -86,6 +86,8 @@ struct CSIWriterTests {
         #expect(rows(128, 76) == [25, 25, 25, 1])
         #expect(rows(92, 60) == [20, 20, 20])
         #expect(rows(64, 64) == [32, 32])
+        #expect(rows(74, 66) == [33, 33])
+        #expect(rows(72, 72) == [24, 24, 24])
         #expect(rows(86, 44) == [])
     }
 
@@ -123,5 +125,23 @@ struct CSIWriterTests {
         let rows = PlainRows.encode(width: 2, height: 3, pixels: first + second + second, bytesPerPixel: 4)
         #expect(rows == [4, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 24, 0, 0, 0, 36, 0, 0, 0, 36, 0, 0, 0]
             + [2, 0, 0, 0] + first + [2, 0, 0, 0] + second)
+    }
+
+    // Rows of CatalogKeysProbe's icon-runs-opaque and icon-runs-gray (Xcode 26.6).
+    @Test("Pixels are repeated in plain rows where that is shorter")
+    func plainRuns() {
+        func row(_ pattern: String, _ colors: [Character: [UInt8]]) -> [UInt8] {
+            let pixels = pattern.flatMap { colors[$0]! }
+            let encoded = PlainRows.encode(
+                width: pattern.count, height: 1, pixels: pixels, bytesPerPixel: colors["A"]!.count
+            )
+            return Array(encoded.dropFirst(16))
+        }
+        let a: [UInt8] = [0x1E, 0x0A, 0xC8, 0xFF], b: [UInt8] = [0xFA, 0x5A, 0x05, 0xFF]
+        #expect(row("AAAAAA", ["A": a]) == [6, 0, 0, 0x80] + a)
+        #expect(row("AAABBB", ["A": a, "B": b]) == [6, 0, 0, 0] + a + a + a + b + b + b)
+        #expect(row("AAAABBBB", ["A": a, "B": b]) == [4, 0, 0, 0x80] + a + [4, 0, 0, 0x80] + b)
+        #expect(row("ABBBBBA", ["A": a, "B": b]) == [1, 0, 0, 0] + a + [5, 0, 0, 0x80] + b + [1, 0, 0, 0] + a)
+        #expect(row("AAAA", ["A": [200, 255]]) == [4, 0, 0, 0, 200, 255, 200, 255, 200, 255, 200, 255])
     }
 }

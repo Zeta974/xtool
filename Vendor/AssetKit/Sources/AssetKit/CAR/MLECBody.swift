@@ -22,8 +22,8 @@ import Foundation
 ///
 /// LZFSE bodies are cut into thirds of the rows, rounded down, and one more chunk takes the
 /// rows left over, like actool's (Xcode 26.6, AppIconProbe and CatalogKeysProbe):
-/// 1024 -> 341, 341, 341, 1; 180 -> 3x60. Those of 16 KB are cut in two, and smaller ones
-/// aren't cut. deepmap2 bodies are cut at 4 MB (see
+/// 1024 -> 341, 341, 341, 1; 180 -> 3x60. Those under 20 KB are cut in two, and under 16 KB
+/// not at all, counting 4 bytes per pixel also for gray ones. deepmap2 bodies are cut at 4 MB (see
 /// `deepmap2(width:height:pixels:layout:isOpaque:)`).
 enum MLECBody {
     /// Rows are padded to a multiple of 32 bytes, like actool, and the
@@ -44,8 +44,10 @@ enum MLECBody {
     ) -> Data {
         let packedRow = Int(width) * bytesPerPixel
         let bytesPerRow = Self.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
-        let byteCount = bytesPerRow * Int(height)
-        if byteCount < plainLimit {
+        // The numbers of pixels seen: stored plain 841, whole 1600...3784, halved 4096 and 4884,
+        // cut in thirds 5184 and more.
+        let pageCount = Int(width) * Int(height) * max(bytesPerPixel, 4) / 4096
+        if pageCount < 1 {
             return whole(
                 PlainRows.encode(width: Int(width), height: Int(height), pixels: pixels, bytesPerPixel: bytesPerPixel),
                 compression: 1, isOpaque: isOpaque
@@ -54,7 +56,7 @@ enum MLECBody {
 
         var padded = pixels
         if bytesPerRow != packedRow {
-            padded = [UInt8](repeating: 0, count: byteCount)
+            padded = [UInt8](repeating: 0, count: bytesPerRow * Int(height))
             for row in 0..<Int(height) {
                 padded.replaceSubrange(
                     row * bytesPerRow..<row * bytesPerRow + packedRow,
@@ -62,10 +64,10 @@ enum MLECBody {
                 )
             }
         }
-        if byteCount < 2 * minimumChunk {
+        if pageCount < 4 {
             return whole(LZFSE.encode(padded, streamed: true), compression: 4, isOpaque: isOpaque)
         }
-        let rowsPerChunk = max(1, Int(height) / (byteCount > 2 * minimumChunk ? 3 : 2))
+        let rowsPerChunk = max(1, Int(height) / (pageCount < 5 ? 2 : 3))
         var chunks: [(rows: Int, payload: [UInt8])] = []
         for start in stride(from: 0, to: Int(height), by: rowsPerChunk) {
             let end = min(start + rowsPerChunk, Int(height))
@@ -75,9 +77,6 @@ enum MLECBody {
         return chunked(chunks, compression: 4, isOpaque: isOpaque)
     }
 
-    /// Bitmaps of fewer bytes are stored as plain rows.
-    private static let plainLimit = 1 << 12
-    private static let minimumChunk = 1 << 13
     private static let deepmapLimit = 1 << 22
 
     /// The pixels as deepmap2 (see `Deepmap2`), or nil when that doesn't make them smaller.

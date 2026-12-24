@@ -64,8 +64,8 @@ enum TVLEntry {
 
     /// The attributes of an atlas's key, in the order that links to it list them.
     private static let linkAttributes: [AttributeID] = [
-        .element, .part, .dimension1, .scale, .appearance, .displayGamut, .deploymentTarget,
-        .localization, .idiom, .subtype, .widthClass, .heightClass, .memory, .graphicsFeatureSet,
+        .element, .part, .dimension1, .scale, .idiom, .subtype, .appearance, .localization,
+        .widthClass, .heightClass, .memory, .graphicsFeatureSet, .displayGamut, .deploymentTarget,
     ]
 
     func encode(into w: inout ByteWriter) {

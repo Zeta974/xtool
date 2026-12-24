@@ -7,29 +7,34 @@ import Foundation
 /// decode them in parallel. Given the same pixels, the file is byte-identical to Xcode's.
 enum AppleIconPNG {
     /// `isGenerated` is false for one of the icon set's own images, whose file has no Exif data.
-    static func encode(_ bitmap: PNGResizer.Bitmap, isGenerated: Bool = true) -> Data {
-        encode(width: bitmap.width, height: bitmap.height, pixelsBGRA: bitmap.pixels, isGenerated: isGenerated)
-    }
-
-    static func encode(width: Int, height: Int, pixelsBGRA: [UInt8], isGenerated: Bool = true) -> Data {
-        let stride = width * 4
+    /// Gray ones of those become standard PNGs, with the same iDOT chunk.
+    static func encode(_ bitmap: PNGResizer.Bitmap, isGenerated: Bool = true, isGray: Bool = false) -> Data {
+        let width = bitmap.width, height = bitmap.height
+        let pixels = isGray ? stride(from: 0, to: bitmap.pixels.count, by: 4).map { bitmap.pixels[$0] } : bitmap.pixels
+        let stride = width * (isGray ? 1 : 4)
         // Every row uses PNG filter 0 (none), as Xcode's do.
         var rows = [UInt8]()
         rows.reserveCapacity(height * (stride + 1))
         for y in 0..<height {
             rows.append(0)
-            rows.append(contentsOf: pixelsBGRA[y * stride..<(y + 1) * stride])
+            rows.append(contentsOf: pixels[y * stride..<(y + 1) * stride])
         }
-        let isOpaque = Swift.stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
         let firstRows = height / 2
         let split = firstRows * (stride + 1)
-        let first = deflate(rows[..<split], finish: false)
-        let second = deflate(rows[split...], finish: true)
+        var first = deflate(rows[..<split], finish: false)
+        var second = deflate(rows[split...], finish: true)
+        if isGray {
+            first = zlibHeader(byteCount: rows.count) + first
+            second += adler32(rows)
+        }
 
         var out = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
-        // A CGBitmapInfo: 32-bit little endian, alpha first, 6 = ignored, 2 = premultiplied.
-        out.appendChunk("CgBI", [0x50, 0x00, 0x20, isOpaque ? 0x06 : 0x02])
-        out.appendChunk("IHDR", bigEndian(width, height) + [8, 6, 0, 0, 0])
+        if !isGray {
+            let isOpaque = Swift.stride(from: 3, to: pixels.count, by: 4).allSatisfy { pixels[$0] == 255 }
+            // A CGBitmapInfo: 32-bit little endian, alpha first, 6 = ignored, 2 = premultiplied.
+            out.appendChunk("CgBI", [0x50, 0x00, 0x20, isOpaque ? 0x06 : 0x02])
+        }
+        out.appendChunk("IHDR", bigEndian(width, height) + [8, isGray ? 0 : 6, 0, 0, 0])
         out.appendChunk("gAMA", bigEndian(45455))
         out.appendChunk("sRGB", [0])
         out.appendChunk("cHRM", bigEndian(31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000))
@@ -43,6 +48,28 @@ enum AppleIconPNG {
         out.appendChunk("IDAT", second)
         out.appendChunk("IEND", [])
         return out
+    }
+
+    /// Whether a PNG file is gray without transparency.
+    static func isGray(_ file: Data) -> Bool {
+        file.count > 25 && file[file.startIndex + 25] == 0
+    }
+
+    /// For the best compression level and the smallest window that holds all the data.
+    private static func zlibHeader(byteCount: Int) -> [UInt8] {
+        let windowBits = (8..<15).first { byteCount <= 1 << $0 } ?? 15
+        let method = UInt8((windowBits - 8) << 4 | 8), level: UInt8 = 3 << 6
+        let remainder = (Int(method) << 8 | Int(level)) % 31
+        return [method, level | UInt8((31 - remainder) % 31)]
+    }
+
+    private static func adler32(_ bytes: [UInt8]) -> [UInt8] {
+        var low = 1, high = 0
+        for byte in bytes {
+            low = (low + Int(byte)) % 65521
+            high = (high + low) % 65521
+        }
+        return bigEndian(high << 16 | low)
     }
 
     /// Big-endian TIFF: an Exif directory holding ColorSpace (1 = sRGB) and the pixel size.
