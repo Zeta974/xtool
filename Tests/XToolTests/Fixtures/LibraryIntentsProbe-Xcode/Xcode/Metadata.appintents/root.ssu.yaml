@@ -1,0 +1,171 @@
+apiVersion: ssu/v1
+nlu:
+  shortcuts:
+    bundleIdentifier: com.example.Hello
+    intents:
+    - metadata:
+        name: OpenBookIntent_0
+        title: Open Book
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Ouvre un livre dans ${+applicationName}'
+          - '{${+prefix} }Ouvre ${BookEntity} dans ${+applicationName}'
+          - '{${+prefix} }Ouvre mon livre ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }Open a book in ${+applicationName}'
+          - '{${+prefix} }Open ${BookEntity} in ${+applicationName}'
+          - '{${+prefix} }Open my ${+applicationName} book'
+    - metadata:
+        name: CloseBookIntent_1
+        title: Close Book
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Ferme mon livre ${+applicationName}'
+          - '{${+prefix} }Ferme le livre dans ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }Close my ${+applicationName} book'
+          - '{${+prefix} }Close the book in ${+applicationName}'
+    - metadata:
+        name: AddNoteIntent_2
+        title: Add Note
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Ajoute une note dans ${+applicationName}'
+          - '{${+prefix} }Ajoute une ${NoteKind} dans ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }Add a note in ${+applicationName}'
+          - '{${+prefix} }Add a ${NoteKind} in ${+applicationName}'
+    - metadata:
+        name: PagesLeftIntent_3
+        title: Get Pages Left
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Combien de pages reste-t-il dans ${+applicationName}'
+          - '{${+prefix} }Pages restantes dans ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }How long is my ${+applicationName} book'
+          - '{${+prefix} }Pages left in ${+applicationName}'
+    - metadata:
+        name: BookCountIntent_4
+        title: Count My Books
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Combien de livres j’ai dans ${+applicationName}'
+          - '{${+prefix} }Compte mes livres ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }How many books do I have in ${+applicationName}'
+          - '{${+prefix} }Count my ${+applicationName} books'
+    - metadata:
+        name: ShowOnShelfIntent_5
+        title: Show Book on Shelf
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Montre mon livre ${+applicationName} sur l’étagère'
+          - '{${+prefix} }Trouve mon livre ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }Show my ${+applicationName} book on the shelf'
+          - '{${+prefix} }Find my ${+applicationName} book'
+    - metadata:
+        name: NewBookIntent_6
+        title: New Book
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Ajoute un livre dans ${+applicationName}'
+          - '{${+prefix} }Nouveau livre ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }Add a book in ${+applicationName}'
+          - '{${+prefix} }New ${+applicationName} book'
+    - metadata:
+        name: BookLinkIntent_7
+        title: Get Book Link
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }Lien de mon livre ${+applicationName}'
+          - '{${+prefix} }Partage mon livre ${+applicationName}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }Get my ${+applicationName} book link'
+          - '{${+prefix} }Share my ${+applicationName} book'
+    - metadata:
+        name: +negative
+      corpuses:
+        training:
+        - locale: fr
+          utterances:
+          - '{${+prefix} }${+standardAppShortcutNegatives}'
+        - locale: en
+          utterances:
+          - '{${+prefix} }${+standardAppShortcutNegatives}'
+variables:
+- name: +applicationName
+  type: ssu/expansion
+  definitions:
+  - locale: fr
+    synomyms:
+    - Library
+  - locale: en
+    synomyms:
+    - Library
+- name: BookEntity
+  type: ssu/parameter
+  definitions:
+  - locale: fr
+    synomyms:
+    - Livre
+  - locale: en
+    synomyms:
+    - Book
+- name: NoteKind
+  type: ssu/parameter
+  definitions:
+  - locale: fr
+    synomyms:
+    - Citation
+    - Question
+    - Autre
+  - locale: en
+    synomyms:
+    - Quote
+    - Question
+    - Other
+- name: +prefix
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+      $ref: ssu://Resources/prefix/en.yaml
+  - locale: fr
+    synomyms:
+      $ref: ssu://Resources/prefix/fr.yaml
+- name: +standardAppShortcutNegatives
+  type: ssu/expansion
+  definitions:
+  - locale: en
+    synomyms:
+      $ref: ssu://Resources/standardAppShortcutNegatives/en.yaml
+  - locale: fr
+    synomyms:
+      $ref: ssu://Resources/standardAppShortcutNegatives/fr.yaml
