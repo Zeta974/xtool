@@ -72,7 +72,7 @@ Not possible yet: projects with Swift packages, Metal shaders or run scripts, an
 ## Adding a device
 
 **iOS 27 and later, without a cable**: in Settings › Devices, tap **Pair without a cable**. On the
-device to pair, open Settings › Privacy & Security › Developer Mode, tap **xtool** and type the code
+device to pair, open Settings › Privacy & Security › Developer Mode, tap **xtool** and enter its passcode and type the code
 the app shows. Both devices must be on the same Wi-Fi.
 
 **This iPhone itself** (iOS 27) pairs the same way:
