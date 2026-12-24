@@ -18,6 +18,13 @@ for name in XToolCompiler XToolMacros XToolBuild XToolManifests; do
     codesign -f -s - "$framework"
 done
 
+# XToolBuild uses it, and the app has it (iOS/XToolKit)
+curl -fsSL -o "$work/OpenSSL.zip" \
+    https://github.com/krzyzanowskim/OpenSSL/releases/download/3.3.2000/OpenSSL.xcframework.zip
+echo "41d034ea1c075bfa74048e851358a550996c286de8230d1df39f137b06235c87  $work/OpenSSL.zip" | shasum -a 256 -c
+unzip -q "$work/OpenSSL.zip" -d "$work"
+cp -R "$work"/OpenSSL.xcframework/ios-arm64_*simulator/OpenSSL.framework "$work/Frameworks/"
+
 # The SDK as the app unpacks it (Sources/XcodeSDK)
 xcode=$(xcode-select -p)
 sdk=$work/Support/swiftpm/swift-sdks/darwin.artifactbundle
@@ -42,6 +49,12 @@ set_property CLANG_RESOURCE_DIR '$(SWIFT_RESOURCE_DIR)/clang'
 set_property ALTERNATE_LINKER lld
 set_property CODESIGN true
 echo test=1 > "$sdk/darwin-sdk-version.txt"
+# Like DeviceToolchain, but not executable: iPhones say that about every file of an app.
+mkdir -p "$sdk/Developer/${toolchain%lib}bin" "$sdk/toolset/bin"
+for name in swift swiftc swift-frontend clang clang++ ld ld.lld libtool strip ar nm lipo; do
+    echo '#!/bin/false' > "$sdk/Developer/${toolchain%lib}bin/$name"
+done
+for name in llvm-lib ld64.lld; do echo '#!/bin/false' > "$sdk/toolset/bin/$name"; done
 
 device=$(xcrun simctl list devices available -j \
     | python3 -c 'import json,sys; print(next(d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS-26" in r for d in l))')
@@ -49,7 +62,8 @@ xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" > /dev/null
 
 cp -R Hello PackageCheck "$work/"
-xcrun --sdk iphonesimulator clang -target arm64-apple-ios26.0-simulator -I ../include main.c -o "$work/test"
+xcrun --sdk iphonesimulator clang -target arm64-apple-ios26.0-simulator -I ../include main.c \
+    -Wl,-rpath,"$work/Frameworks" -o "$work/test"
 for build in "Hello debug" "Hello release" "PackageCheck debug"; do
     read -r project configuration <<< "$build"
     output=$work/$project-$configuration
@@ -69,7 +83,8 @@ P
 )
     started=$SECONDS
     # The build has no way to start programs, as on an iPhone (see ToolRunner.startsPrograms).
-    xcrun simctl spawn "$device" "$work/test" "$work/Frameworks/XToolBuild.framework/XToolBuild" "$request" \
+    # Nor does it have programs to find in PATH.
+    SIMCTL_CHILD_PATH=/nowhere xcrun simctl spawn "$device" "$work/test" "$work/Frameworks/XToolBuild.framework/XToolBuild" "$request" \
         | tr '\r' '\n'
     echo "The $configuration build of $project took $((SECONDS - started)) seconds"
     find "$output"/*.app -type f -exec ls -l {} +

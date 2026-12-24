@@ -26,8 +26,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # When only the test changed, it gets what was published.
+      - name: Look for a published version of the same code
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source version.env
+          tag="build-engine-$version"
+          if git fetch -q --depth 1 origin "refs/tags/$tag:refs/tags/$tag" \
+              && git diff --quiet "$tag" HEAD -- . ../*.sh ../../Sources ../../Vendor ../../Package.swift \
+                  ../../Package.resolved ':!test' ':!README.md' \
+              && gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir out; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # AssetKit needs Swift 6.3 or later. The app doesn't care which Xcode made the library.
       - name: Build with the newest Xcode
+        if: steps.published.outputs.same != 'true'
         run: |
           DEVELOPER_DIR=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)/Contents/Developer
           export DEVELOPER_DIR
