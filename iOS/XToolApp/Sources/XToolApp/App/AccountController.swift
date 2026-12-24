@@ -134,6 +134,23 @@ final class AccountController {
         }
     }
 
+    /// Someone who can sign for a team, set to that team
+    func account(forTeam teamID: String) async -> AppleAccount? {
+        func find() -> AppleAccount? {
+            for var account in accounts {
+                guard let team = teams(of: account).first(where: { $0.id == teamID }) else { continue }
+                account.team = team
+                return account
+            }
+            return nil
+        }
+        if let account = find() { return account }
+        for account in accounts where teams[account.id] == nil {
+            teams[account.id] = try? await client.teams(account)
+        }
+        return find()
+    }
+
     /// Adds a certificate with its profiles, and signs with it from now on.
     func addCertificate(_ file: Data, password: String?, profiles: [Data]) throws {
         let certificate = try client.readCertificate(file, password, profiles)

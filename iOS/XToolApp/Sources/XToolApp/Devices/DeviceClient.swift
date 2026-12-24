@@ -91,6 +91,21 @@ struct DeviceClient: Sendable {
     /// What an .ipa or .app says about itself.
     var describe: @Sendable (_ app: URL) async throws -> AppInfo
     var install: @Sendable (_ request: InstallRequest) -> AsyncThrowingStream<InstallEvent, any Error>
+    /// The device's apps that can expire, the first to expire first.
+    var installedApps: @Sendable (_ udid: String) async throws -> [InstalledApp]
+    /// Gives an app a new provisioning profile, without installing it again. Returns when it expires now.
+    var refresh: @Sendable (_ app: InstalledApp, _ account: AppleAccount, _ udid: String) async throws -> Date
+}
+
+/// An app on a device that stops opening when its provisioning profile expires.
+struct InstalledApp: Codable, Hashable, Sendable, Identifiable {
+    var bundleID: String
+    var name: String
+    var teamID: String
+    var expiresAt: Date
+    var id: String { bundleID }
+
+    var isThisApp: Bool { bundleID == Bundle.main.bundleIdentifier }
 }
 
 /// What an app says about itself before it's installed.
@@ -152,7 +167,9 @@ extension DeviceClient {
         debuggableApps: { _ in throw SigningUnavailable() },
         debug: { _, _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } },
         describe: { _ in throw SigningUnavailable() },
-        install: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
+        install: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } },
+        installedApps: { _ in throw SigningUnavailable() },
+        refresh: { _, _, _ in throw SigningUnavailable() }
     )
 }
 

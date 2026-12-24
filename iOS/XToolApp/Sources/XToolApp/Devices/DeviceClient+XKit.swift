@@ -125,8 +125,24 @@ extension DeviceClient {
                 }
                 continuation.onTermination = { _ in task.cancel() }
             }
+        },
+        installedApps: { udid in
+            try await AppRefresher(connection: connect(udid)).apps().map {
+                InstalledApp(bundleID: $0.bundleID, name: $0.name, teamID: $0.teamID, expiresAt: $0.expirationDate)
+            }
+        },
+        refresh: { app, account, udid in
+            let refresher = try await AppRefresher(connection: connect(udid))
+            guard let found = try await refresher.apps().first(where: { $0.bundleID == app.bundleID }) else {
+                throw AppIsGone()
+            }
+            return try await refresher.refresh(found, auth: account.authData())
         }
     )
+
+    private struct AppIsGone: LocalizedError {
+        var errorDescription: String? { String(localized: "It isn't on the device any more.") }
+    }
 
     /// Takes over the certificate and the pairing file that the xtool that installed this app left in it.
     static func receiveSetup() {

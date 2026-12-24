@@ -60,6 +60,15 @@ when it opens and deletes the file (`Documents/xtool-setup.plist`). For an .ipa:
 apps: SideStore, LiveContainer, StikTest and ByeTunes get it where they look for it, all others as
 `Documents/pairingFile.plist` (Feather, StikDebug...). Only use it for apps you trust.
 
+## Refreshing installed apps
+
+Apps signed with a free account stop opening after 7 days, because their provisioning profile expires.
+Settings › Installed apps lists when, and gives an app (xtool itself too) a new profile without installing
+it again: iOS takes any profile on the device that allows the app and its certificate. xtool also does it by
+itself when less than 3 days are left, when it's opened or when iOS wakes it up while the iPhone charges, if
+it can reach the iPhone without help. A day before an app expires there's a notification. An app has to be
+installed again if its certificate was revoked. In a terminal: `xtool refresh`, or `xtool refresh --list`.
+
 ## Building on the iPhone
 
 1. In Settings › SDK, download Xcode 26.0 to 26.3 with your Apple ID. The app keeps only the
