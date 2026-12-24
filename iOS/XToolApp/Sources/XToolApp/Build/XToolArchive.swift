@@ -9,14 +9,31 @@ enum XToolArchive {
     /// In Info.plist: the commit that the app was built from
     static let commitKey = "XToolCommit"
 
-    /// Writes the commit into the app, so that it can tell later whether there's something newer.
-    static func mark(_ app: URL, commit: String?) throws {
+    /// The version for people, e.g. 1.0 beta 1120
+    /// - Parameter number: Goes up with every commit. Only versions that xtool built itself have it in their Info.plist.
+    static func version(number: Int?) -> String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        let main = version.split(separator: ".").prefix(2).joined(separator: ".")
+        return "\(main) beta" + (number.map { " \($0)" } ?? "")
+    }
+
+    /// This app's own version
+    static var installedVersion: String {
+        let isNumbered = Bundle.main.object(forInfoDictionaryKey: commitKey) != nil
+        let number = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        // Those built before versions had numbers say 1.
+        return version(number: isNumbered ? number.flatMap(Int.init).flatMap { $0 > 1 ? $0 : nil } : nil)
+    }
+
+    /// Writes the commit into the app, so that it can tell later whether there's something newer, and its number.
+    static func mark(_ app: URL, commit: String?, number: Int?) throws {
         guard let commit else { return }
         let file = app.appendingPathComponent("Info.plist")
         var format = PropertyListSerialization.PropertyListFormat.binary
         let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: &format)
         guard var info = plist as? [String: Any] else { throw CocoaError(.propertyListReadCorrupt) }
         info[commitKey] = commit
+        if let number { info["CFBundleVersion"] = String(number) }
         try PropertyListSerialization.data(fromPropertyList: info, format: format, options: 0)
             .write(to: file, options: .atomic)
     }

@@ -59,11 +59,11 @@ struct UpdateView: View {
     private var versions: some View {
         Section {
             LabeledContent("This version") {
-                Text(verbatim: update.installedCommit.map { String($0.prefix(7)) } ?? String(localized: "Unknown"))
+                Text(verbatim: update.installedVersion ?? XToolArchive.installedVersion)
             }
             LabeledContent("Newest version") {
-                if let newest = update.commits.first {
-                    Text(verbatim: "\(newest.sha.prefix(7)), \(newest.when)")
+                if let newest = update.commits.first, let version = update.newestVersion {
+                    Text(verbatim: "\(version), \(newest.when)")
                 } else if update.isLoading {
                     ProgressView()
                 }

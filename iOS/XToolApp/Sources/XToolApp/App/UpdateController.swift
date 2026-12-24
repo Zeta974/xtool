@@ -29,6 +29,8 @@ final class UpdateController {
     private(set) var goal: Goal?
     private(set) var isPacking = false
     private(set) var ipa: URL?
+    /// The commits' numbers, by hash, as far as they're known
+    private var numbers: [String: Int] = [:]
     var error: String?
 
     @ObservationIgnored @Dependency(\.gitHub) private var gitHub
@@ -36,6 +38,14 @@ final class UpdateController {
 
     /// The commit that this app was built from. Only known if xtool built it here.
     let installedCommit = Bundle.main.object(forInfoDictionaryKey: XToolArchive.commitKey) as? String
+
+    var installedVersion: String? { installedCommit.map { version(of: $0) } }
+    var newestVersion: String? { commits.first.map { version(of: $0.sha) } }
+
+    private func version(of commit: String) -> String {
+        guard let number = numbers[commit] else { return String(commit.prefix(7)) }
+        return XToolArchive.version(number: number)
+    }
 
     var isUpToDate: Bool { installedCommit != nil && installedCommit == commits.first?.sha }
 
@@ -66,6 +76,10 @@ final class UpdateController {
             commits = try await gitHub.commits(Self.repo, branch: project.branch)
             self.project = project
             error = nil
+            for commit in Set([installedCommit, commits.first?.sha].compactMap { $0 }) where numbers[commit] == nil {
+                // The page shows the commits themselves without it.
+                numbers[commit] = try? await gitHub.commitCount(Self.repo, upTo: commit)
+            }
         } catch {
             guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
             self.error = error.userMessage
@@ -112,7 +126,8 @@ final class UpdateController {
     /// Returns whether the install goes on with the build's progress.
     private func finish(_ app: URL, of project: Project, for goal: Goal, model: AppModel) -> Bool {
         do {
-            try XToolArchive.mark(app, commit: engine.commit(project))
+            let commit = engine.commit(project)
+            try XToolArchive.mark(app, commit: commit, number: commit.flatMap { numbers[$0] })
         } catch {
             self.error = error.userMessage
             return false

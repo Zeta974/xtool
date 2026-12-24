@@ -108,7 +108,7 @@ struct SettingsView: View {
                         Label("xtool on GitHub", plain: .markGithub)
                     }
                     .foregroundStyle(Color.primary)
-                    LabeledContent("Version", value: version)
+                    LabeledContent("Version", value: XToolArchive.installedVersion)
                 }
             }
             .navigationTitle("Settings")
@@ -137,9 +137,5 @@ struct SettingsView: View {
 
     private var sdkStatus: String {
         sdk.installed.isEmpty ? String(localized: "None") : sdk.installed.map(\.name).joined(separator: ", ")
-    }
-
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
 }
