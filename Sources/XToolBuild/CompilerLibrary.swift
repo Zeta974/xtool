@@ -7,9 +7,13 @@ import XToolSwiftBuild
 
 /// The compilers as a library: see iOS/CompilerEngine.
 struct CompilerLibrary: Sendable {
-    typealias Run = @convention(c) (
+    typealias Run = @convention(c) @Sendable (
         _ argc: Int32, _ argv: UnsafePointer<UnsafePointer<CChar>?>?,
         _ directory: UnsafePointer<CChar>?, _ output: Int32
+    ) -> Int32
+    /// What a library does with the arguments
+    private typealias Tool = @Sendable (
+        Int32, UnsafePointer<UnsafePointer<CChar>?>?, UnsafePointer<CChar>?, Int32
     ) -> Int32
 
     struct LoadError: Error, CustomStringConvertible {
@@ -33,13 +37,15 @@ struct CompilerLibrary: Sendable {
     let version: String
     private let toolchain: URL
     private let macros: MacroLibrary?
+    private let metal: MetalLibrary?
     private let run: Run
-    // The library runs one tool at a time.
+    // The library runs one tool at a time. So does Metal's, and both change stdout and the working directory.
     private let queue = DispatchQueue(label: "sh.xtool.compiler", qos: .userInitiated)
 
     /// - Parameter toolchain: Xcode's toolchain, with `usr/lib/swift`
-    init(library: String, macros: String?, toolchain: URL) throws {
+    init(library: String, macros: String?, metal: MetalLibrary? = nil, toolchain: URL) throws {
         self.toolchain = toolchain
+        self.metal = metal
         let handle = try Self.open(library)
         guard let run = dlsym(handle, "xtool_compiler_run"), let version = dlsym(handle, "xtool_compiler_version") else {
             throw LoadError(description: "\(library) isn't xtool's compiler")
@@ -50,7 +56,7 @@ struct CompilerLibrary: Sendable {
         self.macros = try macros.map(MacroLibrary.init(path:))
     }
 
-    fileprivate static func open(_ library: String) throws -> UnsafeMutableRawPointer {
+    static func open(_ library: String) throws -> UnsafeMutableRawPointer {
         if let handle = dlopen(library, RTLD_NOW) { return handle }
         throw LoadError(description: dlerror().map { String(cString: $0) } ?? "can't load \(library)")
     }
@@ -67,6 +73,7 @@ struct CompilerLibrary: Sendable {
             query.arguments += ["-target", "arm64-apple-ios"]
             return try await execute(query)
         }
+        if name == "metal" { return try await compileMetal(command) }
         guard let tool = Self.tools[name] else {
             return .result(
                 status: .exit(127), stdout: Data(),
@@ -80,9 +87,28 @@ struct CompilerLibrary: Sendable {
         if tool == "swift-frontend", let macros { arguments = macros.adding(to: arguments) }
         try Task.checkCancellation()
         let commandLine = [toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments
+        return try await execute(commandLine, in: command.workingDirectory, with: run)
+    }
+
+    private func compileMetal(_ command: ToolRunner.Command) async throws -> EmulatedToolResult {
+        guard let metal else {
+            return .result(status: .exit(1), stdout: Data(), stderr: Data("""
+            error: This project has Metal shaders. Get Apple's Metal compiler in Settings › SDK, then build again.
+
+            """.utf8))
+        }
+        try Task.checkCancellation()
+        return try await execute([metal.program] + command.arguments, in: command.workingDirectory) {
+            metal.run(metal.program, $0, $1, $2, $3)
+        }
+    }
+
+    private func execute(
+        _ commandLine: [String], in directory: String?, with run: @escaping Tool
+    ) async throws -> EmulatedToolResult {
         let (status, output) = try await withCheckedThrowingContinuation { continuation in
             queue.async {
-                continuation.resume(with: Result { try start(commandLine, in: command.workingDirectory) })
+                continuation.resume(with: Result { try start(commandLine, in: directory, with: run) })
             }
         }
         // The library mixes both kinds of output. SwiftBuild reads some tools' stdout.
@@ -94,7 +120,7 @@ struct CompilerLibrary: Sendable {
     /// Runs a tool on this thread, and returns all that it wrote.
     func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: Data) {
         try queue.sync {
-            try start([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: nil)
+            try start([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: nil, with: run)
         }
     }
 
@@ -114,7 +140,9 @@ struct CompilerLibrary: Sendable {
         )
     }
 
-    private func start(_ commandLine: [String], in directory: String?) throws -> (Int32, Data) {
+    private func start(
+        _ commandLine: [String], in directory: String?, with run: Tool
+    ) throws -> (Int32, Data) {
         var ends: [Int32] = [-1, -1]
         guard pipe(&ends) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EMFILE) }
         // The pipe has to be emptied while the tool runs, or the tool waits forever.

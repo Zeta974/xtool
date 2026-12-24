@@ -51,7 +51,7 @@ set_property CODESIGN true
 echo test=1 > "$sdk/darwin-sdk-version.txt"
 # Like DeviceToolchain, but not executable: iPhones say that about every file of an app.
 mkdir -p "$sdk/Developer/${toolchain%lib}bin" "$sdk/toolset/bin"
-for name in swift swiftc swift-frontend clang clang++ ld ld.lld libtool strip ar nm lipo; do
+for name in swift swiftc swift-frontend clang clang++ ld ld.lld libtool strip ar nm lipo metal; do
     echo '#!/bin/false' > "$sdk/Developer/${toolchain%lib}bin/$name"
 done
 for name in llvm-lib ld64.lld; do echo '#!/bin/false' > "$sdk/toolset/bin/$name"; done

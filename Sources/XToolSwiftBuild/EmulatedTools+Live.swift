@@ -30,6 +30,7 @@ extension EmulatedTools {
         MakeDirectoryTool(), TouchTool(), LinkFileTool(),
         IgnoredPermissionsTool(name: "chmod"), IgnoredPermissionsTool(name: "chown"),
         IgnoredSigningTool(name: "codesign"), IgnoredSigningTool(name: "true"),
+        MetalLibraryTool(),
     ])
 
     private static let common: [any EmulatedTool] = {
@@ -162,6 +163,29 @@ private struct ObjcopyTool: EmulatedTool {
             "llvm-objcopy", name: name, arguments: remaining,
             workingDirectory: workingDirectory, environment: environment
         )
+    }
+}
+
+/// Apple's Metal compiler and linker, where the ``ToolRunner`` has them.
+struct MetalLibraryTool: EmulatedTool {
+    var name: String { "metal" }
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        try await d.toolRunner(
+            commandLine[0], name: name,
+            arguments: Self.arguments(Array(commandLine.dropFirst()), sdk: environment["SDKROOT"]),
+            workingDirectory: workingDirectory, environment: environment
+        )
+    }
+
+    /// Xcode's MetalLink only names the SDK in the environment, which belongs to the whole app here.
+    static func arguments(_ arguments: [String], sdk: String?) -> [String] {
+        guard let sdk, sdk.hasPrefix("/"), !arguments.contains("-isysroot") else { return arguments }
+        return arguments + ["-isysroot", sdk]
     }
 }
 
