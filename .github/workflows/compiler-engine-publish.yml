@@ -1,0 +1,68 @@
+name: Publish a built compiler engine
+
+# Publishes what an earlier "Compiler engine" run built but couldn't publish, e.g. because GitHub refused
+# the release. Building it again would take a Mac an hour. Runs again after that run built more: "Re-run
+# all jobs". Versions that are already published stay as they are.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - '.github/workflows/compiler-engine-publish.yml'
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The run that built it
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run || '51589200131' }}
+    steps:
+      # At the commit that was built, which has its version numbers.
+      - name: Find the run's commit
+        id: run
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"commit=" + .head_sha' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.commit }}
+
+      - name: Publish
+        env:
+          COMMIT: ${{ steps.run.outputs.commit }}
+        working-directory: iOS/CompilerEngine
+        run: |
+          built=$(gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts?per_page=100" --jq '.artifacts[].name')
+          for file in versions*.env; do
+            (
+              source "$file"
+              tag="compiler-engine-$version"
+              if gh release view "$tag" > /dev/null 2>&1; then
+                echo "$tag is already published."
+                exit 0
+              fi
+              if ! grep -qx "XToolCompiler-$file" <<< "$built"; then
+                echo "$tag isn't built yet."
+                exit 0
+              fi
+              gh run download "$RUN" --name "XToolCompiler-$file" --dir "$RUNNER_TEMP/$file"
+              cd "$RUNNER_TEMP/$file"
+              checksums=$(sha256sum ./*.zip | sed 's/^/    /')
+              echo "$checksums"
+              # No --target: GitHub can refuse a tag on a commit that changes workflows.
+              gh release create "$tag" ./*.zip --prerelease --title "Compiler engine $version" \
+                --notes "Swift $swift, Clang and LLD as a library for the xtool iPhone app. Built from $COMMIT.
+
+          $checksums"
+            )
+          done
