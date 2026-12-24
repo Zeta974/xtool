@@ -58,7 +58,6 @@ public actor WiFiDeviceServer {
     public enum Error: LocalizedError {
         case invalidAddress(String)
         case unnamedRemotePairing
-        case remotePairingUnavailable
         case noDeveloperServices
         case needsVPN
         case unreachable(String)
@@ -68,7 +67,6 @@ public actor WiFiDeviceServer {
             case .invalidAddress(let address): "\(address) isn't an IP address."
             case .unnamedRemotePairing:
                 "This file from iOS 27's pairing doesn't say which device it's for. Pair the device with xtool instead."
-            case .remotePairingUnavailable: "This build can't pair without a cable."
             case .noDeveloperServices: """
             Debugging needs a device that was paired from its own Developer Mode settings, which iOS 27 has. \
             Pair it without a cable too: it keeps the pairing file from USB.
@@ -142,21 +140,13 @@ public actor WiFiDeviceServer {
 
     /// Whether ``pair(as:)`` works in this build.
     public static var canPair: Bool {
-        #if canImport(DeviceLink)
-        true
-        #else
-        false
-        #endif
+        (try? DeviceLinkCall.prepare()) != nil
     }
 
     /// Waits for a device to pair with this app from its Developer Mode settings (iOS 27), where
     /// it's listed as `name`. Stop iterating to cancel.
     public nonisolated func pair(as name: String) -> AsyncThrowingStream<PairingEvent, any Swift.Error> {
-        #if canImport(DeviceLink)
         PairingHost.events(name: name)
-        #else
-        AsyncThrowingStream { $0.finish(throwing: Error.remotePairingUnavailable) }
-        #endif
     }
 
     /// Forgets a device, or only one of its pairings.
@@ -343,13 +333,9 @@ public actor WiFiDeviceServer {
 
     /// Finds the devices paired from their own settings, and keeps a tunnel to each.
     private func openTunnels(to entries: [RemotePairings.Entry]) async -> [Location] {
-        #if canImport(DeviceLink)
         let current = tunnels.compactMapValues { $0 as? RemoteDeviceTunnel }
         let results = await RemoteDeviceLocator(entries: entries, current: current).locate()
         tunnels = results.tunnels
         return results.locations
-        #else
-        return []
-        #endif
     }
 }

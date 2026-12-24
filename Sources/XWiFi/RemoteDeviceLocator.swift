@@ -1,4 +1,3 @@
-#if canImport(DeviceLink)
 import Foundation
 
 /// Finds devices paired from their own settings, by opening a tunnel to each: only the right
@@ -62,7 +61,7 @@ struct RemoteDeviceLocator {
         }
         if entry.isThisDevice { return await connectToThisDevice(entry) }
         guard let address = entry.lastAddress else { return .notThere }
-        let attempt = await connect(entry, to: .init(ipAddress: address, port: RemotePairings.port), method: "last address")
+        let attempt = await connect(entry, to: .init(ipAddress: address, port: entry.lastPort), method: "last address")
         // Another device may have this address by now, so keep looking when it refuses.
         if case .connected = attempt { return attempt }
         return .notThere
@@ -97,13 +96,34 @@ struct RemoteDeviceLocator {
     }
 }
 
+extension RemotePairings {
+    /// A device that was found, for ``NetworkMux`` to serve. `device` is nil when something keeps
+    /// it from being used, which `location` then says.
+    package struct Located: Sendable {
+        package var device: NetworkMuxDevice?
+        package var location: WiFiDeviceServer.Location
+    }
+
+    /// Opens a tunnel to each of the devices that's on the network. Those that aren't are left
+    /// out. The devices' IDs start at `firstID`.
+    package static func locate(_ entries: [Entry], firstID: Int = 1) async -> [Located] {
+        let results = await RemoteDeviceLocator(entries: entries, current: [:]).locate()
+        return results.locations.enumerated().map { index, location in
+            let device = results.tunnels[location.udid].flatMap {
+                try? NetworkMuxDevice(id: firstID + index, udid: location.udid, tunnel: $0)
+            }
+            return Located(device: device, location: location)
+        }
+    }
+}
+
 extension RemoteDeviceLocator.Results {
     fileprivate mutating func add(_ attempt: RemoteDeviceLocator.Attempt, for entry: RemotePairings.Entry) {
         switch attempt {
         case .connected(let tunnel, let method):
             tunnels[entry.udid] = tunnel
             locations.append(.init(udid: entry.udid, address: tunnel.address, method: method))
-            RemotePairings.remember(address: tunnel.address, for: entry)
+            RemotePairings.remember(address: tunnel.address, port: tunnel.port, for: entry)
         case .problem(let problem, let address, let method):
             locations.append(.init(udid: entry.udid, address: address, method: method, problem: problem))
         case .noVPN:
@@ -122,4 +142,3 @@ extension RemoteDeviceLocator.Results {
         }
     }
 }
-#endif

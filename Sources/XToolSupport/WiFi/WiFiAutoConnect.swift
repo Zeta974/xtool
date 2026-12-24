@@ -19,13 +19,17 @@ enum WiFiAutoConnect {
     static func searchEarly() {
         #if os(Android)
         earlySearch.setValue(Task {
-            guard await socketPathToServe() != nil, !WiFiPairings.all().isEmpty else { return [] }
+            guard await socketPathToServe() != nil, hasPairings else { return [] }
             return try await findDevices(quiet: true)
         })
         #endif
     }
 
     #if os(Android)
+    private static var hasPairings: Bool {
+        !WiFiPairings.all().isEmpty || !RemotePairings.all().isEmpty
+    }
+
     /// Where to serve devices, unless something (xtool wifi serve, xtool-usb, or an earlier
     /// call) already does.
     private static func socketPathToServe() async -> String? {
@@ -57,10 +61,20 @@ enum WiFiAutoConnect {
         }
         guard let devices = try? await search?.value, !devices.isEmpty else { return nil }
         for device in devices {
-            guard let address = device.address, await WiFiServeCommand.isReachable(address) else { return nil }
+            switch device.route {
+            case .address(let address):
+                guard await WiFiServeCommand.isReachable(address) else { return nil }
+            case .tunnel(let tunnel):
+                // Opens it again if it was lost.
+                guard (try? await tunnel.services()) != nil else { return nil }
+            case .sockets:
+                // Only the iPhone app connects to devices this way.
+                return nil
+            }
         }
-        for entry in WiFiPairings.all() where !devices.contains(where: { $0.udid == entry.udid }) {
-            d.out.print("Not found on the network: \(entry.udid)")
+        let paired = Set(WiFiPairings.all().map(\.udid) + RemotePairings.all().map(\.udid))
+        for udid in paired.subtracting(devices.map(\.udid)).sorted() {
+            d.out.print("Not found on the network: \(udid)")
         }
         return devices
     }
@@ -69,10 +83,10 @@ enum WiFiAutoConnect {
     static func startIfNeeded() async {
         #if os(Android)
         guard let path = await socketPathToServe() else { return }
-        guard !WiFiPairings.all().isEmpty else {
+        guard hasPairings else {
             d.out.print("""
             No device connection: run `xtool-usb` for USB, or pair once with `xtool wifi pair` \
-            (or `xtool wifi import <pairing file>`) for Wi-Fi.
+            (`xtool wifi pair --wireless` needs no cable, on iOS 27 or later) for Wi-Fi.
             """, stream: .stderr)
             return
         }
@@ -87,7 +101,8 @@ enum WiFiAutoConnect {
             let server = try await mux.bind(to: SocketAddress(unixDomainSocketPath: path))
             Task { try? await mux.serve(server) }
             for device in devices {
-                d.out.print("Connecting over Wi-Fi to \(device.udid) at \(device.address?.ipAddress ?? "?")")
+                let place = device.address?.ipAddress.map { " at \($0)" } ?? ""
+                d.out.print("Connecting over Wi-Fi to \(device.udid)\(place)")
             }
         } catch {
             // Lost a race with a server started at the same moment (e.g. `xtool wifi serve &`)?

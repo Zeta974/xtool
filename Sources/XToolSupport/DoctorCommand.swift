@@ -178,14 +178,20 @@ struct DoctorReport {
             checks.append(Check(status: .ok, title: "Device connection running (xtool usb or xtool wifi serve)"))
         }
 
-        let pairings = WiFiPairings.all()
+        let pairings = Dictionary(
+            RemotePairings.all().map { ($0.udid, $0.lastAddress) } + WiFiPairings.all().map { ($0.udid, $0.lastAddress) },
+            uniquingKeysWith: { first, _ in first }
+        ).sorted { $0.key < $1.key }
         if pairings.isEmpty {
             checks.append(Check(
                 status: .missing, title: "No Wi-Fi pairing",
-                detail: "Plug the iPhone in, run `xtool usb`, then `xtool wifi pair` in another session."
+                detail: """
+                Plug the iPhone in, run `xtool usb`, then `xtool wifi pair` in another session. \
+                On iOS 27 or later, `xtool wifi pair --wireless` does it without a cable.
+                """
             ))
         } else {
-            let names = pairings.map { "\($0.udid)\($0.lastAddress.map { " (last seen at \($0))" } ?? "")" }
+            let names = pairings.map { "\($0.key)\($0.value.map { " (last seen at \($0))" } ?? "")" }
             checks.append(Check(
                 status: .ok, title: "Wi-Fi pairing for \(pairings.count) device(s); xtool connects by itself",
                 detail: names.joined(separator: "\n")
