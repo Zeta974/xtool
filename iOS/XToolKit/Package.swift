@@ -14,7 +14,10 @@ let package = Package(
         .library(name: "XWiFi", targets: ["XWiFi"]),
         .library(name: "AppParity", targets: ["AppParity"]),
         .library(name: "XcodeSDK", targets: ["XcodeSDK"]),
-        .library(name: "BuildEngine", targets: ["XToolBuild", "XToolCompiler", "XToolMacros", "XToolManifests"]),
+        .library(
+            name: "BuildEngine",
+            targets: ["XToolBuild", "XToolCompiler", "XToolMacros", "XToolManifests", "XMetal"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
@@ -134,6 +137,12 @@ let package = Package(
             name: "XToolMacros",
             url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.0/XToolMacros.xcframework.zip",
             checksum: "5b26b3e08116e5c937f0bb1a3a8c482ac45fad73100c36912ae521afdfee1794"
+        ),
+        // Runs Apple's Metal compiler: see iOS/MetalEngine.
+        .binaryTarget(
+            name: "XMetal",
+            url: "https://github.com/Zeta974/xtool/releases/download/metal-engine-1.0.0/XMetal.xcframework.zip",
+            checksum: "644c32396327b30975511172e98f10d24e9dda247dbbaf022b07b80e35281c93"
         ),
         // Pairing without a cable: see iOS/DeviceLink.
         .binaryTarget(
