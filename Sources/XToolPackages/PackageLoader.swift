@@ -62,6 +62,8 @@ public struct PackageLoader: Sendable {
 
         let observability = ObservabilitySystem { [log] _, diagnostic in
             guard diagnostic.severity >= .warning else { return }
+            // What the compiler says about other people's Package.swift is theirs to fix. Xcode hides it too.
+            if diagnostic.severity == .warning, let kind = diagnostic.metadata?.packageKind, !kind.isRoot { return }
             let package = diagnostic.metadata?.packageIdentity.map { "'\($0)': " } ?? ""
             log("\(diagnostic.severity == .error ? "error" : "warning"): \(package)\(diagnostic.message)")
         }
