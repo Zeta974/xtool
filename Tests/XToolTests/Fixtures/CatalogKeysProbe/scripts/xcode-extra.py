@@ -232,6 +232,53 @@ catalog('icon-with-images', {**sized(), **{f'S{n}.imageset': images(
 painted('icon-gray', icons(*PHONE, *PAD, STORE), 1, lambda x, y: ((x * 5 + y) & 255,), options=ICON)
 painted('icon-alpha', icons(*PHONE, *PAD, STORE), 4, lambda x, y: (x & 255, y & 255, 40, 128), options=ICON)
 
+# Small icons that are alone at their scale, so not in an atlas: how each size is stored, and
+# how runs of the same pixel are (each letter is a color; rows 10 to 19 are rows 0 to 9 again).
+for size in (29, 40, 50, 57, 72):
+    catalog(f'icon-alone-{size}', icons(('ipad', size, 1), STORE), options=ICON)
+RUNS = ['A' * 20, 'A' * 20, 'AB' * 10, 'AABB' * 5, 'AAABBBCCCDDDAAABBBCD', 'AAAABBBBCCCCDDDDAAAA', 'ABCD' + 'A' * 16,
+        'A' * 16 + 'ABCD', 'AB' + 'C' * 15 + 'ABC', 'ABCDDDDDDDDDDDDDDCBA']
+for kind, channels, colors in (('opaque', 3, dict(A=(200, 10, 30), B=(5, 90, 250), C=(0, 0, 0), D=(255, 255, 255))),
+                               ('alpha', 4, dict(A=(200, 10, 30, 255), B=(5, 90, 250, 128), C=(0, 0, 0, 0), D=(9, 9, 9, 40))),
+                               ('gray', 1, dict(A=(200,), B=(90,), C=(0,), D=(255,)))):
+    painted('icon-runs-' + kind, icons(('ipad', 20, 1), ('iphone', 60, 2), STORE), channels,
+            lambda x, y: colors[RUNS[y % 10][x % 20]], options=ICON)
+painted('icon-small-gray', icons(('ipad', 20, 1), ('ipad', 29, 1), ('ipad', 40, 1), STORE), 1,
+        lambda x, y: ((x * 5 + y) & 255,), options=ICON)
+painted('icon-compress-gray', icons(*PHONE, *PAD, STORE), 1, lambda x, y: ((x * 5 + y) & 255,), options=[*ICON, '--compress-pngs'])
+painted('icon-compress-alpha', icons(*PHONE, *PAD, STORE), 4, lambda x, y: (x & 255, y & 255, 40, 128),
+        options=[*ICON, '--compress-pngs'])
+
+# "All Sizes" of an iOS icon in Xcode 14 and later: one idiom for every device
+LUMINOSITY = [{"appearances": [{"appearance": "luminosity", "value": value}]} for value in ('dark', 'tinted')]
+
+
+def universal(*looks):
+    sizes = [(size, scale) for size in (20, 29, 38, 40, 60) for scale in (2, 3)]
+    sizes += [(64, 2), (64, 3), (68, 2), (76, 2), (83.5, 2), (1024, None)]
+    return {'AppIcon.appiconset': {"images": [
+        image(n, [round(size * (scale or 1))] * 2, platform='ios', size=f'{size}x{size}', **look,
+              **({"scale": f'{scale}x'} if scale else {}))
+        for n, (size, scale, look) in enumerate((*slot, look) for look in ({}, *looks) for slot in sizes)]}}
+
+
+catalog('icon-universal', universal(), options=ICON)
+catalog('icon-universal-phone-only', universal(), devices=['iphone'], options=ICON)
+catalog('icon-universal-loose-all', universal(), options=[*ICON, '--standalone-icon-behavior', 'all'])
+catalog('icon-universal-looks', universal(*LUMINOSITY), options=[*ICON, '--compress-pngs'])
+
+# What decides if the 1024 image is written next to the car
+looks = lambda *keys: {'AppIcon.appiconset': images(*({"platform": "ios", "size": "1024x1024", **look} for look in ({}, *keys)),
+                                                    pixels=(1024, 1024))}
+ALL = [*ICON, '--standalone-icon-behavior', 'all']
+catalog('icon-loose-all-dark', looks(LUMINOSITY[0]), options=ALL)
+catalog('icon-loose-all-tinted', looks(LUMINOSITY[1]), options=ALL)
+catalog('icon-loose-all-looks', looks(*LUMINOSITY), options=ALL)
+catalog('icon-loose-all-other', {**single(), 'Other.appiconset': single()['AppIcon.appiconset']},
+        options=[*ALL, '--alternate-app-icon', 'Other'])
+catalog('icon-loose-all-other-sized', {**sized(), 'Other.appiconset': icons(*PHONE, *PAD, STORE)['AppIcon.appiconset']},
+        options=[*ALL, '--alternate-app-icon', 'Other'])
+
 # Atlases
 catalog('atlas-one', {'A.imageset': images({}, pixels=(20, 20))})
 catalog('atlas-two', {'A.imageset': images({}, pixels=(20, 20)), 'B.imageset': images({}, pixels=(20, 20))})
