@@ -250,7 +250,10 @@ private struct BuildRunView: View {
     private var steps: [BuildStep] {
         let title = String(localized: "Sign and install")
         let step: BuildStep? = switch installPhase {
-        case .working: BuildStep(id: "install", title: title, state: .running, detail: install.hint, time: install.time)
+        case .working:
+            BuildStep(
+                id: "install", title: title, state: .running, detail: install.hint ?? install.stage, time: install.time
+            )
         case .installed: BuildStep(id: "install", title: title, state: .done, time: install.time)
         case .failed: BuildStep(id: "install", title: title, state: .failed, time: install.time)
         case .ready, nil: nil
@@ -426,7 +429,7 @@ private struct BuildRunView: View {
     private func installApp(_ app: URL) {
         guard !install.isWorking else { return }
         install.prepare(built: app)
-        if canInstall, let signer = account.signer { install.start(signer: signer, devices: devices, background: build.background) }
+        if canInstall, let signer = account.signer { install.start(signer: signer, devices: devices, after: build) }
     }
 
     private var projectMenu: some View {

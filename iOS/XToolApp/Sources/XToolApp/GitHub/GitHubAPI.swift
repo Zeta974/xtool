@@ -39,6 +39,8 @@ struct GitHubAPI: Sendable {
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
+        // GitHub allows answers to be reused for a minute, which hides what was just pushed.
+        request.cachePolicy = .reloadRevalidatingCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         if let token = try await auth.validToken() {

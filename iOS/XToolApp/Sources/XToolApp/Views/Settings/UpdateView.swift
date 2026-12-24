@@ -9,6 +9,7 @@ struct UpdateView: View {
     @Environment(AccountController.self) private var account
     @Environment(DeviceController.self) private var devices
     @Environment(SDKController.self) private var sdk
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         List {
@@ -46,6 +47,10 @@ struct UpdateView: View {
         }
         .task {
             if !isBusy { await update.load(devices: devices) }
+        }
+        .onChange(of: scenePhase) {
+            guard scenePhase == .active, !isBusy else { return }
+            Task { await update.load(devices: devices) }
         }
     }
 
@@ -133,7 +138,7 @@ struct UpdateView: View {
         } footer: {
             Text("""
             xtool gets its newest code from GitHub, builds it on this iPhone and installs it over itself. Your \
-            projects and accounts stay. iOS closes xtool at the end: open it again from the Home Screen. The first \
+            projects and accounts stay. At the end xtool goes to the Home Screen: open it again after the message. The first \
             time takes longest and downloads several hundred MB. The .ipa isn't signed: the tool that installs it \
             does that.
             """)

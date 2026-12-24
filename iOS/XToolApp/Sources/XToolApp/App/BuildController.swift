@@ -229,6 +229,12 @@ final class BuildController {
         }
     }
 
+    /// Goes on with the log of the build, for the install that follows it.
+    func add(log text: String) {
+        handle(.log(text))
+        showNewLog()
+    }
+
     private func showNewLog() {
         guard !newLog.isEmpty else { return }
         log += newLog

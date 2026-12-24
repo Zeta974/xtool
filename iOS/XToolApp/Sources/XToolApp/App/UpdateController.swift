@@ -125,7 +125,7 @@ final class UpdateController {
             guard let signer = model.account.signer, let device = model.devices.thisDevice else { return false }
             model.devices.selectedUDID = device.udid
             model.install.prepare(built: app)
-            model.install.start(signer: signer, devices: model.devices, background: model.build.background)
+            model.install.start(signer: signer, devices: model.devices, after: model.build)
             return model.install.isWorking
         }
     }

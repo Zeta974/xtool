@@ -127,7 +127,7 @@ struct InstallView: View {
                 }
             } footer: {
                 Text(install.replacesThisApp
-                    ? "This replaces xtool itself. It closes when it's done; open it again then. Your data stays."
+                    ? "xtool replaces itself and goes to the Home Screen for that. Open it again after the message."
                     : "Keep xtool open and the device unlocked.")
             }
         case .installed(let bundleID):
