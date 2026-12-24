@@ -5,9 +5,9 @@ import Testing
 @Suite("CARWriter")
 struct CARWriterTests {
     @Test("Empty rendition list produces a structurally valid BOM")
-    func emptyWriter() throws {
+    func emptyWriter() async throws {
         let writer = CARWriter(deploymentTarget: "16.0", renditions: [])
-        let data = try writer.write()
+        let data = try await writer.write()
         let bytes = [UInt8](data)
         #expect(Array(bytes.prefix(8)) == Array("BOMStore".utf8))
     }

@@ -19,6 +19,7 @@ public enum SwiftBuildHelper {
     #if !os(iOS)
     // Swift 6.3, the newest in GitHub's Xcodes, can't compile the `await` in `defer`.
     public static func main() async {
+        StepTimer.setup()
         TemporaryDirectory.prepare()
         let task = Task {
             do {

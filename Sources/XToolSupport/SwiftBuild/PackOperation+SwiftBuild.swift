@@ -55,14 +55,16 @@ extension PackOperation {
         if let xtool = Self.xtoolExecutable() {
             environment["XTL_XTOOL_PATH"] = xtool.path
         }
-        try await Subprocess.run(
-            .path(FilePath(helper.path)),
-            arguments: Arguments(arguments),
-            environment: .inherit.updating(environment),
-            input: .currentStandardInput,
-            output: .currentStandardOutput,
-            error: .currentStandardError,
-        ).checkSuccess()
+        _ = try await StepTimer.measure("Build with SwiftBuild") {
+            try await Subprocess.run(
+                .path(FilePath(helper.path)),
+                arguments: Arguments(arguments),
+                environment: .inherit.updating(environment),
+                input: .currentStandardInput,
+                output: .currentStandardOutput,
+                error: .currentStandardError,
+            ).checkSuccess()
+        }
         let result = try JSONDecoder().decode(
             SwiftBuildResult.self,
             from: Data(contentsOf: resultFile)

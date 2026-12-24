@@ -1,3 +1,4 @@
+import ConcurrencyExtras
 import Foundation
 import NIOCore
 import XUtils
@@ -11,17 +12,63 @@ import XWiFi
 /// server in-process for their own lifetime. Set `XTL_WIFI_AUTO=0` to turn this off, or
 /// `XTL_WIFI_ADDRESS=<ip>` to give the device's address instead of looking it up.
 enum WiFiAutoConnect {
-    static func startIfNeeded() async {
+    private static let earlySearch = LockIsolated<Task<[NetworkMuxDevice], any Error>?>(nil)
+
+    /// Starts looking for the devices, for a command that needs one later on (e.g. after a
+    /// build). Finding them can take over ten seconds, when one of them isn't around.
+    static func searchEarly() {
         #if os(Android)
+        earlySearch.setValue(Task {
+            guard await socketPathToServe() != nil, !WiFiPairings.all().isEmpty else { return [] }
+            return try await findDevices(quiet: true)
+        })
+        #endif
+    }
+
+    #if os(Android)
+    /// Where to serve devices, unless something (xtool wifi serve, xtool-usb, or an earlier
+    /// call) already does.
+    private static func socketPathToServe() async -> String? {
         guard ProcessInfo.processInfo.environment["XTL_WIFI_AUTO"] != "0",
               let path = WiFiServeCommand.defaultSocketPath
-        else { return }
-        // Something (xtool wifi serve, xtool-usb, or an earlier call) already serves devices.
+        else { return nil }
         if FileManager.default.fileExists(atPath: path),
            let socket = try? SocketAddress(unixDomainSocketPath: path),
            await WiFiServeCommand.isReachable(socket) {
-            return
+            return nil
         }
+        return path
+    }
+
+    private static func findDevices(quiet: Bool) async throws -> [NetworkMuxDevice] {
+        // XTL_WIFI_ADDRESS skips Bonjour (with one paired device), like `wifi serve --address`.
+        let address = ProcessInfo.processInfo.environment["XTL_WIFI_ADDRESS"].flatMap { $0.isEmpty ? nil : $0 }
+        return try await WiFiServeCommand.resolveDevices(
+            pairingFile: nil, address: address, udid: nil, quiet: quiet
+        )
+    }
+
+    /// What the early search found, if all of it is still there: a build can take long enough
+    /// for a device to leave or change its address.
+    private static func devicesFoundEarly() async -> [NetworkMuxDevice]? {
+        let search = earlySearch.withValue { search in
+            defer { search = nil }
+            return search
+        }
+        guard let devices = try? await search?.value, !devices.isEmpty else { return nil }
+        for device in devices {
+            guard let address = device.address, await WiFiServeCommand.isReachable(address) else { return nil }
+        }
+        for entry in WiFiPairings.all() where !devices.contains(where: { $0.udid == entry.udid }) {
+            d.out.print("Not found on the network: \(entry.udid)")
+        }
+        return devices
+    }
+    #endif
+
+    static func startIfNeeded() async {
+        #if os(Android)
+        guard let path = await socketPathToServe() else { return }
         guard !WiFiPairings.all().isEmpty else {
             d.out.print("""
             No device connection: run `xtool-usb` for USB, or pair once with `xtool wifi pair` \
@@ -30,9 +77,11 @@ enum WiFiAutoConnect {
             return
         }
         do {
-            // XTL_WIFI_ADDRESS skips Bonjour (with one paired device), like `wifi serve --address`.
-            let address = ProcessInfo.processInfo.environment["XTL_WIFI_ADDRESS"].flatMap { $0.isEmpty ? nil : $0 }
-            let devices = try await WiFiServeCommand.resolveDevices(pairingFile: nil, address: address, udid: nil)
+            let devices = if let early = await devicesFoundEarly() {
+                early
+            } else {
+                try await findDevices(quiet: false)
+            }
             try await WiFiServeCommand.removeStaleSocket(at: path)
             let mux = NetworkMux(devices: devices)
             let server = try await mux.bind(to: SocketAddress(unixDomainSocketPath: path))

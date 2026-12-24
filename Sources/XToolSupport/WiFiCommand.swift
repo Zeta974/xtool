@@ -171,7 +171,7 @@ struct WiFiServeCommand: AsyncParsableCommand {
     /// The devices to serve: the given pairing file and address, or the remembered
     /// pairings at the addresses Bonjour reports.
     static func resolveDevices(
-        pairingFile: String?, address: String?, udid: String?
+        pairingFile: String?, address: String?, udid: String?, quiet: Bool = false
     ) async throws -> [NetworkMuxDevice] {
         let port = Int(SockaddrLayout.lockdownPort)
         if let pairingFile {
@@ -190,10 +190,12 @@ struct WiFiServeCommand: AsyncParsableCommand {
                 pairRecord: Data(contentsOf: url), pairRecordURL: url, udid: udid
             )]
         }
-        return try await rememberedDevices(address: address, udid: udid)
+        return try await rememberedDevices(address: address, udid: udid, quiet: quiet)
     }
 
-    private static func rememberedDevices(address: String?, udid: String?) async throws -> [NetworkMuxDevice] {
+    private static func rememberedDevices(
+        address: String?, udid: String?, quiet: Bool
+    ) async throws -> [NetworkMuxDevice] {
         let port = Int(SockaddrLayout.lockdownPort)
         var entries = WiFiPairings.all()
         if let udid { entries = entries.filter { $0.udid == udid } }
@@ -210,14 +212,16 @@ struct WiFiServeCommand: AsyncParsableCommand {
                 pairRecord: Data(contentsOf: entries[0].url), pairRecordURL: entries[0].url
             )]
         }
-        d.out.print("Looking for paired devices on the network...")
+        if !quiet { d.out.print("Looking for paired devices on the network...") }
         var devices: [NetworkMuxDevice] = []
         for (index, located) in await WiFiPairings.locate(entries).enumerated() {
             guard let host = located.address else {
-                d.out.print("Not found on the network: \(located.entry.udid)")
+                if !quiet { d.out.print("Not found on the network: \(located.entry.udid)") }
                 continue
             }
-            d.out.print("Found \(located.entry.udid) at \(host) via \(located.method ?? "?")")
+            if !quiet {
+                d.out.print("Found \(located.entry.udid) at \(host) via \(located.method ?? "?")")
+            }
             devices.append(try NetworkMuxDevice(
                 id: index + 1, address: try SocketAddress.makeAddressResolvingHost(host, port: port),
                 pairRecord: Data(contentsOf: located.entry.url), pairRecordURL: located.entry.url
@@ -331,7 +335,11 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
         abstract: "List paired Wi-Fi devices and where they are on the network"
     )
 
+    @Flag(help: "Show what answers Bonjour on this network, to find out why a device isn't found")
+    var diagnose = false
+
     func run() async throws {
+        if diagnose { return try await printDiagnosis() }
         let entries = WiFiPairings.all()
         guard !entries.isEmpty else {
             d.out.print("No paired devices. Pair one over USB with `xtool wifi pair`.")
@@ -345,6 +353,31 @@ struct WiFiDevicesCommand: AsyncParsableCommand {
         }
         if located.contains(where: { $0.address == nil }) {
             d.out.print(WiFiServeCommand.notFoundHint)
+        }
+    }
+
+    private func printDiagnosis() async throws {
+        d.out.print("Asking everything on the network over Bonjour...")
+        let report = try await DeviceDiscovery.report()
+        d.out.print("Networks: \(report.networks.isEmpty ? "none" : report.networks.joined(separator: ", "))")
+        let paired = Set(WiFiPairings.all().map(\.udid))
+        for device in report.devices {
+            let kind = switch device.identity {
+            case .device(let udid) where paired.contains(udid): "paired device \(udid)"
+            case .device: "iOS device, not paired"
+            case .unknown(let reasons): "iOS device, not recognized (\(reasons.joined(separator: ", ")))"
+            case .noLockdown: "another device"
+            }
+            d.out.print("\(device.address): \(kind)")
+            d.out.print("  answered: \(device.answer.ways.map(\.rawValue).sorted().joined(separator: ", "))")
+            // Only what iOS devices offer: other devices are none of our business.
+            if device.identity != .noLockdown {
+                d.out.print("  offers: \(device.answer.services.sorted().joined(separator: ", "))")
+            }
+        }
+        for way in DeviceDiscovery.Way.allCases {
+            let count = report.devices.count { $0.answer.ways.contains(way) }
+            d.out.print("\(way.rawValue): \(count) device(s) answered")
         }
     }
 }
