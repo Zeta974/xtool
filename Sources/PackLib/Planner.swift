@@ -104,30 +104,21 @@ public struct Planner: Sendable {
         }
         let app = plannedApp
 
-        let extensionProducts: [Plan.Product]
-        if let extensions = schema.extensions, !extensions.isEmpty {
-            extensionProducts = try await withThrowingTaskGroup(of: Plan.Product.self) { group in
-                for ext in extensions {
-                    group.addTask {
-                        try await product(
-                            from: graph,
-                            matching: ext.product,
-                            type: .appExtension,
-                            plist: ext.infoPath,
-                            idSpecifier: ext.bundleID.flatMap(PackSchema.IDSpecifier.bundleID) ?? .orgID(app.bundleID),
-                            iconPath: nil,
-                            rootResources: ext.resources,
-                            entitlementsPath: ext.entitlementsPath,
-                            parentInfoPlist: app.infoPlist,
-                            metalSources: ext.metalSources,
-                            metalFlags: ext.metalFlags
-                        )
-                    }
-                }
-                return try await group.reduce(into: []) { $0.append($1) }
-            }
-        } else {
-            extensionProducts = []
+        // In the schema's order, so that the package generated from the plan is the same each time.
+        let extensionProducts = try await (schema.extensions ?? []).concurrentMap { ext in
+            try await product(
+                from: graph,
+                matching: ext.product,
+                type: .appExtension,
+                plist: ext.infoPath,
+                idSpecifier: ext.bundleID.flatMap(PackSchema.IDSpecifier.bundleID) ?? .orgID(app.bundleID),
+                iconPath: nil,
+                rootResources: ext.resources,
+                entitlementsPath: ext.entitlementsPath,
+                parentInfoPlist: app.infoPlist,
+                metalSources: ext.metalSources,
+                metalFlags: ext.metalFlags
+            )
         }
 
         var frameworkProducts: [Plan.Product] = []

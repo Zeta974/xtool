@@ -9,7 +9,7 @@ struct CARWriter: Sendable {
     var deploymentTarget: String
     var renditions: [Rendition]
 
-    func write() throws -> Data {
+    func write() async throws -> Data {
         let layout = CARLayout(renditions: renditions)
         var bom = BOMWriter()
 
@@ -38,8 +38,10 @@ struct CARWriter: Sendable {
             )
         }, in: &bom)
         bom.setVariable("KEYFORMAT", blockID: bom.addBlock(KeyFormatBlock.data(attributes: layout.attributes)))
-        renditionTree.fill(layout.renditions.map { item in
-            BOMTree.Entry(key: item.key.encode(attributes: layout.attributes), value: csiData(for: item))
+        // Compressing the images takes most of the time.
+        let encoded = try await layout.renditions.parallelMap { csiData(for: $0) }
+        renditionTree.fill(zip(layout.renditions, encoded).map { item, data in
+            BOMTree.Entry(key: item.key.encode(attributes: layout.attributes), value: data)
         }, in: &bom)
         bom.setVariable(
             "EXTENDED_METADATA",

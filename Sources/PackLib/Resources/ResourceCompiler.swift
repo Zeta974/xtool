@@ -1,5 +1,6 @@
 import AssetKit
 import Foundation
+import Superutils
 import XUtils
 
 /// Turns Xcode source resources that were copied into a product as-is into their compiled,
@@ -14,14 +15,45 @@ import XUtils
 /// so code written for Xcode (`Image("name")`, `Text("key")`) works unchanged.
 struct ResourceCompiler: Sendable {
     var product: Plan.Product
+    /// Where to keep compiled asset catalogs between builds.
+    var assetCache: AssetCatalogCache?
     var warn: @Sendable (String) -> Void = { stderrPrint("warning: \($0)") }
+
+    /// Compiles the main bundle's asset catalogs into the cache, where ``compile(productDir:)``
+    /// finds them. They only depend on the project's files, so this can run while the code compiles.
+    func prepareAssetCatalogs() async {
+        // Catalogs in SwiftPM resource bundles only exist once SwiftPM has built those.
+        guard let assetCache, product.mainResourceBundles.isEmpty else { return }
+        let catalogs = product.resources.compactMap { resource -> URL? in
+            guard case .root(let source) = resource else { return nil }
+            let url = URL(fileURLWithPath: source)
+            return url.pathExtension == "xcassets" && url.dirExists ? url : nil
+        }
+        guard !catalogs.isEmpty, let staging = try? TemporaryDirectory(name: "Assets") else { return }
+        // Warnings are kept in the cache; errors come up again in `compile(productDir:)`.
+        _ = try? await assetCache.compile(
+            Self.sorted(catalogs),
+            for: product.targetName,
+            with: assetCatalogBuilder(appIcons: appIcons, warn: { _ in }),
+            into: staging.url
+        )
+    }
+
+    /// The first of several assets with the same name wins, so the order has to be stable.
+    private static func sorted(_ catalogs: [URL]) -> [URL] {
+        catalogs.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private var appIcons: AppIconSelection? {
+        product.type == .application && product.iconPath == nil ? product.appIcons : nil
+    }
 
     /// Compiles the catalogs inside `productDir` and returns keys to add to its Info.plist.
     func compile(productDir: URL) async throws -> [String: any Sendable] { // swiftlint:disable:this cyclomatic_complexity
         let fileManager = FileManager.default
         let topLevel = (try? fileManager.contentsOfDirectory(at: productDir, includingPropertiesForKeys: nil)) ?? []
 
-        var mainCatalogs = topLevel.filter { $0.pathExtension == "xcassets" }
+        var mainCatalogs = Self.sorted(topLevel.filter { $0.pathExtension == "xcassets" })
         var mainStrings = topLevel.filter { $0.pathExtension == "xcstrings" }
 
         // SwiftPM resource bundles: compile their catalogs in place (for `bundle: .module`).
@@ -31,7 +63,12 @@ struct ResourceCompiler: Sendable {
             let (catalogs, strings) = Self.findCatalogs(in: bundle)
             guard !catalogs.isEmpty || !strings.isEmpty else { continue }
             if !catalogs.isEmpty {
-                await compileAssets(catalogs, into: bundle, appIcons: nil)
+                await compileAssets(
+                    catalogs,
+                    for: "\(product.targetName)-\(bundle.lastPathComponent)",
+                    into: bundle,
+                    appIcons: nil
+                )
             }
             for catalog in strings {
                 compileStrings(catalog, into: bundle)
@@ -72,8 +109,9 @@ struct ResourceCompiler: Sendable {
         if !mainCatalogs.isEmpty {
             infoPlistAdditions = await compileAssets(
                 mainCatalogs,
+                for: product.targetName,
                 into: productDir,
-                appIcons: product.type == .application && product.iconPath == nil ? product.appIcons : nil
+                appIcons: appIcons
             )
         }
         var languages: Set<String> = []
@@ -103,15 +141,31 @@ struct ResourceCompiler: Sendable {
         })
     }
 
-    @discardableResult
-    private func compileAssets(_ catalogs: [URL], into directory: URL, appIcons: AppIconSelection?) async -> [String: any Sendable] {
-        let builder = AssetCatalogBuilder(
+    private func assetCatalogBuilder(
+        appIcons: AppIconSelection?,
+        warn: @escaping @Sendable (String) -> Void
+    ) -> AssetCatalogBuilder {
+        AssetCatalogBuilder(
             deploymentTarget: product.deploymentTarget,
             targetDevices: targetDevices,
             appIcons: appIcons,
             warn: warn
         )
+    }
+
+    /// `bundle` names the bundle the catalogs belong to, for the cache.
+    @discardableResult
+    private func compileAssets(
+        _ catalogs: [URL],
+        for bundle: String,
+        into directory: URL,
+        appIcons: AppIconSelection?
+    ) async -> [String: any Sendable] {
+        let builder = assetCatalogBuilder(appIcons: appIcons, warn: warn)
         do {
+            if let assetCache {
+                return try await assetCache.compile(catalogs, for: bundle, with: builder, into: directory)
+            }
             return try await builder.compile(catalogs: catalogs, into: directory).infoPlistAdditions
         } catch {
             warn("""

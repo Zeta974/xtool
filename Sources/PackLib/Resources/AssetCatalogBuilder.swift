@@ -70,7 +70,7 @@ package struct AssetCatalogBuilder: Sendable {
         let result: CompileResult
         do {
             result = try await compiler.compile(catalog: merged)
-        } catch {
+        } catch where !(error is CancellationError) {
             // Find and drop the asset(s) AssetKit can't handle, then try again.
             try await dropUncompilableSets(in: merged, compiler: compiler)
             result = try await compiler.compile(catalog: merged)
@@ -293,7 +293,7 @@ package struct AssetCatalogBuilder: Sendable {
             )
             do {
                 _ = try await compiler.compile(catalog: probe.url)
-            } catch {
+            } catch where !(error is CancellationError) {
                 let name = set.path.dropFirst(merged.path.count + 1)
                 warn("skipping asset \(name): \(error)")
                 try FileManager.default.removeItem(at: set)

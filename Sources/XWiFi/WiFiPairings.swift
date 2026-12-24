@@ -17,6 +17,8 @@ package struct WiFiPairings {
         /// Where the device was seen, newest first.
         package var knownAddresses: [String] = []
         package var lastAddress: String? { knownAddresses.first }
+        /// What this computer is called in the pairing.
+        var host: DeviceDiscovery.PairedHost?
     }
 
     /// How many past addresses to keep per device.
@@ -42,7 +44,10 @@ package struct WiFiPairings {
             macAddress: (plist["WiFiMACAddress"] as? String)?.lowercased(),
             knownAddresses: addresses.split(whereSeparator: \.isNewline)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
+                .filter { !$0.isEmpty },
+            host: (plist["HostID"] as? String).map {
+                .init(udid: udid, hostID: $0, systemBUID: plist["SystemBUID"] as? String)
+            }
         )
     }
 
@@ -92,9 +97,10 @@ package struct WiFiPairings {
         package var method: String?
     }
 
-    /// Where each entry is right now. Tries, in order: Bonjour (matching the MAC in the
-    /// service name, then the UDID lockdown reports), the addresses it was seen at
-    /// before, and finally a scan of the local subnet for lockdown.
+    /// Where each entry is right now. Asks Bonjour (matching the MAC in the service name,
+    /// then the UDID lockdown reports) and the addresses it was seen at before at the same
+    /// time, since some networks block Bonjour. Scans the local subnet for lockdown while
+    /// Bonjour is still going, if an entry isn't where it was.
     package static func locate(_ entries: [Entry], timeout: TimeAmount = .seconds(4)) async -> [Located] {
         var results = entries.map { Located(entry: $0, address: nil, method: nil) }
         var asked: Set<String> = [] // IPs whose UDID we already asked for
@@ -105,11 +111,12 @@ package struct WiFiPairings {
                 results[index].method = method
             }
         }
+        let hosts = entries.compactMap(\.host)
         func identify(_ ips: [String], method: String) async {
             let new = Array(Set(ips).subtracting(asked))
             asked.formUnion(new)
             let answers = await withTaskGroup(of: (String, String?).self) { group in
-                for ip in new { group.addTask { (ip, await DeviceDiscovery.udid(at: ip)) } }
+                for ip in new { group.addTask { (ip, await DeviceDiscovery.identify(ip, pairedWith: hosts).udid) } }
                 var answers: [(String, String?)] = []
                 for await answer in group { answers.append(answer) }
                 return answers
@@ -120,41 +127,42 @@ package struct WiFiPairings {
         }
         var missing: Bool { results.contains { $0.address == nil } }
 
-        // 1. Bonjour
+        // Dropped when returning early.
         let macs = Set(entries.compactMap(\.macAddress))
-        let found = (try? await DeviceDiscovery.browse(timeout: timeout) { found in
+        async let browsing = try? DeviceDiscovery.browse(timeout: timeout) { found in
             // Done once every remembered MAC answered.
             !macs.isEmpty && macs.count == entries.count && macs.isSubset(of: found.map(\.macAddress))
-        }) ?? []
-        for device in found {
-            for entry in entries where entry.macAddress == device.macAddress {
-                assign(device.ipAddress, udid: entry.udid, method: "Bonjour")
-            }
-        }
-        // The MAC in the Bonjour name is the per-network private address when the device
-        // uses one, so it often won't match. Ask the other devices for their UDID instead.
-        if missing {
-            await identify(found.map(\.ipAddress), method: "Bonjour")
         }
 
-        // 2. Addresses it was seen at before (on this network or another one)
+        // 1. Addresses it was seen at before (on this network or another one)
+        await identify(entries.flatMap(\.knownAddresses), method: "last address")
+
         if missing {
-            await identify(results.filter { $0.address == nil }.flatMap(\.entry.knownAddresses), method: "last address")
-            // Lockdown didn't say who it is, but something answers where the device was last.
-            for index in results.indices where results[index].address == nil {
-                guard let last = results[index].entry.lastAddress,
-                      !results.contains(where: { $0.address == last }),
-                      await LocalNetwork.isOpen(last, port: Int(SockaddrLayout.lockdownPort), timeout: .seconds(2))
-                else { continue }
-                results[index].address = last
-                results[index].method = "last address"
+            async let scanning = LocalNetwork.scan(port: Int(SockaddrLayout.lockdownPort))
+
+            // 2. Bonjour
+            let answers = await browsing
+            for device in answers?.found ?? [] {
+                for entry in entries where entry.macAddress == device.macAddress {
+                    assign(device.ipAddress, udid: entry.udid, method: "Bonjour")
+                }
             }
+            // The MAC in the Bonjour name is the per-network private address when the device
+            // uses one, so it often won't match. Ask whatever answered for its UDID instead.
+            if missing { await identify(answers?.addresses ?? [], method: "Bonjour") }
+
+            // 3. Anything on the subnet that runs lockdown
+            if missing { await identify(await scanning, method: "network scan") }
         }
 
-        // 3. Anything on the subnet that runs lockdown
-        if missing {
-            let open = await LocalNetwork.scan(port: Int(SockaddrLayout.lockdownPort))
-            await identify(open, method: "network scan")
+        // Lockdown didn't say who it is, but something answers where the device was last.
+        for index in results.indices where results[index].address == nil {
+            guard let last = results[index].entry.lastAddress,
+                  !results.contains(where: { $0.address == last }),
+                  await LocalNetwork.isOpen(last, port: Int(SockaddrLayout.lockdownPort), timeout: .seconds(2))
+            else { continue }
+            results[index].address = last
+            results[index].method = "last address"
         }
 
         for result in results {

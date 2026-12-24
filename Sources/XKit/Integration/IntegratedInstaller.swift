@@ -230,32 +230,46 @@ public actor IntegratedInstaller {
             targetDevice: .init(udid: udid, name: deviceName),
         )
 
-        try await self.updateStage(to: "Packaging", initialProgress: nil)
-
-        let ipa = try await compressor.compress(
-            directory: payload,
-            progress: { progress in
-                self.queueUpdateTask {
-                    $0.updateProgressIgnoringCancellation(to: progress)
-                }
-            }
-        )
-
-        try await self.updateProgress(to: 1)
-
         let appInstaller = AppInstaller(
-            ipa: ipa, appDirectory: appDir, udid: udid, connectionPreferences: .init(lookupMode: lookupMode)
+            ipa: { try await self.package(payload) },
+            appDirectory: appDir,
+            udid: udid,
+            connectionPreferences: .init(lookupMode: lookupMode)
         )
         self.appInstaller = appInstaller
-        try await appInstaller.install(
-            progress: { stage in
-                self.queueUpdateTask {
-                    $0.updateStageIgnoringCancellation(to: stage.displayName)
-                    $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
-                }
+        do {
+            try await StepTimer.measure("Send to the device and install") {
+                try await appInstaller.install(
+                    progress: { stage in
+                        self.queueUpdateTask {
+                            $0.updateStageIgnoringCancellation(to: stage.displayName)
+                            $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
+                        }
+                    }
+                )
             }
-        )
+        } catch {
+            // The device may have refused the profile, so get a new one next time.
+            ProvisioningCache().removeAll()
+            throw error
+        }
         return bundleID
+    }
+
+    private func package(_ payload: URL) async throws -> URL {
+        try await updateStage(to: "Packaging", initialProgress: nil)
+        let ipa = try await StepTimer.measure("Package the .ipa") {
+            try await compressor.compress(
+                directory: payload,
+                progress: { progress in
+                    self.queueUpdateTask {
+                        $0.updateProgressIgnoringCancellation(to: progress)
+                    }
+                }
+            )
+        }
+        try await updateProgress(to: 1)
+        return ipa
     }
 
     @discardableResult

@@ -14,6 +14,8 @@ public actor BuildCoordinator {
     let runtimeResourcePath: FilePath
     /// Android: xtool's corrected Swift compiler for Apple targets (see DarwinFrontend).
     let darwinSwiftc: String?
+    /// Compiled SDK modules, shared by all projects (see ``SharedModuleCache``).
+    let moduleCache: URL?
 
     lazy private(set) var buildRequest: SWBBuildRequest = makeBuildRequest()
 
@@ -42,6 +44,11 @@ public actor BuildCoordinator {
             }
             #else
             self.darwinSwiftc = nil
+            #endif
+            #if os(macOS)
+            self.moduleCache = nil
+            #else
+            self.moduleCache = try await SharedModuleCache.directory(sdk: sessionManager.darwinSDK)
             #endif
         } catch {
             await sessionManager.close()
@@ -111,6 +118,15 @@ public actor BuildCoordinator {
         return FileManager.default.fileExists(atPath: new) ? new : "\(bundle)/OpenAppleMacrosPlugins"
     }
 
+    /// Xcode's defaults, except that Xcode's DerivedData is the same for all projects.
+    private var moduleCacheSettings: [String: String] {
+        guard let moduleCache else { return [:] }
+        return [
+            "MODULE_CACHE_DIR": moduleCache.appending(path: "ModuleCache.noindex").path,
+            "SDK_EXPLICIT_MODULES_OUTPUT_PATH": moduleCache.appending(path: "SDKExplicitPrecompiledModules").path,
+        ]
+    }
+
     // swiftlint:disable:next function_body_length
     func makeBuildRequest() -> SWBBuildRequest {
         // buildTargetInfo validates the triple's structure. Like SwiftPM's archName,
@@ -129,7 +145,7 @@ public actor BuildCoordinator {
         )
         parameters.activeArchitecture = arch
 
-        var overrides: [String: String] = [:]
+        var overrides = moduleCacheSettings
         var targetLinkerFlags = "$(inherited)"
         var targetSwiftFlags = "$(inherited)"
 
