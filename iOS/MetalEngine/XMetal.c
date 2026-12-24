@@ -24,6 +24,7 @@
 #include <string.h>
 #include <sys/param.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -94,6 +95,7 @@ static const struct mach_header_64 *load(struct run *run) {
 static int (*system_sigaltstack)(const stack_t *, stack_t *);
 static int (*system_sigaction)(int, const struct sigaction *, struct sigaction *);
 static size_t (*system_confstr)(int, char *, size_t);
+static int (*system_access)(const char *, int);
 
 static void *run_thread(void *context) {
     struct run *run = context;
@@ -168,6 +170,7 @@ static void find_system_functions(void) {
     system_sigaction = dlsym(system, "sigaction");
     system_sigaltstack = dlsym(system, "sigaltstack");
     system_confstr = dlsym(system, "confstr");
+    system_access = dlsym(system, "access");
 }
 
 EXPORTED int32_t xtool_metal_run(const char *program, int32_t argc, const char *const *argv,
@@ -274,6 +277,17 @@ EXPORTED size_t confstr(int name, char *buffer, size_t size) {
 #endif
     const char *home = getenv("HOME");
     return home ? (size_t)snprintf(buffer, size, "%s/Library/Caches/", home) + 1 : 0;
+}
+
+/// The compiler looks for a linker that it may start, which iOS never allows. Here, it only has to be readable.
+EXPORTED int access(const char *path, int mode) {
+    if (!system_access(path, mode)) return 0;
+    int error = errno;
+    struct stat file;
+    if ((mode & X_OK) && !system_access(path, (mode & ~X_OK) | R_OK) && !stat(path, &file) && S_ISREG(file.st_mode))
+        return 0;
+    errno = error;
+    return -1;
 }
 
 // Tools have ended when posix_spawn returns. Their numbers aren't any that iOS gives to processes.

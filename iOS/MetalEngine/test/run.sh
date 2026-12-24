@@ -61,6 +61,12 @@ HOME=$work/home DYLD_FRAMEWORK_PATH=$work/like-iOS ./test 2 . 0 Mac/bin/metal "$
 cmp Release.air Before.air
 find home -name '*.pcm' | grep '^home/Library/Caches/clang/ModuleCache/.*/metal_stdlib-'
 [[ ! -e home/.cache ]]
+echo "--- With programs that the system doesn't start, as on iOS"
+mv Release.metallib Before.metallib
+chmod a-x Mac/bin/air-lld
+[[ ! -x Mac/bin/air-lld ]]
+./test 2 . 0 Mac/bin/metal "${release_link[@]}"
+cmp Release.metallib Before.metallib
 echo "--- With an error"
 ./test 2 . 1 Mac/bin/metal -c -target air64-apple-ios17.0 -isysroot "$sdk" Broken.metal -o Broken.air 2>&1 | tee errors.txt
 grep -q "Broken.metal:1:24: error: use of undeclared identifier 'nonsense'" errors.txt
