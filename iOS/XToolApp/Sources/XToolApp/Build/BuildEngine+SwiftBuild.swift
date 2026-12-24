@@ -54,6 +54,8 @@ extension BuildEngine {
         let url = source.appendingPathComponent(file)
         let certificates = await AccountController.savedCertificates()
         let phases = BuildPhases(send: send)
+        let memory = ByteCountFormatStyle(style: .memory).format(Int64(os_proc_available_memory()))
+        send(.log("Memory that iOS lets xtool use: \(memory)\n"))
         phases.enter("read", String(localized: "Read \(file)"))
         let app: URL
         do {
