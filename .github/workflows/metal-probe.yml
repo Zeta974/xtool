@@ -1,0 +1,36 @@
+name: Metal probe
+
+# Research: can Apple's own Metal compiler run inside an iPhone app? Looks at how the
+# Metal toolchain is built and tries it in a process of its own.
+on:
+  push:
+    branches: [claude/project-thread-9i8t6d]
+    paths:
+      - .github/metal-probe/**
+      - .github/workflows/metal-probe.yml
+
+concurrency:
+  group: metal-probe
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/metal-probe/run.sh 2>&1 | tee probe.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.runner }}
+          path: |
+            probe.txt
+            out/
