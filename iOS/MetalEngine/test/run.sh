@@ -37,28 +37,35 @@ compile=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -gline-tables-only -fre
     -serialize-diagnostics Shaders.dia -MMD -MT dependencies -MF Shaders.dat Shaders.metal -o)
 link=(-target air64-apple-ios17.0 -isysroot "$sdk" -frecord-sources -o default.metallib Shaders.air)
 release=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math Shaders.metal -o Release.air)
+release_link=(-target air64-apple-ios17.0 -isysroot "$sdk" -o Release.metallib Release.air)
 
 cd "$work"
 mkdir xcode
 xcrun metal "${compile[@]}" Shaders.air
 xcrun metal "${link[@]}"
 xcrun metal "${release[@]}"
-mv Shaders.air Shaders.dat default.metallib Release.air xcode/
+xcrun metal "${release_link[@]}"
+mv Shaders.air Shaders.dat default.metallib Release.air Release.metallib xcode/
 
 echo "--- Compile"
 time ./test "$times" . 0 Mac/bin/metal "${compile[@]}" Shaders.air
 echo "--- Link"
 time ./test "$times" . 0 Mac/bin/metal "${link[@]}"
 ./test 1 . 0 Mac/bin/metal "${release[@]}"
+./test 1 . 0 Mac/bin/metal "${release_link[@]}"
 echo "--- With an error"
 ./test 2 . 1 Mac/bin/metal -c -target air64-apple-ios17.0 -isysroot "$sdk" Broken.metal -o Broken.air 2>&1 | tee errors.txt
 grep -q "Broken.metal:1:24: error: use of undeclared identifier 'nonsense'" errors.txt
 [[ -z $(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'xtool-*' 2> /dev/null) ]]
 
 echo "--- Like Xcode's?"
-# Debug files name the folder of the compiler.
 cmp Release.air xcode/Release.air
-cmp Shaders.dat xcode/Shaders.dat
+cmp Release.metallib xcode/Release.metallib
+# These name the compiler's folder, which also decides where their lines end.
+dependencies() { tr -s ' \\\n' '\n' < "$1" | sed 's|^/.*/lib/clang/|lib/clang/|'; }
+diff <(dependencies Shaders.dat) <(dependencies xcode/Shaders.dat)
+dependencies Shaders.dat | grep -q '^lib/clang/'
+echo "Release files and dependencies are the same."
 for file in Shaders.air default.metallib; do
     cmp "$file" "xcode/$file" || diff <(strings - "$file") <(strings - "xcode/$file") | head -n 20 || true
 done
