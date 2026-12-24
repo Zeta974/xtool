@@ -9,6 +9,8 @@ concurrency:
 jobs:
   integration-test-linux:
     # https://github.com/xtool-org/mac-actions-runner
+    # That self-hosted runner only exists upstream; on forks the job would wait forever.
+    if: github.repository == 'xtool-org/xtool'
     runs-on: ubuntu-on-macos
     steps:
       - name: Checkout

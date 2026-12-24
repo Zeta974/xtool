@@ -1,0 +1,200 @@
+name: Cross-compile xtool for Android
+
+on:
+  push:
+    branches: [main, "claude/**", "android/**"]
+  workflow_dispatch:
+
+env:
+  SWIFT_VERSION: "6.4.3"
+  ANDROID_SDK_CHECKSUM: a78839edf4ec161e03b9f1e22a0ef94e565ece3f3ce5c03e3c79246c6b71f0a9
+  ANDROID_API: "28"
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # xtool itself. SwiftBuild (most of the compile time) is in the xtool-swb helper, built by
+  # the swb job in parallel and usually reused from an earlier run (Android/prebuilt.sh).
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: .build/checkouts
+          key: spm-android-${{ hashFiles('Package.resolved') }}
+
+      # Swift toolchain + Swift SDK for Android (~1.5 GB of downloads otherwise).
+      - name: Cache Swift toolchain and Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swift-toolchains
+            ~/.swiftpm/swift-sdks
+            ~/.config/swiftpm/swift-sdks
+          key: swift-android-${{ env.SWIFT_VERSION }}-${{ env.ANDROID_SDK_CHECKSUM }}-v1
+
+      # The Rust signing library (swift-rcodesign) only changes with Package.resolved.
+      - name: Cache Rust signing library build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/rcodesign-target
+            ~/.cache/xtool-idevice-src
+          key: rcodesign-android-${{ env.ANDROID_API }}-${{ hashFiles('Package.resolved', 'Android/build-idevice.sh', 'Android/idevice-xtool.patch') }}
+          restore-keys: rcodesign-android-${{ env.ANDROID_API }}-
+
+      - name: Build
+        env:
+          # prebuilt.sh: reuse usbmuxd, idevice and the Rust signing library across branches
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          export CARGO_TARGET_DIR="$HOME/.cache/rcodesign-target"
+          XTOOL_VERSION="android-${GITHUB_SHA::7}" ./Android/ci.sh 2>&1 | tee build.log
+
+      - name: Report failure as annotations
+        if: failure()
+        run: |
+          # Surface the interesting lines as annotations so they are readable via the checks API.
+          log=build.log; [ -f "$log" ] || exit 0
+          grep -nE "error:|Error:|undefined|not found|cannot find|fatal" "$log" | head -9 | while IFS= read -r l; do
+            echo "::error title=build::${l:0:1500}"
+          done
+          # one annotation with the log tail (newlines encoded as %0A)
+          echo "::warning title=tail::$(tail -40 "$log" | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: Inspect binary
+        run: |
+          bin=dist/xtool-android-aarch64/bin/xtool
+          info="$(file -b "$bin"; ls -la "$bin"; readelf -d "$bin" | grep -E "NEEDED|RUNPATH|RPATH"; ls -la dist/xtool-android-aarch64/bin; file -b dist/xtool-android-aarch64/bin/xtool-usbmuxd || true; ls -la dist/xtool-android-aarch64/lib || true; echo "exported C++ symbols: $(nm -D --defined-only "$bin" | grep -c " _Z" || true)")"
+          echo "$info"
+          echo "::notice title=binary::$(echo "$info" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtool-android-aarch64
+          retention-days: 3
+          path: |
+            dist/xtool-android-aarch64.tar.gz
+            dist/xtool-android-aarch64-unstripped.gz
+
+
+  # The SwiftBuild helper (xtool-swb). Reused from the android-prebuilt release when nothing
+  # it's built from changed (any branch); otherwise built here, alongside the build job.
+  swb:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: .build/checkouts
+          key: spm-android-${{ hashFiles('Package.resolved') }}
+
+      - name: Cache Swift toolchain and Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swift-toolchains
+            ~/.swiftpm/swift-sdks
+            ~/.config/swiftpm/swift-sdks
+          key: swift-android-${{ env.SWIFT_VERSION }}-${{ env.ANDROID_SDK_CHECKSUM }}-v1
+
+      - name: Build or reuse xtool-swb
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          XTL_CI_BUILD_SCRIPT="$PWD/Android/build-swb-helper.sh" \
+            XTOOL_VERSION="android-swb" ./Android/ci.sh 2>&1 | tee build.log
+
+      - name: Report failure as annotations
+        if: failure()
+        run: |
+          # Surface the interesting lines as annotations so they are readable via the checks API.
+          log=build.log; [ -f "$log" ] || exit 0
+          grep -nE "error:|Error:|undefined|not found|cannot find|fatal" "$log" | head -9 | while IFS= read -r l; do
+            echo "::error title=build::${l:0:1500}"
+          done
+          # one annotation with the log tail (newlines encoded as %0A)
+          echo "::warning title=tail::$(tail -40 "$log" | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtool-swb
+          retention-days: 3
+          path: dist/xtool-swb
+
+  # Puts xtool-swb into the xtool tarball and publishes it.
+  package:
+    needs: [build, swb]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xtool-android-aarch64
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: xtool-swb
+          path: swb
+
+      - name: Add xtool-swb to the tarball
+        run: |
+          cd dist
+          tar -xzf xtool-android-aarch64.tar.gz
+          mv ../swb/xtool-swb-unstripped.gz .
+          cp -R ../swb/. xtool-android-aarch64/bin/
+          chmod +x xtool-android-aarch64/bin/xtool-swb
+          tar -czf xtool-android-aarch64.tar.gz xtool-android-aarch64
+          ls -la xtool-android-aarch64/bin
+          echo "::notice title=package::$(ls xtool-android-aarch64/bin | tr '\n' ' ')"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xtool-android-aarch64-full
+          path: dist/xtool-android-aarch64.tar.gz
+
+      - name: Publish rolling "android-latest" prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Tags created with GITHUB_TOKEN don't trigger other workflows (e.g. release.yml).
+          gh release delete android-latest -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create android-latest -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "xtool for Android (latest CI build)" \
+            --notes "Rolling build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update\`, or download, untar and run install-in-termux.sh."
+
+      - name: Publish a build of this branch ("android-branch-<branch>" prerelease)
+        # For testing a branch or PR on the phone: `xtool-update --branch <name>` / `--pr <number>`.
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-branch-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          # The unstripped binary rides along to symbolize phone backtraces (xtool-update ignores it).
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" dist/xtool-android-aarch64.tar.gz \
+            dist/xtool-android-aarch64-unstripped.gz dist/xtool-swb-unstripped.gz \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "xtool for Android: ${GITHUB_REF_NAME} (test build)" \
+            --notes "Build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. In Termux: \`xtool-update --branch ${GITHUB_REF_NAME}\`"

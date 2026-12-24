@@ -53,6 +53,14 @@ public struct Entitlements: Sendable {
         try updateEntitlements { $0 = new }
     }
 
+    /// The entitlement keys that are left out when signing with a free team: capabilities
+    /// that need a paid Apple Developer Program membership, and entitlements xtool doesn't
+    /// know (a free team's app ID can't have those either).
+    public func keysDroppedForFreeTeam() throws -> [String] {
+        let kept = Set(try entitlements().filter { !$0.requiresPaidTeam }.map { type(of: $0).identifier })
+        return dict.keys.filter { !kept.contains($0) }.sorted()
+    }
+
 }
 
 extension Entitlements: Codable {

@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import XCLIUtils
 import Foundation
 import XKit
@@ -7,6 +10,7 @@ import Dependencies
 
 public enum XTool {
     public static func run(arguments: [String]? = nil) async throws {
+        StepTimer.setup()
         TemporaryDirectory.prepare()
         await XToolCommand.cancellableMain(arguments)
     }
@@ -17,13 +21,17 @@ private struct XToolCommand: AsyncParsableCommand {
         commandName: "xtool",
         abstract: "Cross-platform Xcode replacement",
         version: "xtool \(XTool.version)",
+        // _emulate: build tools that SwiftBuild runs through xtool (see SwiftBuild/).
+        subcommands: [EmulateToolCommand.self],
         groupedSubcommands: [
             CommandGroup(
                 name: "Configuration",
                 subcommands: [
                     SetupCommand.self,
+                    DoctorCommand.self,
                     AuthCommand.self,
                     SDKCommand.self,
+                    MetalToolchainCommand.self,
                 ]
             ),
             CommandGroup(
@@ -32,6 +40,7 @@ private struct XToolCommand: AsyncParsableCommand {
                     NewCommand.self,
                     DevCommand.self,
                     DSCommand.self,
+                    ScriptToolCommand.self,
                 ]
             ),
             CommandGroup(
@@ -41,10 +50,23 @@ private struct XToolCommand: AsyncParsableCommand {
                     InstallCommand.self,
                     UninstallCommand.self,
                     LaunchCommand.self,
-                ]
+                    CrashLogsCommand.self,
+                    LogsCommand.self,
+                    WiFiCommand.self,
+                    CoreDeviceCommand.self,
+                ] + androidDeviceCommands
             )
         ]
     )
+}
+
+/// Device commands that only make sense on Android (Termux).
+private var androidDeviceCommands: [any ParsableCommand.Type] {
+    #if os(Android)
+    [USBCommand.self, LinkCommand.self]
+    #else
+    []
+    #endif
 }
 
 #if compiler(<6.2)

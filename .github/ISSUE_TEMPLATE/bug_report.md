@@ -15,9 +15,13 @@ A clear and concise description of what the bug is.
 
 Please provide as much of the following information as is relevant.
 
-Host OS (macOS/Linux/WSL):
+xtool version:
+<!-- xtool --version; on Android also paste the output of: xtool doctor -->
+
+Host OS (Android/iOS/macOS/Linux/WSL):
 
 Host OS version:
+<!-- Android: Settings > About phone, and the device model -->
 <!-- macOS: Apple Logo > About this Mac -->
 <!-- Linux: -->
 <!--   cat /etc/*-release -->

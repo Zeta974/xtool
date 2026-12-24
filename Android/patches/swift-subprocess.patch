@@ -1,0 +1,96 @@
+diff --git a/Sources/Subprocess/Platforms/Subprocess+Linux.swift b/Sources/Subprocess/Platforms/Subprocess+Linux.swift
+index c24b9aa..ead4676 100644
+--- a/Sources/Subprocess/Platforms/Subprocess+Linux.swift
++++ b/Sources/Subprocess/Platforms/Subprocess+Linux.swift
+@@ -81,8 +81,15 @@ internal func waitForProcessTermination(
+                 case .started(let storage):
+                     // pidfd is only supported on Linux kernel 5.4 and above
+                     // On older releases, use signalfd so we do not need
+-                    // to register anything with epoll
+-                    if processIdentifier.processDescriptor != .invalidDescriptor {
++                    // to register anything with epoll.
++                    // Some kernels (e.g. Android 4.19 with a backported
++                    // pidfd_open) hand out a pidfd while waitid(P_PIDFD) is
++                    // unsupported; the monitor thread then runs in signal
++                    // mode and keys continuations by pid, so only take the
++                    // pidfd path when the monitor thread actually uses it.
++                    if _waitProcessDescriptorSupported
++                        && processIdentifier.processDescriptor != .invalidDescriptor
++                    {
+                         var newState = storage
+                         // epoll rejects duplicate EPOLL_CTL_ADD for the same fd
+                         // with EEXIST, so only register the pidfd the first
+diff --git a/Sources/Subprocess/Platforms/Subprocess+Spawn.swift b/Sources/Subprocess/Platforms/Subprocess+Spawn.swift
+index 6e8d5a1..925de9a 100644
+--- a/Sources/Subprocess/Platforms/Subprocess+Spawn.swift
++++ b/Sources/Subprocess/Platforms/Subprocess+Spawn.swift
+@@ -109,6 +109,13 @@ extension Configuration {
+         supplementaryGroups: [gid_t]?,
+         capabilities: SpawnCapabilities = .current
+     ) -> Bool {
++        #if os(Android)
++        // 0. Bionic's posix_spawn _exit(127)s the child when any attribute or
++        //    file action fails and still returns 0, so a failure there looks
++        //    like a program that exited 127 with no output. Seen on Android 13
++        //    with a 4.19 kernel. The fallback path reports the real errno.
++        return true
++        #else
+         // 1. setuid, setgid and setgroups have no posix_spawn attribute on any
+         //    platform. A non-nil supplementary group list, including an empty
+         //    one, is a request to call setgroups(); only nil inherits.
+@@ -161,6 +168,7 @@ extension Configuration {
+         }
+ 
+         return false
++        #endif
+     }
+ }
+ 
+diff --git a/Sources/_SubprocessCShims/process_shims.c b/Sources/_SubprocessCShims/process_shims.c
+index 7759fb1..ecfc0d7 100644
+--- a/Sources/_SubprocessCShims/process_shims.c
++++ b/Sources/_SubprocessCShims/process_shims.c
+@@ -822,7 +822,7 @@ struct _subprocess_clone_args {
+     uint64_t cgroup;
+ };
+ 
+-static int _clone3(int *pidfd) {
++__attribute__((unused)) static int _clone3(int *pidfd) {
+     struct _subprocess_clone_args args = {
+         .flags = CLONE_PIDFD,       // Get a pidfd referring to child
+         .pidfd = (uintptr_t)pidfd,  // Int pointer for the pidfd (int pidfd = -1;)
+@@ -860,7 +860,7 @@ static int _getdents64(int fd, struct linux_dirent64 *dirp, size_t nbytes) {
+ #define CLOSE_RANGE_CLOEXEC (1U << 2)
+ #endif
+ 
+-static int _close_range(unsigned int first, unsigned int last, unsigned int flags) {
++__attribute__((unused)) static int _close_range(unsigned int first, unsigned int last, unsigned int flags) {
+     return syscall(SYS_close_range, first, last, flags);
+ }
+ 
+@@ -880,7 +880,13 @@ int _subprocess_install_sigchld_handler(void (*handler)(int)) {
+ // descriptor. Added to FreeBSD in January 2026: present in stable/15, absent
+ // from releng/15.0.
+ static pid_t _subprocess_pdfork(int *fdp) {
+-#if TARGET_OS_LINUX
++#if TARGET_OS_LINUX && defined(__ANDROID__)
++    // Android's app seccomp filter kills the process (SIGSYS, "Bad system
++    // call") on clone3 instead of returning ENOSYS, so never try it there.
++    (void)fdp;
++    errno = ENOSYS;
++    return -1;
++#elif TARGET_OS_LINUX
+     return _clone3(fdp); // CLONE_PIDFD always sets close-on-exec on the fd
+ #elif TARGET_OS_FREEBSD
+     return pdfork(fdp, PD_CLOEXEC);
+@@ -1217,7 +1223,9 @@ int _subprocess_fork_exec(
+         // Close all other file descriptors
+         rc = -1;
+         errno = ENOSYS;
+-        #if defined(__linux__)
++        #if defined(__linux__) && !defined(__ANDROID__)
++        // (Android: close_range may be blocked by the app seccomp filter, which
++        // kills instead of failing; use the /dev/fd fallback below.)
+         // We must NOT close pipefd[1] for writing errors
+         rc = _close_range(STDERR_FILENO + 1, pipefd[1] - 1, CLOSE_RANGE_CLOEXEC);
+         rc |= _close_range(pipefd[1] + 1, ~0U, CLOSE_RANGE_CLOEXEC);

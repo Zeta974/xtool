@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="SCN-00-001">
+            <objects>
+                <viewController id="VC0-00-001" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="VW0-00-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="AAA-00-001">
+<rect key="frame" x="20" y="600" width="100" height="100"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="CCC-00-001">
+<rect key="frame" x="20" y="0" width="100" height="100"/>
+<subviews>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="EEE-00-001">
+<rect key="frame" x="20" y="0" width="100" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-003"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="DDD-00-001">
+<rect key="frame" x="20" y="0" width="100" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-002"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="BBB-00-001">
+<rect key="frame" x="20" y="720" width="100" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="FFF-00-001">
+<rect key="frame" x="20" y="720" width="100" height="100"/>
+<color key="backgroundColor" systemColor="systemRedColor"/>
+</view>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Hello" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LBL-00-001">
+<rect key="frame" x="20" y="100" width="42" height="21"/>
+<fontDescription key="fontDescription" type="system" pointSize="17"/>
+<nil key="textColor"/>
+<nil key="highlightedColor"/>
+</label>
+
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+<constraints>
+<constraint firstItem="FFF-00-001" firstAttribute="top" secondItem="SAG-00-003" secondAttribute="top" id="n00-00-001"/>
+<constraint firstItem="VW0-00-001" firstAttribute="top" secondItem="SAG-00-003" secondAttribute="bottom" id="n01-00-001"/>
+<constraint firstItem="VW0-00-001" firstAttribute="top" secondItem="FFF-00-001" secondAttribute="bottom" id="n02-00-001"/>
+<constraint firstItem="SAG-00-002" firstAttribute="bottom" secondItem="FFF-00-001" secondAttribute="top" id="n03-00-001"/>
+<constraint firstItem="EEE-00-001" firstAttribute="bottom" secondItem="FFF-00-001" secondAttribute="top" id="n04-00-001"/>
+<constraint firstItem="BBB-00-001" firstAttribute="leading" secondItem="FFF-00-001" secondAttribute="leading" id="n05-00-001"/>
+<constraint firstItem="DDD-00-001" firstAttribute="top" secondItem="SAG-00-001" secondAttribute="top" id="n06-00-001"/>
+<constraint firstItem="AAA-00-001" firstAttribute="top" secondItem="SAG-00-003" secondAttribute="top" id="n07-00-001"/>
+<constraint firstItem="SAG-00-001" firstAttribute="top" secondItem="DDD-00-001" secondAttribute="bottom" id="n08-00-001"/>
+<constraint firstItem="AAA-00-001" firstAttribute="top" secondItem="DDD-00-001" secondAttribute="bottom" id="n09-00-001"/>
+<constraint firstItem="SAG-00-002" firstAttribute="bottom" secondItem="SAG-00-003" secondAttribute="top" id="n10-00-001"/>
+<constraint firstItem="SAG-00-003" firstAttribute="bottom" secondItem="FFF-00-001" secondAttribute="top" id="n11-00-001"/>
+<constraint firstItem="CCC-00-001" firstAttribute="leading" secondItem="DDD-00-001" secondAttribute="leading" id="n12-00-001"/>
+<constraint firstItem="SAG-00-001" firstAttribute="bottom" secondItem="CCC-00-001" secondAttribute="top" id="n13-00-001"/>
+<constraint firstItem="BBB-00-001" firstAttribute="top" secondItem="AAA-00-001" secondAttribute="top" id="n14-00-001"/>
+<constraint firstItem="CCC-00-001" firstAttribute="leading" secondItem="EEE-00-001" secondAttribute="leading" id="n15-00-001"/>
+<constraint firstItem="SAG-00-001" firstAttribute="top" secondItem="DDD-00-001" secondAttribute="top" id="n16-00-001"/>
+<constraint firstItem="EEE-00-001" firstAttribute="bottom" secondItem="DDD-00-001" secondAttribute="top" id="n17-00-001"/>
+<constraint firstItem="SAG-00-001" firstAttribute="bottom" secondItem="DDD-00-001" secondAttribute="top" id="n18-00-001"/>
+<constraint firstItem="SAG-00-003" firstAttribute="top" secondItem="SAG-00-001" secondAttribute="top" id="n19-00-001"/>
+<constraint firstItem="AAA-00-001" firstAttribute="leading" secondItem="CCC-00-001" secondAttribute="leading" id="n20-00-001"/>
+<constraint firstItem="EEE-00-001" firstAttribute="leading" secondItem="SAG-00-002" secondAttribute="leading" id="n21-00-001"/>
+<constraint firstItem="FFF-00-001" firstAttribute="top" secondItem="BBB-00-001" secondAttribute="top" id="n22-00-001"/>
+<constraint firstItem="SAG-00-003" firstAttribute="leading" secondItem="BBB-00-001" secondAttribute="leading" id="n23-00-001"/>
+<constraint firstItem="AAA-00-001" firstAttribute="leading" secondItem="SAG-00-003" secondAttribute="leading" id="n24-00-001"/>
+</constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+        <systemColor name="systemBackgroundColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+        <systemColor name="systemRedColor">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </systemColor>
+    </resources>
+</document>

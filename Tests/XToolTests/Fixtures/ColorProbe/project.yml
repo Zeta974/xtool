@@ -1,0 +1,31 @@
+# Small app to compare how xtool and Xcode compile colors: named colors in every color
+# space Xcode offers (sRGB as float/hex/integer, Display P3, gray, extended ranges),
+# appearance variants (any/light/dark, high contrast), per-device colors, system color
+# references, the accent color, and images that carry color information (sRGB/gAMA chunks,
+# Display P3 / Adobe RGB / gray ICC profiles, 16-bit, grayscale, palette, display-gamut
+# pairs, template rendering). Built with real Xcode by xcode-reference.yml, and by xtool
+# from this folder. scripts/make-assets.py regenerates Probe/Assets.xcassets.
+name: ColorProbe
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "26.6"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  ColorProbe:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Hello # shared by all probes: free Apple accounts get few App IDs
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # No app icon: the probe is about colors (XcodeGen names AppIcon by default).
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""

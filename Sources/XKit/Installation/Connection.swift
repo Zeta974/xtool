@@ -74,6 +74,8 @@ public actor Connection {
     private var handle: AnyObject?
     private let heartbeatHandler: HeartbeatHandler?
     private let udid: String
+    /// Whether the device is connected over the network (Wi-Fi) rather than USB.
+    public nonisolated let isNetworkDevice: Bool
     public let device: Device
     public let client: LockdownClient
     public let preferences: Preferences
@@ -102,10 +104,29 @@ public actor Connection {
         client = try LockdownClient(device: device, label: Self.label, performHandshake: true)
 
         #if os(iOS)
+        // An iPhone can only reach other devices (and itself) over the network.
+        isNetworkDevice = true
         progress(3/4)
-        heartbeatHandler = try await HeartbeatHandler(device: device, client: client)
+        // One that's listed as a USB device is in a tunnel, which stays open by itself.
+        let isInTunnel = (try? USBMux.allDevices())?
+            .contains { $0.udid == udid && $0.connectionType == .usb } ?? false
+        heartbeatHandler = if isInTunnel {
+            try? await HeartbeatHandler(device: device, client: client)
+        } else {
+            try await HeartbeatHandler(device: device, client: client)
+        }
         #else
-        heartbeatHandler = nil
+        // Over Wi-Fi the device closes service connections unless a host keeps a heartbeat
+        // going. Apple's usbmuxd and netmuxd do that themselves; a plain usbmuxd stand-in
+        // (e.g. `xtool wifi serve`) doesn't, so do it here for network devices.
+        isNetworkDevice = (try? USBMux.allDevices())?
+            .contains { $0.udid == udid && $0.connectionType == .network } ?? false
+        if isNetworkDevice {
+            progress(3/4)
+            heartbeatHandler = try? await HeartbeatHandler(device: device, client: client)
+        } else {
+            heartbeatHandler = nil
+        }
         #endif
 
         progress(4/4)
@@ -172,6 +193,8 @@ private actor WeakPool<Key: Hashable & SendableMetatype, Value: AnyObject & Send
                 pendingValues[key] = nil
                 return .success(connection)
             } catch {
+                // let the next caller try again
+                pendingValues[key] = nil
                 return .failure(error)
             }
         }

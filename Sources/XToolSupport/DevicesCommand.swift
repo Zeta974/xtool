@@ -24,6 +24,9 @@ struct DevicesCommand: AsyncParsableCommand {
     func run() async throws {
         var shouldPrint = true
         var foundDevices: [ClientDevice] = []
+        if search != .usb {
+            await WiFiAutoConnect.startIfNeeded()
+        }
         for await devices in try await ClientDevice.search(mode: search) {
             if !devices.isEmpty {
                 foundDevices = devices

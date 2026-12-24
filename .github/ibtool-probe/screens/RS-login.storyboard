@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="VC0-00-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Image references" minToolsVersion="12.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+<scenes>
+<scene sceneID="SCN-00-001">
+<objects>
+<viewController customClass="LoginViewController" customModule="Probe" customModuleProvider="target" id="VC0-00-001" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="VW0-00-001">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+<label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Welcome" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LBL-00-001">
+<rect key="frame" x="10" y="10" width="42" height="21"/>
+<fontDescription key="fontDescription" type="system" pointSize="17"/>
+<nil key="textColor"/>
+<nil key="highlightedColor"/>
+</label>
+<stackView opaque="NO" contentMode="scaleToFill" axis="vertical" alignment="fill" distribution="fill" spacing="12" translatesAutoresizingMaskIntoConstraints="NO" id="STK-00-001">
+<rect key="frame" x="40" y="300" width="313" height="160"/>
+<subviews><textField opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" borderStyle="roundedRect" placeholder="Email" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="TXF-00-001">
+<rect key="frame" x="0" y="0" width="313" height="44"/>
+<constraints><constraint firstAttribute="height" constant="44" id="HXF-00-001"/></constraints><fontDescription key="fontDescription" type="system" pointSize="14"/><textInputTraits key="textInputTraits" keyboardType="emailAddress"/><connections><outlet property="delegate" destination="VC0-00-001" id="DXF-00-001"/></connections>
+</textField>
+<textField opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" borderStyle="roundedRect" placeholder="Password" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="TXF-00-002">
+<rect key="frame" x="0" y="0" width="313" height="44"/>
+<constraints><constraint firstAttribute="height" constant="44" id="HXF-00-002"/></constraints><fontDescription key="fontDescription" type="system" pointSize="14"/><textInputTraits key="textInputTraits" secureTextEntry="YES"/><connections><outlet property="delegate" destination="VC0-00-001" id="DXF-00-002"/></connections>
+</textField>
+<button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="BTN-00-001">
+<rect key="frame" x="20" y="100" width="200" height="40"/>
+<buttonConfiguration key="configuration" style="filled" title="Log in"></buttonConfiguration><state key="normal" title="Button"/>
+<connections><action selector="logIn:" destination="VC0-00-001" eventType="touchUpInside" id="ACT-00-001"/></connections>
+</button>
+</subviews>
+</stackView>
+<activityIndicatorView opaque="NO" contentMode="scaleToFill" hidesWhenStopped="YES" style="large" translatesAutoresizingMaskIntoConstraints="NO" id="ACI-00-001">
+<rect key="frame" x="178" y="600" width="37" height="37"/>
+
+</activityIndicatorView>
+
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-001"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/>
+<constraints><constraint firstItem="LBL-00-001" firstAttribute="top" secondItem="SAG-00-001" secondAttribute="top" constant="40" id="CON-00-001"/><constraint firstItem="LBL-00-001" firstAttribute="centerX" secondItem="VW0-00-001" secondAttribute="centerX"  id="CON-00-002"/><constraint firstItem="STK-00-001" firstAttribute="top" secondItem="LBL-00-001" secondAttribute="bottom" constant="24" id="CON-00-003"/><constraint firstItem="STK-00-001" firstAttribute="leading" secondItem="SAG-00-001" secondAttribute="leading" constant="40" id="CON-00-004"/><constraint firstItem="SAG-00-001" firstAttribute="trailing" secondItem="STK-00-001" secondAttribute="trailing" constant="40" id="CON-00-005"/><constraint firstItem="ACI-00-001" firstAttribute="centerX" secondItem="VW0-00-001" secondAttribute="centerX"  id="CON-00-006"/><constraint firstItem="ACI-00-001" firstAttribute="centerY" secondItem="VW0-00-001" secondAttribute="centerY"  id="CON-00-007"/></constraints></view>
+<connections><outlet property="email" destination="TXF-00-001" id="OUT-00-001"/><outlet property="password" destination="TXF-00-002" id="OUT-00-002"/><outlet property="spinner" destination="ACI-00-001" id="OUT-00-003"/><segue destination="VC0-00-002" kind="presentation" identifier="home" modalPresentationStyle="fullScreen" id="SEG-00-001"></segue></connections></viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="900" y="0.0"/>
+</scene>
+<scene sceneID="SCN-00-002">
+<objects>
+<viewController  id="VC0-00-002" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="VW0-00-002">
+<rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+<autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+<subviews>
+
+</subviews>
+<viewLayoutGuide key="safeArea" id="SAG-00-002"/>
+<color key="backgroundColor" systemColor="systemBackgroundColor"/>
+</view>
+</viewController>
+<placeholder placeholderIdentifier="IBFirstResponder" id="FR0-00-002" userLabel="First Responder" sceneMemberID="firstResponder"/>
+</objects>
+<point key="canvasLocation" x="1800" y="0.0"/>
+</scene>
+</scenes>
+<resources>
+<systemColor name="systemBackgroundColor"><color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/></systemColor>
+</resources>
+</document>

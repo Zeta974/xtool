@@ -32,6 +32,14 @@ public struct ClientDevice: Sendable {
         self.value = value
     }
 
+    /// A lockdown session with this device, kept alive (heartbeat) while it's on Wi-Fi.
+    public func connect() async throws -> Connection {
+        try await Connection.connection(
+            forUDID: udid,
+            preferences: .init(lookupMode: .only(connectionType))
+        ) { _ in }
+    }
+
     public static func search(mode: SearchMode = .all) async throws -> AsyncStream<[ClientDevice]> {
         try await ConnectionManager(searchMode: mode).clients
     }

@@ -1,0 +1,5 @@
+// Shared settings
+BASE_BUNDLE_ID = com.example
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = SHARED
+OTHER_SWIFT_FLAGS[sdk=macosx*] = -DMAC_ONLY
+OTHER_SWIFT_FLAGS[sdk=iphoneos*] = -DDEVICE

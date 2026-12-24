@@ -1,0 +1,29 @@
+# Small app to compare how xtool and Xcode compile named colors that point at a system
+# color ("reference": "systemTealColor" in a .colorset): one color set per iOS system color
+# name Xcode offers, plus references mixed with appearances and plain components. actool
+# stores each as the system color's name plus a fallback value from its own table; xtool
+# needs the same table to write the same bytes. Built with real Xcode by
+# xcode-reference.yml, and by xtool from this folder. scripts/make-assets.py regenerates
+# Probe/Assets.xcassets and Probe/SystemColorNames.swift.
+name: SystemColorProbe
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "26.6"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SystemColorProbe:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Hello # shared by all probes: free Apple accounts get few App IDs
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""

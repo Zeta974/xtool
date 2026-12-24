@@ -1,0 +1,18 @@
+{
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "symbols": [
+    {
+      "filename": "direction.left.svg",
+      "idiom": "universal",
+      "language-direction": "left-to-right"
+    },
+    {
+      "filename": "direction.right.svg",
+      "idiom": "universal",
+      "language-direction": "right-to-left"
+    }
+  ]
+}

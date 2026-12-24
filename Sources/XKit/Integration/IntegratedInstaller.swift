@@ -1,3 +1,6 @@
+#if canImport(Android)
+import Android
+#endif
 import Foundation
 import SwiftyMobileDevice
 import ConcurrencyExtras
@@ -7,8 +10,6 @@ import XUtils
 extension LockdownClient {
     static let installerLabel = "xtool"
 }
-
-#if !os(iOS)
 
 public protocol IntegratedInstallerDelegate: AnyObject, Sendable {
     func setPresentedMessage(_ message: IntegratedInstaller.Message?)
@@ -141,54 +142,20 @@ public actor IntegratedInstaller {
 
         try await updateProgress(to: 2/3)
 
-        // now create a new pair record based off the existing one, but replacing the
-        // SystemBUID and HostID. This is necessary because if two machines with the
-        // same HostID try accessing lockdown with the same device wirelessly, it'll
-        // fail during the heartbeat. The SystemBUID also has to be different because
-        // we can only have one HostID per SystemBUID on iOS 15+
-        let oldRecord = try USBMux.pairRecord(forUDID: udid)
-
-        var plistFormat: PropertyListSerialization.PropertyListFormat = .xml
-        guard var plist = try PropertyListSerialization
-                .propertyList(from: oldRecord, options: [], format: &plistFormat)
-                as? [String: Any],
-              let deviceCert = plist["DeviceCertificate"] as? Data,
-              let hostCert = plist["HostCertificate"] as? Data,
-              let rootCert = plist["RootCertificate"] as? Data,
-              let systemBUIDString = plist["SystemBUID"] as? String,
-              let systemBUID = UUID(uuidString: systemBUIDString)
-        else { throw Error.pairingFailed }
-
-        var bytes = systemBUID.uuid
-        // byte 7 MSBs 4-7 are the uuid version field
-        // byte 8 MSBs 6-7 are the variant field
-        // everything else *should* be fair game to modify
-        // for UUID v4
-        bytes.0 = ~bytes.0
-        let newSystemBUID = UUID(uuid: bytes).uuidString
-        plist["SystemBUID"] = newSystemBUID
-
-        let hostID = UUID().uuidString
-        plist["HostID"] = hostID
-
-        let record = LockdownClient.PairRecord(
-            deviceCertificate: deviceCert,
-            hostCertificate: hostCert,
-            rootCertificate: rootCert,
-            hostID: hostID,
-            systemBUID: newSystemBUID
-        )
-        try await performWithRecovery {
-            try lockdownClient.pair(withRecord: record)
+        // see WirelessPairRecord for why the HostID and SystemBUID are replaced
+        let record: WirelessPairRecord
+        do {
+            record = try WirelessPairRecord.derive(from: USBMux.pairRecord(forUDID: udid), udid: udid)
+        } catch is WirelessPairRecord.Error {
+            throw Error.pairingFailed
         }
-
-        let data = try PropertyListSerialization.data(
-            fromPropertyList: plist, format: plistFormat, options: 0
-        )
+        try await performWithRecovery {
+            try lockdownClient.pair(withRecord: record.lockdownRecord)
+        }
 
         try await updateProgress(to: 1)
 
-        return data
+        return record.fileData
     }
 
     @discardableResult
@@ -263,30 +230,46 @@ public actor IntegratedInstaller {
             targetDevice: .init(udid: udid, name: deviceName),
         )
 
-        try await self.updateStage(to: "Packaging", initialProgress: nil)
-
-        let ipa = try await compressor.compress(
-            directory: payload,
-            progress: { progress in
-                self.queueUpdateTask {
-                    $0.updateProgressIgnoringCancellation(to: progress)
-                }
-            }
+        let appInstaller = AppInstaller(
+            ipa: { try await self.package(payload) },
+            appDirectory: appDir,
+            udid: udid,
+            connectionPreferences: .init(lookupMode: lookupMode)
         )
-
-        try await self.updateProgress(to: 1)
-
-        let appInstaller = AppInstaller(ipa: ipa, udid: udid, connectionPreferences: .init(lookupMode: lookupMode))
         self.appInstaller = appInstaller
-        try await appInstaller.install(
-            progress: { stage in
-                self.queueUpdateTask {
-                    $0.updateStageIgnoringCancellation(to: stage.displayName)
-                    $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
-                }
+        do {
+            try await StepTimer.measure("Send to the device and install") {
+                try await appInstaller.install(
+                    progress: { stage in
+                        self.queueUpdateTask {
+                            $0.updateStageIgnoringCancellation(to: stage.displayName)
+                            $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
+                        }
+                    }
+                )
             }
-        )
+        } catch {
+            // The device may have refused the profile, so get a new one next time.
+            ProvisioningCache().removeAll()
+            throw error
+        }
         return bundleID
+    }
+
+    private func package(_ payload: URL) async throws -> URL {
+        try await updateStage(to: "Packaging", initialProgress: nil)
+        let ipa = try await StepTimer.measure("Package the .ipa") {
+            try await compressor.compress(
+                directory: payload,
+                progress: { progress in
+                    self.queueUpdateTask {
+                        $0.updateProgressIgnoringCancellation(to: progress)
+                    }
+                }
+            )
+        }
+        try await updateProgress(to: 1)
+        return ipa
     }
 
     @discardableResult
@@ -323,5 +306,3 @@ public actor IntegratedInstaller {
     }
 
 }
-
-#endif

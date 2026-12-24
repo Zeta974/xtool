@@ -1,3 +1,5 @@
+# Upstream's releases (Linux AppImage, signed Mac app, Docker image). They need upstream's
+# secrets and runners, so a tag on this fork must not start them.
 on:
   push:
     tags:
@@ -8,6 +10,7 @@ env:
 
 jobs:
   build-linux:
+    if: github.repository == 'xtool-org/xtool'
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +39,7 @@ jobs:
             Linux/packages/xtool-${{ matrix.host.arch }}.AppImage
             Linux/packages/xtool-${{ matrix.host.arch }}.AppImage.zsync
   build-mac:
+    if: github.repository == 'xtool-org/xtool'
     runs-on: xcode-27
     permissions:
       contents: write
@@ -92,6 +96,7 @@ jobs:
           gh release create "$TAG" "${FLAGS[@]}" --title "v$TAG"
           gh release upload "$TAG" output/**/*.{AppImage,AppImage.zsync,app.zip,app.dSYM.zip}
   docker:
+    if: github.repository == 'xtool-org/xtool'
     uses: docker/github-builder/.github/workflows/build.yml@v1
     permissions:
       contents: read # to fetch the repository content

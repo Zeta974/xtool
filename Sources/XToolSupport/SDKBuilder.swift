@@ -1,9 +1,13 @@
+#if canImport(Android)
+import Android
+#endif
 import XCLIUtils
 import Foundation
 import Dependencies
 import libunxip
 import Subprocess
 import XKit // HTTPClient, stdoutSafe
+import PackLib
 import XUtils // System.File{Path,Descriptor}
 
 // swiftlint:disable:next type_body_length
@@ -80,15 +84,46 @@ struct SDKBuilder {
     static let sdkEpoch = 4
 
     // tag from https://github.com/xtool-org/darwin-tools-linux-llvm
-    static let darwinToolsVersion = "1.1.0"
+    static let darwinToolsVersion = "1.4.0"
     // tag from https://github.com/xtool-org/OpenAppleMacros
-    static let oamVersion = "1.4.1"
+    static let oamVersion = "1.5.0"
 
-    static var currentSDKVersion: String {
-        """
-        epoch=\(sdkEpoch),darwinTools=\(darwinToolsVersion),oam=\(oamVersion)
-        """
+    /// Host triples that may use this SDK, as a JSON array.
+    ///
+    /// Android hosts (e.g. Termux) report `<arch>-unknown-linux-android<api>`; the toolset
+    /// binaries are statically linked, so the same SDK works there as on glibc Linux.
+    static let hostTriplesJSON = """
+    ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", \
+    "aarch64-unknown-linux-android", "x86_64-unknown-linux-android", \
+    "aarch64-unknown-linux-android24", "aarch64-unknown-linux-android28"]
+    """
+
+    /// Shell used for the generated toolset trampolines. Android has no `/bin/sh`
+    /// on older releases, but always has `/system/bin/sh`.
+    static var trampolineShell: String {
+        #if os(Android)
+        "/system/bin/sh"
+        #else
+        "/bin/sh"
+        #endif
     }
+
+    /// The layout of the SDK, everything but the tools. An SDK of another version has to be
+    /// built again from Xcode.
+    ///
+    /// The tool versions in it are frozen: they're those of the first xtool that kept the tools'
+    /// version apart, so xtools from before that still accept an SDK with newer tools. Drop them
+    /// when bumping the epoch.
+    static var currentSDKVersion: String {
+        "epoch=\(sdkEpoch),darwinTools=1.1.0,oam=1.4.1"
+    }
+
+    /// The downloaded tools, which `updateTools` replaces without needing Xcode.
+    static var currentToolsVersion: String {
+        "darwinTools=\(darwinToolsVersion),oam=\(oamVersion)"
+    }
+
+    static let toolsVersionFileName = "darwin-tools-version.txt"
 
     // swiftlint:disable:next function_body_length
     func buildSDK() async throws {
@@ -153,7 +188,7 @@ struct SDKBuilder {
                     "variants": [
                         {
                             "path": ".",
-                            "supportedTriples": ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+                            "supportedTriples": \(Self.hostTriplesJSON)
                         }
                     ]
                 }
@@ -231,6 +266,8 @@ struct SDKBuilder {
 
         try Data("\(sdkVersion)\n".utf8)
             .write(to: output.appendingPathComponent("darwin-sdk-version.txt"))
+        try Data("\(Self.currentToolsVersion)\n".utf8)
+            .write(to: output.appendingPathComponent(Self.toolsVersionFileName))
     }
 
     private func fetchTarball(
@@ -317,8 +354,7 @@ struct SDKBuilder {
         .checkSuccess()
     }
 
-    // swiftlint:disable:next function_body_length
-    private func installToolset(in output: URL) async throws {
+    func installToolset(in output: URL) async throws {
         let toolsetDir = output.appendingPathComponent("toolset")
         let url = URL(string: """
         https://github.com/xtool-org/darwin-tools-linux-llvm/releases/download/\
@@ -331,28 +367,54 @@ struct SDKBuilder {
             envOverride: "XTL_TOOLSET_TARBALL",
         )
 
-        // swift-build assumes we have an Apple-flavored librarian for Apple platforms
-        // (https://github.com/swiftlang/swift-build/blob/b2433e74e/Sources/SWBCore/SpecImplementations/Tools/LinkerTools.swift#L1735)
-        // but allows us to override this assumption if we explicitly provide the name llvm-lib (look a few lines above in that file)
-        try FileManager.default.moveItem(
-            at: toolsetDir.appending(path: "bin/libtool"),
-            to: toolsetDir.appending(path: "bin/llvm-lib")
+        let bin = toolsetDir.appending(path: "bin")
+        let ld64 = bin.appending(path: "ld64.lld")
+        let origLD64 = bin.appending(path: "orig/ld64.lld")
+        try FileManager.default.createDirectory(
+            at: origLD64.deletingLastPathComponent(),
+            withIntermediateDirectories: false
         )
+        // the tools are symlinks to one `llvm` binary, which picks the tool from the name it's run as
+        if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: ld64.path) {
+            try FileManager.default.removeItem(at: ld64)
+            try FileManager.default.createSymbolicLink(
+                atPath: origLD64.path,
+                withDestinationPath: target.hasPrefix("/") ? target : "../\(target)"
+            )
+        } else {
+            try FileManager.default.moveItem(at: ld64, to: origLD64)
+        }
+        try Self.writeTrampolines(in: bin)
+    }
 
-        let ld64 = toolsetDir.appending(path: "bin/ld64.lld")
-        let origBins = toolsetDir.appending(path: "bin/orig")
-        let origLD64 = origBins.appending(path: "ld64.lld")
-        try FileManager.default.createDirectory(at: origBins, withIntermediateDirectories: false)
-        try FileManager.default.moveItem(at: ld64, to: origLD64)
+    /// Writes the toolset's shell scripts for this host's shell.
+    static func writeTrampolines(in bin: URL) throws {
+        var scripts = ["ld64.lld": ld64Trampoline]
+        // toolsets before darwin-tools 1.2 have a real llvm-lib instead of a script
+        if FileManager.default.fileExists(atPath: bin.appending(path: "llvm").path) {
+            scripts["llvm-lib"] = librarianTrampoline
+        }
+        for (name, script) in scripts {
+            let file = bin.appending(path: name)
+            guard (try? String(contentsOf: file, encoding: .utf8)) != script else { continue }
+            try script.write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+    }
 
-        // this terrible hack works around the fact that lld doesn't support the -r option,
-        // which merges multiple object files into one (used by SPM's SWB backend to combine
-        // per-file MachOs into a single one for the module, on Darwin).
-        //
-        // so instead, we write a trampoline that intercepts `ld64.lld -r` and instead runs
-        // libtool to build a static archive.
-        try """
-        #!/bin/sh
+    /// `toolset/bin/llvm-lib`: the toolset's own copy of this names `/bin/sh`, which Android may lack.
+    static var librarianTrampoline: String {
+        """
+        #!\(Self.trampolineShell)
+        exec "${0%/*}/llvm" libtool-darwin "$@"
+
+        """
+    }
+
+    /// `toolset/bin/ld64.lld`: runs `orig/ld64.lld` without its expected platform warning.
+    static var ld64Trampoline: String {
+        """
+        #!\(Self.trampolineShell)
 
         set -eu
 
@@ -367,75 +429,16 @@ struct SDKBuilder {
         esac
         bin_dir="$(CDPATH= cd -P "$script_dir" && pwd -P)"
 
-        find_argument_value() {
-            argument_name="$1"
-            shift
-
-            while [ "$#" -gt 0 ]; do
-                if [ "$1" = "$argument_name" ]; then
-                    shift
-                    if [ "$#" -gt 0 ]; then
-                        argument_value="$1"
-                        return 0
-                    fi
-                    return 1
-                fi
-                shift
-            done
-
-            return 1
-        }
-
-        relocatable=
-        for argument do
-            if [ "$argument" = "-r" ]; then
-                relocatable=1
-            fi
-        done
-
-        if [ -n "$relocatable" ]; then
-            missing_argument=
-
-            if find_argument_value -filelist "$@"; then
-                filelist="$argument_value"
-            else
-                missing_argument=1
-            fi
-            if find_argument_value -dependency_info "$@"; then
-                dependency_info="$argument_value"
-            else
-                missing_argument=1
-            fi
-            if find_argument_value -o "$@"; then
-                output="$argument_value"
-            else
-                missing_argument=1
-            fi
-
-            if [ -n "$missing_argument" ]; then
-                echo "ld64.lld trampoline could not process arguments." >&2
-                echo "Please file an issue at https://github.com/xtool-org/xtool/issues" >&2
-                echo "  Arguments: $@" >&2
-                exit 2
-            fi
-
-            exec "$bin_dir/llvm-lib" -static \
-                -filelist "$filelist" \
-                -dependency_info "$dependency_info" \
-                -o "$output"
-        fi
-
-        exec "$bin_dir/orig/ld64.lld" "$@"
-        """.write(
-            to: ld64,
-            atomically: false,
-            encoding: .utf8
-        )
-        // set -x
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ld64.path)
+        # lld warns "does not support linking for platform iOS" on every link; it's
+        # expected (xtool's toolset is built for this), so filter just that line.
+        exec 4>&1
+        status=$( { { "$bin_dir/orig/ld64.lld" "$@" 2>&1 1>&4 4>&- && echo 0 >&3 || echo $? >&3; } \\
+            | { grep -v 'does not support linking for platform' >&2 || true; }; } 3>&1 )
+        exit "$status"
+        """
     }
 
-    private func installMacros(in output: URL) async throws {
+    func installMacros(in output: URL) async throws {
         let url = URL(string: """
         https://github.com/xtool-org/OpenAppleMacros/releases/download/\
         v\(Self.oamVersion)/OpenAppleMacrosServer-\(arch.rawValue).tar.gz
@@ -582,6 +585,17 @@ struct SDKBuilder {
                     // Slim SDKs omit Xcode.app and contain independent copies.
                     try FileManager.default.copyItem(at: child, to: dest)
                 }
+            }
+        }
+
+        // Products record the Xcode version (DTXcode); slim SDKs don't keep Xcode.app.
+        let xcodeInfo = appDir.appendingPathComponent("Contents/Info.plist")
+        if let data = try? Data(contentsOf: xcodeInfo),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            let keys = plist.filter { $0.key == "DTXcode" || $0.key == "DTXcodeBuild" }
+            if !keys.isEmpty {
+                try PropertyListSerialization.data(fromPropertyList: keys, format: .xml, options: 0)
+                    .write(to: output.appendingPathComponent(DarwinSDK.xcodeInfoFileName))
             }
         }
 
