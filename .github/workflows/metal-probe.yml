@@ -21,9 +21,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel]
+        include:
+          - { runner: macos-26, part: all }
+          - { runner: macos-26-intel, part: macos }
+          - { runner: macos-26-intel, part: simulator }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 25
+    env:
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
       - run: bash .github/metal-probe/run.sh 2>&1 | tee probe.txt
@@ -32,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          name=metal-probe-${{ matrix.runner }}
+          name=metal-probe-${{ matrix.runner }}-${{ matrix.part }}
           zip -qr "$name.zip" probe.txt out
           gh release create "$name-$GITHUB_RUN_NUMBER" "$name.zip" --prerelease --latest=false \
             --target "$GITHUB_SHA" --notes "Research results, see .github/metal-probe"

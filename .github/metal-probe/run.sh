@@ -1,6 +1,7 @@
 #!/bin/bash
 # No -e: every section is worth having.
 cd "$(dirname "$0")"; here=$PWD; root=$(cd ../..; pwd); out=$root/out; mkdir -p "$out"
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 section() { echo; echo "=== $*"; }
 section machine; uname -m; sw_vers; ls -d /Applications/Xcode_26*.app
 export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
@@ -39,15 +40,15 @@ try() { # name, platform, sdk, target, runner...
   xcrun --sdk "$sdkname" clang -target "$target" -fno-builtin -dynamiclib -Wl,-reexport-lSystem -install_name @rpath/libMetalShim.dylib shim.c -o "$tree/libMetalShim.dylib" &&
   xcrun --sdk "$sdkname" clang -target "$target" host.c "$tree/libMetalShim.dylib" -Wl,-rpath,"$tree" -o "$tree/host" || return
   local b=$tree/bin; echo "--- $name compile"
-  time "$@" "$tree/host" "$b/metal" "${flags[@]}" -o "$out/$name.air"; echo "exit $?"
+  time limit 120 "$@" "$tree/host" "$b/metal" "${flags[@]}" -o "$out/$name.air"; echo "exit $?"
   echo "--- $name link"
-  time "$@" "$tree/host" "$b/metal" -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/$name.metallib" "$out/Shaders.air"; echo "exit $?"
+  time limit 120 "$@" "$tree/host" "$b/metal" -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/$name.metallib" "$out/Shaders.air"; echo "exit $?"
   echo "--- $name error"; echo 'kernel void bad() { nonsense; }' > "$work/bad.metal"
-  "$@" "$tree/host" "$b/metal" -c -target air64-apple-ios17.0 -isysroot "$sdk" "$work/bad.metal" -o "$work/bad.air"
+  limit 60 "$@" "$tree/host" "$b/metal" -c -target air64-apple-ios17.0 -isysroot "$sdk" "$work/bad.metal" -o "$work/bad.air"
   cmp "$out/$name.air" "$out/Shaders.air" && echo "$name: SAME AIR as Xcode"
   cmp "$out/$name.metallib" "$out/default.metallib" && echo "$name: SAME METALLIB as Xcode"
   xcrun --sdk "$sdkname" clang -target "$target" -fobjc-arc -framework Metal -framework Foundation -framework CoreGraphics runtime.m -o "$tree/runtime" &&
-  "$@" "$tree/runtime" "$here/Shaders.metal" "$out/runtime-$name" 2>&1 | cut -c1-6000
+  limit 90 "$@" "$tree/runtime" "$here/Shaders.metal" "$out/runtime-$name" 2>&1 | cut -c1-6000
 }
 section "symbols missing on iOS"
 for t in metal air-lld; do nm -u -arch arm64 "$top/bin/$t" | tr -d ' ' | sort -u > "$work/$t.txt"
@@ -55,10 +56,12 @@ for t in metal air-lld; do nm -u -arch arm64 "$top/bin/$t" | tr -d ' ' | sort -u
   echo "$t: $(wc -l < "$work/$t.txt") symbols"; xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -dynamiclib "$work/$t.s" -lc++ -lbz2 -framework CoreFoundation -o "$work/$t.dylib" 2>&1 | cut -c1-300 | head -60; done
 ls "$sdk"/usr/lib | grep -i archive
 section memory; /usr/bin/time -l "$top/bin/metal" "${flags[@]}" -o /dev/null 2>&1 | grep -E 'real|footprint|resident'
-section macos; try macos 1 macosx "$arch-apple-macos15"
-section simulator
+if [ "$PART" != simulator ]; then section macos; try macos 1 macosx "$arch-apple-macos15"
+fi
+if [ "$PART" != macos ]; then section simulator
 device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l][-1])')
 xcrun simctl boot "$device"; xcrun simctl bootstatus "$device" | tail -2
 try simulator 7 iphonesimulator "$arch-apple-ios17.0-simulator" xcrun simctl spawn "$device"
+fi
 section crashes; for f in $(ls -t ~/Library/Logs/DiagnosticReports/{host,runtime}*.ips 2>/dev/null | head -2); do head -c 7000 "$f"; done
 ls -l "$out"
