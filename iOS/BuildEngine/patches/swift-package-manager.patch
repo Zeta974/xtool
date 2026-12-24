@@ -188,6 +188,20 @@ index c3ee04f..6e8ce87 100644
 +
 +/// PackageDescription has its own: ContextModel.swift belongs to both.
 +var manifestArguments: [String] { ProcessInfo.processInfo.arguments }
+diff --git a/Sources/PackageModel/UserToolchain.swift b/Sources/PackageModel/UserToolchain.swift
+index 0bf36ad..d7f5dbc 100644
+--- a/Sources/PackageModel/UserToolchain.swift
++++ b/Sources/PackageModel/UserToolchain.swift
+@@ -168,7 +168,8 @@ public final class UserToolchain: Toolchain {
+ 
+         for dir in binDirectories {
+             let path = dir.appending(component: executableName)
+-            guard fileSystem.isExecutableFile(path) else {
++            // An app's files are never executable on an iPhone; the stand-in runs in their place.
++            guard fileSystem.isExecutableFile(path) || (ProcessStandIn.current != nil && fileSystem.isFile(path)) else {
+                 continue
+             }
+             toolPath = path
 diff --git a/Sources/Runtimes/PackageDescription/PackageDescription.swift b/Sources/Runtimes/PackageDescription/PackageDescription.swift
 index 60e2d76..20a802b 100644
 --- a/Sources/Runtimes/PackageDescription/PackageDescription.swift
