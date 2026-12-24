@@ -129,6 +129,8 @@ extension BuildEngine {
             to: request.sdk.bundle.appendingPathComponent("Developer/Toolchains/XcodeDefault.xctoolchain")
         )
         try DerivedData(for: url).prepare()
+        let resources = URL.cachesDirectory.appendingPathComponent("SwiftBuildResources", isDirectory: true)
+        try BuildResources.prepare(from: BuildLibrary.resources, in: resources)
         func compile(_ project: URL, scheme: String?) async throws -> URL {
             let root = url.deletingLastPathComponent()
             let product = try await library.build(.init(
@@ -138,7 +140,8 @@ extension BuildEngine {
                 configuration: request.configuration.rawValue.lowercased(),
                 output: root.appendingPathComponent(outputFolder, isDirectory: true).path,
                 configurationDirectory: request.sdk.folder.path,
-                compiler: compiler
+                compiler: compiler,
+                resources: resources.path
             ), sign: { library in
                 // Only projects with Swift packages come here.
                 try RunningAppSigner(certificates: certificates).sign(library: library)
