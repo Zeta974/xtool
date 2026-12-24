@@ -3,7 +3,7 @@ name: Compiler engine
 # Builds iOS/CompilerEngine (Swift, Clang and LLD as a library for the iPhone app), and publishes
 # new versions. One job may take 6 hours at most, so the first one hands what it compiled to the next.
 # Both use Intel Macs, which GitHub has more of. Only the test needs the other kind: the simulator
-# has to run the iPhone's code.
+# has to run the iPhone's code. Each versions*.env is a compiler of its own; published ones are skipped.
 on:
   push:
     branches-ignore:
@@ -19,7 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 4G
   CCACHE_COMPILERCHECK: content
@@ -31,11 +30,42 @@ defaults:
     working-directory: iOS/CompilerEngine
 
 jobs:
-  compile:
-    runs-on: macos-26-intel
-    timeout-minutes: 350
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.new.outputs.files }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Find the versions that aren't published yet
+        id: new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=()
+          for file in versions*.env; do
+            tag="compiler-engine-$(sed -n 's/^version=//p' "$file")"
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || files+=("$file")
+          done
+          echo "files=$(jq -cn '$ARGS.positional' --args "${files[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+  compile:
+    needs: versions
+    if: needs.versions.outputs.new != '[]'
+    strategy:
+      matrix: &matrix
+        versions: ${{ fromJSON(needs.versions.outputs.new) }}
+    runs-on: macos-26-intel
+    timeout-minutes: 350
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          source "$XTOOL_COMPILER_VERSIONS"
+          echo "DEVELOPER_DIR=/Applications/Xcode_$xcode.app/Contents/Developer" >> "$GITHUB_ENV"
 
       # Not from Homebrew: it has no builds for Intel Macs any more, and would spend hours compiling.
       - name: Install ccache
@@ -51,8 +81,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: .ccache
-          key: compiler-engine-${{ github.run_id }}-compile
-          restore-keys: compiler-engine-
+          key: ${{ matrix.versions }}-${{ github.run_id }}-compile
+          restore-keys: ${{ matrix.versions }}-
 
       - name: Configure
         run: |
@@ -86,16 +116,25 @@ jobs:
         if: always()
         with:
           path: .ccache
-          key: compiler-engine-${{ github.run_id }}-compile
+          key: ${{ matrix.versions }}-${{ github.run_id }}-compile
 
   library:
-    needs: compile
+    needs: [versions, compile]
+    strategy:
+      matrix: *matrix
     runs-on: macos-26-intel
     timeout-minutes: 350
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          source "$XTOOL_COMPILER_VERSIONS"
+          echo "DEVELOPER_DIR=/Applications/Xcode_$xcode.app/Contents/Developer" >> "$GITHUB_ENV"
 
       # Not from Homebrew: it has no builds for Intel Macs any more, and would spend hours compiling.
       - name: Install ccache
@@ -111,7 +150,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: .ccache
-          key: compiler-engine-${{ github.run_id }}-compile
+          key: ${{ matrix.versions }}-${{ github.run_id }}-compile
 
       - name: Build
         run: |
@@ -120,7 +159,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: XToolCompiler
+          name: XToolCompiler-${{ matrix.versions }}
           path: iOS/CompilerEngine/out/*.zip
 
       - name: Show errors
@@ -134,7 +173,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          source versions.env
+          source "$XTOOL_COMPILER_VERSIONS"
           tag="compiler-engine-$version"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "$tag is already published."
@@ -143,23 +182,39 @@ jobs:
           checksums=$(cd out && shasum -a 256 ./*.zip | sed 's/^/    /')
           gh release create "$tag" out/*.zip --prerelease \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Compiler engine $version" \
-            --notes "Swift $swift, Clang, LLD and Xcode's macros as libraries for the xtool iPhone app.
+            --notes "Swift $swift, Clang and LLD as a library for the xtool iPhone app.
 
           $checksums"
 
   test:
-    needs: library
+    needs: [versions, library]
+    strategy:
+      matrix: *matrix
     runs-on: macos-26
     timeout-minutes: 60
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: Select Xcode
+        run: |
+          source "$XTOOL_COMPILER_VERSIONS"
+          echo "DEVELOPER_DIR=/Applications/Xcode_$xcode.app/Contents/Developer" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@v4
         with:
-          name: XToolCompiler
+          name: XToolCompiler-${{ matrix.versions }}
           path: iOS/CompilerEngine/out
 
       - name: Compile an app with it in the simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ ! -e out/XToolMacros.xcframework.zip ]; then
+            source versions.env
+            gh release download "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" \
+              --pattern XToolMacros.xcframework.zip --dir out
+          fi
           (cd out && for archive in *.zip; do unzip -q "$archive"; done)
           ./test/run.sh

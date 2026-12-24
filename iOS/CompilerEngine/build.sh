@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Builds two libraries for iPhones on a Mac with Xcode: out/XToolCompiler.xcframework.zip (Swift,
 # Clang and LLD) and out/XToolMacros.xcframework.zip (Xcode's macros). A first build takes hours.
-# Needs cmake and ninja; ccache makes later builds faster.
+# Needs cmake and ninja; ccache makes later builds faster. XTOOL_COMPILER_VERSIONS=versions-6.4.env
+# builds the compiler for the SDKs of Xcode 27.
 #
 #   build.sh configure | build | package     one step (default: all of them)
 set -euo pipefail
 cd "$(dirname "$0")"
 here=$PWD
 # shellcheck source=versions.env
-source versions.env
+source "${XTOOL_COMPILER_VERSIONS:-versions.env}"
 
 work=${XTOOL_COMPILER_WORK:-$here/.work}
 sources=$work/src
@@ -101,6 +102,12 @@ configure() {
 }
 
 build() {
+    if [[ $macros = yes ]]; then build_macros; fi
+    cmake --build "$native" --target llvm-tblgen clang-tblgen
+    cmake --build "$build" --target XToolCompiler clang-resource-headers
+}
+
+build_macros() {
     # The macros first: mistakes there show up in minutes.
     # OpenAppleMacros doesn't say which iOS it needs, and the default is too old for swift-syntax.
     if [[ ! -d Macros/Packages/OpenAppleMacros ]]; then
@@ -109,9 +116,6 @@ build() {
     fi
     swift build --package-path Macros --scratch-path "$work/macros" -c release \
         --product XToolMacros --triple "$target" --sdk "$sdk"
-
-    cmake --build "$native" --target llvm-tblgen clang-tblgen
-    cmake --build "$build" --target XToolCompiler clang-resource-headers
 }
 
 package() {
@@ -123,7 +127,7 @@ package() {
     mkdir "$out/XToolCompiler.framework/clang"
     cp -R "$build"/lib/clang/*/include "$out/XToolCompiler.framework/clang/"
     framework XToolCompiler "$build/xtool/XToolCompiler"
-    framework XToolMacros "$work/macros/release/libXToolMacros.dylib"
+    if [[ $macros = yes ]]; then framework XToolMacros "$work/macros/release/libXToolMacros.dylib"; fi
     shasum -a 256 "$out"/*.zip
 }
 
@@ -134,5 +138,5 @@ framework() { # <name> <library>
 case ${1:-all} in
     configure | build | package) "$1" ;;
     all) configure; build; package ;;
-    *) sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

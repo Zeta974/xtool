@@ -5,7 +5,8 @@ programs, so the app calls the compiler instead: see
 [XToolCompiler.h](include/XToolCompiler.h).
 
 - `versions.env`: this library's version, and the Swift release it's built from. That should be the
-  Swift of the Xcode that xtool's output is compared with, currently 26.3.
+  Swift of the Xcode that xtool's output is compared with, currently 26.3. `versions-6.4.env` is a
+  second compiler for the SDKs of Xcode 27, which the app downloads together with such an SDK.
 - `CMakeLists.txt` is an external project in LLVM's build, next to Swift, so that CMake knows every
   library the compilers need. `patches` leaves out what an app can't use, like the JIT.
 - `Macros`: Xcode's macros, such as `@Observable`, and the server that runs them in the compiler's

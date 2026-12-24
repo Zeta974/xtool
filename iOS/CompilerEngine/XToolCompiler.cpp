@@ -18,6 +18,7 @@
 #include "swift/SIL/SILBridging.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Config/llvm-config.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/CrashRecoveryContext.h"
@@ -133,10 +134,15 @@ int runClang(ArrayRef<const char *> originalArgs) {
   std::string resources;
   addResourceDirectory(args, args[0], "clang", resources);
 
-  IntrusiveRefCntPtr<clang::DiagnosticOptions> options = clang::CreateAndPopulateDiagOpts(args);
-  auto *printer = new clang::TextDiagnosticPrinter(errs(), &*options);
+  auto ownedOptions = clang::CreateAndPopulateDiagOpts(args);
+#if LLVM_VERSION_MAJOR >= 21
+  clang::DiagnosticOptions &options = *ownedOptions;
+#else
+  clang::DiagnosticOptions *options = &*ownedOptions;
+#endif
+  auto *printer = new clang::TextDiagnosticPrinter(errs(), options);
   printer->setPrefix("clang");
-  clang::DiagnosticsEngine diagnostics(new clang::DiagnosticIDs(), &*options, printer);
+  clang::DiagnosticsEngine diagnostics(new clang::DiagnosticIDs(), options, printer);
 
   clang::driver::Driver driver(args[0], sys::getDefaultTargetTriple(), diagnostics);
   driver.setTargetAndMode(

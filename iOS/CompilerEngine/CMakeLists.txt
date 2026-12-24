@@ -22,8 +22,6 @@ add_library(XToolCompiler SHARED
 )
 add_dependencies(XToolCompiler
   intrinsics_gen
-  ARMTargetParserTableGen
-  AArch64TargetParserTableGen
   LibtoolDarwinOptsTableGen
   ObjcopyOptsTableGen
   InstallNameToolOptsTableGen
@@ -32,6 +30,12 @@ add_dependencies(XToolCompiler
   clang-tablegen-targets
   clang-resource-headers
 )
+# Newer LLVMs have one target for these.
+foreach(generated ARMTargetParserTableGen AArch64TargetParserTableGen target_parser_gen)
+  if(TARGET ${generated})
+    add_dependencies(XToolCompiler ${generated})
+  endif()
+endforeach()
 llvm_update_compile_flags(XToolCompiler)
 
 target_include_directories(XToolCompiler PRIVATE
