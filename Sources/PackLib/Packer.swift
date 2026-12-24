@@ -14,19 +14,19 @@ public struct Packer: Sendable {
 
     private static let packageDir = URL(fileURLWithPath: "xtool").appendingPathComponent(".xtool-tmp")
 
-    private func writeBuilderPackage() throws {
-        // Only what's generated: SwiftBuild keeps its build folder here too.
-        try GeneratedFiles.regenerate(
-            ["Package.swift", "Packages", "Sources", AppIntentsPackStep.protocolsFileName],
-            in: Self.packageDir,
-            writeBuilderPackageFiles
-        )
+    func writeBuilderPackage(
+        of rootPackage: URL = URL(fileURLWithPath: ".", isDirectory: true),
+        in packageDir: URL = Self.packageDir
+    ) throws {
+        // Everything written below. Only that: SwiftBuild keeps its build folder here too.
+        let names = ["Package.swift", "Package.resolved", "Packages", "Sources", AppIntentsPackStep.protocolsFileName]
+        try GeneratedFiles.regenerate(names, in: packageDir) {
+            try writeBuilderPackageFiles(of: rootPackage, in: packageDir)
+        }
     }
 
-    private func writeBuilderPackageFiles() throws {
-        let packageDir = Self.packageDir
-
-        if URL(fileURLWithPath: "Packages").dirExists {
+    private func writeBuilderPackageFiles(of rootPackage: URL, in packageDir: URL) throws {
+        if rootPackage.appendingPathComponent("Packages").dirExists {
             try FileManager.default.createSymbolicLink(
                 atPath: packageDir.appendingPathComponent("Packages").path,
                 withDestinationPath: "../../Packages"
@@ -35,7 +35,7 @@ public struct Packer: Sendable {
 
         // We build without resolving again (see below). For packages pinned to a branch, SwiftPM
         // then insists on a lockfile, so give the builder package the root package's.
-        let lockfile = URL(fileURLWithPath: "Package.resolved")
+        let lockfile = rootPackage.appendingPathComponent("Package.resolved")
         if lockfile.exists {
             try FileManager.default.copyItem(
                 at: lockfile,
