@@ -45,19 +45,19 @@ struct BuildEstimate: Sendable {
     /// How many things SwiftBuild has started
     private(set) var started = 0
     private var total = 0
+    private var planned: Double = 0
     private var reachedAt: TimeInterval = 0
     /// From 0 to 1. Never goes back.
     private(set) var fraction: Double = 0
 
     /// - Parameter last: How the last build like this one went
-    init(last: BuildPace? = nil) { self.last = last.flatMap { $0.duration > 0 ? $0 : nil } }
+    init(last: BuildPace? = nil) { self.last = last }
 
-    mutating func update(_ message: String, at time: TimeInterval) {
-        guard let match = message.firstMatch(of: /(\d+) \/ (\d+)$/),
-              let started = Int(match.1), let total = Int(match.2), started > self.started
-        else { return }
+    mutating func update(_ progress: BuildProgress, at time: TimeInterval) {
+        planned = max(planned, progress.planned ?? 0)
+        guard let started = progress.started, let known = progress.known, started > self.started else { return }
         self.started = started
-        self.total = max(total, self.total)
+        total = max(known, total)
         reachedAt = time
         pace.add(count: started, at: time)
     }
@@ -69,8 +69,7 @@ struct BuildEstimate: Sendable {
             let span = last.span(of: started)
             new = min(span.lowerBound + time - reachedAt, span.upperBound) / last.duration
         } else {
-            // Usually about a third more turns up while it builds.
-            new = total == 0 ? 0 : Double(started) / Double(total) / 1.3
+            new = planned
         }
         // Only the end of the build is 100%.
         fraction = max(fraction, min(new, 0.99))
@@ -105,6 +104,7 @@ extension BuildPace {
     static func last(for request: BuildRequest, isFirst: Bool) -> BuildPace? {
         UserDefaults.standard.data(forKey: key(request, isFirst: isFirst))
             .flatMap { try? JSONDecoder().decode(BuildPace.self, from: $0) }
+            .flatMap { $0.duration > 0 && $0.total > 0 ? $0 : nil }
     }
 
     func save(for request: BuildRequest, isFirst: Bool) {

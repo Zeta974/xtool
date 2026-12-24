@@ -144,9 +144,9 @@ final class BuildController {
             if let index { step.time = steps[index].time }
             if step.state == .running { step.time.start() } else { step.time.stop() }
             if let index { steps[index] = step } else { steps.append(step) }
-        case .progress(_, let message):
-            estimate.update(message, at: time.seconds(at: .now))
-            activity = BuildProgress.target(in: message).map { String(localized: "Building \($0)") } ?? activity
+        case .progress(let progress):
+            estimate.update(progress, at: time.seconds(at: .now))
+            activity = progress.target.map { String(localized: "Building \($0)") } ?? activity
         case .log(let text):
             let now = LogEntry.time(of: .now)
             // The library also writes for terminals, where this clears the line.

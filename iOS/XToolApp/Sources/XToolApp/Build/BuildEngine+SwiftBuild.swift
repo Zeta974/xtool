@@ -212,9 +212,9 @@ private final class BuildPhases: Sendable {
                     enter("plan", String(localized: "Plan the build"))
                 }
             }
-            send(.progress(progress.fraction, progress.message))
+            send(.progress(progress))
             // The bar shows the rest; hundreds of counts would hide the warnings.
-            if let target = BuildProgress.target(in: progress.message), state.withLock({ $0.targets.insert(target).inserted }) {
+            if let target = progress.target, state.withLock({ $0.targets.insert(target).inserted }) {
                 send(.log(String(localized: "Building \(target)")))
             }
         } else {
@@ -277,18 +277,28 @@ struct BuildPhaseLine: Equatable {
 struct BuildProgress: Equatable {
     var fraction: Double
     var message: String
-
-    /// What's being built, if the message names it: "MyApp 12 / 34"
-    static func target(in message: String) -> String? {
-        guard let match = message.wholeMatch(of: /(.+?)(?:-product)? \d+ \/ \d+/), match.1 != "Building" else { return nil }
-        return String(match.1)
-    }
+    /// How many things have started, and how many there are to do as far as SwiftBuild knows now
+    var started: Int?
+    var known: Int?
+    /// How much of the whole plan is done, from 0 to 1, with what was up to date
+    var planned: Double?
+    /// What's being built
+    var target: String?
 
     init?(_ output: String) {
         guard let match = output.wholeMatch(of: /\x{1B}\[2K\r\[([0-9.]+)%\] (.*)/),
               let percent = Double(match.1)
         else { return nil }
         fraction = percent / 100
-        message = String(match.2)
+        // SwiftBuild puts thin spaces around the slash.
+        message = String(match.2).replacing("\u{2009}", with: " ")
+        // While it plans, it counts other things and always says 0%.
+        guard percent > 0, let counts = message.wholeMatch(of: /(.+?)(?:-product)? (\d+) \/ (\d+)/),
+              let started = Int(counts.2), let known = Int(counts.3), known > 0 else { return }
+        self.started = started
+        self.known = known
+        if counts.1 != "Building" { target = String(counts.1) }
+        // Its percentage is 20% the plan and 80% these counts, whose total grows during the build.
+        planned = min(max((percent - 80 * Double(started) / Double(known)) / 20, 0), 1)
     }
 }
