@@ -363,7 +363,7 @@ private func writeFile(_ descriptor: Int32, _ data: UnsafeRawPointer, _ count: I
 }
 
 extension Data {
-    fileprivate func integer<Integer: FixedWidthInteger>(at offset: Int, as type: Integer.Type) -> Integer {
+    func integer<Integer: FixedWidthInteger>(at offset: Int, as type: Integer.Type) -> Integer {
         dropFirst(offset).prefix(MemoryLayout<Integer>.size).reduce(0) { $0 << 8 | Integer($1) }
     }
 }
