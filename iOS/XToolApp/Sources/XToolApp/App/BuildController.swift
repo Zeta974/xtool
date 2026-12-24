@@ -35,15 +35,29 @@ final class BuildController {
 
     @ObservationIgnored @Dependency(\.buildEngine) private var engine
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var wasStopped = false
     /// What the engine sent since `log` last changed: a build has thousands of lines.
     @ObservationIgnored private var newLog: [LogEntry] = []
     @ObservationIgnored private var lineCount = 0
     @ObservationIgnored private var estimate = BuildEstimate()
+    /// For the Dynamic Island. Goes to the install that follows, if there's one.
+    @ObservationIgnored let background = BackgroundProgress()
 
     var canBuild: Bool { engine.isAvailable() }
 
     var currentStepName: String? {
         steps.first { $0.state == .running }?.title
+    }
+
+    /// What happens now, for the person
+    var status: String {
+        let activity = activity ?? currentStepName ?? String(localized: "Starting…")
+        let left = timeLeft.map {
+            // Without the tenths that StepTime shows for a few seconds
+            let time = $0 < 9.5 ? String(localized: "\(Int($0.rounded())) s") : StepTime.text($0)
+            return String(localized: "about \(time) left")
+        }
+        return [activity, count, left].compactMap { $0 }.joined(separator: " · ")
     }
 
     func select(_ project: Project) {
@@ -82,14 +96,27 @@ final class BuildController {
         targetChoices = []
         app = nil
         error = nil
+        wasStopped = false
     }
 
-    func start(sdk: InstalledSDK, onBuilt: @escaping (URL) -> Void, onEnd: @escaping () -> Void) {
+    /// - Parameters:
+    ///   - installs: Whether the app is likely to be installed right after this
+    ///   - onBuilt: Returns whether it goes on with `background`.
+    func start(
+        sdk: InstalledSDK, installs: Bool, onBuilt: @escaping (URL) -> Bool, onEnd: @escaping () -> Void
+    ) {
         guard let project, !isRunning else { return }
         reset()
         isRunning = true
         time.start()
         let request = BuildRequest(project: project, configuration: configuration, sdk: sdk)
+        background.start(project.name, detail: status) { [weak self] in
+            self?.stop()
+            Notice.show(
+                .build, title: String(localized: "The build stopped"), body: String(localized: "Open xtool to go on.")
+            )
+        }
+        Task { await Notice.requestPermission() }
         task = Task {
             // Another SDK means that everything is built again.
             let canContinue = await engine.canContinue(project)
@@ -100,6 +127,8 @@ final class BuildController {
                 while !Task.isCancelled {
                     showNewLog()
                     showProgress()
+                    // Installing takes a small part of the time.
+                    background.update(progress * (installs ? 0.9 : 1), detail: status)
                     try? await Task.sleep(for: .milliseconds(300))
                 }
             }
@@ -131,7 +160,28 @@ final class BuildController {
             isRunning = false
             task = nil
             onEnd()
-            if succeeded == true, let app { onBuilt(app) }
+            if succeeded == true, let app, onBuilt(app) { return }
+            endBackground(of: project)
+        }
+    }
+
+    private func endBackground(of project: Project) {
+        // It isn't running any more if the person stopped it there.
+        let wasRunning = background.isRunning
+        background.end(succeeded: succeeded != false)
+        guard wasRunning, !wasStopped else { return }
+        if succeeded == nil {
+            Notice.show(
+                .build, title: String(localized: "What do you want to build?"),
+                body: String(localized: "\(project.name) has several apps or projects. Pick one in xtool.")
+            )
+        } else {
+            Notice.ended(
+                .build, succeeded: succeeded == true,
+                title: succeeded == true
+                    ? String(localized: "\(project.name) is built") : String(localized: "\(project.name) wasn't built"),
+                body: error ?? String(localized: "It took \(StepTime.text(time.seconds(at: .now))).")
+            )
         }
     }
 
@@ -186,6 +236,7 @@ final class BuildController {
     }
 
     func stop() {
+        wasStopped = isRunning
         task?.cancel()
     }
 }

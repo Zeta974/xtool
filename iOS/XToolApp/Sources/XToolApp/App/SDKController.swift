@@ -132,9 +132,9 @@ final class SDKController {
     private func finish() {
         activity = nil
         progress.end(succeeded: true)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        Notice.show(
-            .sdk, title: String(localized: "The SDK is ready"), body: String(localized: "You can build with \(name) now.")
+        Notice.ended(
+            .sdk, succeeded: true, title: String(localized: "The SDK is ready"),
+            body: String(localized: "You can build with \(name) now.")
         )
     }
 
@@ -268,7 +268,8 @@ final class SDKController {
         progress.end(succeeded: false)
         guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
         self.error = error.userMessage
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
-        Notice.show(.sdk, title: String(localized: "The SDK isn't finished"), body: error.userMessage)
+        Notice.ended(
+            .sdk, succeeded: false, title: String(localized: "The SDK isn't finished"), body: error.userMessage
+        )
     }
 }

@@ -37,7 +37,11 @@ struct XToolApp: App {
                     if url.isFileURL { model.install.open(url) } else { MobileData.handle(url) }
                 }
                 .preferredColorScheme(appearance.colorScheme)
-                .onChange(of: scenePhase) { if scenePhase == .active { model.sdk.appBecameActive() } }
+                .onChange(of: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    Notice.clear(.build)
+                    model.sdk.appBecameActive()
+                }
                 .task { await model.refreshAccount() }
                 .task { await model.sdk.start() }
                 .task { await model.devices.findNames() }

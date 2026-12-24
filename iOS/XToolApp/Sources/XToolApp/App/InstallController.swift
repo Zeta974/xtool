@@ -25,7 +25,9 @@ final class InstallController {
     }
     /// What the app says about itself. A release says it once it's downloaded.
     private(set) var info: AppInfo?
-    private(set) var phase: Phase = .ready
+    private(set) var phase: Phase = .ready {
+        didSet { showProgress() }
+    }
     private(set) var hint: String?
     private(set) var time = StepTime()
     /// Entitlements that the installed app was signed without
@@ -40,6 +42,12 @@ final class InstallController {
     @ObservationIgnored @Dependency(\.devices) private var client
     @ObservationIgnored @Dependency(\.gitHub) private var gitHub
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var wasStopped = false
+    /// For the Dynamic Island
+    @ObservationIgnored private var background = BackgroundProgress()
+    /// How far `background` was when this began, after a build
+    @ObservationIgnored private var firstFraction = 0.0
+    @ObservationIgnored private var stages: [String] = []
     @ObservationIgnored private var revocationReply: CheckedContinuation<Bool, Never>?
 
     var isWorking: Bool {
@@ -98,15 +106,33 @@ final class InstallController {
         if source == .file(url) { info = found }
     }
 
-    func start(signer: AppSigner, devices: DeviceController) {
+    /// - Parameter background: What showed the build of the app, if it was just built
+    func start(signer: AppSigner, devices: DeviceController, background: BackgroundProgress? = nil) {
         guard let source, !isWorking else { return }
+        wasStopped = false
+        self.background = background ?? BackgroundProgress()
+        firstFraction = self.background.isRunning ? self.background.fraction : 0
+        stages = []
+        let name = info?.name ?? appName
+        let onStop = { [weak self] in
+            self?.stop()
+            Notice.show(
+                .build, title: String(localized: "The install stopped"), body: String(localized: "Open xtool to try again.")
+            )
+        }
+        if self.background.isRunning {
+            self.background.goOn(onStop: onStop)
+        } else {
+            self.background.start(name, detail: String(localized: "Installing"), onStop: onStop)
+            Task { await Notice.requestPermission() }
+        }
         phase = .working(stage: String(localized: "Looking for the device"), progress: nil)
         hint = nil
         time = StepTime()
         time.start()
         leftOut = []
         warning = nil
-        // Going to the background would cut the connection; at least don't let the screen lock.
+        // Faster while the app is on the screen.
         UIApplication.shared.isIdleTimerDisabled = true
         task = Task {
             var udid: String?
@@ -136,12 +162,34 @@ final class InstallController {
             answerRevocation(false)
             hint = nil
             time.stop()
+            endBackground(name: name)
             UIApplication.shared.isIdleTimerDisabled = false
             task = nil
         }
     }
 
+    private func showProgress() {
+        guard case .working(let stage, let progress) = phase else { return }
+        if stages.last != stage { stages.append(stage) }
+        // How many stages there'll be isn't known, so each one takes half of what's left.
+        let left = pow(0.5, Double(stages.count - 1)) * (1 - 0.5 * (progress ?? 0))
+        background.update(1 - (1 - firstFraction) * left, detail: stage)
+    }
+
+    private func endBackground(name: String) {
+        let wasRunning = background.isRunning
+        let error: String? = if case .failed(let message) = phase { message } else { nil }
+        background.end(succeeded: error == nil)
+        guard wasRunning, !wasStopped else { return }
+        Notice.ended(
+            .build, succeeded: error == nil,
+            title: error == nil ? String(localized: "\(name) is installed") : String(localized: "\(name) wasn't installed"),
+            body: error ?? String(localized: "You can open it now.")
+        )
+    }
+
     func stop() {
+        wasStopped = isWorking
         answerRevocation(false)
         task?.cancel()
     }
@@ -168,6 +216,10 @@ final class InstallController {
             revocationReply?.resume(returning: false)
             revocationReply = continuation
             certificatesToRevoke = certificates
+            Notice.show(
+                .build, title: String(localized: "xtool has a question"),
+                body: String(localized: "Open it to go on with the install.")
+            )
         }
     }
 

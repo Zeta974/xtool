@@ -12,7 +12,7 @@ final class BackgroundProgress {
     private let keepAwake = KeepAwake()
     private var title = ""
     private var detail = ""
-    private var fraction = 0.0
+    private(set) var fraction = 0.0
     private var onStop: (() -> Void)?
     /// The request that iOS got last
     private var identifier: String?
@@ -32,6 +32,12 @@ final class BackgroundProgress {
         // Some versions of iOS 26 stop the task while the iPhone is locked, unless it plays something.
         keepAwake.start()
         submit()
+    }
+
+    /// Goes on with the next part of the work, such as installing what was built.
+    func goOn(onStop: @escaping () -> Void) {
+        guard isRunning else { return }
+        self.onStop = onStop
     }
 
     private func submit() {

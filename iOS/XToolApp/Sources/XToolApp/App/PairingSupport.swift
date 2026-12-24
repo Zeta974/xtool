@@ -27,7 +27,7 @@ final class BackgroundTime {
 /// Tells the person something while they're in another app, such as the pairing code.
 @MainActor
 enum Notice {
-    enum Subject: String { case pairing, sdk }
+    enum Subject: String { case pairing, sdk, build }
 
     static func requestPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -43,6 +43,12 @@ enum Notice {
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: subject.rawValue, content: content, trigger: nil)
         )
+    }
+
+    /// Says how long work ended. In the app that's only felt: the page shows it.
+    static func ended(_ subject: Subject, succeeded: Bool, title: String, body: String) {
+        UINotificationFeedbackGenerator().notificationOccurred(succeeded ? .success : .error)
+        show(subject, title: title, body: body)
     }
 
     static func clear(_ subject: Subject = .pairing) {

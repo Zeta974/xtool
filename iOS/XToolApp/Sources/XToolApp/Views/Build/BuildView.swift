@@ -328,15 +328,7 @@ private struct BuildRunView: View {
         case .failed: return String(localized: "Not installed")
         case .ready, nil: break
         }
-        if build.isRunning {
-            let activity = build.activity ?? build.currentStepName ?? String(localized: "Starting…")
-            let left = build.timeLeft.map {
-                // Without the tenths that StepTime shows for a few seconds
-                let time = $0 < 9.5 ? String(localized: "\(Int($0.rounded())) s") : StepTime.text($0)
-                return String(localized: "about \(time) left")
-            }
-            return [activity, build.count, left].compactMap { $0 }.joined(separator: " · ")
-        }
+        if build.isRunning { return build.status }
         return build.succeeded == true ? String(localized: "Build succeeded") : String(localized: "Build failed")
     }
 
@@ -419,15 +411,22 @@ private struct BuildRunView: View {
 
     private func start() {
         guard let sdk = sdk.sdk(for: build.project) else { return }
-        // Building stops while the app is in the background, so the screen stays on.
+        // Building goes on in the background, but iOS then gives it less.
         UIApplication.shared.isIdleTimerDisabled = true
-        build.start(sdk: sdk, onBuilt: installApp, onEnd: { UIApplication.shared.isIdleTimerDisabled = false })
+        build.start(
+            sdk: sdk, installs: canInstall,
+            onBuilt: { app in
+                installApp(app)
+                return install.isWorking
+            },
+            onEnd: { UIApplication.shared.isIdleTimerDisabled = false }
+        )
     }
 
     private func installApp(_ app: URL) {
         guard !install.isWorking else { return }
         install.prepare(built: app)
-        if canInstall, let signer = account.signer { install.start(signer: signer, devices: devices) }
+        if canInstall, let signer = account.signer { install.start(signer: signer, devices: devices, background: build.background) }
     }
 
     private var projectMenu: some View {
