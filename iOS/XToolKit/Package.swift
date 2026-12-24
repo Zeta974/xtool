@@ -138,8 +138,8 @@ let package = Package(
         // Pairing without a cable: see iOS/DeviceLink.
         .binaryTarget(
             name: "DeviceLink",
-            url: "https://github.com/Zeta974/xtool/releases/download/devicelink-1.2.0/DeviceLink.xcframework.zip",
-            checksum: "de00d6a2fcec7a45276d22a16d2ae8c2a9fcc4f2ebf5901451806d3da7606a11"
+            url: "https://github.com/Zeta974/xtool/releases/download/devicelink-1.2.1/DeviceLink.xcframework.zip",
+            checksum: "69423271fff72aded70b71a69239ddde4aa961b41984a29a26a18b3b6e7e1a32"
         ),
         .binaryTarget(
             name: "plist",
