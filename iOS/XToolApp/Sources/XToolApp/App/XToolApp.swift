@@ -16,7 +16,14 @@ struct XToolApp: App {
         prepareDependencies { $0.useKeychainForXKit() }
         DeviceClient.receiveSetup()
         #endif
-        _model = State(initialValue: AppModel())
+        let model = AppModel()
+        _model = State(initialValue: model)
+        BackgroundRefresh.register {
+            let succeeded = await model.refreshDueApps()
+            // iOS only does it once for each time it's asked.
+            model.refresh.schedule()
+            return succeeded
+        }
     }
 
     var body: some Scene {
@@ -33,6 +40,7 @@ struct XToolApp: App {
                 .environment(model.parity)
                 .environment(model.sdk)
                 .environment(model.metal)
+                .environment(model.refresh)
                 .onOpenURL { url in
                     // an .ipa shared to the app, or opened with it in Files
                     if url.isFileURL { model.install.open(url) } else { MobileData.handle(url) }
@@ -45,7 +53,14 @@ struct XToolApp: App {
                 }
                 .task { await model.refreshAccount() }
                 .task { await model.sdk.start() }
-                .task { await model.devices.findNames() }
+                .task {
+                    await model.devices.findNames()
+                    await model.refreshDueApps()
+                }
+                .onChange(of: model.install.phase) {
+                    // To know when the new app expires
+                    if case .installed = model.install.phase { Task { await model.refreshDueApps() } }
+                }
                 .task { await MobileData.restoreIfNeeded() }
         }
         // iOS starts the app for this when Xcode is downloaded.

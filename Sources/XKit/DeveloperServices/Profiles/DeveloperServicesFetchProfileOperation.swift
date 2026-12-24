@@ -16,18 +16,21 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
         case bundleIDNotFound
         case tooManyMatchingBundleIDs
         case invalidProfileData
+        /// The team has none of the certificates any more
+        case certificateNotFound
     }
 
     public let context: SigningContext
     public let bundleID: String
-    public let signingInfo: SigningInfo
-    public init(context: SigningContext, bundleID: String, signingInfo: SigningInfo) {
+    /// Those that the app may be signed with
+    public let certificates: [Certificate]
+    public init(context: SigningContext, bundleID: String, certificates: [Certificate]) {
         self.context = context
         self.bundleID = bundleID
-        self.signingInfo = signingInfo
+        self.certificates = certificates
     }
 
-    private func certificates() async throws -> [DeveloperServicesCertificate] {
+    private func teamCertificates() async throws -> [DeveloperServicesCertificate] {
         // match locally rather than with filter[serialNumber]: server-side matching bugs out
         // when the serial has leading zeroes (#305)
         try await DeveloperAPIPages(\.links.next) {
@@ -35,7 +38,10 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
         }
         .map(\.data)
         .reduce(into: [], +=)
-        .filter { $0.attributes?.serialNumber.map(signingInfo.certificate.hasSerialNumber) == true }
+        .filter { certificate in
+            guard let serialNumber = certificate.attributes?.serialNumber else { return false }
+            return certificates.contains { $0.hasSerialNumber(serialNumber) }
+        }
     }
 
     private func devices() async throws -> [Components.Schemas.Device] {
@@ -52,7 +58,7 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
 
     public func perform() async throws -> Mobileprovision {
         // Three independent lists, so ask for them at the same time.
-        async let matchingCertificates = certificates()
+        async let matchingCertificates = teamCertificates()
         async let registeredDevices = devices()
         let bundleIDs = try await context.developerAPIClient
             .bundleIdsGetCollection(query: .init(
@@ -76,6 +82,7 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
         }
 
         let certs = try await matchingCertificates
+        guard !certs.isEmpty else { throw Errors.certificateNotFound }
         let allDevices = try await registeredDevices
 
         try Task.checkCancellation()

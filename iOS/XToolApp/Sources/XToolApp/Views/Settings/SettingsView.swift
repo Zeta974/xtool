@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(AccountController.self) private var account
     @Environment(DeviceController.self) private var devices
     @Environment(SDKController.self) private var sdk
+    @Environment(RefreshController.self) private var refresh
     @AppStorage("appearance") private var appearance: Appearance = .system
     @State private var cacheCleared = false
 
@@ -40,6 +41,15 @@ struct SettingsView: View {
                             Text(devices.paired.isEmpty ? "" : "\(devices.paired.count)")
                         } label: {
                             Label("Devices", plain: .deviceMobile)
+                        }
+                    }
+                    NavigationLink {
+                        InstalledAppsView()
+                    } label: {
+                        LabeledContent {
+                            Text(nextToExpire)
+                        } label: {
+                            Label("Installed apps", plain: .package)
                         }
                     }
                 }
@@ -112,6 +122,12 @@ struct SettingsView: View {
         case .certificate(let certificate): certificate.name
         case nil: String(localized: "Not signed in")
         }
+    }
+
+    /// "in 3 days"
+    private var nextToExpire: String {
+        guard let date = refresh.apps(on: devices.selectedUDID).map(\.expiresAt).min() else { return "" }
+        return date < .now ? String(localized: "Expired") : date.relative
     }
 
     private var sdkStatus: String {

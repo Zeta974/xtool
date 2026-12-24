@@ -21,6 +21,7 @@ final class AppModel {
     let parity = ParityController()
     let sdk = SDKController()
     let metal = MetalController()
+    let refresh = RefreshController()
 
     private(set) var user: GitHubUser?
     private(set) var tokenKind: StoredToken.Kind?
@@ -41,6 +42,13 @@ final class AppModel {
             return
         }
         user = try? await gitHub.me()
+    }
+
+    /// Refreshes the installed apps that expire soon, if that works without the person.
+    @discardableResult
+    func refreshDueApps() async -> Bool {
+        guard !build.isRunning, !install.isWorking else { return true }
+        return await refresh.refreshDue(devices: devices, account: account)
     }
 
     func signOut() async {

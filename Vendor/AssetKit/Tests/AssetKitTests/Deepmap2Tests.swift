@@ -38,7 +38,7 @@ struct Deepmap2Tests {
 
     @Test("Images are cut into pieces of at most 2 MB")
     func pieces() throws {
-        // actool puts 332 rows in the first piece of Convoy's 900x585 car images.
+        // actool puts 332 rows in the first piece of a 900x585 image.
         // A gradient with some noise, like a photo.
         var noise: UInt32 = 1
         var pixels: [UInt8] = []

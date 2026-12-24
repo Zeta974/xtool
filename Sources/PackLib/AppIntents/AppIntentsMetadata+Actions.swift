@@ -24,7 +24,7 @@ extension AppIntentsMetadata {
     private static let primitiveTypes = ["Swift.String": 0, "Swift.Double": 7, "Foundation.URL": 11]
 
     /// Parameter types that can be typed in, as Xcode lists them. Xcode's own order changes
-    /// from one build to the next; this is Xcode 26.6's for Convoy.
+    /// from one build to the next; this is one that Xcode 26.6 wrote.
     private static let resolvableInputTypes: [String: JSONValue] = [
         "Swift.String": [primitive(0), primitive(2), ["kindValue": 0, "valueType": [
             "array": ["wrapper": ["capabilities": 3, "memberValueType": primitive(2)["valueType"] ?? .null]],

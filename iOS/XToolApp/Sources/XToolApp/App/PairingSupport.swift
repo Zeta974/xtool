@@ -27,7 +27,7 @@ final class BackgroundTime {
 /// Tells the person something while they're in another app, such as the pairing code.
 @MainActor
 enum Notice {
-    enum Subject: String { case pairing, sdk, build }
+    enum Subject: String { case pairing, sdk, build, refresh }
 
     static func requestPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -43,6 +43,21 @@ enum Notice {
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: subject.rawValue, content: content, trigger: nil)
         )
+    }
+
+    /// Shows it later, instead of the last one that was scheduled. Nil only takes that one back.
+    static func schedule(_ subject: Subject, at date: Date?, title: String, body: String) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [subject.rawValue])
+        guard let seconds = date?.timeIntervalSinceNow, seconds > 0 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        center.add(UNNotificationRequest(
+            identifier: subject.rawValue, content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        ))
     }
 
     /// Says how long work ended. In the app that's only felt: the page shows it.

@@ -65,7 +65,7 @@ struct SingleSizeAppIconTests {
         }
     }
 
-    @Test("Multi-sized image CSI matches actool (Xcode 26.3, Convoy reference)")
+    @Test("Multi-sized image CSI matches actool (Xcode 26.3)")
     func multiSizedBytes() {
         let data = CSIWriter.multiSized(
             name: "AppIcon",

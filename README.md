@@ -1,73 +1,72 @@
-# xtool
+# xtool for Android
 
-Cross-platform Xcode replacement. Build and deploy iOS apps with SwiftPM on Linux, Windows, and macOS.
+Build, sign and install iPhone apps from an Android phone or tablet. No Mac, no root.
+
+This is a fork of [xtool](https://github.com/xtool-org/xtool), the cross-platform Xcode replacement by Kabir Oberai and contributors. It adds:
+
+- **Android**: xtool runs natively in [Termux](https://termux.dev).
+- **Xcode projects**: `.xcodeproj`, `.xcworkspace` and XcodeGen's `project.yml` build without Xcode.
+- **An iPhone app** (in progress): xtool itself on iOS, in [iOS/XToolApp](iOS/XToolApp).
+
+The goal is that an app built here is identical to the one Xcode builds. Any difference is a bug.
 
 > [!NOTE]
->
-> xtool 2.0 is now in beta, with support for hot reloading, building Xcode projects, and compiling macOS apps! Feedback welcome. See [#449](https://github.com/xtool-org/xtool/pull/449) for details.
+> This is a work in progress, and most of it was written with AI. Builds are published from the `main` branch as they pass, not as numbered releases. For Linux, Windows or macOS, use [upstream xtool](https://xtool.sh).
 
-## Overview
+## Install on Android
 
-xtool is a cross-platform (Linux/WSL/macOS) tool that replicates Xcode functionality with open standards.
+You need a 64-bit ARM device, a USB cable to pair the iPhone once, Termux from [F-Droid](https://f-droid.org/packages/com.termux/) or [GitHub](https://github.com/termux/termux-app/releases) (not the Play Store), and an Apple ID. A free one works. In Termux:
 
-✅ Build a SwiftPM package into an iOS app
-
-✅ Sign and install iOS apps
-
-✅ Interact with Apple Developer Services programmatically
-
-## Getting Started
-
-1. Follow the guide to install `xtool`
-    - [Installation (Linux/Windows)](https://xtool.sh/documentation/xtooldocs/installation-linux)
-    - [Installation (macOS)](https://xtool.sh/documentation/xtooldocs/installation-macos)
-2. Create and run your first xtool-powered app by following the [tutorial](https://xtool.sh/tutorials/xtooldocs/first-app)!
-
-## Examples
-
-### Screenshot
-
-![A screenshot of xtool being invoked from VSCode](Documentation/xtool.docc/Resources/Cover.png)
-
-### Command line interface
-
-```bash
-$ xtool --help
-OVERVIEW: Cross-platform Xcode replacement
-
-USAGE: xtool <subcommand>
-
-OPTIONS:
-  -h, --help              Show help information.
-
-CONFIGURATION SUBCOMMANDS:
-  setup                   Set up xtool for iOS development
-  auth                    Manage Apple Developer Services authentication
-  sdk                     Manage the Darwin Swift SDK
-
-DEVELOPMENT SUBCOMMANDS:
-  new                     Create a new xtool SwiftPM project
-  dev                     Build and run an xtool SwiftPM project
-  ds                      Interact with Apple Developer Services
-
-DEVICE SUBCOMMANDS:
-  devices                 List devices
-  install                 Install an ipa file to your device
-  uninstall               Uninstall an installed app
-  launch                  Launch an installed app
-
-  See 'xtool help <subcommand>' for detailed help.
+```sh
+curl -fsSL https://raw.githubusercontent.com/Zeta974/xtool/main/Android/xtool-update | bash
+xtool setup     # Apple ID, iOS SDK, connecting the iPhone
+xtool doctor    # shows what is still missing
 ```
 
-### Library
+Then, in the folder of an Xcode project or of an app made with `xtool new Hello`:
 
-You can consume xtool itself as a Swift Package, to enable your own app to interact with Apple Developer Services, iOS devices, and more. You can use this by adding `XKit` or `XToolSupport` as a SwiftPM dependency.
-
-Note: while we aim to uphold semver semantics on the CLI interface (breaking change = major version bump), the Swift interface does not offer the same guarantees.
-
-```swift
-// package dependency:
-.package(url: "https://github.com/xtool-org/xtool", .upToNextMinor(from: "1.2.0"))
-// target dependency:
-.product(name: "XKit", package: "xtool")
+```sh
+xtool dev                 # build, sign, install and launch on the iPhone
+xtool dev build --ipa     # only build an .ipa
 ```
+
+Run `xtool-update` to get the latest build. [Android/README.md](Android/README.md) has the details: connecting the iPhone, using a Mac's SDK, Metal shaders, and problems you may run into.
+
+## What works
+
+| | |
+|---|---|
+| Projects | Swift packages, Xcode projects and workspaces, XcodeGen, app extensions and widgets, frameworks, Swift packages as dependencies |
+| Code | Swift, Objective-C, C, C++, Metal shaders, Swift macros including SwiftData's |
+| Resources | Asset catalogs, app icons, storyboards and XIBs, Core Data models, string catalogs, App Intents |
+| Signing | Free and paid teams, capabilities, certificates shared between devices |
+| iPhone | Install and launch over Wi-Fi or USB, live logs, crash logs |
+
+`--swiftbuild` (experimental) builds with [Swift Build](https://github.com/swiftlang/swift-build), the engine Xcode itself uses. CocoaPods and Carthage projects need it.
+
+[Build Xcode projects](Documentation/xtool.docc/Xcode-projects.md) explains how projects are read and what isn't supported yet.
+
+## In this repository
+
+| Folder | What |
+|---|---|
+| [Sources](Sources), [Tests](Tests) | The `xtool` command and its libraries |
+| [Android](Android) | Install and update scripts, the cross-build for Termux, and `xtool-mac` for a Mac on the same Wi-Fi |
+| [iOS](iOS) | The iPhone app and the parts of xtool it uses |
+| [Vendor](Vendor) | Changed copies of other projects, each with a `VENDORED.md` |
+| [Documentation](Documentation) | xtool's documentation |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). `main` is the branch to start from and to open pull requests against.
+
+## Credits and licences
+
+xtool is [MIT licensed](LICENSE.md), and so are the changes in this fork. The copied parts keep their own licences, found next to them:
+
+- [AssetKit](Vendor/AssetKit/LICENSE) (with [LZFSE](Vendor/AssetKit/Sources/CLZFSE/LICENSE)), [XcodeGen](Vendor/XcodeGen/LICENSE), [apple-auth](Vendor/AppleADI/LICENSE) and [XPIF](Sources/XPIF/LICENSE.txt)
+- xtool-core and SwiftyMobileDevice, in [iOS/XToolKit/Vendor](iOS/XToolKit/Vendor)
+
+The Android build also contains [idevice](https://github.com/jkcoxson/idevice) (MIT) and a changed [usbmuxd](https://github.com/libimobiledevice/usbmuxd) (GPL). Its source is the commit named in [build-usbmuxd.sh](Android/build-usbmuxd.sh) plus [fd-mode.patch](Android/usbmuxd/fd-mode.patch).
+
+This project isn't affiliated with Apple. Xcode, its SDKs and the Metal compiler aren't included: xtool downloads them from Apple with your own account, or takes them from your Mac.

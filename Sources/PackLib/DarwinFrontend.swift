@@ -87,7 +87,7 @@ package enum DarwinFrontend {
             throw Error(description: """
             This Swift compiler lays out types for iOS the Android way (wrong pointer spare bits), \
             which makes apps crash on launch, and xtool could not correct a copy of it \
-            (\(original.path)). Please report this at https://github.com/xtool-org/xtool/issues
+            (\(original.path)). Please report this at https://github.com/Zeta974/xtool/issues
             """)
         }
         try bytes.write(to: compiler)
@@ -102,7 +102,7 @@ package enum DarwinFrontend {
             This Swift compiler lays out types for iOS the Android way (wrong pointer spare bits), \
             which makes apps crash on launch, and xtool could not find where to correct it \
             (\(original.path), \(sites.count) candidate site(s)). \
-            Please report this at https://github.com/xtool-org/xtool/issues
+            Please report this at https://github.com/Zeta974/xtool/issues
             """)
         }
 

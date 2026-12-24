@@ -131,7 +131,7 @@ enum AppIconPlistEmitter {
         return (filename, try decode(Data(contentsOf: src), filename: filename, appIcon: appIcon))
     }
 
-    /// A single-size icon as actool (Xcode 26.3 Convoy, Xcode 26.6 AppIconProbe) compiles it:
+    /// A single-size icon as actool (Xcode 26.3 and 26.6, e.g. AppIconProbe) compiles it:
     /// for each target device the master alone in the car (scale 1, icon index 1) plus a
     /// multi-sized image rendition listing it, two loose PNGs (60pt @2x for iPhone, 76pt
     /// @2x for iPad, even in an iPhone-only app) and no top-level icon keys in Info.plist.

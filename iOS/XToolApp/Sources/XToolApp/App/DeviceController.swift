@@ -140,6 +140,21 @@ final class DeviceController {
         return selected.udid
     }
 
+    /// Finds the selected device if that works without the person: no VPN to turn on, no mobile data to turn off.
+    func reachSelectedQuietly() async -> String? {
+        guard let selected, !isSearching else { return nil }
+        let oldError = error
+        defer { error = oldError }
+        if let device = try? await client.findThisDevice(selected.udid) {
+            found[selected.udid] = device
+        } else {
+            await search()
+        }
+        guard let device = found[selected.udid], device.problem == nil, !device.needsVPN, !device.needsMobileDataOff
+        else { return nil }
+        return selected.udid
+    }
+
     /// Connects to a device, and reports what's wrong in `error`.
     func connect(to udid: String) async {
         selectedUDID = udid
