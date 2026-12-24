@@ -1,7 +1,8 @@
 name: Compiler engine
 
 # Builds iOS/CompilerEngine (Swift, Clang and LLD as a library for the iPhone app), and publishes
-# new versions. One job may take 6 hours at most, so the first one hands what it compiled to the next.
+# new versions. One job may take 6 hours at most, so a first one that isn't done hands what it compiled
+# to the next. Waiting for a Mac can take an hour, so everything that can runs elsewhere.
 # Both use Intel Macs, which GitHub has more of. Only the test needs the other kind: the simulator
 # has to run the iPhone's code. Each versions*.env is a compiler of its own; published ones are skipped.
 # ci-cache.sh keeps what was compiled, and stops builds that would start from zero by accident.
@@ -107,9 +108,22 @@ jobs:
 
       # Whatever isn't done after 5 hours is left to the next job.
       - name: Compile
+        id: compile
         run: |
           set -o pipefail
           ./ci-cache.sh compile 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Package
+        if: steps.compile.outputs.finished == 'yes'
+        run: |
+          set -o pipefail
+          ./build.sh package 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.compile.outputs.finished == 'yes'
+        with:
+          name: XToolCompiler-${{ matrix.versions }}
+          path: iOS/CompilerEngine/out/*.zip
 
       - name: Show errors
         if: failure()
@@ -133,10 +147,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./ci-cache.sh save
 
-  library:
+  unfinished:
     needs: [versions, compile]
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.unfinished.outputs.files }}
+    permissions:
+      actions: read
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Find the versions that need another job
+        id: unfinished
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ needs.versions.outputs.new }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            | jq -c --argjson new "$NEW" '$new - [.artifacts[].name | ltrimstr("XToolCompiler-")] | "files=\(.)"' -r \
+            | tee -a "$GITHUB_OUTPUT"
+
+  library:
+    needs: unfinished
+    if: needs.unfinished.outputs.files != '[]'
     strategy:
-      matrix: *matrix
+      matrix:
+        versions: ${{ fromJSON(needs.unfinished.outputs.files) }}
     runs-on: macos-26-intel
     timeout-minutes: 350
     env:
@@ -189,8 +226,28 @@ jobs:
           { grep -E "error:|Error at|FAILED:" -A3 "$RUNNER_TEMP/build.log" || true; } | head -n 60 \
             | while IFS= read -r line; do echo "::error title=Compiler engine::${line//%/%25}"; done
 
-      # Published versions never change: XToolKit names their checksum.
-      - name: Publish if this version is new
+  # A job of its own: when GitHub refuses the release, only this has to run again.
+  publish:
+    needs: [versions, unfinished, library]
+    if: ${{ !cancelled() && needs.unfinished.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.library.result) }}
+    strategy:
+      matrix: *matrix
+    runs-on: ubuntu-latest
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: XToolCompiler-${{ matrix.versions }}
+          path: iOS/CompilerEngine/out
+
+      # Published versions never change: XToolKit names their checksum. The release's tag isn't on
+      # this commit, since GitHub can refuse that.
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -200,15 +257,16 @@ jobs:
             echo "$tag is already published."
             exit 0
           fi
-          checksums=$(cd out && shasum -a 256 ./*.zip | sed 's/^/    /')
+          checksums=$(cd out && sha256sum ./*.zip | sed 's/^/    /')
           gh release create "$tag" out/*.zip --prerelease \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Compiler engine $version" \
-            --notes "Swift $swift, Clang and LLD as a library for the xtool iPhone app.
+            --repo "$GITHUB_REPOSITORY" --title "Compiler engine $version" \
+            --notes "Swift $swift, Clang and LLD as a library for the xtool iPhone app. Built from $GITHUB_SHA.
 
           $checksums"
 
   test:
-    needs: [versions, library]
+    needs: [versions, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     strategy:
       matrix: *matrix
     runs-on: macos-26

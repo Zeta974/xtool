@@ -90,6 +90,7 @@ compile() {
         fi
     done
     wait "$build"
+    echo "finished=yes" >> "${GITHUB_OUTPUT:-/dev/null}"
 }
 
 "$1"
