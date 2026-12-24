@@ -125,7 +125,7 @@ public struct XcodeArchive {
                 blocks.append((try Self.read(Int(compressedSize), from: file), Int(size)))
                 isLast = size < blockSize
             }
-            for block in decompress(blocks) {
+            for block in Self.decompress(blocks, xz: decompressor.xz) {
                 guard let block else { throw InvalidError(description: "The Xcode download is damaged.") }
                 try writer.append(block)
             }
@@ -134,9 +134,11 @@ public struct XcodeArchive {
         guard writer.isDone else { throw InvalidError(description: "The Xcode download is incomplete.") }
     }
 
-    private func decompress(_ blocks: [(data: Data, size: Int)]) -> [Data?] {
+    /// Decompresses independent blocks at the same time.
+    static func decompress(
+        _ blocks: [(data: Data, size: Int)], xz: @escaping @Sendable (_ data: Data, _ size: Int) -> Data?
+    ) -> [Data?] {
         let results = Results(count: blocks.count)
-        let xz = decompressor.xz
         DispatchQueue.concurrentPerform(iterations: blocks.count) { index in
             let block = blocks[index]
             // Blocks that don't get smaller are stored as they are.

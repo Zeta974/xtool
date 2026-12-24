@@ -41,6 +41,71 @@ import Testing
     }
 }
 
+@Suite struct MetalToolchainArchiveTests {
+    private func little(_ value: Int, _ size: Int) -> Data { Data((0..<size).map { UInt8(value >> ($0 * 8) & 0xFF) }) }
+    private func big(_ value: Int) -> Data { Data(little(value, 8).reversed()) }
+
+    private func entry(_ fields: Data, _ contents: Data...) -> Data {
+        Data("AA01".utf8) + little(fields.count + 6, 2) + fields + contents.reduce(Data(), +)
+    }
+
+    private func file(_ path: String, _ contents: Data) -> Data {
+        entry(
+            Data("TYP1FPATP".utf8) + little(path.utf8.count, 2) + Data(path.utf8) + Data("DATB".utf8)
+                + little(contents.count, 4) + Data("YECA".utf8) + little(3, 2),
+            contents, Data([1, 2, 3])
+        )
+    }
+
+    /// Blocks of 16 bytes. "Compressed" ones are backwards here, with a byte more.
+    private func compress(_ data: Data) -> Data {
+        var result = Data("pbzx".utf8) + big(16)
+        for (index, start) in stride(from: 0, to: data.count, by: 16).enumerated() {
+            let block = Data(data.dropFirst(start).prefix(16))
+            let stored = index % 2 == 0 ? block : Data(block.reversed()) + [0]
+            result += big(block.count) + big(stored.count) + stored
+        }
+        return result
+    }
+
+    private let decompressor = XcodeArchive.Decompressor(
+        zlib: { _, _ in nil }, xz: { data, size in Data(data.prefix(size).reversed()) }
+    )
+
+    private func extract(_ archive: Data) throws -> Data {
+        let image = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: image) }
+        var rest = archive[...]
+        let input = ArchiveInput { count in
+            // Streams may give less than they are asked for.
+            let data = rest.prefix(min(count, 7))
+            rest = rest.dropFirst(data.count)
+            return Data(data)
+        }
+        try MetalToolchainArchive.extractImage(from: input, to: image, decompressor: decompressor)
+        return try Data(contentsOf: image)
+    }
+
+    private func archive(_ files: Data) -> Data {
+        let list = Data("list".utf8), contents = compress(files)
+        return entry(Data("TYP1MYOP1MDATA".utf8) + little(list.count, 2), list)
+            + entry(Data("TYP1MYOP1ELBLP".utf8) + little(4, 2) + Data("mainDATB".utf8) + little(contents.count, 4), contents)
+    }
+
+    @Test func findsTheDiskImage() throws {
+        let image = Data((0..<100).map { UInt8($0) })
+        let files = file("AssetData/Restore/Restore.plist", Data(count: 40)) + file("AssetData/Restore/022-1.dmg", image)
+        #expect(try extract(archive(files)) == image)
+    }
+
+    @Test func refusesOtherArchives() {
+        #expect(throws: XcodeArchive.InvalidError.self) { try extract(archive(file("Info.plist", Data(count: 5)))) }
+        #expect(throws: XcodeArchive.InvalidError.self) { try extract(Data("not an archive".utf8)) }
+        let whole = archive(file("a.dmg", Data(count: 100)))
+        #expect(throws: XcodeArchive.InvalidError.self) { try extract(whole.dropLast(60)) }
+    }
+}
+
 @Suite struct DeviceProgramTests {
     private func number(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
     private func number(_ value: UInt64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }

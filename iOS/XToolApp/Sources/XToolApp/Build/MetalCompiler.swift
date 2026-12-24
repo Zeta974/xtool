@@ -138,7 +138,9 @@ extension MetalCompiler {
         // Most of the time goes into the first part, which decrypts everything.
         progress(.unpacking(0))
         let image = new.appendingPathComponent("toolchain.dmg")
-        try MetalToolchainArchive.extractImage(from: archive, key: asset.key, to: image) {
+        try MetalToolchainArchive.extractImage(
+            from: archive, key: asset.key, to: image, decompressor: .system
+        ) {
             progress(.unpacking($0 * 0.6))
         }
         try files.removeItem(at: archive)
