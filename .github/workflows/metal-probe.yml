@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   probe:
@@ -27,10 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash .github/metal-probe/run.sh 2>&1 | tee probe.txt
-      - uses: actions/upload-artifact@v4
+      - name: Keep the results as a release
         if: always()
-        with:
-          name: probe-${{ matrix.runner }}
-          path: |
-            probe.txt
-            out/
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=metal-probe-${{ matrix.runner }}
+          zip -qr "$name.zip" probe.txt out
+          gh release create "$name-$GITHUB_RUN_NUMBER" "$name.zip" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --notes "Research results, see .github/metal-probe"

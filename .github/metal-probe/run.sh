@@ -30,3 +30,30 @@ xcrun metal -v -c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math Shade
 xcrun metal -v -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/default.metallib" "$out/Shaders.air"
 xcrun metal -### -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/default.metallib" "$out/Shaders.air"
 shasum -a 256 "$out"/*; ls -l "$out"
+
+section "in one process"
+arch=$(uname -m); cd "$here"; work=$root/work; mkdir -p "$work"
+
+flags=(-c -target air64-apple-ios17.0 -isysroot "$sdk" -ffast-math Shaders.metal)
+try() { # name, platform, sdk, target, runner...
+  local name=$1 platform=$2 sdkname=$3 target=$4; shift 4
+  local tree=$work/$name; cp -R "$top" "$tree"; chmod -R u+w "$tree"
+  python3 convert.py "$tree" "$arch" "$platform" > "$out/convert-$name.txt" 2>&1; cut -c1-400 "$out/convert-$name.txt" | head -40
+  xcrun --sdk "$sdkname" clang -target "$target" -fno-builtin -dynamiclib -Wl,-reexport-lSystem -install_name @rpath/libMetalShim.dylib shim.c -o "$tree/libMetalShim.dylib" &&
+  xcrun --sdk "$sdkname" clang -target "$target" host.c "$tree/libMetalShim.dylib" -Wl,-rpath,"$tree" -o "$tree/host" || return
+  local b=$tree/bin; echo "--- $name compile"
+  time "$@" "$tree/host" "$b/metal" "${flags[@]}" -o "$out/$name.air"; echo "exit $?"
+  echo "--- $name link"
+  time "$@" "$tree/host" "$b/metal" -target air64-apple-ios17.0 -isysroot "$sdk" -o "$out/$name.metallib" "$out/Shaders.air"; echo "exit $?"
+  cmp "$out/$name.air" "$out/Shaders.air" && echo "$name: SAME AIR as Xcode"
+  cmp "$out/$name.metallib" "$out/default.metallib" && echo "$name: SAME METALLIB as Xcode"
+  xcrun --sdk "$sdkname" clang -target "$target" -fobjc-arc -framework Metal -framework Foundation -framework CoreGraphics runtime.m -o "$tree/runtime" &&
+  "$@" "$tree/runtime" "$here/Shaders.metal" "$out/runtime-$name" 2>&1 | cut -c1-6000
+}
+section macos; try macos 1 macosx "$arch-apple-macos15"
+section simulator
+device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l][-1])')
+xcrun simctl boot "$device"; xcrun simctl bootstatus "$device" | tail -2
+try simulator 7 iphonesimulator "$arch-apple-ios17.0-simulator" xcrun simctl spawn "$device"
+section crashes; ls -t ~/Library/Logs/DiagnosticReports | head; f=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1); [ -n "$f" ] && head -c 9000 "$f"
+ls -l "$out"
