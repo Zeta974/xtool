@@ -8,6 +8,7 @@
 #   again-*  whether actool gives the same file twice
 #   group-*  how images are divided over several atlases
 #   mixed-*  which images share an atlas
+#   icon-*   app icon sets with one image per size: devices, targets, missing or odd images
 #   value-*  the numbers of more key values, and the compression types
 # The workflow leaves *.car and *.png out of extra.zip, so results are renamed to *.compiled.
 # Usage: xcode-extra.py <CatalogKeysProbe folder> <output folder>
@@ -159,8 +160,8 @@ for target in ('12.0', '13.0', '14.0', '15.0', '16.0', '17.0', '26.0'):
     catalog('key-dark-' + target, {'C.colorset': {"colors": [color(), color(**DARK)]}}, target)
 catalog('key-iphone', {'I.imageset': images({"idiom": "iphone"}, {"idiom": "ipad"})}, devices=['iphone'])
 ICON = ['--app-icon', 'AppIcon', '--output-partial-info-plist', 'OUT/partial.plist']
-one = {'AppIcon.appiconset': images({"platform": "ios", "size": "1024x1024"}, pixels=(1024, 1024))}
-catalog('key-icon', one, options=ICON)
+single = lambda: {'AppIcon.appiconset': images({"platform": "ios", "size": "1024x1024"}, pixels=(1024, 1024))}
+catalog('key-icon', single(), options=ICON)
 SIZES = [("iphone", 20, (2, 3)), ("iphone", 29, (2, 3)), ("iphone", 40, (2, 3)), ("iphone", 60, (2, 3)),
          ("ipad", 20, (1, 2)), ("ipad", 29, (1, 2)), ("ipad", 40, (1, 2)), ("ipad", 76, (1, 2)),
          ("ipad", 83.5, (2,)), ("ios-marketing", 1024, (1,))]
@@ -176,7 +177,60 @@ catalog('key-sized', sized(), options=ICON)
 catalog('key-sized-iphone', sized(), devices=['iphone'], options=ICON)
 catalog('key-sized-some', sized(lambda i, s, k: s in (60, 1024)), options=ICON)
 catalog('key-sized-15.0', sized(), '15.0', options=ICON)
-catalog('key-icon-dark-color', {**one, 'C.colorset': {"colors": [color(), color(**DARK)]}}, options=ICON)
+catalog('key-icon-dark-color', {**single(), 'C.colorset': {"colors": [color(), color(**DARK)]}}, options=ICON)
+
+
+def icons(*slots, **keys):
+    """An icon set with one (idiom, points, scale, pixels) image per slot; no pixels for an empty one."""
+    entries = []
+    for n, (idiom, size, scale, *pixels) in enumerate(slots):
+        entry = image(n, (pixels or [round(size * scale)]) * 2, idiom=idiom, size=f'{size}x{size}', scale=f'{scale}x')
+        if pixels == [None]:
+            del entry['filename'], entry['_size']
+        entries.append(entry)
+    return {'AppIcon.appiconset': {"images": entries, **keys}}
+
+
+def painted(name, assets, channels, pixel, **options):
+    """Like `catalog`, with every image painted by `pixel` instead."""
+    for path, contents in assets.items():
+        for entry in contents['images']:
+            width, height = entry.pop('_size')
+            png(os.path.join(out, name + '.xcassets', path, entry['filename']), width, height, pixel, channels)
+    catalog(name, assets, **options)
+
+
+STORE = ('ios-marketing', 1024, 1)
+PHONE = [('iphone', 20, 2), ('iphone', 60, 2), ('iphone', 60, 3)]
+PAD = [('ipad', 20, 1), ('ipad', 76, 2), ('ipad', 83.5, 2)]
+for target in ('12.0', '13.0', '17.0'):
+    catalog(f'icon-target-{target}', sized(), target, options=ICON)
+for name, contents in (('sized', sized), ('single', single)):
+    catalog(f'icon-compress-{name}', contents(), options=[*ICON, '--compress-pngs'])
+    for behavior in ('all', 'none'):
+        catalog(f'icon-loose-{behavior}-{name}', contents(), options=[*ICON, '--standalone-icon-behavior', behavior])
+catalog('icon-phone-only', icons(*PHONE, STORE), devices=['iphone'], options=ICON)
+catalog('icon-pad-only', icons(*PAD, STORE), devices=['ipad'], options=ICON)
+catalog('icon-pad-without-60', icons(*PAD, STORE), options=ICON)
+catalog('icon-without-store', icons(*PHONE, *PAD), options=ICON)
+catalog('icon-old-sizes', icons(('iphone', 29, 1), ('iphone', 57, 1), ('iphone', 57, 2), ('ipad', 50, 1), ('ipad', 50, 2),
+                                ('ipad', 72, 1), ('ipad', 72, 2), *PHONE, *PAD, STORE), options=ICON)
+catalog('icon-wrong-pixels', icons(('iphone', 60, 2, 100), ('iphone', 60, 3), STORE), options=ICON)
+catalog('icon-empty-slots', icons(('iphone', 20, 2, None), ('iphone', 40, 3, None), *PHONE[1:], STORE), options=ICON)
+catalog('icon-all-empty', icons(*((*slot, None) for slot in PHONE)), options=ICON)
+catalog('icon-single-empty', {'AppIcon.appiconset': {"images": [
+    {"idiom": "universal", "platform": "ios", "size": "1024x1024"}]}}, options=ICON)
+catalog('icon-twice', icons(('iphone', 60, 2), ('iphone', 60, 2), STORE), options=ICON)
+both = icons(*PHONE)
+both['AppIcon.appiconset']['images'].append(
+    image(9, (1024, 1024), platform='ios', size='1024x1024'))
+catalog('icon-single-and-sized', both, options=ICON)
+catalog('icon-alternates', {**sized(), 'Other.appiconset': icons(*PHONE, *PAD, STORE)['AppIcon.appiconset']},
+        options=[*ICON, '--include-all-app-icons'])
+catalog('icon-with-images', {**sized(), **{f'S{n}.imageset': images(
+    {"idiom": "iphone", "scale": "2x"}, {"idiom": "ipad", "scale": "2x"}, pixels=(30 + n, 30)) for n in range(3)}}, options=ICON)
+painted('icon-gray', icons(*PHONE, *PAD, STORE), 1, lambda x, y: ((x * 5 + y) & 255,), options=ICON)
+painted('icon-alpha', icons(*PHONE, *PAD, STORE), 4, lambda x, y: (x & 255, y & 255, 40, 128), options=ICON)
 
 # Atlases
 catalog('atlas-one', {'A.imageset': images({}, pixels=(20, 20))})
