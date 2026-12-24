@@ -141,8 +141,8 @@ let package = Package(
         // Runs Apple's Metal compiler: see iOS/MetalEngine.
         .binaryTarget(
             name: "XMetal",
-            url: "https://github.com/Zeta974/xtool/releases/download/metal-engine-1.0.0/XMetal.xcframework.zip",
-            checksum: "644c32396327b30975511172e98f10d24e9dda247dbbaf022b07b80e35281c93"
+            url: "https://github.com/Zeta974/xtool/releases/download/metal-engine-1.0.1/XMetal.xcframework.zip",
+            checksum: "1c8dd69e4281b5025b3b3b319836ac9143d115faa58b6babcb7a2c3dd995119b"
         ),
         // Pairing without a cable: see iOS/DeviceLink.
         .binaryTarget(
