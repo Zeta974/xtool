@@ -39,7 +39,7 @@ struct RefreshCommand: AsyncParsableCommand {
         }
 
         let signing = try await SigningTeam.resolve(try AuthToken.saved(), requested: teamOptions.team)
-        let auth = try signing.token.authData()
+        let auth = signing.token.authData()
         let chosen = try choose(from: apps, teamID: signing.team?.id.rawValue ?? auth.identityID)
         var failed = false
         for app in chosen {

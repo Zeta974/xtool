@@ -56,6 +56,8 @@ struct BuildEngine: Sendable {
     var targets: @Sendable (Project) async -> [AppTarget.Summary]
     /// The newest app that was built from a project here
     var builtApp: @Sendable (Project) async -> BuiltApp?
+    /// The commit of a project's code that's here
+    var commit: @Sendable (Project) -> String?
     /// Whether a build of the project can use what the last one left
     var canContinue: @Sendable (Project) async -> Bool
     var build: @Sendable (BuildRequest) -> AsyncThrowingStream<BuildEvent, any Error>
@@ -82,6 +84,7 @@ extension BuildEngine: DependencyKey {
             projectFiles: { _ in [] },
             targets: { _ in [] },
             builtApp: { _ in nil },
+            commit: { _ in nil },
             canContinue: { _ in false },
             build: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
         )

@@ -114,7 +114,8 @@ extension DeviceClient {
                         let bundleID = try await installer.install(
                             app: request.app, udid: request.udid,
                             lookupMode: lookupMode, configureDevice: false,
-                            handover: request.givesAccess ? .chosen(certificate: true, pairingFile: true) : .nothing
+                            handover: request.givesAccess ? .chosen(certificate: true, pairingFile: true) : .nothing,
+                            onThisDevice: request.isThisDevice
                         )
                         withExtendedLifetime(progress) {}
                         continuation.yield(.installed(bundleID: bundleID))
@@ -268,6 +269,8 @@ private final class InstallProgress: IntegratedInstallerDelegate {
             continuation.yield(.leftOut(entitlements))
         case .handedOver:
             break
+        case .replacesThisApp:
+            continuation.yield(.replacesThisApp)
         case .handoverFailed(let error):
             continuation.yield(.warning(String(localized: "The app didn't get the pairing file: \(error.userMessage)")))
         case .nothingToHandOver:

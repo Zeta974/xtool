@@ -22,6 +22,7 @@ final class AppModel {
     let sdk = SDKController()
     let metal = MetalController()
     let refresh = RefreshController()
+    let update = UpdateController()
 
     private(set) var user: GitHubUser?
     private(set) var tokenKind: StoredToken.Kind?

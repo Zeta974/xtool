@@ -86,7 +86,7 @@ struct InstallView: View {
             Text("Signing")
         } footer: {
             if case .account(let account) = account.signer, account.team?.isFree == true {
-                Text("With a free team the app works for 7 days; install it again to renew it.")
+                Text("With a free team the app works for 7 days; xtool refreshes it by itself: see Settings › Installed apps.")
             }
         }
     }
@@ -126,7 +126,9 @@ struct InstallView: View {
                     Label(verbatim: hint, octicon: .info)
                 }
             } footer: {
-                Text("Keep xtool open and the device unlocked.")
+                Text(install.replacesThisApp
+                    ? "This replaces xtool itself. It closes when it's done; open it again then. Your data stays."
+                    : "Keep xtool open and the device unlocked.")
             }
         case .installed(let bundleID):
             Section {

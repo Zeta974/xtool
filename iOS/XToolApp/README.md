@@ -60,6 +60,17 @@ when it opens and deletes the file (`Documents/xtool-setup.plist`). For an .ipa:
 apps: SideStore, LiveContainer, StikTest and ByeTunes get it where they look for it, all others as
 `Documents/pairingFile.plist` (Feather, StikDebug...). Only use it for apps you trust.
 
+## A new version of xtool, installed by xtool
+
+Settings › Update gets xtool's newest code from GitHub, builds it on the iPhone and installs it over the running
+version. It needs an SDK, this iPhone among the devices, and an account to sign with. "Build an .ipa" stops before
+signing and gives you the file. The first build takes longest and downloads several hundred MB. Only versions
+built this way know their commit; it's `XToolCommit` in their Info.plist.
+
+You can also open xtool's own .ipa in the app and install it on this iPhone, signed by the same team as the one that runs.
+iOS ends xtool while it does that; a notification says when to open the new one. Projects, accounts and
+SDKs stay. If the new version doesn't start, install one from another device with `xtool dev`.
+
 ## Refreshing installed apps
 
 Apps signed with a free account stop opening after 7 days, because their provisioning profile expires.
@@ -71,8 +82,8 @@ installed again if its certificate was revoked. In a terminal: `xtool refresh`, 
 
 ## Building on the iPhone
 
-1. In Settings › SDK, download Xcode 26.0 to 26.3 with your Apple ID. The app keeps only the
-   iPhone parts. Newer SDKs can't be read by the compiler in the app.
+1. In Settings › SDK, download Xcode with your Apple ID. The app keeps only the iPhone parts. SDKs newer
+   than Xcode 26.3's need a second compiler, which the app downloads for the first build.
 2. Open a project, tap Build & Run. If the repo has several projects, pick one.
    `iOS/BuildEngine/test/Hello` in xtool's own repo is a small one to try.
 
@@ -80,7 +91,7 @@ Projects with Metal shaders need Apple's Metal compiler, as with Xcode. The app 
 belongs to the SDK's Xcode from Apple for the first such build, about 700 MB, and keeps 140 MB of it
 (`iOS/MetalEngine`). `iOS/BuildEngine/test/MetalCheck` is a project to try it with.
 
-Not possible yet: projects with run scripts, and dSYMs.
+Not possible yet: Swift packages with macros or build plugins, run scripts, and dSYMs.
 
 ## Adding a device
 

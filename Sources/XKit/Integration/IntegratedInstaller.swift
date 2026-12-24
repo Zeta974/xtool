@@ -58,6 +58,8 @@ public actor IntegratedInstaller {
         /// The app is installed, but it didn't get the files it was meant to.
         case handoverFailed(any Swift.Error)
         case nothingToHandOver
+        /// The app that's about to be installed takes the place of this one, so iOS may end this one any time.
+        case replacesThisApp
     }
 
     /// Who signs the apps
@@ -192,6 +194,7 @@ public actor IntegratedInstaller {
         lookupMode: LookupMode,
         configureDevice: Bool,
         handover: AppHandover = .nothing,
+        onThisDevice: Bool = false
     ) async throws -> String {
         try await self.updateStage(to: "Unpacking app", initialProgress: nil)
 
@@ -258,9 +261,14 @@ public actor IntegratedInstaller {
             targetDevice: .init(udid: udid, name: deviceName),
         )
 
+        let replacesThisApp = onThisDevice && bundleID == Bundle.main.bundleIdentifier
+        if replacesThisApp { queueUpdateTask { $0.delegate?.installerDidNote(.replacesThisApp) } }
+
         let appInstaller = AppInstaller(
             ipa: { try await self.package(payload) },
-            appDirectory: appDir,
+            // The device has to go on after this app ended. That's known to work once it has the whole
+            // .ipa, as AltStore and SideStore do it.
+            appDirectory: replacesThisApp ? nil : appDir,
             udid: udid,
             connectionPreferences: .init(lookupMode: lookupMode)
         )
@@ -281,6 +289,8 @@ public actor IntegratedInstaller {
             ProvisioningCache().removeAll()
             throw error
         }
+        // It keeps this app's data, so it has everything.
+        guard !replacesThisApp else { return bundleID }
         try await self.handOver(
             handover, app: appDir, bundleID: bundleID, udid: udid, preferences: .init(lookupMode: lookupMode)
         )
