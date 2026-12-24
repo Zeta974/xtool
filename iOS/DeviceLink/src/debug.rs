@@ -26,6 +26,9 @@ use tokio::{
 
 use crate::{Result, Tunnel, relay};
 
+/// What's measured of each process.
+const ATTRIBUTES: [&str; 3] = ["pid", "cpuUsage", "physFootprint"];
+
 /// How long the device may take to send a sample. It's asked for one a second.
 const SAMPLE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -196,13 +199,10 @@ impl Tunnel {
     }
 }
 
-async fn send_metrics(
-    mut client: RemoteServerClient<Box<dyn idevice::ReadWrite>>,
-    pid: u32,
-    output: &mut UnixStream,
-) -> Result<()> {
-    // As Instruments does: ask for everything that the device knows, which depends on its iOS.
-    let (process_attributes, system_attributes) = timeout(SAMPLE_TIMEOUT, async {
+type Services = RemoteServerClient<Box<dyn idevice::ReadWrite>>;
+
+async fn send_metrics(mut client: Services, pid: u32, output: &mut UnixStream) -> Result<()> {
+    let (process, system) = timeout(SAMPLE_TIMEOUT, async {
         let mut info = DeviceInfoClient::new(&mut client).await?;
         let process = info.sysmon_process_attributes().await?;
         Ok::<_, idevice::IdeviceError>((process, info.sysmon_system_attributes().await?))
@@ -211,47 +211,74 @@ async fn send_metrics(
     .map_err(|_| "The device didn't say what it measures.")?
     .map_err(|e| format!("The device didn't say what it measures: {e}"))?;
 
-    let mut monitor = SysmontapClient::new(&mut client)
+    // Each sample has all processes, so with everything it takes seconds to arrive.
+    let few = SysmontapConfig {
+        interval_ms: 1000,
+        process_attributes: ATTRIBUTES.map(String::from).to_vec(),
+        // A device sent nothing when there were none.
+        system_attributes: system.iter().take(1).cloned().collect(),
+    };
+    if watch(&mut client, &few, pid, output, Duration::from_secs(6))
+        .await
+        .is_ok()
+    {
+        return Ok(());
+    }
+    // As Instruments does, which is slow but known to work.
+    let all = SysmontapConfig {
+        interval_ms: 1000,
+        process_attributes: process,
+        system_attributes: system,
+    };
+    watch(&mut client, &all, pid, output, SAMPLE_TIMEOUT).await
+}
+
+/// Sends samples until nobody reads them anymore. Fails when none has the process for a while.
+async fn watch(
+    client: &mut Services,
+    config: &SysmontapConfig,
+    pid: u32,
+    output: &mut UnixStream,
+    patience: Duration,
+) -> Result<()> {
+    let mut monitor = SysmontapClient::new(client)
         .await
         .map_err(|e| format!("The device's activity monitor didn't open: {e}"))?;
-    let config = SysmontapConfig {
-        interval_ms: 1000,
-        process_attributes,
-        system_attributes,
-    };
     timeout(SAMPLE_TIMEOUT, async {
-        monitor.set_config(&config).await?;
+        monitor.set_config(config).await?;
         monitor.start().await
     })
     .await
     .map_err(|_| "The device's activity monitor didn't answer.")?
     .map_err(|e| format!("The device's activity monitor didn't start: {e}"))?;
 
-    // Samples come in parts, and not each part has the processes.
-    let mut parts_without = 0;
+    let mut count = 0;
     loop {
-        let sample = timeout(SAMPLE_TIMEOUT, monitor.next_sample())
-            .await
-            .map_err(|_| "The device's activity monitor sends nothing.")?
-            .map_err(|e| format!("The device's activity monitor stopped: {e}"))?;
-        let count = sample.processes.as_ref().map(|all| all.len());
-        let line = sample
-            .processes
-            .and_then(|all| sample_line(&all, &config.process_attributes, pid));
-        let Some(line) = line else {
-            parts_without += 1;
-            if parts_without == 30 {
+        // Samples come in parts, and not each part has the processes.
+        let line = timeout(patience, async {
+            loop {
+                let processes = monitor.next_sample().await?.processes;
+                let Some(all) = processes else { continue };
+                count = all.len();
+                if let Some(line) = sample_line(&all, &config.process_attributes, pid) {
+                    return Ok::<_, idevice::IdeviceError>(line);
+                }
+            }
+        })
+        .await;
+        match line {
+            Ok(Ok(line)) => {
+                if output.write_all(line.as_bytes()).await.is_err() {
+                    return Ok(());
+                }
+            }
+            Ok(Err(e)) => return Err(format!("The device's activity monitor stopped: {e}")),
+            Err(_) => {
+                let _ = monitor.stop().await;
                 return Err(format!(
-                    "The device's activity monitor doesn't list the app (process {pid}, {} listed, measures {}).",
-                    count.unwrap_or(0),
-                    config.process_attributes.join(" ")
+                    "The device's activity monitor doesn't list the app (process {pid}, {count} listed)."
                 ));
             }
-            continue;
-        };
-        parts_without = 0;
-        if output.write_all(line.as_bytes()).await.is_err() {
-            return Ok(());
         }
     }
 }

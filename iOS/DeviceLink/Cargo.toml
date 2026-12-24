@@ -1,6 +1,6 @@
 [package]
 name = "devicelink"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2024"
 description = "iOS 27's cable-free pairing and the tunnel it gives access to, for xtool's iPhone app"
 license = "MIT"
