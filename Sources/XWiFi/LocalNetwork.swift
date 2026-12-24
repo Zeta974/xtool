@@ -7,6 +7,7 @@ package enum LocalNetwork {
     /// An IPv4 network this machine is on.
     package struct Subnet: Sendable, Hashable, CustomStringConvertible {
         var interface: String
+        var interfaceIndex: Int
         var address: UInt32
         var mask: UInt32
 
@@ -30,7 +31,9 @@ package enum LocalNetwork {
                   !own.starts(with: [127]), !own.starts(with: [169, 254])
             else { continue }
             let mask = device.netmask.flatMap(ipv4Bytes) ?? [255, 255, 255, 0]
-            let subnet = Subnet(interface: device.name, address: value(own), mask: value(mask))
+            let subnet = Subnet(
+                interface: device.name, interfaceIndex: device.interfaceIndex, address: value(own), mask: value(mask)
+            )
             if subnet.hostCount > 0, !subnets.contains(subnet) { subnets.append(subnet) }
         }
         // Wi-Fi (wlan0), this device's hotspot (swlan0, ap0, wlan1) and Ethernet first.
@@ -44,27 +47,27 @@ package enum LocalNetwork {
     /// most `limit` per subnet. A /22 (1022 hosts) is covered whole; on larger networks,
     /// the addresses closest to ours, where DHCP usually puts devices that joined lately.
     static func hosts(limit: Int = 1022) -> [String] {
+        var seen: Set<String> = []
+        return subnets().flatMap { hosts(in: $0, limit: limit) }.filter { seen.insert($0).inserted }
+    }
+
+    static func hosts(in subnet: Subnet, limit: Int = 1022) -> [String] {
         var result: [String] = []
-        var seen: Set<UInt32> = []
-        for subnet in subnets() {
-            let base = subnet.address & subnet.mask
-            let broadcast = base | ~subnet.mask
-            var added = 0
-            var distance: UInt32 = 1
-            // Walk outwards from our address: +1, -1, +2, -2, ...
-            while added < limit {
-                let up = subnet.address.addingReportingOverflow(distance)
-                let down = subnet.address.subtractingReportingOverflow(distance)
-                let upValid = !up.overflow && up.partialValue < broadcast
-                let downValid = !down.overflow && down.partialValue > base
-                guard upValid || downValid else { break }
-                for (valid, host) in [(upValid, up.partialValue), (downValid, down.partialValue)]
-                where valid && added < limit && seen.insert(host).inserted {
-                    result.append(format(host))
-                    added += 1
-                }
-                distance += 1
+        let base = subnet.address & subnet.mask
+        let broadcast = base | ~subnet.mask
+        var distance: UInt32 = 1
+        // Walk outwards from our address: +1, -1, +2, -2, ...
+        while result.count < limit {
+            let up = subnet.address.addingReportingOverflow(distance)
+            let down = subnet.address.subtractingReportingOverflow(distance)
+            let upValid = !up.overflow && up.partialValue < broadcast
+            let downValid = !down.overflow && down.partialValue > base
+            guard upValid || downValid else { break }
+            for (valid, host) in [(upValid, up.partialValue), (downValid, down.partialValue)]
+            where valid && result.count < limit {
+                result.append(format(host))
             }
+            distance += 1
         }
         return result
     }
