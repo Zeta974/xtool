@@ -138,7 +138,7 @@ public struct Planner: Sendable {
             ))
         }
 
-        return Plan(app: app, extensions: extensionProducts, frameworks: frameworkProducts)
+        return Plan(app: app, extensions: extensionProducts, frameworks: frameworkProducts, files: graph.files)
     }
 
     // swiftlint:disable cyclomatic_complexity function_parameter_count function_body_length
@@ -459,6 +459,8 @@ private struct PackageDump: Decodable {
         let productDependencies: [String]?
         let targetDependencies: [String]?
         let resources: [Resource]?
+        let path: String?
+        let sources: [String]?
     }
 
     struct Resource: Decodable {
@@ -478,6 +480,14 @@ private struct PackageDump: Decodable {
 
 private struct PackageGraph {
     let root: PackageDump
+    var files: [String] {
+        packages.sorted { $0.key < $1.key }.flatMap { package, dump in
+            (dump.targets ?? []).flatMap { target in
+                ((target.sources ?? []) + (target.resources ?? []).map(\.path)).sorted()
+                    .map { "\(package)/\(target.path ?? target.name)/\($0)" }
+            }.sorted()
+        }
+    }
     let packages: [String: PackageDump]
     let packagesByProductName: [String: String]
 

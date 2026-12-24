@@ -1,4 +1,5 @@
 #if canImport(Subprocess)
+import Crypto
 import Foundation
 import XUtils
 import Subprocess
@@ -53,8 +54,13 @@ public struct Packer: Sendable {
             )
             return ($0.targetName, flags)
         })
+        // SwiftPM only looks for new files in this package, and otherwise builds the files it knows.
+        // This file changes when any package's files do, which makes it look again.
+        let files = SHA256.hash(data: Data(plan.files.joined(separator: "\n").utf8))
+            .map { String(format: "%02x", $0) }.joined()
         let contents = """
         // swift-tools-version: 6.0
+        // files: \(files)
         import PackageDescription
         let package = Package(
             name: "\(plan.app.product)-Builder",
