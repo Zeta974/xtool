@@ -16,11 +16,6 @@ on:
       - '.github/workflows/compiler-engine.yml'
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # A build can have hours of work behind it. The next push waits.
-  cancel-in-progress: false
-
 env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 4G
@@ -51,9 +46,17 @@ jobs:
           saved=$(gh release view compiler-engine-cache --repo "$GITHUB_REPOSITORY" \
             --json assets --jq '.assets[].name' 2> /dev/null || true)
           for file in versions*.env; do
-            tag="compiler-engine-$(sed -n 's/^version=//p' "$file")"
-            gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || files+=("$file")
-            grep -qx "ccache-${file%.env}.tar" <<< "$saved" || unsaved+=("$file")
+            version=$(sed -n 's/^version=//p' "$file")
+            isSaved=yes
+            grep -qx "ccache-${file%.env}.tar" <<< "$saved" || { isSaved=no; unsaved+=("$file"); }
+            if gh release view "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              continue
+            fi
+            if [ $isSaved = no ] && ! grep -qx "from_scratch=$version" "$file"; then
+              echo "::notice::$file waits for an earlier version's build, so that it doesn't start from zero."
+              continue
+            fi
+            files+=("$file")
           done
           echo "unsaved=$(jq -cn '$ARGS.positional' --args "${unsaved[@]}")" | tee -a "$GITHUB_OUTPUT"
           echo "files=$(jq -cn '$ARGS.positional' --args "${files[@]}")" | tee -a "$GITHUB_OUTPUT"
@@ -66,6 +69,10 @@ jobs:
       fail-fast: false
       matrix: &matrix
         versions: ${{ fromJSON(needs.versions.outputs.new) }}
+    # A build can have hours of work behind it. The next push waits.
+    concurrency:
+      group: compiler-engine-${{ matrix.versions }}
+      cancel-in-progress: false
     runs-on: macos-26-intel
     timeout-minutes: 350
     env:
@@ -311,7 +318,6 @@ jobs:
       fail-fast: false
       matrix:
         versions: ${{ fromJSON(needs.versions.outputs.unsaved) }}
-    # Caches made on a Mac can't be read elsewhere.
     runs-on: macos-26-intel
     timeout-minutes: 20
     env:

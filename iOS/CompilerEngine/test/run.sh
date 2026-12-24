@@ -61,6 +61,22 @@ xcrun simctl spawn "$device" "$work/test" "$work/XToolCompiler" "$work" \
     "$tools/strip" -S -x -T Hello -o Stripped
 echo "Took $((SECONDS - started)) seconds"
 
+# The app runs copies of the library at the same time.
+copies=()
+for number in 0 1 2; do
+    cp "$work/XToolCompiler" "$work/copy$number"
+    copies+=("$work/copy$number")
+done
+started=$SECONDS
+xcrun simctl spawn "$device" "$work/test" together "$work" "${copies[@]}" -- \
+    "$tools/swift-frontend" -frontend -c -primary-file hello.swift -target $target -sdk "$sdk" \
+        -import-objc-header number.h -module-name Hello -parse-as-library \
+        -in-process-plugin-server-path "$work/XToolMacros" \
+        -load-resolved-plugin "$work/XToolMacros##$modules" \
+        -module-cache-path "$work/modules" -o together%.o
+echo "Three at the same time, three times: $((SECONDS - started)) seconds"
+for number in 0 1 2; do cmp "$work/hello.o" "$work/together$number.o"; done
+
 xcrun vtool -show-build "$work/Hello"
 xcrun nm "$work/Hello" | grep ' _number$'
 xcrun nm -gU "$out/XToolCompiler.xcframework/ios-arm64/XToolCompiler.framework/XToolCompiler" | grep -c " _swiftscan_"

@@ -64,8 +64,16 @@ private struct Provider: PluginProvider {
     }
 }
 
-// The compiler sends one message at a time, and only one compiler runs at a time.
-nonisolated(unsafe) private let server = PluginProviderMessageHandler(provider: Provider())
+/// Each compile job has a thread of its own, and tells the server first what it's capable of.
+private var server: PluginProviderMessageHandler<Provider> {
+    let key = "sh.xtool.macros"
+    if let server = Thread.current.threadDictionary[key] as? PluginProviderMessageHandler<Provider> {
+        return server
+    }
+    let server = PluginProviderMessageHandler(provider: Provider())
+    Thread.current.threadDictionary[key] = server
+    return server
+}
 
 /// The modules, separated by commas.
 @_cdecl("xtool_macros_modules")

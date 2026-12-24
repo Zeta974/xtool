@@ -32,7 +32,7 @@
 #include "llvm/TargetParser/Host.h"
 
 #include <atomic>
-#include <cstdio>
+#include <fcntl.h>
 #include <mutex>
 #include <string>
 #include <unistd.h>
@@ -40,6 +40,11 @@
 LLD_HAS_DRIVER(macho)
 
 using namespace llvm;
+
+// From patches/llvm-project-*.patch
+namespace llvm {
+int xtoolOutput(bool IsError);
+}
 
 // In clang's own driver sources
 int cc1_main(ArrayRef<const char *> Argv, const char *Argv0, void *MainAddr);
@@ -186,39 +191,23 @@ int run(ArrayRef<const char *> args) {
   return 127;
 }
 
-/// Sends stdout and stderr to a file descriptor for as long as it lives.
+/// Sends what the tools print to a file descriptor for as long as it lives.
 class OutputRedirection {
-  int saved[2];
-
-  static void flush() {
-    outs().flush();
-    errs().flush();
-    fflush(stdout);
-    fflush(stderr);
+  static void send(int target) {
+    // A closed pipe is the reader's business, not the next tool's.
+    for (raw_fd_ostream *stream : {&outs(), &errs()}) {
+      stream->flush();
+      stream->clear_error();
+    }
+    for (bool isError : {false, true}) dup2(target, xtoolOutput(isError));
   }
 
 public:
-  explicit OutputRedirection(int output) {
-    flush();
-    for (int fd : {STDOUT_FILENO, STDERR_FILENO}) {
-      saved[fd - 1] = dup(fd);
-      dup2(output, fd);
-    }
-  }
+  explicit OutputRedirection(int output) { send(output); }
 
   ~OutputRedirection() {
-    flush();
-    // A closed pipe is the reader's business, not the next tool's.
-    outs().clear_error();
-    errs().clear_error();
-    for (int fd : {STDOUT_FILENO, STDERR_FILENO}) {
-      if (saved[fd - 1] < 0) {
-        close(fd);
-        continue;
-      }
-      dup2(saved[fd - 1], fd);
-      close(saved[fd - 1]);
-    }
+    static const int nowhere = open("/dev/null", O_WRONLY | O_CLOEXEC);
+    send(nowhere);
   }
 };
 
@@ -238,25 +227,27 @@ extern "C" int32_t xtool_compiler_run(
     InitializeAllTargetMCs();
     InitializeAllAsmPrinters();
     InitializeAllAsmParsers();
+    // Turns crashes and fatal errors into an exit status. It stays on: copies of the library ask
+    // each other's handlers in the order in which they were installed.
+    CrashRecoveryContext::Enable();
   });
 
   OutputRedirection redirection(output);
   SmallString<256> previousDirectory;
-  sys::fs::current_path(previousDirectory);
   if (directory) {
+    sys::fs::current_path(previousDirectory);
     if (std::error_code error = sys::fs::set_current_path(directory)) {
       errs() << "error: can't use the folder " << directory << ": " << error.message() << '\n';
       return 1;
     }
   }
 
-  // Turns crashes and fatal errors into an exit status.
-  CrashRecoveryContext::Enable();
   CrashRecoveryContext context;
+  // Removes unfinished files, and prints what the compiler was working on.
+  context.DumpStackAndCleanupOnFailure = true;
   int status = 1;
   bool finished = context.RunSafelyOnThread(
       [&] { status = run(ArrayRef<const char *>(argv, argc)); }, stackSize);
-  CrashRecoveryContext::Disable();
   if (!finished) {
     status = context.RetCode ? context.RetCode : 1;
     remove_fatal_error_handler();
@@ -267,6 +258,8 @@ extern "C" int32_t xtool_compiler_run(
   if (directory) sys::fs::set_current_path(previousDirectory);
   return status;
 }
+
+extern "C" int32_t xtool_compiler_interface(void) { return 2; }
 
 extern "C" int32_t xtool_compiler_can_link(void) { return canLink; }
 

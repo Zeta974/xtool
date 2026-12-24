@@ -149,3 +149,87 @@ index 613e6dea3..dfd536333 100644
    in.wordLiteralSection = make<WordLiteralSection>();
    if (config->emitChainedFixups) {
      in.chainedFixups = make<ChainedFixupsSection>();
+diff --git a/llvm/lib/Support/CrashRecoveryContext.cpp b/llvm/lib/Support/CrashRecoveryContext.cpp
+index fc30d4215..3e8deab6b 100644
+--- a/llvm/lib/Support/CrashRecoveryContext.cpp
++++ b/llvm/lib/Support/CrashRecoveryContext.cpp
+@@ -354,6 +354,17 @@ static void CrashRecoverySignalHandler(int Signal) {
+   const CrashRecoveryContextImpl *CRCI = CurrentContext;
+ 
+   if (!CRCI) {
++    // The thread may belong to another copy of this library, which installed its
++    // handler before this one.
++    for (unsigned i = 0; i != NumSignals; ++i) {
++      const struct sigaction &Previous = PrevActions[i];
++      if (Signals[i] == Signal && !(Previous.sa_flags & SA_SIGINFO) &&
++          Previous.sa_handler != SIG_DFL && Previous.sa_handler != SIG_IGN) {
++        Previous.sa_handler(Signal);
++        return;
++      }
++    }
++
+     // We didn't find a crash recovery context -- this means either we got a
+     // signal on a thread we didn't expect it on, the application got a signal
+     // outside of a crash recovery context, or something else went horribly
+diff --git a/llvm/lib/Support/Unix/Signals.inc b/llvm/lib/Support/Unix/Signals.inc
+index 6cd38aabc..32cd640c9 100644
+--- a/llvm/lib/Support/Unix/Signals.inc
++++ b/llvm/lib/Support/Unix/Signals.inc
+@@ -293,6 +293,10 @@ static void CreateSigAltStack() {}
+ #endif
+ 
+ static void RegisterHandlers() { // Not signal-safe.
++  // The app's signals aren't this library's. CrashRecoveryContext handles its crashes, and calls
++  // CleanupOnSignal. These handlers would remove files of other copies of the library.
++  return;
++
+   // The mutex prevents other threads from registering handlers while we're
+   // doing it. We also have to protect the handlers and their count because
+   // a signal handler could fire while we're registering handlers.
+diff --git a/llvm/lib/Support/raw_ostream.cpp b/llvm/lib/Support/raw_ostream.cpp
+index 07b998965..fd778fc89 100644
+--- a/llvm/lib/Support/raw_ostream.cpp
++++ b/llvm/lib/Support/raw_ostream.cpp
+@@ -562,6 +562,15 @@ void format_object_base::home() {
+ //  raw_fd_ostream
+ //===----------------------------------------------------------------------===//
+ 
++/// Where the tools of this copy of the library write, instead of the process's stdout and stderr.
++namespace llvm {
++int xtoolOutput(bool IsError) {
++  static const int FDs[] = {::open("/dev/null", O_WRONLY | O_CLOEXEC),
++                            ::open("/dev/null", O_WRONLY | O_CLOEXEC)};
++  return FDs[IsError];
++}
++} // namespace llvm
++
+ static int getFD(StringRef Filename, std::error_code &EC,
+                  sys::fs::CreationDisposition Disp, sys::fs::FileAccess Access,
+                  sys::fs::OpenFlags Flags) {
+@@ -574,7 +583,7 @@ static int getFD(StringRef Filename, std::error_code &EC,
+     EC = std::error_code();
+     // Change stdout's text/binary mode based on the Flags.
+     sys::ChangeStdoutMode(Flags);
+-    return STDOUT_FILENO;
++    return xtoolOutput(false);
+   }
+ 
+   int FD;
+@@ -630,7 +639,7 @@ raw_fd_ostream::raw_fd_ostream(int fd, bool shouldClose, bool unbuffered,
+   // maintain this invariant. Many features have been added to LLVM and clang
+   // (-fdump-record-layouts, optimization remarks, etc) that print to stdout, so
+   // users must simply be aware that mixed output and remarks is a possibility.
+-  if (FD <= STDERR_FILENO)
++  if (FD <= STDERR_FILENO || FD == xtoolOutput(false) || FD == xtoolOutput(true))
+     ShouldClose = false;
+ 
+ #ifdef _WIN32
+@@ -912,7 +921,7 @@ raw_fd_ostream &llvm::errs() {
+   (void)EC;
+ 
+   // Set standard error to be unbuffered.
+-  static raw_fd_ostream S(STDERR_FILENO, false, true);
++  static raw_fd_ostream S(xtoolOutput(true), false, true);
+   return S;
+ }
+ 
