@@ -32,6 +32,7 @@ struct XToolApp: App {
                 .environment(model.debug)
                 .environment(model.parity)
                 .environment(model.sdk)
+                .environment(model.metal)
                 .onOpenURL { url in
                     // an .ipa shared to the app, or opened with it in Files
                     if url.isFileURL { model.install.open(url) } else { MobileData.handle(url) }

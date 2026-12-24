@@ -99,13 +99,14 @@ extension BuildEngine {
 
         let url = source.appendingPathComponent(file)
         let certificates = await AccountController.savedCertificates()
+        let metal = try await findMetal(for: source, sdk: request.sdk, certificates: certificates, send: send)
         let phases = BuildPhases(send: send)
         let memory = ByteCountFormatStyle(style: .memory).format(Int64(os_proc_available_memory()))
         send(.log("Memory that iOS lets xtool use: \(memory)\n"))
         phases.enter("read", String(localized: "Read \(file)"))
         let app: URL?
         do {
-            app = try await build(url, request, certificates: certificates, phases: phases, send: send)
+            app = try await build(url, request, metal: metal, certificates: certificates, phases: phases, send: send)
             phases.end(failed: false)
         } catch {
             phases.end(failed: true)
@@ -116,7 +117,7 @@ extension BuildEngine {
 
     /// Returns nil if the person has to pick an app first.
     private static func build(
-        _ url: URL, _ request: BuildRequest, certificates: [Data], phases: BuildPhases,
+        _ url: URL, _ request: BuildRequest, metal: MetalCompiler?, certificates: [Data], phases: BuildPhases,
         send: @escaping @Sendable (BuildEvent) -> Void
     ) async throws -> URL? {
         let library = try BuildLibrary()
@@ -132,7 +133,8 @@ extension BuildEngine {
                 configuration: request.configuration.rawValue.lowercased(),
                 output: root.appendingPathComponent(outputFolder, isDirectory: true).path,
                 configurationDirectory: request.sdk.folder.path,
-                compiler: compiler
+                compiler: compiler,
+                metal: metal?.program.path
             ), sign: { library in
                 // Only projects with Swift packages come here.
                 try RunningAppSigner(certificates: certificates).sign(library: library)
@@ -174,6 +176,31 @@ extension BuildEngine {
         if !DownloadedCompiler.isInstalled { send(.log("Downloading the compiler for the SDK of \(sdk.name)…\n")) }
         try await DownloadedCompiler.prepare(for: sdk, certificates: certificates)
         return DownloadedCompiler.library.path
+    }
+
+    /// Apple's Metal compiler, signed for this app. Projects without shaders only get it if it's here,
+    /// because their packages may have some.
+    private static func findMetal(
+        for source: URL, sdk: InstalledSDK, certificates: [Data], send: @escaping @Sendable (BuildEvent) -> Void
+    ) async throws -> MetalCompiler? {
+        guard MetalCompiler.isAvailable else { return nil }
+        if let compiler = MetalCompiler.installed(for: sdk) {
+            try await compiler.sign(certificates: certificates)
+            return compiler
+        }
+        guard MetalCompiler.isNeeded(for: source) else { return nil }
+        let title = String(localized: "Get Apple's Metal compiler")
+        return try await step("metal", title, send) {
+            let last = OSAllocatedUnfairLock(initialState: "")
+            let compiler = try await MetalCompiler.install(for: sdk) { progress in
+                let text = progress.text
+                // The numbers change more often than their text does.
+                guard last.withLock({ last in defer { last = text }; return last != text }) else { return }
+                send(.step(BuildStep(id: "metal", title: title, state: .running, detail: text)))
+            }
+            try await compiler.sign(certificates: certificates)
+            return (compiler, detail: nil)
+        }
     }
 
     private static func step<Output>(

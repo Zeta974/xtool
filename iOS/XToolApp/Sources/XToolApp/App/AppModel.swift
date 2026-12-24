@@ -20,6 +20,7 @@ final class AppModel {
     let debug = DebugController()
     let parity = ParityController()
     let sdk = SDKController()
+    let metal = MetalController()
 
     private(set) var user: GitHubUser?
     private(set) var tokenKind: StoredToken.Kind?

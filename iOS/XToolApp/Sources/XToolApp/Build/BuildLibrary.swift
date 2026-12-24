@@ -15,6 +15,9 @@ struct BuildLibrary: Sendable {
         var configurationDirectory = URL.applicationSupportDirectory.path
         var compiler = BuildLibrary.file("XToolCompiler").path
         var macros: String? = BuildLibrary.file("XToolMacros").path
+        var metalRunner: String? = BuildLibrary.file("XMetal").path
+        /// Apple's `metal`, if the project needs it
+        var metal: String?
         var manifests: String? = BuildLibrary.file("XToolManifests").path
         var cache: String? = URL.cachesDirectory.appendingPathComponent("SwiftPackages").path
         var resources = BuildLibrary.file("XToolBuild").deletingLastPathComponent().path
