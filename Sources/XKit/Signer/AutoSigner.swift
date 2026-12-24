@@ -99,6 +99,9 @@ public struct AutoSigner {
                 let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
                 else { throw Error.errorReading(infoPlist.lastPathComponent) }
             let nsDict = NSMutableDictionary(dictionary: dict)
+            if let bundleID = dict["CFBundleIdentifier"] as? String {
+                Self.renameBackgroundTasks(in: nsDict, from: bundleID, to: info.newBundleID)
+            }
             nsDict["CFBundleIdentifier"] = info.newBundleID
             guard nsDict.write(to: infoPlist, atomically: true) else {
                 throw Error.errorWriting(infoPlist.lastPathComponent)
@@ -128,6 +131,20 @@ public struct AutoSigner {
         progress(1)
 
         return mainInfo.newBundleID
+    }
+
+    /// Gives the background tasks in an Info.plist the app's new bundle ID.
+    ///
+    /// iOS refuses continued processing tasks whose identifiers don't start with the app's bundle ID.
+    /// The other kinds can be called anything, so those that aren't patterns keep their names: the
+    /// app may have them in its code.
+    static func renameBackgroundTasks(in info: NSMutableDictionary, from old: String, to new: String) {
+        let key = "BGTaskSchedulerPermittedIdentifiers"
+        guard old != new, let identifiers = info[key] as? [String] else { return }
+        let renamed = identifiers
+            .filter { $0.hasPrefix("\(old).") && $0.hasSuffix(".*") }
+            .map { new + $0.dropFirst(old.count) }
+        info[key] = identifiers + renamed
     }
 
 }
