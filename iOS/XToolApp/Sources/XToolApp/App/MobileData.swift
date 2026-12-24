@@ -4,17 +4,17 @@ import UIKit
 
 /// Turns mobile data off and on through a shortcut, because iOS gives apps no way to do that.
 ///
-/// The shortcut is optional: without it, the person does this in Control Center. The person makes
-/// it, because iOS only imports shortcuts that were signed on a Mac with an iCloud account. Its one
-/// action switches mobile data to the other state.
+/// The shortcut is optional: without it, the person does this in Control Center. It comes from an iCloud
+/// link, because iOS only imports shortcuts that are signed. Its one action switches mobile data to
+/// the other state.
 @MainActor
 enum MobileData {
     enum State { case off, on }
 
-    static let shortcutsApp = URL(string: "shortcuts://create-shortcut")
-
-    /// What the keyboard makes of it when it's typed as a title
-    static let defaultName = "Mobile Data"
+    /// Adds the shortcut to the Shortcuts app
+    static let shortcutLink = URL(string: "https://www.icloud.com/shortcuts/5ebfb6e0410c4d6294af662481163553")
+    /// What that shortcut is called
+    static let defaultName = "Xtool Mobile Data Switch"
 
     enum Failure: LocalizedError {
         case shortcut(name: String, State, String?)

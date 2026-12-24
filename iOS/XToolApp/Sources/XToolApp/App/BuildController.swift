@@ -19,6 +19,8 @@ final class BuildController {
     private(set) var succeeded: Bool?
     /// The repo's projects, when the person has to pick one to build
     private(set) var choices: [String] = []
+    /// All of the repo's projects, as far as they're known
+    private(set) var projectFiles: [String] = []
     /// The app of the last build, not signed yet
     private(set) var app: URL?
     var error: String?
@@ -37,8 +39,18 @@ final class BuildController {
 
     func select(_ project: Project) {
         guard !isRunning else { return }
-        if project.id != self.project?.id { reset() }
+        if project.id != self.project?.id {
+            reset()
+            projectFiles = []
+        }
         self.project = project
+    }
+
+    /// Looks for the projects in the code that's already here.
+    func findProjectFiles() async {
+        guard let project else { return }
+        let files = await engine.projectFiles(project)
+        if project.id == self.project?.id { projectFiles = files }
     }
 
     private func reset() {

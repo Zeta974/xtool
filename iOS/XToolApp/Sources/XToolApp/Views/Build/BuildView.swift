@@ -85,6 +85,7 @@ private struct BuildRunView: View {
                         Spacer()
                         projectMenu
                     }
+                    if build.projectFiles.count > 1, build.choices.isEmpty { projectFilePicker(for: project) }
                     Picker("Configuration", selection: $build.configuration) {
                         ForEach(BuildRequest.Configuration.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
@@ -189,6 +190,8 @@ private struct BuildRunView: View {
                 }
             }
         }
+        // Also after a build, which gets the newest code.
+        .task(id: "\(build.project?.id ?? "") \(build.isRunning)") { await build.findProjectFiles() }
         .overlay {
             if build.project == nil {
                 ContentUnavailableView {
@@ -313,11 +316,27 @@ private struct BuildRunView: View {
 
     /// Remembers which of the repo's projects to build, and builds it.
     private func pick(_ file: String, for project: Project) {
+        choose(file, for: project)
+        start()
+    }
+
+    private func choose(_ file: String?, for project: Project) {
         store.update(project.id) { $0.projectFile = file }
         var project = project
         project.projectFile = file
         build.select(project)
-        start()
+    }
+
+    private func projectFilePicker(for project: Project) -> some View {
+        let file = Binding { project.projectFile } set: { choose($0, for: project) }
+        return Picker("What to build", selection: file) {
+            // It may be gone from the repo, or not picked yet.
+            if project.projectFile.map({ !build.projectFiles.contains($0) }) ?? true {
+                Text("Choose").tag(project.projectFile)
+            }
+            ForEach(build.projectFiles, id: \.self) { Text(verbatim: $0).tag(Optional($0)) }
+        }
+        .disabled(isBusy)
     }
 
     private func start() {

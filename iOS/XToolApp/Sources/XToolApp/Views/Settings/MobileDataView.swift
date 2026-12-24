@@ -34,8 +34,9 @@ struct MobileDataView: View {
             }
 
             Section {
-                Text("1. Make a shortcut with the one action “Set Mobile Data”. Tap “Turn” in it and choose “Toggle”.")
-                Text("2. Give it any name, and type the same name here.")
+                Button("Get the shortcut", octicon: .download) {
+                    if let url = MobileData.shortcutLink { openURL(url) }
+                }
                 TextField("Name of the shortcut", text: $name)
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
@@ -43,9 +44,6 @@ struct MobileDataView: View {
                         MobileData.shortcutName = name.trimmingCharacters(in: .whitespaces)
                         isReady = false
                     }
-                Button("Open Shortcuts", octicon: .linkExternal) {
-                    if let url = MobileData.shortcutsApp { openURL(url) }
-                }
                 Button("Check it", octicon: .checkCircle, action: check)
                     .disabled(isChecking || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 if isReady {
@@ -62,8 +60,9 @@ struct MobileDataView: View {
                 Text("Switch mobile data automatically")
             } footer: {
                 Text("""
-                Optional. xtool runs it twice, so you don't have to open Control Center. Checking it turns \
-                mobile data off and back on.
+                Optional. Tap “Get the shortcut”, add it, then come back and check it. If you rename it, or use \
+                your own with “Set Mobile Data” on Toggle, type its name here. xtool runs it twice, so you \
+                don't have to open Control Center. Checking it turns mobile data off and back on.
                 """)
             }
         }

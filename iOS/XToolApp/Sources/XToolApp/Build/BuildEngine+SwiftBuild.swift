@@ -7,6 +7,7 @@ extension BuildEngine {
     /// Gets the project from GitHub and builds it with ``BuildLibrary``.
     static let swiftBuild = BuildEngine(
         isAvailable: { BuildLibrary.isIncluded },
+        projectFiles: { await files(of: $0) },
         build: { request in
             AsyncThrowingStream { continuation in
                 let task = Task {
@@ -21,6 +22,11 @@ extension BuildEngine {
             }
         }
     )
+
+    @concurrent
+    private static func files(of project: Project) async -> [String] {
+        ProjectFiles.find(in: SourceCheckout(project: project).folder)
+    }
 
     @concurrent
     private static func run(_ request: BuildRequest, send: @escaping @Sendable (BuildEvent) -> Void) async throws {

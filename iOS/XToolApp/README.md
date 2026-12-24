@@ -98,7 +98,7 @@ iOS refuses new connections from an iPhone to itself through a VPN while mobile 
 no Wi-Fi. There are two ways around that, also in Settings › Devices › Install without Wi-Fi:
 
 - **Mobile data off for a moment.** xtool asks you to turn it off, connects, and asks you to turn it back
-  on; downloading, signing and installing go on over mobile data. A shortcut you make once can do the
+  on; downloading, signing and installing go on over mobile data. A shortcut you add once can do the
   switching. xtool only uses it once "Check it" has worked.
 - **Personal Hotspot, without a VPN.** Turn it on (nobody has to join) and install. This needs a pairing
   file made over USB, e.g. by `xtool wifi pair`, added in Settings › Devices. With one, xtool doesn't need

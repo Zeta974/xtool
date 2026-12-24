@@ -40,6 +40,8 @@ enum BuildEvent: Sendable {
 /// clang, ld, actool, …) run as in-process emulated tools, since iOS can't start processes.
 struct BuildEngine: Sendable {
     var isAvailable: @Sendable () -> Bool
+    /// What can be built in a repo, once its code is on this iPhone. Empty before the first build.
+    var projectFiles: @Sendable (Project) async -> [String]
     var build: @Sendable (BuildRequest) -> AsyncThrowingStream<BuildEvent, any Error>
 }
 
@@ -50,6 +52,7 @@ extension BuildEngine: DependencyKey {
         #else
         BuildEngine(
             isAvailable: { false },
+            projectFiles: { _ in [] },
             build: { _ in AsyncThrowingStream { $0.finish(throwing: SigningUnavailable()) } }
         )
         #endif
