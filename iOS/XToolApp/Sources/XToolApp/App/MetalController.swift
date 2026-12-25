@@ -55,10 +55,13 @@ final class MetalController {
 
     /// Removes an SDK's compiler, unless another SDK uses it too.
     func removeCompiler(of sdk: InstalledSDK, of sdks: [InstalledSDK]) async {
-        guard let compiler = compilers[sdk.id],
-              !compilers.contains(where: { $0.key != sdk.id && $0.value.id == compiler.id })
-        else { return }
+        guard let compiler = compilers[sdk.id], isOnly(for: sdk) else { return }
         await remove(compiler, of: sdks)
+    }
+
+    /// Whether no other SDK uses this one's compiler.
+    func isOnly(for sdk: InstalledSDK) -> Bool {
+        !compilers.contains { $0.key != sdk.id && $0.value.id == compilers[sdk.id]?.id }
     }
 
     func remove(_ compiler: MetalCompiler, of sdks: [InstalledSDK]) async {

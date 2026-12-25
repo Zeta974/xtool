@@ -37,6 +37,13 @@ struct SDKView: View {
             if isWorking { dismiss() }
         }
         .task(id: controller.installed) { await metal.refresh(controller.installed) }
+        .confirmationDialog(
+            "Remove \(removing?.name ?? "Xcode") from this iPhone?",
+            isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } },
+            titleVisibility: .visible, presenting: removing
+        ) { sdk in
+            Button("Remove", role: .destructive) { Task { await remove(sdk) } }
+        }
         .navigationTitle("SDK")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isAdding, onDismiss: startDownload) {
@@ -49,30 +56,34 @@ struct SDKView: View {
 
     // MARK: - On this iPhone
 
+    /// A section for each major version, so that 27.x and 26.x don't run into each other.
     @ViewBuilder
     private var installed: some View {
-        if !controller.installed.isEmpty {
+        let majors = XcodeVersion.majors(of: controller.installed.map(\.id))
+        ForEach(majors, id: \.self) { major in
             Section {
-                ForEach(controller.installed) { sdk in
+                ForEach(controller.installed.filter { XcodeVersion.major(of: $0.id) == major }) { sdk in
                     DisclosureGroup(isExpanded: isOpened(sdk)) {
                         parts(of: sdk)
                     } label: {
                         header(of: sdk)
+                            .swipeActions { removeButton(sdk) }
+                            .contextMenu { removeButton(sdk) }
                     }
                 }
             } header: {
-                Text("On this iPhone")
+                Text("Xcode \(major)")
             } footer: {
-                if controller.installed.count > 1 { Text("The Build page lets you pick one for each project.") }
-            }
-            .confirmationDialog(
-                "Remove \(removing?.name ?? "Xcode") from this iPhone?",
-                isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } },
-                titleVisibility: .visible, presenting: removing
-            ) { sdk in
-                Button("Remove", role: .destructive) { Task { await remove(sdk) } }
+                if major == majors.last { Text("Swipe an Xcode to the left to remove it.") }
             }
         }
+    }
+
+    /// Asks first, so it isn't a destructive button: those make the row disappear right away.
+    private func removeButton(_ sdk: InstalledSDK) -> some View {
+        Button("Remove", octicon: .trash) { removing = sdk }
+            .tint(Primer.dangerEmphasis)
+            .disabled(metal.current == sdk.id)
     }
 
     private func isOpened(_ sdk: InstalledSDK) -> Binding<Bool> {
@@ -126,6 +137,11 @@ struct SDKView: View {
                 }
             } else if let compiler = metal.compilers[sdk.id] {
                 LabeledContent("Metal shaders", value: compiler.size.byteCount)
+                    .swipeActions {
+                        if metal.isOnly(for: sdk) {
+                            Button("Remove", octicon: .trash, role: .destructive) { remove(compiler) }
+                        }
+                    }
             } else {
                 LabeledContent("Metal shaders") {
                     Button("Get · 700 MB") { metal.download(for: sdk, of: controller.installed) }
@@ -139,8 +155,6 @@ struct SDKView: View {
                 Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
             }
         }
-        Button("Remove", role: .destructive) { removing = sdk }
-            .disabled(metal.current == sdk.id)
     }
 
     private func remove(_ sdk: InstalledSDK) async {
@@ -197,6 +211,16 @@ struct SDKView: View {
     }
 }
 
+enum XcodeVersion {
+    /// `26` for 26.3
+    static func major(of version: String) -> String { String(version.prefix { $0 != "." }) }
+
+    /// Each one once, in the order of the versions
+    static func majors(of versions: [String]) -> [String] {
+        versions.map(major).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+}
+
 /// What to get from Apple
 struct SDKDownload: Hashable {
     var version: String
@@ -220,14 +244,7 @@ struct SDKDownloadView: View {
     init(version: String, choose: @escaping (SDKDownload) -> Void) {
         self.choose = choose
         _version = State(initialValue: version)
-        _opened = State(initialValue: Self.major(of: version))
-    }
-
-    private static func major(of version: String) -> String { String(version.prefix { $0 != "." }) }
-
-    /// Newest first
-    private var majors: [String] {
-        SDKClient.versions.map(Self.major).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        _opened = State(initialValue: XcodeVersion.major(of: version))
     }
 
     private func installed(_ version: String) -> InstalledSDK? {
@@ -247,10 +264,12 @@ struct SDKDownloadView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    ForEach(majors, id: \.self) { major in
+                ForEach(XcodeVersion.majors(of: SDKClient.versions), id: \.self) { major in
+                    Section {
                         DisclosureGroup(isExpanded: isOpened(major)) {
-                            ForEach(SDKClient.versions.filter { Self.major(of: $0) == major }, id: \.self) { row($0) }
+                            ForEach(SDKClient.versions.filter { XcodeVersion.major(of: $0) == major }, id: \.self) {
+                                row($0)
+                            }
                         } label: {
                             HStack(spacing: 12) {
                                 XcodeIcon()
@@ -258,8 +277,6 @@ struct SDKDownloadView: View {
                             }
                         }
                     }
-                } footer: {
-                    Text("To match a build made with Xcode, use the same version.")
                 }
 
                 Section {
@@ -278,6 +295,8 @@ struct SDKDownloadView: View {
                             }
                         }
                     }
+                } header: {
+                    Text("Xcode \(version)")
                 } footer: {
                     if !hasSDK {
                         Text("Only the SDK is kept. Builds get Metal by themselves when a project has shaders.")
