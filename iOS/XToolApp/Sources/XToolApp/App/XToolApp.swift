@@ -39,6 +39,7 @@ struct XToolApp: App {
                 .environment(model.debug)
                 .environment(model.parity)
                 .environment(model.sdk)
+                .environment(model.metal)
                 .environment(model.refresh)
                 .environment(model.update)
                 .onOpenURL { url in

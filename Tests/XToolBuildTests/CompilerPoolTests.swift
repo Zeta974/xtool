@@ -10,11 +10,13 @@ import Testing
         var mixedFolders = false
         var wrongFolder = false
         var copies = 0
+        var hadCompany = false
     }
 
     /// Runs tools in turns of two folders, and returns what happened.
     private func run(
-        _ count: Int, limit: Int, memory: Int = .max, status: @escaping @Sendable (Int) -> Int32 = { _ in 0 }
+        _ count: Int, limit: Int, memory: Int = .max, status: @escaping @Sendable (Int) -> Int32 = { _ in 0 },
+        alone: @escaping @Sendable (Int) -> Bool = { _ in false }
     ) async throws -> Record {
         let pool = CompilerPool(first: { _, _, _, _ in 0 }, availableMemory: { memory })
         final class Box: Sendable { let record = Mutex(Record()) }
@@ -33,7 +35,7 @@ import Testing
                 let folder = folders[index % 2]
                 group.addTask {
                     await withCheckedContinuation { continuation in
-                        pool.run(in: folder) { _, _ in
+                        pool.run(in: folder, alone: alone(index)) { _, _ in
                             box.record.withLock {
                                 $0.running.append(folder)
                                 $0.most = max($0.most, $0.running.count)
@@ -41,6 +43,7 @@ import Testing
                             }
                             Thread.sleep(forTimeInterval: 0.02)
                             box.record.withLock {
+                                if alone(index), $0.running.count > 1 { $0.hadCompany = true }
                                 if !FileManager.default.currentDirectoryPath.hasSuffix(folder) { $0.wrongFolder = true }
                                 $0.running.remove(at: $0.running.firstIndex(of: folder)!)
                             }
@@ -59,6 +62,12 @@ import Testing
         #expect(record.most == 3)
         #expect(record.copies == 2)
         #expect(!record.mixedFolders && !record.wrongFolder)
+    }
+
+    @Test func runsSomeToolsAlone() async throws {
+        let record = try await run(24, limit: 3, alone: { $0 % 5 == 0 })
+        #expect(record.most == 3)
+        #expect(!record.hadCompany && !record.mixedFolders && !record.wrongFolder)
     }
 
     @Test func runsOneToolWithLittleMemory() async throws {

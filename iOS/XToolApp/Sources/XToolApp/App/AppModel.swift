@@ -20,6 +20,7 @@ final class AppModel {
     let debug = DebugController()
     let parity = ParityController()
     let sdk = SDKController()
+    let metal = MetalController()
     let refresh = RefreshController()
     let update = UpdateController()
 

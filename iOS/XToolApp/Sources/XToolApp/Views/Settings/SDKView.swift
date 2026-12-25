@@ -8,6 +8,7 @@ struct SDKView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(SDKController.self) private var controller
     @Environment(AccountController.self) private var account
+    @Environment(MetalController.self) private var metal
     @State private var isPickingFile = false
     @State private var removing: InstalledSDK?
 
@@ -19,6 +20,7 @@ struct SDKView: View {
                 }
             } else {
                 installed
+                if MetalCompiler.isAvailable, !controller.installed.isEmpty { shaders }
                 actions
             }
             if let error = controller.error {
@@ -30,6 +32,7 @@ struct SDKView: View {
         .onChange(of: controller.activity != nil) { _, isWorking in
             if isWorking { dismiss() }
         }
+        .task(id: controller.installed) { await metal.refresh(controller.installed) }
         .navigationTitle("SDK")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [UTType(filenameExtension: "xip") ?? .data]) {
@@ -59,6 +62,50 @@ struct SDKView: View {
                 Button("Remove SDK", role: .destructive) { Task { await controller.remove(sdk) } }
             }
         }
+    }
+
+    private var shaders: some View {
+        Section {
+            ForEach(metal.installed) { compiler in
+                LabeledContent("Metal \(compiler.build)", value: compiler.size.byteCount)
+                    .swipeActions {
+                        Button("Remove", role: .destructive) { remove(compiler) }
+                    }
+                    .contextMenu { Button("Remove", role: .destructive) { remove(compiler) } }
+            }
+            if let progress = metal.progress {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ProgressView(value: progress.fraction).progressViewStyle(.linear)
+                        Text(verbatim: progress.text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Button("Cancel") { metal.cancel() }
+                        .font(.footnote)
+                        .buttonStyle(.borderless)
+                }
+            } else {
+                ForEach(controller.installed.filter { !metal.complete.contains($0.id) }) { sdk in
+                    Button("Download for \(sdk.name)") { metal.download(for: sdk, of: controller.installed) }
+                }
+            }
+            if let error = metal.error {
+                Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
+            }
+        } header: {
+            Text("Metal compiler")
+        } footer: {
+            Text("""
+            Apple's compiler for shaders, about 700 MB to download. Projects with .metal files get it by themselves. \
+            Get it here if only a Swift package has shaders.
+            """)
+        }
+    }
+
+    private func remove(_ compiler: MetalCompiler) {
+        Task { await metal.remove(compiler, of: controller.installed) }
     }
 
     @ViewBuilder

@@ -87,7 +87,11 @@ installed again if its certificate was revoked. In a terminal: `xtool refresh`, 
 2. Open a project, tap Build & Run. If the repo has several projects, pick one.
    `iOS/BuildEngine/test/Hello` in xtool's own repo is a small one to try.
 
-Not possible yet: Swift packages with macros or build plugins, Metal shaders, run scripts, and dSYMs.
+Projects with Metal shaders need Apple's Metal compiler, as with Xcode. The app downloads the one that
+belongs to the SDK's Xcode from Apple for the first such build, about 700 MB, and keeps 140 MB of it
+(`iOS/MetalEngine`). `iOS/BuildEngine/test/MetalCheck` is a project to try it with.
+
+Not possible yet: Swift packages with macros or build plugins, run scripts, and dSYMs.
 
 ## Adding a device
 

@@ -28,13 +28,17 @@ struct CompilerLibrary: Sendable {
     let version: String
     private let toolchain: URL
     private let macros: MacroLibrary?
+    private let metal: MetalLibrary?
     private let pool: CompilerPool
 
     /// - Parameters:
     ///   - toolchain: Xcode's toolchain, with `usr/lib/swift`
     ///   - copies: Where to put copies of the library, which allow for several tools at once
-    init(library: String, macros: String?, toolchain: URL, copies: CompilerCopies? = nil) throws {
+    init(
+        library: String, macros: String?, metal: MetalLibrary? = nil, toolchain: URL, copies: CompilerCopies? = nil
+    ) throws {
         self.toolchain = toolchain
+        self.metal = metal
         let handle = try Self.open(library)
         guard let version = dlsym(handle, "xtool_compiler_version") else {
             throw LoadError(description: "\(library) isn't xtool's compiler")
@@ -62,6 +66,7 @@ struct CompilerLibrary: Sendable {
             query.arguments += ["-target", "arm64-apple-ios"]
             return try await execute(query)
         }
+        if name == "metal" { return try await compileMetal(command) }
         guard let tool = Self.tools[name] else {
             return .result(
                 status: .exit(127), stdout: Data(),
@@ -75,8 +80,25 @@ struct CompilerLibrary: Sendable {
         if tool == "swift-frontend", let macros { arguments = macros.adding(to: arguments) }
         try Task.checkCancellation()
         let commandLine = [toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments
+        return try await execute(commandLine, in: command.workingDirectory)
+    }
+
+    private func compileMetal(_ command: ToolRunner.Command) async throws -> EmulatedToolResult {
+        guard let metal else {
+            return .result(status: .exit(1), stdout: Data(), stderr: Data("""
+            error: This project has Metal shaders. Get Apple's Metal compiler in Settings › SDK, then build again.
+
+            """.utf8))
+        }
+        try Task.checkCancellation()
+        return try await execute([metal.program] + command.arguments, in: command.workingDirectory, with: metal)
+    }
+
+    private func execute(
+        _ commandLine: [String], in directory: String?, with metal: MetalLibrary? = nil
+    ) async throws -> EmulatedToolResult {
         let (status, output) = try await withCheckedThrowingContinuation { continuation in
-            start(commandLine, in: command.workingDirectory) { continuation.resume(with: $0) }
+            start(commandLine, in: directory, with: metal) { continuation.resume(with: $0) }
         }
         // The library mixes both kinds of output. SwiftBuild reads some tools' stdout.
         return status == 0
@@ -113,20 +135,25 @@ struct CompilerLibrary: Sendable {
     }
 
     private func start(
-        _ commandLine: [String], in directory: String?,
+        _ commandLine: [String], in directory: String?, with metal: MetalLibrary? = nil,
         completion: @escaping @Sendable (Result<(Int32, Data), any Error>) -> Void
     ) {
-        pool.run(in: directory) { run, directory in
+        // Metal's library changes the whole process's output and signal handlers while it runs.
+        pool.run(in: directory, alone: metal != nil) { run, directory in
             let result: Result<(Int32, Data), any Error> = Result {
-                try Self.run(commandLine, with: run, in: directory)
+                try Self.run(commandLine, in: directory) {
+                    metal?.run(commandLine[0], $0, $1, $2, $3) ?? run($0, $1, $2, $3)
+                }
             }
             completion(result)
-            return (try? result.get().0) ?? 1
+            // A crash of Metal's compiler doesn't harm this copy of the others.
+            return metal == nil ? (try? result.get().0) ?? 1 : 0
         }
     }
 
     private static func run(
-        _ commandLine: [String], with run: CompilerPool.Run, in directory: String?
+        _ commandLine: [String], in directory: String?,
+        with run: (Int32, UnsafePointer<UnsafePointer<CChar>?>?, UnsafePointer<CChar>?, Int32) -> Int32
     ) throws -> (Int32, Data) {
         var ends: [Int32] = [-1, -1]
         guard pipe(&ends) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EMFILE) }

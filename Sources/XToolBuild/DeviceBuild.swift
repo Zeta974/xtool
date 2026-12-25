@@ -23,6 +23,9 @@ public struct DeviceBuild: Codable, Sendable {
     /// The files of XToolCompiler and XToolMacros
     public var compiler: String
     public var macros: String?
+    /// The file of XMetal, and Apple's `metal` that it runs, if that's on this device
+    public var metalRunner: String?
+    public var metal: String?
     /// The file of XToolManifests, for Swift packages
     public var manifests: String?
     /// A folder for what other builds can use again
@@ -49,6 +52,11 @@ public struct DeviceBuild: Codable, Sendable {
             throw Failure(description: "Get an SDK in Settings › SDK first.")
         }
         let toolchain = try DeviceToolchain(sdk: sdk, compiler: compiler)
+        let metal = if let metalRunner, let metal {
+            try MetalLibrary(library: metalRunner, program: metal)
+        } else {
+            MetalLibrary?.none
+        }
         let copies = CompilerCopies(
             limit: jobs ?? 1,
             folder: (cache.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory)
@@ -57,7 +65,7 @@ public struct DeviceBuild: Codable, Sendable {
             log: { log(Data("\($0)\n".utf8)) }
         )
         let library = try CompilerLibrary(
-            library: compiler, macros: macros, toolchain: toolchain.root, copies: copies
+            library: compiler, macros: macros, metal: metal, toolchain: toolchain.root, copies: copies
         )
         guard let version = SwiftVersion(library.version) else {
             throw Failure(description: "The compiler has the unknown version '\(library.version)'")
@@ -131,6 +139,7 @@ struct DeviceToolchain {
         root = sdk.developerDirectory.appendingPathComponent("Toolchains/XcodeDefault.xctoolchain")
         let programs = [
             "swift", "swiftc", "swift-frontend", "clang", "clang++", "ld", "ld.lld", "libtool", "strip", "ar", "nm", "lipo",
+            "metal",
         ]
         try Self.addPrograms(programs, to: root.appendingPathComponent("usr/bin"))
         try Self.addPrograms(["llvm-lib", "ld64.lld"], to: sdk.bundle.appendingPathComponent("toolset/bin"))

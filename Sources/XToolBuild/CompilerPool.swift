@@ -21,6 +21,7 @@ final class CompilerPool: @unchecked Sendable {
 
     private struct Job {
         var directory: String
+        var alone: Bool
         var work: Work
     }
 
@@ -34,6 +35,7 @@ final class CompilerPool: @unchecked Sendable {
     private let availableMemory: @Sendable () -> Int
     private var running = 0
     private var directory: String
+    private var isAlone = false
     private var waiting: [Job] = []
 
     init(first: @escaping Run, availableMemory: @escaping @Sendable () -> Int = CompilerPool.availableMemory) {
@@ -59,20 +61,23 @@ final class CompilerPool: @unchecked Sendable {
 
     /// Runs `work` in `directory` on another thread, with a copy that nothing else uses meanwhile.
     ///
-    /// - Parameter work: Returns the tool's exit status, 128 or more if it crashed
-    func run(in directory: String?, _ work: @escaping Work) {
+    /// - Parameters:
+    ///   - alone: Whether nothing else may run meanwhile
+    ///   - work: Returns the tool's exit status, 128 or more if it crashed
+    func run(in directory: String?, alone: Bool = false, _ work: @escaping Work) {
         lock.withLock {
-            waiting.append(Job(directory: directory ?? home, work: work))
+            waiting.append(Job(directory: directory ?? home, alone: alone, work: work))
             startWaiting()
         }
     }
 
     private func startWaiting() {
-        while !waiting.isEmpty, running == 0 || running < limit && availableMemory() > Self.memoryForAnother {
-            let index = running == 0 ? 0 : waiting.firstIndex { $0.directory == directory }
+        while !waiting.isEmpty,
+              running == 0 || !isAlone && running < limit && availableMemory() > Self.memoryForAnother {
+            let index = running == 0 ? 0 : waiting.firstIndex { !$0.alone && $0.directory == directory }
             guard let index, let copy = idle.popLast() ?? loadCopy() else { return }
             let job = waiting.remove(at: index)
-            if running == 0 { directory = job.directory }
+            if running == 0 { (directory, isAlone) = (job.directory, job.alone) }
             running += 1
             // The library explains why it can't go to a folder.
             let isThere = FileManager.default.changeCurrentDirectoryPath(job.directory)
