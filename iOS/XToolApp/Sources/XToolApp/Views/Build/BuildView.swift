@@ -5,12 +5,18 @@ struct BuildView: View {
 
     @Environment(InstallController.self) private var install
     @Environment(ParityController.self) private var parity
+    @Environment(BuildController.self) private var build
     @State private var pane: Pane = .build
     /// What's searched for, for each pane
     @State private var queries: [Pane: String] = [:]
 
     private var query: Binding<String> {
         Binding { [pane] in queries[pane] ?? "" } set: { [pane] in queries[pane] = $0 }
+    }
+
+    /// While an app is built, or installed right after that
+    private var isBusy: Bool {
+        build.isRunning || (install.isWorking && build.app.map { install.source == .file($0) } == true)
     }
 
     /// What the search field says, or nil if there's nothing to search.
@@ -48,6 +54,17 @@ struct BuildView: View {
             .navigationTitle("Build")
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
+                if isBusy {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Stop", octicon: .stop) {
+                            if build.isRunning { build.stop() } else { install.stop() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Primer.dangerEmphasis)
+                    }
+                    // Keeps the red off the button next to it.
+                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Install an app", octicon: .download) { install.present() }
                 }
@@ -223,7 +240,7 @@ private struct BuildRunView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if build.project != nil { actions }
+            if build.project != nil, !isBusy { actions }
         }
     }
 
@@ -442,26 +459,15 @@ private struct BuildRunView: View {
     }
 
     private var actions: some View {
-        Group {
-            if isBusy {
-                Button(role: .destructive) {
-                    if build.isRunning { build.stop() } else { install.stop() }
-                } label: {
-                    Text("Stop").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-            } else {
-                Button {
-                    start()
-                } label: {
-                    Label("Build & Run", octicon: .play)
-                        .frame(maxWidth: .infinity)
-                        .fontWeight(.semibold)
-                }
-                .primaryButton()
-                .disabled(!build.canBuild || sdk.installed.isEmpty || sdk.activity != nil)
-            }
+        Button {
+            start()
+        } label: {
+            Label("Build & Run", octicon: .play)
+                .frame(maxWidth: .infinity)
+                .fontWeight(.semibold)
         }
+        .primaryButton()
+        .disabled(!build.canBuild || sdk.installed.isEmpty || sdk.activity != nil)
         .controlSize(.large)
         .padding(.horizontal)
         .padding(.bottom, 8)
