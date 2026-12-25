@@ -27,6 +27,9 @@ struct RenditionKey: Hashable, Sendable {
     var glyphSize: UInt16 = 0
     var deploymentTarget: UInt16 = 0
 
+    /// Which iOS versions read HEIC files: those from iOS 11 on.
+    static let heicDeploymentTarget: UInt16 = 2
+
     /// CoreUI element IDs that v1 emits. Values dumped from reference
     /// `Assets.car` produced by actool (Xcode 26 / CoreUI 970).
     enum Element: UInt16 {
@@ -88,7 +91,7 @@ struct RenditionKey: Hashable, Sendable {
                 // Dimension2 is the appicon "Icon Index" slot: it tells the
                 // sizes of one appiconset apart.
                 self.dimension2 = body.iconIndex
-            case .image:
+            case .image, .photo:
                 self.part = Part.image.rawValue
                 // Generic image assets don't use Dimension2 at all.
                 self.dimension2 = 0
@@ -135,7 +138,9 @@ struct RenditionKey: Hashable, Sendable {
                 // image's files at scale 0, where bitmap lookups never land.
                 self.part = preserved ? Part.vectorSource.rawValue : Part.image.rawValue
                 self.scale = preserved ? 1 : 0
-            case .jpeg:
+            case .jpeg, .heic:
+                // The bitmap next to a HEIC file has the same key otherwise.
+                if case .heic = body.format { self.deploymentTarget = Self.heicDeploymentTarget }
                 // JPEG sits in the generic-image lookup category — CoreUI
                 // decodes the JPG body itself at runtime and returns the
                 // resulting bitmap from UIImage(named:).

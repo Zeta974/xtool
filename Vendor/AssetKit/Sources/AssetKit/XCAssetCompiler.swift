@@ -72,6 +72,10 @@ public struct XCAssetCompiler: Sendable {
     /// Strategy used to rasterise `.pdf` sources. Defaults to
     /// `defaultPDFRasterizer()` (`pdftocairo` where processes can run).
     public var pdfRasterizer: any PDFRasterizer
+    /// Strategy used to decode `.heic` sources. Defaults to `defaultHEVCDecoder()` (`dec265`
+    /// where processes can run). Without one, photos lack the bitmap for devices that don't
+    /// read HEIC files, which are older than iOS 11.
+    public var hevcDecoder: (any HEVCDecoder)?
     /// The devices to compile for, like actool's `--target-device`. Empty compiles for
     /// iPhone and iPad and drops nothing.
     public var targetDevices: Set<TargetDevice>
@@ -82,12 +86,14 @@ public struct XCAssetCompiler: Sendable {
         deploymentTarget: String,
         svgRasterizer: any SVGRasterizer = defaultSVGRasterizer(),
         pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer(),
+        hevcDecoder: (any HEVCDecoder)? = defaultHEVCDecoder(),
         targetDevices: Set<TargetDevice> = [],
         appIcons: AppIconSelection = AppIconSelection()
     ) {
         self.deploymentTarget = deploymentTarget
         self.svgRasterizer = svgRasterizer
         self.pdfRasterizer = pdfRasterizer
+        self.hevcDecoder = hevcDecoder
         self.targetDevices = targetDevices
         self.appIcons = appIcons
     }
@@ -99,11 +105,12 @@ public struct XCAssetCompiler: Sendable {
         var renditions: [Rendition] = []
         var warnings = loaded.imageSets.flatMap(ImageRenderer.warnings)
 
-        renditions += try await loaded.imageSets.parallelMap { [svgRasterizer, pdfRasterizer] imageSet in
+        renditions += try await loaded.imageSets.parallelMap { [svgRasterizer, pdfRasterizer, hevcDecoder] imageSet in
             try ImageRenderer.renditions(
                 for: imageSet,
                 svgRasterizer: svgRasterizer,
-                pdfRasterizer: pdfRasterizer
+                pdfRasterizer: pdfRasterizer,
+                hevcDecoder: hevcDecoder
             )
         }.flatMap { $0 }
         for colorSet in loaded.colorSets {

@@ -20,7 +20,8 @@ enum ImageRenderer {
     static func renditions(
         for set: LoadedImageSet,
         svgRasterizer: any SVGRasterizer,
-        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer()
+        pdfRasterizer: any PDFRasterizer = defaultPDFRasterizer(),
+        hevcDecoder: (any HEVCDecoder)? = defaultHEVCDecoder()
     ) throws -> [Rendition] {
         var out: [Rendition] = []
         for image in set.contents.images {
@@ -75,15 +76,23 @@ enum ImageRenderer {
                     preservesVectorRepresentation: set.contents.properties?.preservesVectorRepresentation ?? false
                 )
                 out.append(contentsOf: try PDFSource.renditions(bytes: bytes, context: ctx, rasterizer: pdfRasterizer))
-            case .jpeg:
+            case .jpeg, .heic:
                 let ctx = JPEGSource.Context(
                     assetName: set.name,
                     idiom: image.idiom,
                     scale: image.scale,
                     appearance: appearance,
+                    gamut: image.displayGamut,
+                    resizing: image.resizing,
+                    insets: image.alignmentInsets,
                     filename: filename
                 )
-                out.append(contentsOf: try JPEGSource.renditions(bytes: bytes, context: ctx))
+                guard format == .heic else {
+                    out.append(contentsOf: try JPEGSource.renditions(bytes: bytes, context: ctx))
+                    break
+                }
+                out.append(contentsOf: try HEICSource.renditions(bytes: bytes, context: ctx, decoder: hevcDecoder)
+                    .map { applySlicing(image, to: $0) })
             }
             for index in out[first...].indices { out[index].variant = variant }
         }

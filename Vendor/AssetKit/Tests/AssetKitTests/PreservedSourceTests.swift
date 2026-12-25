@@ -33,7 +33,7 @@ struct PreservedSourceTests {
         #expect(dims.width == 120, "fixture JPEG width should be 120")
         #expect(dims.height == 120, "fixture JPEG height should be 120")
         let body = PreservedSourceBody(
-            format: .jpeg(width: dims.width, height: dims.height),
+            format: .jpeg(.init(width: dims.width, height: dims.height)),
             sourceData: sourceData,
             renditionName: "Jpg@2x.jpg"
         )

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The encoding of a user-supplied file inside an asset: PNG, SVG, JPG, or PDF.
+/// The encoding of a user-supplied file inside an asset: PNG, SVG, JPG, HEIC, or PDF.
 ///
 /// Distinct from **asset category** (an `(element, part)` pair CoreUI
 /// attaches to the rendition key) and from **rendition body kind** (how
@@ -16,6 +16,7 @@ enum SourceFormat {
     case png
     case svg
     case jpeg
+    case heic
     case pdf
 
     static func detect(filename: String) -> SourceFormat? {
@@ -23,6 +24,7 @@ enum SourceFormat {
         case "png": return .png
         case "svg": return .svg
         case "jpg", "jpeg": return .jpeg
+        case "heic", "heif": return .heic
         case "pdf": return .pdf
         default: return nil
         }

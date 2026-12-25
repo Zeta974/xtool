@@ -84,7 +84,7 @@ struct CARLayout {
         case .bitmap(let body):
             switch body.kind {
             case .appIcon: return .appIcon
-            case .image, .atlas: return .image
+            case .image, .photo, .atlas: return .image
             }
         case .color: return .color
         // Preserved-source renditions live in the `.image` category at every

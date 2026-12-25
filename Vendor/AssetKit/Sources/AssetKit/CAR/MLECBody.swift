@@ -6,7 +6,7 @@ import Foundation
 ///
 ///   MLEC magic        4 bytes
 ///   mode              u32  (1 = in chunks, + 2 = opaque)
-///   compression       u32  (1 = plain rows, 4 = LZFSE, 11 = deepmap2)
+///   compression       u32  (0 = none, 1 = plain rows, 4 = LZFSE, 11 = deepmap2)
 ///   chunkCount        u32
 ///   then chunkCount * KCBC chunks
 ///
@@ -40,14 +40,20 @@ enum MLECBody {
         height: UInt32,
         pixels: [UInt8],
         bytesPerPixel: Int = 4,
-        isOpaque: Bool = false
+        isOpaque: Bool = false,
+        isPhoto: Bool = false
     ) -> Data {
         let packedRow = Int(width) * bytesPerPixel
         let bytesPerRow = Self.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
         // The numbers of pixels seen: stored plain 841, whole 1600...3784, halved 4096 and 4884,
         // cut in thirds 5184 and more.
-        let pageCount = Int(width) * Int(height) * max(bytesPerPixel, 4) / 4096
-        if pageCount < 1 {
+        // Photos of 2 bytes per pixel count what they take, with the padding: as they are 256...3168,
+        // whole 4224...4416, halved 8192...12288, cut in thirds from 22400 on.
+        let isSmallPhoto = isPhoto && bytesPerPixel == 2
+        let pageCount = isSmallPhoto
+            ? bytesPerRow * Int(height) / 4096
+            : Int(width) * Int(height) * max(bytesPerPixel, 4) / 4096
+        if pageCount < 1, !isSmallPhoto {
             return whole(
                 PlainRows.encode(width: Int(width), height: Int(height), pixels: pixels, bytesPerPixel: bytesPerPixel),
                 compression: 1, isOpaque: isOpaque
@@ -64,10 +70,19 @@ enum MLECBody {
                 )
             }
         }
-        if pageCount < 4 {
+        if isSmallPhoto, pageCount < 1 {
+            // Seen for one pixel only: the pixels take 4 bytes there.
+            let wide = stride(from: 0, to: pixels.count, by: 2).flatMap { index -> [UInt8] in
+                [pixels[index], pixels[index + 1], 0, 0]
+            }
+            let rows = PlainRows.encode(width: Int(width), height: Int(height), pixels: wide, bytesPerPixel: 4)
+            return rows.count < padded.count
+                ? whole(rows, compression: 1, isOpaque: isOpaque) : whole(padded, compression: 0, isOpaque: isOpaque)
+        }
+        if pageCount < (isSmallPhoto ? 2 : 4) {
             return whole(LZFSE.encode(padded, streamed: true), compression: 4, isOpaque: isOpaque)
         }
-        let rowsPerChunk = max(1, Int(height) / (pageCount < 5 ? 2 : 3))
+        let rowsPerChunk = max(1, Int(height) / (pageCount < (isSmallPhoto ? 4 : 5) ? 2 : 3))
         var chunks: [(rows: Int, payload: [UInt8])] = []
         for start in stride(from: 0, to: Int(height), by: rowsPerChunk) {
             let end = min(start + rowsPerChunk, Int(height))
