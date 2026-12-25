@@ -16,11 +16,22 @@ final class RefreshController {
     /// What went wrong, by app
     private(set) var failures: [InstalledApp.ID: String] = [:]
     private(set) var error: String?
+    /// Whether xtool refreshes apps by itself
+    var isAutomatic = UserDefaults.standard.object(forKey: RefreshController.automaticKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(isAutomatic, forKey: Self.automaticKey)
+            schedule()
+        }
+    }
+    /// The apps that the person lets expire
+    private var ignored = Set(UserDefaults.standard.stringArray(forKey: RefreshController.ignoredKey) ?? [])
 
     @ObservationIgnored @Dependency(\.devices) private var client
     @ObservationIgnored private var task: Task<Void, Never>?
 
     private static let key = "refresh.apps"
+    private static let automaticKey = "refresh.automatic"
+    private static let ignoredKey = "refresh.ignored"
     /// xtool refreshes apps by itself when they have less than this left.
     private static let margin: TimeInterval = 3 * 24 * 60 * 60
 
@@ -34,6 +45,14 @@ final class RefreshController {
 
     func apps(on udid: String?) -> [InstalledApp] {
         udid.flatMap { known[$0] } ?? []
+    }
+
+    func isKept(_ app: InstalledApp) -> Bool { !ignored.contains(app.id) }
+
+    func setKept(_ isKept: Bool, _ app: InstalledApp) {
+        if isKept { ignored.remove(app.id) } else { ignored.insert(app.id) }
+        UserDefaults.standard.set(ignored.sorted(), forKey: Self.ignoredKey)
+        schedule()
     }
 
     /// Asks the selected device for its apps, and helps to reach it.
@@ -63,7 +82,7 @@ final class RefreshController {
     /// anything. False if some still expire soon.
     @discardableResult
     func refreshDue(devices: DeviceController, account: AccountController) async -> Bool {
-        guard task == nil, devices.selected != nil, account.account != nil else { return true }
+        guard isAutomatic, task == nil, devices.selected != nil, account.account != nil else { return true }
         run(showsError: false) {
             guard let udid = await devices.reachSelectedQuietly() else { return }
             try await self.load(udid)
@@ -80,7 +99,7 @@ final class RefreshController {
     }
 
     private func isDue(_ app: InstalledApp) -> Bool {
-        app.expiresAt.timeIntervalSinceNow < Self.margin
+        isKept(app) && app.expiresAt.timeIntervalSinceNow < Self.margin
     }
 
     private func run(showsError: Bool = true, _ work: @escaping @MainActor () async throws -> Void) {
@@ -138,8 +157,8 @@ final class RefreshController {
 
     /// Lets iOS start the next refresh, and warns the person in case none of them works.
     func schedule() {
-        let next = known.values.joined().filter { $0.expiresAt > .now }.min { $0.expiresAt < $1.expiresAt }
-        BackgroundRefresh.schedule(next.map { $0.expiresAt.addingTimeInterval(-Self.margin) })
+        let next = known.values.joined().filter { $0.expiresAt > .now && isKept($0) }.min { $0.expiresAt < $1.expiresAt }
+        BackgroundRefresh.schedule(isAutomatic ? next.map { $0.expiresAt.addingTimeInterval(-Self.margin) } : nil)
         Notice.schedule(
             .refresh, at: next.map { $0.expiresAt.addingTimeInterval(-24 * 60 * 60) },
             title: next.map { String(localized: "\($0.name) expires tomorrow") } ?? "",

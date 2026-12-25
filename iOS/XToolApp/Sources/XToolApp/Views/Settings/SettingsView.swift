@@ -131,8 +131,9 @@ struct SettingsView: View {
 
     /// "in 3 days"
     private var nextToExpire: String {
-        guard let date = refresh.apps(on: devices.selectedUDID).map(\.expiresAt).min() else { return "" }
-        return date < .now ? String(localized: "Expired") : date.relative
+        guard let date = refresh.apps(on: devices.selectedUDID).filter(refresh.isKept).map(\.expiresAt).min()
+        else { return "" }
+        return date < .now ? String(localized: "Expired") : date.relativeInDays
     }
 
     private var sdkStatus: String {
