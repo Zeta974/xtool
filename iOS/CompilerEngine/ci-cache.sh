@@ -51,7 +51,10 @@ save() {
             --notes "What ccache kept of the last builds of iOS/CompilerEngine. They take hours without it." \
             || true # Another job was faster.
     fi
-    gh release upload "$release" "$RUNNER_TEMP/$asset" --clobber --repo "$GITHUB_REPOSITORY"
+    # A lost answer makes gh send it again, and then it says that the file is there already.
+    gh release upload "$release" "$RUNNER_TEMP/$asset" --clobber --repo "$GITHUB_REPOSITORY" \
+        || gh release upload "$release" "$RUNNER_TEMP/$asset" --clobber --repo "$GITHUB_REPOSITORY" \
+        || echo "::warning title=Compiler engine::Couldn't keep what was compiled in the release."
 }
 
 count() { # <counters...>

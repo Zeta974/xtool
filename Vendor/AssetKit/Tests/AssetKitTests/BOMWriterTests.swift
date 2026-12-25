@@ -14,12 +14,14 @@ struct BOMWriterTests {
         #expect(Array(bytes.prefix(8)) == Array("BOMStore".utf8))
         // version is BE u32 at 0x08
         #expect(bytes[8...11] == [0, 0, 0, 1])
-        // numberOfBlocks is BE u32 at 0x0C; we have 2 (block 0 reserved + 1 we added)
-        #expect(bytes[12...15] == [0, 0, 0, 2])
+        // numberOfBlocks is BE u32 at 0x0C; block 0 doesn't count
+        #expect(bytes[12...15] == [0, 0, 0, 1])
         let indexOff = readU32BE(data, 0x10)
         let varsOff = readU32BE(data, 0x18)
-        #expect(indexOff > 0)
-        #expect(varsOff > indexOff)
+        #expect(varsOff == 528)
+        #expect(indexOff > varsOff)
+        #expect(indexOff % 16 == 0)
+        #expect(data.count == Int(indexOff) + 4 + 256 * 8 + 20)
     }
 
     @Test("Tree round-trip: parse our own output structurally")
@@ -30,8 +32,9 @@ struct BOMWriterTests {
             .init(key: Data("bravo".utf8), value: Data([0x02])),
             .init(key: Data("charlie".utf8), value: Data([0x03])),
         ]
-        let treeBlockID = BOMTree.insert(into: &bom, entries: entries)
-        bom.setVariable("TREE", blockID: treeBlockID)
+        let tree = BOMTree(in: &bom)
+        tree.fill(entries, in: &bom)
+        bom.setVariable("TREE", blockID: tree.headerID)
         let data = bom.finalize()
 
         // Find the tree header block via the variables table
@@ -73,6 +76,31 @@ struct BOMWriterTests {
         let count = readU16BE(data, leafAddr + 2)
         #expect(isLeaf == 1)
         #expect(count == 3)
+    }
+
+    @Test("A leaf splits at its 511th entry, and the new nodes follow that entry")
+    func treeSplit() {
+        var bom = BOMWriter()
+        let tree = BOMTree(in: &bom) // blocks 1 and 2
+        tree.fill((0..<511).map { index in
+            BOMTree.Entry(key: Data([UInt8(index >> 8), UInt8(index & 0xFF)]), value: Data([1]))
+        }, in: &bom)
+        let data = bom.finalize()
+        let index = Int(readU32BE(data, 0x10)) + 4
+        func block(_ id: UInt32) -> Int { Int(readU32BE(data, index + Int(id) * 8)) }
+
+        let (left, right, root) = (block(2), block(1025), block(1026))
+        #expect(readU32BE(data, block(1) + 8) == 1026)
+        #expect(readU16BE(data, left) == 1 && readU16BE(data, left + 2) == 256)
+        #expect(readU32BE(data, left + 4) == 1025)
+        #expect(readU16BE(data, right) == 1 && readU16BE(data, right + 2) == 255)
+        #expect(readU32BE(data, right + 8) == 2)
+        // One separator: the left leaf and the block of its last key, then the right leaf.
+        #expect(readU16BE(data, root) == 0 && readU16BE(data, root + 2) == 1)
+        #expect(readU32BE(data, root + 12) == 2)
+        #expect(readU32BE(data, root + 16) == 3 + 255 * 2)
+        #expect(readU32BE(data, root + 20) == 1025)
+        #expect(readU16BE(data, root + 24) == 255)
     }
 
     private func readU32BE(_ data: Data, _ offset: Int) -> UInt32 {

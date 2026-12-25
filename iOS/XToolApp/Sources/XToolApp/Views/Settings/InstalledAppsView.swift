@@ -10,6 +10,7 @@ struct InstalledAppsView: View {
 
     var body: some View {
         @Bindable var devices = devices
+        @Bindable var controller = controller
         List {
             if devices.paired.count > 1 {
                 Section {
@@ -27,22 +28,24 @@ struct InstalledAppsView: View {
             }
             if !apps.isEmpty {
                 Section {
+                    Toggle("Refresh automatically", isOn: $controller.isAutomatic)
                     Button("Refresh all", octicon: .sync) {
-                        controller.refresh(apps, devices: devices, account: account)
+                        controller.refresh(apps.filter(controller.isKept), devices: devices, account: account)
                     }
-                    .disabled(controller.isWorking)
+                    .disabled(controller.isWorking || !apps.contains(where: controller.isKept))
                 } footer: {
                     Text("""
                     Apps signed with a free account stop opening after 7 days. This gives them 7 new ones. The apps \
-                    aren't installed again and keep their data. xtool also does this by itself when less than 3 days \
-                    are left: when you open it, or while the iPhone charges.
+                    aren't installed again and keep their data. Automatically means when less than 3 days are left: \
+                    when you open xtool, or while the iPhone charges. Apps with "Keep refreshed" off are left out.
                     """)
                 }
                 Section {
                     ForEach(apps) { app in
                         InstalledAppRow(
                             app: app, failure: controller.failures[app.id], isRefreshing: controller.current == app.id,
-                            isDisabled: controller.isWorking
+                            isDisabled: controller.isWorking,
+                            isKept: Binding { controller.isKept(app) } set: { controller.setKept($0, app) }
                         ) {
                             controller.refresh([app], devices: devices, account: account)
                         }
@@ -91,13 +94,21 @@ private struct InstalledAppRow: View {
     var failure: String?
     var isRefreshing: Bool
     var isDisabled: Bool
+    @Binding var isKept: Bool
     var refresh: () -> Void
 
     var body: some View {
+        VStack(spacing: 10) {
+            status
+            Toggle("Keep refreshed", isOn: $isKept).font(.subheadline)
+        }
+    }
+
+    private var status: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.isThisApp ? String(localized: "\(app.name) (this app)") : app.name)
-                Text(app.expiresAt < .now ? "Expired \(app.expiresAt.relative)" : "Expires \(app.expiresAt.relative)")
+                Text(app.expiresAt < .now ? "Expired \(app.expiresAt.relative)" : "Expires \(app.expiresAt.relativeInDays)")
                     .font(.caption).foregroundStyle(.secondary)
                 if let failure {
                     Text(failure).font(.caption)

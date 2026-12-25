@@ -165,11 +165,7 @@ struct SymbolSetContents: Codable, Sendable {
 
         /// CoreUI's number for the layout direction; 0 for either.
         var direction: UInt16 {
-            switch languageDirection {
-            case "right-to-left": 4
-            case "left-to-right": 5
-            default: 0
-            }
+            languageDirection.flatMap { VariantTraits.layoutDirections[$0] } ?? 0
         }
     }
 
@@ -207,9 +203,21 @@ struct ImageSetContents: Codable, Sendable {
         var resizing: Resizing?
         /// Xcode's Alignment insets, in pixels of this file.
         var alignmentInsets: Insets?
+        // See `VariantTraits`.
+        var locale: String?
+        var languageDirection: String?
+        var widthClass: String?
+        var heightClass: String?
+        var memory: String?
+        var graphicsFeatureSet: String?
+        var subtype: String?
 
         enum CodingKeys: String, CodingKey {
-            case idiom, scale, filename, appearances, resizing
+            case idiom, scale, filename, appearances, resizing, locale, memory, subtype
+            case languageDirection = "language-direction"
+            case widthClass = "width-class"
+            case heightClass = "height-class"
+            case graphicsFeatureSet = "graphics-feature-set"
             case displayGamut = "display-gamut"
             case alignmentInsets = "alignment-insets"
         }
@@ -339,13 +347,14 @@ struct ColorSetContents: Codable, Sendable {
         var idiom: Idiom
         var appearances: [Appearance]?
         var displayGamut: Gamut?
+        var locale: String?
         /// Absent for an entry left at Xcode's default, like a new project's
         /// AccentColor (which then follows the system accent). actool compiles
         /// nothing for such an entry.
         var color: Color?
 
         enum CodingKeys: String, CodingKey {
-            case idiom, appearances, color
+            case idiom, appearances, color, locale
             case displayGamut = "display-gamut"
         }
     }

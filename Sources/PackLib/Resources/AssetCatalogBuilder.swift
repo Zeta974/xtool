@@ -273,7 +273,7 @@ package struct AssetCatalogBuilder: Sendable {
         }
     }
 
-    static func pickAppIcon(_ icons: [URL], named name: String? = nil) -> URL? {
+    package static func pickAppIcon(_ icons: [URL], named name: String? = nil) -> URL? {
         icons.first { $0.deletingPathExtension().lastPathComponent == (name ?? "AppIcon") }
             ?? icons.min { $0.lastPathComponent < $1.lastPathComponent }
     }

@@ -20,6 +20,7 @@ struct Rendition: Sendable {
     var templateMode: TemplateRenderingMode = .automatic
     /// Set for the renditions of a symbol set.
     var symbol: SymbolKey?
+    var variant = VariantTraits()
 }
 
 struct BitmapBody: Sendable {
@@ -28,12 +29,15 @@ struct BitmapBody: Sendable {
     /// value -- actool picks different codes for appicons vs. generic images,
     /// and UIImage(named:) only finds renditions whose part matches the
     /// expected category for the lookup path.
-    enum Kind: Sendable {
+    enum Kind: Sendable, Equatable {
         /// `element=85, part=220`. Used by SpringBoard's icon-render pipeline.
         case appIcon
         /// `element=85, part=181`. Used by UIImage(named:) for generic image
         /// assets from an `.imageset`.
         case image
+        /// An atlas of small images, see `Atlases`. The free pixels of an opaque one are
+        /// transparent, so its pixels don't tell whether it's opaque.
+        case atlas(isOpaque: Bool)
     }
 
     var width: UInt32
@@ -131,8 +135,29 @@ struct MultiSizedBody: Sendable {
 }
 
 extension BitmapBody {
+    /// Whether actool treats the bitmap as one without transparency. Those drawn from a PDF,
+    /// an SVG or a symbol never are, even when every pixel is opaque.
     var isOpaque: Bool {
-        stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
+        if case .atlas(let isOpaque) = kind { return isOpaque }
+        guard !derivedFromVector else { return false }
+        return stride(from: 3, to: pixelsBGRA.count, by: 4).allSatisfy { pixelsBGRA[$0] == 255 }
+    }
+
+    /// The pixels like in `widePixels`, for a bitmap that doesn't have any.
+    var widenedPixels: [UInt8] {
+        if let widePixels { return widePixels }
+        // With 12 bits in between, like for wide-color images.
+        let halves = (0...255).map { ExtendedSRGBConverter.halfBits(Float(($0 * 4096 + 127) / 255) / 4096) }
+        var out = [UInt8]()
+        out.reserveCapacity(pixelsBGRA.count * 2)
+        for start in stride(from: 0, to: pixelsBGRA.count, by: 4) {
+            for channel in [2, 1, 0, 3] {
+                let bits = halves[Int(pixelsBGRA[start + channel])]
+                out.append(UInt8(truncatingIfNeeded: bits))
+                out.append(UInt8(bits >> 8))
+            }
+        }
+        return out
     }
 
     /// The pixels as gray and alpha bytes when every one of them is gray, which is how

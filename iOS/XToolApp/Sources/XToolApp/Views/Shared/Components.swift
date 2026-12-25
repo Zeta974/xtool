@@ -86,6 +86,12 @@ extension Date {
     var relative: String {
         formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     }
+
+    /// Never in weeks: "in 7 days". The last day in hours.
+    var relativeInDays: String {
+        let days = Int((timeIntervalSinceNow / (24 * 60 * 60)).rounded(.up))
+        return days > 1 ? String(localized: "in \(days) days") : relative
+    }
 }
 
 extension Int {

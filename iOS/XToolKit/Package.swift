@@ -130,13 +130,13 @@ let package = Package(
         ),
         .binaryTarget(
             name: "XToolCompiler",
-            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.2/XToolCompiler.xcframework.zip",
-            checksum: "102a5a6752def475eb85610e10af85b2b1a631a56bc944f6c7c8efdb469e59dd"
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.3/XToolCompiler.xcframework.zip",
+            checksum: "baab869433adcbb0424a6999d6aa9581bdcda2d05a084eaa0afc504a039a4df1"
         ),
         .binaryTarget(
             name: "XToolMacros",
-            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.2/XToolMacros.xcframework.zip",
-            checksum: "02d41da33e6e0ceab91c5a5940c1393e8013c2303bc485afb489f3f8c6c977e3"
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.3/XToolMacros.xcframework.zip",
+            checksum: "2a70d3ef66d6a1d44887befa5a517902785d9c664cb5d30bb1a77156af5f983b"
         ),
         // Runs Apple's Metal compiler: see iOS/MetalEngine.
         .binaryTarget(

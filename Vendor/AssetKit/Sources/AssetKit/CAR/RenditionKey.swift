@@ -1,11 +1,9 @@
 import Foundation
 
-/// Packed rendition key matching `v1KeyFormat` (CoreUI 970, 10 attributes).
+/// A rendition's value for each attribute CoreUI looks renditions up by.
 ///
-/// Encoded as a sequence of little-endian `UInt16` tokens, one per attribute,
-/// in the order declared by `KEYFORMAT`. The pair `(attributeID, attributeValue)`
-/// is implicit: the position in the tuple selects which attribute the token
-/// belongs to. Total size is 20 bytes (10 u16 tokens).
+/// Encoded as little-endian `UInt16` tokens, one per attribute of the catalog's `KEYFORMAT`
+/// and in its order: the position of a token tells which attribute it belongs to.
 struct RenditionKey: Hashable, Sendable {
     var appearance: UInt16
     var localization: UInt16
@@ -13,15 +11,21 @@ struct RenditionKey: Hashable, Sendable {
     var idiom: UInt16
     var subtype: UInt16
     var dimension2: UInt16
+    /// Tells atlases apart whose keys are the same otherwise.
+    var dimension1: UInt16 = 0
     var displayGamut: UInt16
     var identifier: UInt16
     var element: UInt16
     var part: UInt16
-    // Only in the keys of a catalog with symbols (see `keyFormat(for:)`).
+    var layoutDirection: UInt16 = 0
+    var widthClass: UInt16 = 0
+    var heightClass: UInt16 = 0
+    var memory: UInt16 = 0
+    var graphicsFeatureSet: UInt16 = 0
+    // Symbols only.
     var glyphWeight: UInt16 = 0
     var glyphSize: UInt16 = 0
     var deploymentTarget: UInt16 = 0
-    var layoutDirection: UInt16 = 0
 
     /// CoreUI element IDs that v1 emits. Values dumped from reference
     /// `Assets.car` produced by actool (Xcode 26 / CoreUI 970).
@@ -29,6 +33,8 @@ struct RenditionKey: Hashable, Sendable {
         /// Element used by `.image`, `.appIcon` and `.color` renditions. The
         /// category is differentiated by `Part` below.
         case bitmap = 85
+        /// An image that others are packed in.
+        case atlas = 9
     }
 
     /// CoreUI part IDs that v1 emits.
@@ -49,7 +55,14 @@ struct RenditionKey: Hashable, Sendable {
         case glyph = 59
     }
 
+    /// `identifier` and `localization` stay 0: they depend on the catalog's other names, see
+    /// `CARLayout`.
     init(rendition: Rendition) {
+        layoutDirection = rendition.variant.layoutDirection
+        widthClass = rendition.variant.widthClass
+        heightClass = rendition.variant.heightClass
+        memory = rendition.variant.memory
+        graphicsFeatureSet = rendition.variant.graphicsFeatureSet
         defer {
             if let symbol = rendition.symbol {
                 glyphWeight = symbol.weight.rawValue
@@ -63,9 +76,9 @@ struct RenditionKey: Hashable, Sendable {
         self.localization = 0
         self.scale = rendition.scale?.rawValueByte ?? 0
         self.idiom = rendition.idiom.rawValueByte
-        self.subtype = 0
+        self.subtype = rendition.variant.subtype
         self.displayGamut = rendition.gamut == .displayP3 ? 1 : 0
-        self.identifier = UInt16(FacetKeys.nameHash(rendition.name) & 0xFFFF)
+        self.identifier = 0
         switch rendition.body {
         case .bitmap(let body):
             self.element = Element.bitmap.rawValue
@@ -80,6 +93,11 @@ struct RenditionKey: Hashable, Sendable {
                 // Generic image assets don't use Dimension2 at all.
                 self.dimension2 = 0
                 self.scale = Self.bitmapScale(rendition.scale)
+            case .atlas:
+                // `Atlases` makes the key.
+                self.element = Element.atlas.rawValue
+                self.part = Part.image.rawValue
+                self.dimension2 = 0
             }
         case .data:
             // Same category as an image set's files, at scale 1.
@@ -165,7 +183,9 @@ struct RenditionKey: Hashable, Sendable {
         case .scale: return scale
         case .idiom: return idiom
         case .subtype: return subtype
+        case .dimension1: return dimension1
         case .dimension2: return dimension2
+        case .state: return 0
         case .displayGamut: return displayGamut
         case .identifier: return identifier
         case .element: return element
@@ -174,33 +194,16 @@ struct RenditionKey: Hashable, Sendable {
         case .glyphSize: return glyphSize
         case .deploymentTarget: return deploymentTarget
         case .layoutDirection: return layoutDirection
+        case .widthClass: return widthClass
+        case .heightClass: return heightClass
+        case .memory: return memory
+        case .graphicsFeatureSet: return graphicsFeatureSet
         }
     }
 
-    func encode(attributes: [AttributeID] = v1KeyFormat) -> Data {
+    func encode(attributes: [AttributeID]) -> Data {
         var w = ByteWriter()
         for attribute in attributes { w.writeLE(value(for: attribute)) }
         return w.data
-    }
-
-    static func decode(_ data: Data) -> RenditionKey? {
-        guard data.count == 20 else { return nil }
-        func u16(_ offset: Int) -> UInt16 {
-            let lo = UInt16(data[data.index(data.startIndex, offsetBy: offset)])
-            let hi = UInt16(data[data.index(data.startIndex, offsetBy: offset + 1)])
-            return lo | (hi << 8)
-        }
-        return RenditionKey(
-            appearance: u16(0),
-            localization: u16(2),
-            scale: u16(4),
-            idiom: u16(6),
-            subtype: u16(8),
-            dimension2: u16(10),
-            displayGamut: u16(12),
-            identifier: u16(14),
-            element: u16(16),
-            part: u16(18)
-        )
     }
 }

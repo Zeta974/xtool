@@ -1,3 +1,4 @@
+import AssetKit
 import Foundation
 import PackLib
 import XCLIUtils
@@ -14,6 +15,7 @@ extension SwiftPMBuildDescriber {
             infoPath: schema.infoPath,
             resources: schema.resources ?? [],
             iconPath: schema.iconPath,
+            appIcons: schema.appIcons?.selection ?? AppIconSelection(),
             entitlementsPath: schema.entitlementsPath,
             metalSources: schema.metalSources ?? [],
             metalFlags: schema.metalFlags,
@@ -59,6 +61,8 @@ struct ProjectProduct {
     var infoPath: String?
     var resources: [String]
     var iconPath: String?
+    /// The app icon sets to compile from the asset catalogs, for an app without `iconPath`.
+    var appIcons = AppIconSelection()
     var entitlementsPath: String?
     var metalSources: [String] = []
     var metalFlags: [String]?

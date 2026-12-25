@@ -21,6 +21,8 @@ struct BuildLibrary: Sendable {
         var manifests: String? = BuildLibrary.file("XToolManifests").path
         var cache: String? = URL.cachesDirectory.appendingPathComponent("SwiftPackages").path
         var resources: String
+        /// How many compilers may run at the same time
+        var jobs: Int?
     }
 
     struct Product: Decodable, Sendable {

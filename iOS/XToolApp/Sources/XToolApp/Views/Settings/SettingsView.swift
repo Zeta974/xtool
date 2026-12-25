@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(SDKController.self) private var sdk
     @Environment(RefreshController.self) private var refresh
     @AppStorage("appearance") private var appearance: Appearance = .system
+    @AppStorage(CompileJobs.key) private var compileJobs = CompileJobs.automatically
     @State private var cacheCleared = false
 
     var body: some View {
@@ -80,6 +81,12 @@ struct SettingsView: View {
                             Label("Signing and profiles", plain: .shieldLock)
                         }
                     }
+                    Picker(selection: $compileJobs) {
+                        Text("Automatic").tag(CompileJobs.automatically)
+                        ForEach(CompileJobs.choices, id: \.self) { Text(verbatim: "\($0)").tag($0) }
+                    } label: {
+                        Label("Compile at the same time", plain: .tools)
+                    }
                     Button {
                         URLCache.shared.removeAllCachedResponses()
                         cacheCleared = true
@@ -131,8 +138,9 @@ struct SettingsView: View {
 
     /// "in 3 days"
     private var nextToExpire: String {
-        guard let date = refresh.apps(on: devices.selectedUDID).map(\.expiresAt).min() else { return "" }
-        return date < .now ? String(localized: "Expired") : date.relative
+        guard let date = refresh.apps(on: devices.selectedUDID).filter(refresh.isKept).map(\.expiresAt).min()
+        else { return "" }
+        return date < .now ? String(localized: "Expired") : date.relativeInDays
     }
 
     private var sdkStatus: String {

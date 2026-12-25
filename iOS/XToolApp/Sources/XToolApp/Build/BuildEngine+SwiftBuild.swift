@@ -127,7 +127,9 @@ extension BuildEngine {
         try BuildLibrary.checkCompiler(compiler)
         let toolchain = request.sdk.bundle.appendingPathComponent("Developer/Toolchains/XcodeDefault.xctoolchain")
         try CompilerFeatures.write(isNewerCompiler: needsOtherCompiler(request.sdk), to: toolchain)
-        try ToolchainSettings.write(to: toolchain)
+        let jobs = CompileJobs.count
+        send(.log("Compilers at the same time: up to \(jobs)\n"))
+        try ToolchainSettings.write(jobs: jobs, to: toolchain)
         try DerivedData(for: url).prepare()
         let resources = URL.cachesDirectory.appendingPathComponent("SwiftBuildResources", isDirectory: true)
         try BuildResources.prepare(from: BuildLibrary.resources, in: resources)
@@ -142,7 +144,8 @@ extension BuildEngine {
                 configurationDirectory: request.sdk.folder.path,
                 compiler: compiler,
                 metal: metal?.program.path,
-                resources: resources.path
+                resources: resources.path,
+                jobs: jobs
             ), sign: { library in
                 // Only projects with Swift packages come here.
                 try RunningAppSigner(certificates: certificates).sign(library: library)

@@ -36,9 +36,7 @@ public struct AppIconBundle: Sendable {
     /// Loose PNG files that must be copied into the app bundle root
     /// alongside `Assets.car`, named per `CFBundleIconFiles` entries (e.g.
     /// `AppIcon60x60@2x.png`). SpringBoard's icon-rendering pipeline reads
-    /// these directly when CoreUI's rendition lookup misses (which happens
-    /// when our CRC32-derived NameIdentifier differs from actool's hash) --
-    /// without these files, home-screen icons fail to render.
+    /// these directly when CoreUI's rendition lookup misses.
     public var looseFiles: [LooseFile]
 
     public init(
@@ -98,6 +96,7 @@ public struct XCAssetCompiler: Sendable {
         let loaded = try await loader.load(catalog: catalogURL)
 
         var renditions: [Rendition] = []
+        var warnings = loaded.imageSets.flatMap(ImageRenderer.warnings)
 
         renditions += try await loaded.imageSets.parallelMap { [svgRasterizer, pdfRasterizer] imageSet in
             try ImageRenderer.renditions(
@@ -114,7 +113,6 @@ public struct XCAssetCompiler: Sendable {
         }
         renditions += try await loaded.symbolSets.parallelMap(SymbolRenderer.renditions(for:)).flatMap { $0 }
 
-        var warnings: [String] = []
         var appIconBundle: AppIconBundle?
         if let appIcon = loaded.appIcon {
             let plist = try AppIconPlistEmitter.emit(

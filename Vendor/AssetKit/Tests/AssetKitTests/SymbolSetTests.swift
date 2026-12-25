@@ -88,9 +88,9 @@ struct SymbolSetTests {
     @Test("Symbols are keyed by weight, size and direction, in actool's order")
     func keys() throws {
         let plain = try Self.renditions("ring.regular")
-        #expect(keyFormat(for: plain).map(\.rawValue) == [7, 13, 12, 15, 16, 26, 27, 9, 24, 25, 17, 1, 2])
+        #expect(keyFormat(for: plain.map(RenditionKey.init(rendition:))).map(\.rawValue) == [12, 15, 16, 26, 27, 9, 25, 17, 1, 2, 10])
         let directed = try Self.renditions("ring.regular", direction: "right-to-left")
-        #expect(keyFormat(for: directed).map(\.rawValue) == [7, 13, 12, 15, 16, 26, 27, 9, 24, 25, 4, 17, 1, 2])
+        #expect(keyFormat(for: directed.map(RenditionKey.init(rendition:))).map(\.rawValue) == [12, 15, 16, 26, 27, 9, 25, 4, 17, 1, 2, 10])
 
         let glyph = RenditionKey(rendition: try #require(directed.first { if case .glyph = $0.body { true } else { false } }))
         #expect(glyph.element == 85 && glyph.part == 59 && glyph.scale == 1)
