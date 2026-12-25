@@ -57,8 +57,8 @@ struct SourceCheckout: Sendable {
 /// Makes one folder like another by moving only what differs. Files that stay the same keep their
 /// dates, which is how SwiftBuild knows that it doesn't have to compile them again.
 enum FolderSync {
-    /// Files that a build adds. They stay.
-    private static let builds: Set = ["xtool", ".build"]
+    /// Files that a build adds. They stay, also the packages' versions: Xcode keeps those too.
+    private static let builds: Set = ["xtool", ".build", "Package.resolved"]
 
     static func make(_ folder: URL, like new: URL) throws {
         let files = FileManager.default

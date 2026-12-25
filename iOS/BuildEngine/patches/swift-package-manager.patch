@@ -94,10 +94,11 @@ index cf824ad..f363100 100644
          guard let executablePath = AsyncProcess.findExecutable(executable, workingDirectory: workingDirectory) else {
 diff --git a/Sources/Basics/Concurrency/ProcessStandIn.swift b/Sources/Basics/Concurrency/ProcessStandIn.swift
 new file mode 100644
-index 0000000..9573044
+index 0000000..15197c8
 --- /dev/null
 +++ b/Sources/Basics/Concurrency/ProcessStandIn.swift
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,43 @@
++import Foundation
 +import TSCBasic
 +
 +/// Runs in place of every process SwiftPM would start, for apps that can't start any.
@@ -124,8 +125,20 @@ index 0000000..9573044
 +
 +    public var run: @Sendable (Command) throws -> Answer
 +
-+    public init(run: @escaping @Sendable (Command) throws -> Answer) {
++    /// The app's folder, which iOS moves
++    public var home: String
++
++    public init(home: String, run: @escaping @Sendable (Command) throws -> Answer) {
++        self.home = home
 +        self.run = run
++    }
++
++    /// What a cached manifest goes by: the package's location without the app's folder, unless the
++    /// manifest may ask for its own.
++    package func location(of package: String, manifest: ByteString) -> String {
++        let text = String(decoding: manifest.contents, as: UTF8.self)
++        let asks = ["packageDirectory", "#file", "currentDirectoryPath", "getcwd"].contains { text.contains($0) }
++        return asks ? package : package.replacingOccurrences(of: home, with: "")
 +    }
 +}
 diff --git a/Sources/PackageCollectionsSigning/PackageCollectionSigning.swift b/Sources/PackageCollectionsSigning/PackageCollectionSigning.swift
@@ -178,10 +191,28 @@ index c01935e..9f97046 100644
              if arg == "-context", let json = args.next() {
                  let decoder = JSONDecoder()
 diff --git a/Sources/PackageLoading/ManifestLoader.swift b/Sources/PackageLoading/ManifestLoader.swift
-index c3ee04f..6e8ce87 100644
+index c3ee04f..55a5deb 100644
 --- a/Sources/PackageLoading/ManifestLoader.swift
 +++ b/Sources/PackageLoading/ManifestLoader.swift
-@@ -1134,3 +1134,6 @@ extension ManifestLoader {
+@@ -476,12 +476,15 @@ public final class ManifestLoader: ManifestLoaderProtocol {
+         delegate: Delegate?,
+         delegateQueue: DispatchQueue?
+     ) async throws -> ManifestJSONParser.Result {
++        // An app's environment is another one whenever it's started, and its folder whenever it's updated.
++        let standIn = ProcessStandIn.current
+         let key = try CacheKey(
+             packageIdentity: packageIdentity,
+-            packageLocation: packageLocation,
++            packageLocation: standIn?.location(of: packageLocation, manifest: fileSystem.readFileContents(path))
++                ?? packageLocation,
+             manifestPath: path,
+             toolsVersion: toolsVersion,
+-            env: Environment.current.cachable,
++            env: standIn == nil ? Environment.current.cachable : [:],
+             swiftpmVersion: SwiftVersion.current.displayString,
+             extraManifestFlags: self.extraManifestFlags,
+             fileSystem: fileSystem
+@@ -1134,3 +1137,6 @@ extension ManifestLoader {
          }
      }
  }

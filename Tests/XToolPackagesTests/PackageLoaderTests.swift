@@ -17,6 +17,11 @@ import Testing
         #expect(ManifestCommand(["-print-target-info"]) == nil)
     }
 
+    @Test func namesDownloads() {
+        #expect(PackageUsage.download(in: "downloading https://a.b/1.0/A.xcframework.zip to /c/A.zip") == "A.xcframework.zip")
+        #expect(PackageUsage.download(in: "downloading binary artifact for https://a.b/A.zip to cache at /c") == nil)
+    }
+
     /// Made with Python's zipfile: a packed file that can be run, a link to it, and a stored one.
     @Test func unpacksZip() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("unzip-\(UUID().uuidString)")
