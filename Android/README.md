@@ -42,6 +42,8 @@ Without a Mac, `xtool sdk get 26.3` on the phone downloads that Xcode with the A
 - `build-idevice.sh <lib-dir>`: build libidevice_ffi.so (iOS 17+ CoreDevice tunnel, launch, developer disk image), loaded by xtool at runtime.
 - `build-devicelink.sh`: build `libdevicelink.so` ([iOS/DeviceLink](../iOS/DeviceLink)), which pairs with iPhones
   without a cable and talks to them afterwards, loaded by xtool at runtime.
+- `build-adi.sh <outdir>`: build `xtool-adi` (`adi/xtool-adi.cpp`), the anisette helper and server.
+- `build-swb-helper.sh`: build `xtool-swb`, the Swift Build engine (used by CI).
 - `build-usbmuxd.sh`: build `xtool-usbmuxd`, usbmuxd with an fd mode (`usbmuxd/fd-mode.patch`): it adopts a USB
   device fd (`USBMUXD_USB_FD`) instead of scanning USB, so it runs without root.
 - `xtool-link` (run it as `xtool link`): phone side of `xtool-mac link` (SSH key from the Mac, sshd started with Termux).
@@ -56,6 +58,38 @@ Without a Mac, `xtool sdk get 26.3` on the phone downloads that Xcode with the A
   Privacy & Security › Developer Mode, pick "xtool on Android", enter the iPhone's passcode, then type the code xtool shows. `xtool dev` and `xtool install`
   then find the iPhone by themselves.
 - **USB (no root)**: `xtool-usb`, accept the Android prompt, and use xtool in another session.
+
+## Anisette server
+
+Apple asks for "anisette" data at every Apple ID login: proof that the request comes from a known
+device. xtool makes it on the phone with `xtool-adi`, so it needs no public anisette server. On
+Android this is the default, and there is nothing to set up.
+
+`xtool-adi` can also be the anisette server for xtool on another machine:
+
+```sh
+xtool-adi serve                               # only for this phone, http://127.0.0.1:6969
+xtool-adi serve --host 0.0.0.0 --port 6969    # for the devices on your Wi-Fi
+
+# on the other machine
+export XTL_ANISETTE_URL=http://<phone IP>:6969
+xtool auth login
+```
+
+- It speaks the anisette v3 protocol that SideStore and other tools use. Only xtool has been tried with it.
+- It keeps nothing: the client stores its own device data, and talks to Apple itself.
+- It has no password or encryption, so only use `--host 0.0.0.0` on a network you trust.
+- `XTL_ANISETTE=server` makes xtool use public anisette servers instead, `XTL_ANISETTE=local` goes
+  back. xtool remembers the choice. To Apple each is another device, so switching logs you out.
+- If Apple refuses the login with an error like -29004, start over as a new device:
+  `xtool auth logout --reset-2fa`, then `xtool auth login`.
+
+## Swift Build
+
+`xtool dev --swiftbuild` (or `XTL_XCODE_BUILD=swiftbuild`) builds with the engine Xcode uses, which
+runs in its own program, `xtool-swb`. xtool gives it stand-ins for the Mac tools it starts, and puts
+the ones Run Script phases use (`xcrun`, `PlistBuddy`, `lipo`, `ditto`, `codesign`, `actool`) on
+their path. Without the option, xtool turns the project into a Swift package and builds that.
 
 ## Metal shaders
 
