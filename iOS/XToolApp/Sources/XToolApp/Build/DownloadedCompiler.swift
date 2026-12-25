@@ -8,8 +8,8 @@ import XKit
 /// releases (iOS/CompilerEngine/versions-6.4.env), and this app signs it so that iOS loads it.
 struct DownloadedCompiler: Sendable {
     /// Raise these together with a new release.
-    static let version = "2.0.0"
-    private static let checksum = "7b78c598637df212115d0b0c441a7e33e257b7532991ddd8fe4521650f9c3883"
+    static let version = "2.0.2"
+    private static let checksum = "2d0a6d88757995342684e7ea0f45eef045f69a637f1b6de5274d55c86fe69523"
     private static let release = URL(string: "https://github.com/Zeta974/xtool/releases/download")!
         .appendingPathComponent("compiler-engine-\(version)/XToolCompiler.xcframework.zip")
 

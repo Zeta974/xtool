@@ -120,13 +120,13 @@ let package = Package(
         // Builds on the iPhone: see iOS/BuildEngine and iOS/CompilerEngine.
         .binaryTarget(
             name: "XToolBuild",
-            url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.4.0/XToolBuild.xcframework.zip",
-            checksum: "2829083973059661b177b6f5bb5f8d9879c212e049b02b4db1dcddcea5a5a43c"
+            url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.5.0/XToolBuild.xcframework.zip",
+            checksum: "9c54fa552ef7ecc23015e18dd315b1d39ff0a3915eca4d0d740b17bc61934a87"
         ),
         .binaryTarget(
             name: "XToolManifests",
-            url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.4.0/XToolManifests.xcframework.zip",
-            checksum: "bd85eeade9a26d3f52eed23b9861cdf3ee56bebe00eda7eaa0d5cafa9c591c8a"
+            url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.5.0/XToolManifests.xcframework.zip",
+            checksum: "706a72aff3fbc66667e6a55c66447725e848cd2ab20aeff6a91f227a772b2eff"
         ),
         .binaryTarget(
             name: "XToolCompiler",
