@@ -58,8 +58,8 @@ struct GitHubSettingsView: View {
             } footer: {
                 Text("""
                 Sign-in uses GitHub's device flow, so the app holds no secret. Create a GitHub app, \
-                tick "Enable Device Flow", give it Contents, Pull requests, Issues and Actions \
-                (read and write) and Metadata (read), then paste its client ID here.
+                tick "Enable Device Flow", give it Contents, Pull requests, Issues, Actions \
+                and Workflows (read and write) and Metadata (read), then paste its client ID here.
                 """)
             }
         }

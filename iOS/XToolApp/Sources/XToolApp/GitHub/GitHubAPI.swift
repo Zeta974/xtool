@@ -153,6 +153,11 @@ extension GitHubAPI {
         try await get("repos/\(repo)/contents/\(path)", query: [URLQueryItem(name: "ref", value: ref)])
     }
 
+    /// A file, if it's there
+    func existingFile(_ repo: String, path: String, ref: String) async throws -> GitHubContent? {
+        try await orNil { try await file(repo, path: path, ref: ref) }
+    }
+
     func commits(_ repo: String, branch: String) async throws -> [GitHubCommitSummary] {
         try await get("repos/\(repo)/commits", query: [
             URLQueryItem(name: "sha", value: branch),
@@ -234,6 +239,41 @@ extension GitHubAPI {
         try await sendNoContent("POST", "repos/\(repo)/actions/workflows/\(workflow)/dispatches", body: Body(ref: ref))
     }
 
+    /// Starts a workflow with inputs.
+    /// - Returns: Its run. Older servers don't tell.
+    func dispatch(
+        _ repo: String, workflowFile: String, ref: String, inputs: [String: String]
+    ) async throws -> (id: Int, url: URL)? {
+        struct Body: Encodable, Sendable {
+            var ref: String
+            var inputs: [String: String]
+            var details = true
+            enum CodingKeys: String, CodingKey {
+                case ref, inputs
+                case details = "return_run_details"
+            }
+        }
+        struct Answer: Decodable {
+            var id: Int
+            var url: URL
+            enum CodingKeys: String, CodingKey {
+                case id = "workflow_run_id"
+                case url = "html_url"
+            }
+        }
+        let (data, _) = try await request(
+            "POST", "repos/\(repo)/actions/workflows/\(workflowFile)/dispatches", body: Body(ref: ref, inputs: inputs)
+        )
+        return (try? Self.decoder.decode(Answer.self, from: data)).map { ($0.id, $0.url) }
+    }
+
+    func runs(_ repo: String, workflowFile: String) async throws -> [GitHubRun] {
+        let list: GitHubRunList = try await get(
+            "repos/\(repo)/actions/workflows/\(workflowFile)/runs", query: Self.page(10)
+        )
+        return list.workflowRuns
+    }
+
     func cancel(_ repo: String, run: Int) async throws {
         try await sendNoContent("POST", "repos/\(repo)/actions/runs/\(run)/cancel")
     }
@@ -247,8 +287,24 @@ extension GitHubAPI {
         try await text("repos/\(repo)/actions/jobs/\(job)/logs")
     }
 
-    func releases(_ repo: String) async throws -> [GitHubRelease] {
-        try await get("repos/\(repo)/releases", query: Self.page(20))
+    func releases(_ repo: String, count: Int = 20) async throws -> [GitHubRelease] {
+        try await get("repos/\(repo)/releases", query: Self.page(count))
+    }
+
+    /// The release with this tag, if there's one
+    func release(_ repo: String, tag: String) async throws -> GitHubRelease? {
+        try await orNil { try await get("repos/\(repo)/releases/tags/\(tag)") }
+    }
+
+    /// Deletes a release and its tag.
+    func delete(_ release: GitHubRelease, from repo: String) async throws {
+        try await sendNoContent("DELETE", "repos/\(repo)/releases/\(release.id)")
+        try await sendNoContent("DELETE", "repos/\(repo)/git/refs/tags/\(release.tagName)")
+    }
+
+    /// Nil for what GitHub doesn't find
+    private func orNil<T>(_ load: () async throws -> T) async throws -> T? {
+        do { return try await load() } catch let error as GitHubError where error.status == 404 { return nil }
     }
 
     /// Downloads a release file into `directory`, keeping its name.
@@ -296,14 +352,14 @@ extension GitHubAPI {
         try await send("POST", "repos/\(repo)/git/refs", body: Body(ref: "refs/heads/\(name)", sha: sha), as: Answer.self)
     }
 
-    /// Commits one file's new text to `branch`. `sha` is the blob being replaced.
+    /// Commits one file's new text to `branch`. `sha` is the blob being replaced, if there's one.
     func commitFile(
-        _ repo: String, path: String, text: String, sha: String, branch: String, message: String
+        _ repo: String, path: String, text: String, sha: String?, branch: String, message: String
     ) async throws {
         struct Body: Encodable, Sendable {
             var message: String
             var content: String
-            var sha: String
+            var sha: String?
             var branch: String
         }
         struct Answer: Decodable {}

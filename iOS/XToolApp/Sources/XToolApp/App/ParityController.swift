@@ -38,6 +38,12 @@ final class ParityController {
     var error: String?
     /// The last build of the Build tab's project, to choose again after something else
     private(set) var built: Input?
+    /// What Xcode has to build to match the last build
+    private(set) var plan: XcodeBuildPlan?
+    let xcodeBuilds = XcodeBuildController()
+    /// Repos that the person took an Xcode build from or had one made in, the last one first
+    private(set) var places = UserDefaults.standard.stringArray(forKey: ParityController.placesKey) ?? []
+    private static let placesKey = "parity.places"
     /// Sides that the person chose something for. The others follow the last build.
     @ObservationIgnored private var chosen: Set<Side> = []
 
@@ -58,23 +64,37 @@ final class ParityController {
         self.built = built
         if !chosen.contains(.xtool), inputs[.xtool] != built { set(built, for: .xtool) }
 
-        guard !chosen.contains(.xcode) else { return }
-        let xcode = Self.xcodeVersion(of: app.url)
-        // Xcode's builds are often kept in a repo of their own.
-        var repos = [project.fullName, "\(project.owner)/xtool-android-port"]
-        for other in projects where !repos.contains(other.fullName) { repos.append(other.fullName) }
+        let files = await engine.projectFiles(project)
+        let plan = app.commit.flatMap { commit in
+            Self.xcodeVersion(of: app.url).map {
+                XcodeBuildPlan(
+                    repo: project.fullName, isPrivate: project.isPrivate,
+                    projectFile: project.projectFile ?? (files.count == 1 ? files.first : nil),
+                    target: project.target, commit: commit, configuration: configuration.rawValue, xcode: $0
+                )
+            }
+        }
+        self.plan = plan
+        guard let plan, !chosen.contains(.xcode) else { return }
+        var repos = [project.fullName]
+        for other in places + projects.map(\.fullName) where !repos.contains(other) { repos.append(other) }
         for repo in repos {
-            guard let releases = try? await gitHub.releases(repo), !Task.isCancelled else { continue }
-            let found = XcodeReference.find(
-                in: releases, project: project.name, commit: app.commit, configuration: configuration.rawValue,
-                xcode: xcode
-            )
-            guard let (release, asset) = found else { continue }
+            guard let releases = try? await gitHub.releases(repo, count: 100), !Task.isCancelled else { continue }
+            guard let (release, asset) = XcodeReference.find(in: releases, for: plan) else { continue }
             let input = Input.release(repo: repo, tag: release.tagName, asset: asset)
             if !isWorking, !chosen.contains(.xcode), inputs[.xcode] != input { set(input, for: .xcode) }
             return
         }
     }
+
+    /// Looks in this repo for Xcode builds from now on.
+    func remember(_ repo: String) {
+        places = Array(([repo] + places.filter { $0 != repo }).prefix(10))
+        UserDefaults.standard.set(places, forKey: Self.placesKey)
+    }
+
+    /// Has the Xcode side follow the last build again, after the person chose something else.
+    func followXcode() { chosen.remove(.xcode) }
 
     /// The Xcode whose SDK an app was built with, such as "26.3"
     private static func xcodeVersion(of app: URL) -> String? {
@@ -90,13 +110,14 @@ final class ParityController {
     /// Whether Xcode's build is from other code than the last one here, as far as its name tells.
     var hasOtherCode: Bool {
         guard case .built(let app, _) = inputs[.xtool], let commit = app.commit,
-              case .release(_, let tag, _) = inputs[.xcode], tag.hasPrefix(XcodeReference.prefix)
+              case .release(_, let tag, _) = inputs[.xcode], let reference = XcodeReference(tag: tag)
         else { return false }
-        return !tag.contains(commit.prefix(12))
+        return reference.commit != commit.prefix(12)
     }
 
     func choose(_ input: Input, for side: Side) {
         if input == built { chosen.remove(side) } else { chosen.insert(side) }
+        if side == .xcode, case .release(let repo, _, _) = input { remember(repo) }
         set(input, for: side)
     }
 
@@ -160,30 +181,5 @@ final class ParityController {
         try? FileManager.default.removeItem(at: directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
-    }
-}
-
-/// Xcode's builds that the "xcode-reference" workflow publishes, as releases named
-/// "xcode-ref-<project>-<commit>-debug-xcode26.3".
-enum XcodeReference {
-    static let prefix = "xcode-ref-"
-
-    /// Best a build with the same Xcode, since another one's differs in many places. Of those the
-    /// build of the same commit, or else the newest one.
-    static func find(
-        in releases: [GitHubRelease], project: String, commit: String?, configuration: String, xcode: String?
-    ) -> (GitHubRelease, GitHubRelease.Asset)? {
-        let start = "\(prefix)\(project)-".lowercased()
-        let fitting = releases.compactMap { release -> (GitHubRelease, GitHubRelease.Asset)? in
-            let tag = release.tagName.lowercased()
-            guard tag.hasPrefix(start), tag.contains("-\(configuration.lowercased())"),
-                  let asset = release.assets.first(where: { $0.name == "reference-app.zip" })
-            else { return nil }
-            return (release, asset)
-        }
-        let sameXcode = fitting.filter { release, _ in xcode.map { release.tagName.hasSuffix("-xcode\($0)") } ?? false }
-        let best = sameXcode.isEmpty ? fitting : sameXcode
-        return best.first { release, _ in commit.map { release.tagName.contains($0.prefix(12)) } ?? false }
-            ?? best.max { ($0.0.publishedAt ?? .distantPast) < ($1.0.publishedAt ?? .distantPast) }
     }
 }

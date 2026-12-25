@@ -32,6 +32,12 @@ struct GitHubRepo: Codable, Hashable, Sendable, Identifiable {
     var archived: Bool?
     /// What it was forked from. Only there when a single repo is fetched.
     var parent: Parent?
+    /// What the signed-in user can do with it
+    var permissions: Permissions?
+
+    struct Permissions: Codable, Hashable, Sendable {
+        var push: Bool?
+    }
 
     struct License: Codable, Hashable, Sendable {
         var name: String?
@@ -52,7 +58,7 @@ struct GitHubRepo: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, owner, description, size, language, topics, license, archived, parent
+        case id, name, owner, description, size, language, topics, license, archived, parent, permissions
         case forksCount = "forks_count"
         case fullName = "full_name"
         case isPrivate = "private"

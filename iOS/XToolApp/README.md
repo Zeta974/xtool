@@ -16,7 +16,11 @@ Settings) and the iOS 26 search tab. Designs: the "xtool iOS app mockups" canvas
 - **Build**: builds on this iPhone. The app gets the project from GitHub, builds it with SwiftBuild
   and the Swift and Clang compilers inside the app, then signs and installs it. It needs the iOS
   SDK first: see "Building on the iPhone" below. **Parity** compares two
-  builds (from Files or GitHub releases) file by file, like `compare-app.py` in xtool-android-port.
+  builds file by file, like `compare-app.py` in xtool-android-port. The Xcode build can be a file, come
+  from the releases of any repo, or be made by GitHub Actions with "Build this commit with Xcode". That
+  adds `.github/workflows/xtool-xcode-build.yml` to the repo you pick, and keeps each build as a
+  pre-release named `xcode-ref-<project>-<commit>-<configuration>-xcode<version>`. In private repos
+  GitHub charges for the Mac's minutes.
 - **Install** an `.ipa` on another iPhone over Wi-Fi, or on this one (iOS 27, below): from Files, the share sheet or a GitHub
   release. The app signs it with one of your Apple IDs (sign-in with two-factor code, team picker) and
   installs it like `xtool install`, with XKit.
@@ -133,7 +137,8 @@ no Wi-Fi. There are two ways around that, also in Settings › Devices › Insta
 1. Create a GitHub app at <https://github.com/settings/apps/new>: any name and homepage, no
    webhook, tick **Enable Device Flow**, keep **Expire user authorization tokens** on.
 2. Permissions (repository): Contents, Pull requests, Issues, Actions: read and write;
-   Metadata: read. Install it on the repos you want.
+   Metadata: read. For Xcode builds from the Parity page also Workflows: read and write (without it
+   you paste the workflow on GitHub yourself). Install it on the repos you want.
 3. Paste its **client ID** in the app under Settings › GitHub, or put it in `Info.plist`
    under `XToolGitHubClientID` before building.
 

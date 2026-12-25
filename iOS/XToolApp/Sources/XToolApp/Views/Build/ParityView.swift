@@ -1,4 +1,3 @@
-import Dependencies
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,6 +9,7 @@ struct ParityView: View {
     @Environment(ProjectStore.self) private var store
     @State private var pickingFileFor: ParityController.Side?
     @State private var pickingReleaseFor: ParityController.Side?
+    @State private var xcodeBuild: XcodeBuildPlan?
 
     var body: some View {
         List {
@@ -23,6 +23,9 @@ struct ParityView: View {
                     Text("Your last build and Xcode's are chosen for you. Others can be an .ipa, or a .zip of the .app.")
                 }
             }
+
+            if let plan = parity.plan { buildWithXcode(plan) }
+            XcodeRunSection()
 
             Section {
                 if let status = parity.status {
@@ -48,10 +51,12 @@ struct ParityView: View {
                 ReportSections(report: report, query: query)
             }
         }
-        .task(id: "\(build.project?.id ?? "") \(build.configuration.rawValue) \(build.isRunning)") {
+        .task(id: "\(build.project?.id ?? "") \(build.configuration.rawValue) \(build.isRunning) \(parity.xcodeBuilds.outcome)") {
             guard let project = build.project, !build.isRunning else { return }
             await parity.follow(project, configuration: build.configuration, among: store.projects)
         }
+        .task(id: parity.xcodeBuilds.run) { await parity.xcodeBuilds.watch() }
+        .sheet(item: $xcodeBuild) { XcodeBuildSheet(plan: $0) }
         .fileImporter(isPresented: filePickerBinding, allowedContentTypes: Self.types) { result in
             guard let side = lastFileSide else { return }
             switch result {
@@ -61,6 +66,19 @@ struct ParityView: View {
         }
         .sheet(item: $pickingReleaseFor) { side in
             ReleasePicker { parity.choose($0, for: side) }
+        }
+    }
+
+    private func buildWithXcode(_ plan: XcodeBuildPlan) -> some View {
+        Section {
+            Button("Build this commit with Xcode", octicon: .markGithub) { xcodeBuild = plan }
+                .disabled(!plan.isPossible || parity.xcodeBuilds.isRunning)
+        } footer: {
+            if plan.isPossible {
+                Text("On a Mac of GitHub's. Mac minutes cost money in private repos: you see how much before it starts.")
+            } else {
+                Text("Xcode can't build an app from a Package.swift, so there's nothing to compare this one with.")
+            }
         }
     }
 
@@ -106,6 +124,10 @@ struct ParityView: View {
             .disabled(parity.isWorking)
         }
     }
+}
+
+extension XcodeBuildPlan: Identifiable {
+    var id: String { tag }
 }
 
 extension ParityController.Side: Identifiable {
@@ -178,82 +200,6 @@ private struct ReportSections: View {
             ForEach(report.notes, id: \.self) { note in
                 Text(note).font(.footnote).foregroundStyle(.secondary)
             }
-        }
-    }
-}
-
-/// Picks an app archive from the releases of one of the projects.
-private struct ReleasePicker: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(ProjectStore.self) private var store
-    @Dependency(\.gitHub) private var gitHub
-    var choose: (ParityController.Input) -> Void
-
-    @State private var repo: String?
-    @State private var releases: [GitHubRelease] = []
-    @State private var error: String?
-    @State private var isLoading = false
-
-    private static func isApp(_ asset: GitHubRelease.Asset) -> Bool {
-        let name = asset.name.lowercased()
-        return name.hasSuffix(".ipa") || (name.hasSuffix(".zip") && name.contains("app"))
-    }
-
-    private var releasesWithApps: [GitHubRelease] {
-        releases.filter { $0.assets.contains(where: Self.isApp) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Picker("Project", selection: $repo) {
-                    ForEach(store.projects) { Text($0.fullName).tag(Optional($0.fullName)) }
-                }
-                if let error { ErrorRow(message: error) { await load() } }
-                ForEach(releasesWithApps) { release in
-                    Section(release.tagName) {
-                        ForEach(release.assets.filter(Self.isApp)) { asset in
-                            Button {
-                                choose(.release(repo: repo ?? "", tag: release.tagName, asset: asset))
-                                dismiss()
-                            } label: {
-                                LabeledContent(asset.name, value: asset.size.byteCount)
-                            }
-                            .tint(.primary)
-                        }
-                    }
-                }
-            }
-            .overlay {
-                if store.projects.isEmpty {
-                    EmptyState("Add a project first", octicon: .fileDirectory)
-                } else if isLoading {
-                    ProgressView()
-                } else if releasesWithApps.isEmpty, error == nil {
-                    EmptyState("No apps in its releases", octicon: .package)
-                }
-            }
-            .navigationTitle("GitHub release")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            }
-            .onAppear { repo = repo ?? store.projects.first?.fullName }
-            .task(id: repo) { await load() }
-        }
-    }
-
-    private func load() async {
-        guard let repo else { return }
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            releases = try await gitHub.releases(repo)
-            error = nil
-        } catch {
-            guard !Task.isCancelled else { return }
-            releases = []
-            self.error = error.userMessage
         }
     }
 }
