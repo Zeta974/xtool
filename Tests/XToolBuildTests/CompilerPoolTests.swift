@@ -84,4 +84,26 @@ import Testing
         #expect(all.copies == 2)
         #expect(!all.mixedFolders)
     }
+
+    @Test func runsToolsForAnyFolderWithOthers() async {
+        let pool = CompilerPool(first: { _, _, _, _ in 0 }, availableMemory: { .max })
+        pool.configure(limit: 2, spares: 0) { { _, _, _, _ in 0 } }
+        // Each waits for the other, so this only ends if they run together.
+        let started = [DispatchSemaphore(value: 0), DispatchSemaphore(value: 0)]
+        await withTaskGroup { group in
+            for (index, folder) in [FileManager.default.temporaryDirectory.path, nil].enumerated() {
+                group.addTask {
+                    await withCheckedContinuation { continuation in
+                        pool.run(in: folder) { _, _ in
+                            started[index].signal()
+                            let result = started[1 - index].wait(timeout: .now() + 10)
+                            #expect(result == .success)
+                            continuation.resume()
+                            return 0
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

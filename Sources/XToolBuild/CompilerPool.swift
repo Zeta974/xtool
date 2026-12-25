@@ -5,8 +5,8 @@ import os
 
 /// Copies of the compiler library, each of which runs one tool at a time.
 ///
-/// They share this process's current folder, which ends up in what the compilers write. So tools
-/// only run at the same time if they want the same folder.
+/// They share this process's current folder. So tools that need theirs to be the current one only run
+/// at the same time if it's the same folder: see ``CurrentFolder``.
 final class CompilerPool: @unchecked Sendable {
     typealias Run = @convention(c) (
         _ argc: Int32, _ argv: UnsafePointer<UnsafePointer<CChar>?>?,
@@ -20,7 +20,7 @@ final class CompilerPool: @unchecked Sendable {
     typealias Work = @Sendable (_ run: Run, _ directory: String?) -> Int32
 
     private struct Job {
-        var directory: String
+        var directory: String?
         var alone: Bool
         var work: Work
     }
@@ -34,9 +34,12 @@ final class CompilerPool: @unchecked Sendable {
     private var limit = 1
     private let availableMemory: @Sendable () -> Int
     private var running = 0
+    /// The current folder, and how many of the running tools need it
     private var directory: String
+    private var needingDirectory = 0
     private var isAlone = false
     private var waiting: [Job] = []
+    private var usage = CompilerUsage()
 
     init(first: @escaping Run, availableMemory: @escaping @Sendable () -> Int = CompilerPool.availableMemory) {
         idle = [first]
@@ -56,39 +59,68 @@ final class CompilerPool: @unchecked Sendable {
             self.limit = max(limit, 1)
             self.spares = max(self.limit - idle.count, 0) + spares
             self.load = load
+            usage = CompilerUsage()
+        }
+    }
+
+    /// How busy the compilers were since the last ``configure(limit:spares:load:)``.
+    var summary: String? {
+        lock.withLock {
+            usage.count(running: running, hold: nil)
+            return usage.description
         }
     }
 
     /// Runs `work` in `directory` on another thread, with a copy that nothing else uses meanwhile.
     ///
     /// - Parameters:
+    ///   - directory: nil if any folder will do
     ///   - alone: Whether nothing else may run meanwhile
     ///   - work: Returns the tool's exit status, 128 or more if it crashed
     func run(in directory: String?, alone: Bool = false, _ work: @escaping Work) {
         lock.withLock {
-            waiting.append(Job(directory: directory ?? home, alone: alone, work: work))
+            waiting.append(Job(directory: directory, alone: alone, work: work))
             startWaiting()
         }
     }
 
     private func startWaiting() {
-        while !waiting.isEmpty,
-              running == 0 || !isAlone && running < limit && availableMemory() > Self.memoryForAnother {
-            let index = running == 0 ? 0 : waiting.firstIndex { !$0.alone && $0.directory == directory }
-            guard let index, let copy = idle.popLast() ?? loadCopy() else { return }
+        var hold: CompilerUsage.Hold?
+        defer { usage.count(running: running, hold: hold) }
+        while !waiting.isEmpty, running < limit {
+            if running > 0 {
+                if isAlone { return hold = .alone }
+                if availableMemory() <= Self.memoryForAnother { return hold = .memory }
+            }
+            guard let index = waiting.firstIndex(where: canStart) else {
+                return hold = waiting.contains { !$0.alone } ? .folder : .alone
+            }
+            guard let copy = idle.popLast() ?? loadCopy() else { return }
             let job = waiting.remove(at: index)
-            if running == 0 { (directory, isAlone) = (job.directory, job.alone) }
             running += 1
+            isAlone = job.alone
+            guard let folder = job.directory else {
+                queue.async { self.start(job, with: copy, in: nil) }
+                continue
+            }
+            directory = folder
+            needingDirectory += 1
             // The library explains why it can't go to a folder.
-            let isThere = FileManager.default.changeCurrentDirectoryPath(job.directory)
-            queue.async { self.start(job, with: copy, in: isThere ? nil : job.directory) }
+            let isThere = FileManager.default.changeCurrentDirectoryPath(folder)
+            queue.async { self.start(job, with: copy, in: isThere ? nil : folder) }
         }
+    }
+
+    private func canStart(_ job: Job) -> Bool {
+        if running == 0 { return true }
+        return !job.alone && (job.directory == nil || needingDirectory == 0 || job.directory == directory)
     }
 
     private func start(_ job: Job, with copy: @escaping Run, in directory: String?) {
         let status = job.work(copy, directory)
         lock.withLock {
             running -= 1
+            if job.directory != nil { needingDirectory -= 1 }
             // After a crash a copy can be in any state. It's used again only if there's no other.
             if status < 128 {
                 idle.append(copy)

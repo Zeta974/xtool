@@ -54,6 +54,9 @@ struct CompilerLibrary: Sendable {
         throw LoadError(description: dlerror().map { String(cString: $0) } ?? "can't load \(library)")
     }
 
+    /// How busy the compilers were in this build
+    var summary: String? { pool.summary }
+
     var runner: ToolRunner { ToolRunner { try await execute($0) } }
 
     func execute(_ command: ToolRunner.Command) async throws -> EmulatedToolResult {
@@ -79,8 +82,11 @@ struct CompilerLibrary: Sendable {
         var arguments = command.arguments
         if tool == "swift-frontend", let macros { arguments = macros.adding(to: arguments) }
         try Task.checkCancellation()
-        let commandLine = [toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments
-        return try await execute(commandLine, in: command.workingDirectory)
+        var folder = command.workingDirectory
+        if let current = folder, let other = CurrentFolder.independent(arguments, tool: tool, folder: current) {
+            (arguments, folder) = (other, nil)
+        }
+        return try await execute([toolchain.appendingPathComponent("usr/bin/\(tool)").path] + arguments, in: folder)
     }
 
     private func compileMetal(_ command: ToolRunner.Command) async throws -> EmulatedToolResult {

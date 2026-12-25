@@ -76,6 +76,7 @@ public struct DeviceBuild: Codable, Sendable {
             log(Data("\(line)\n".utf8))
         }
 
+        defer { library.summary.map { log(Data("\($0)\n".utf8)) } }
         return try await withDependencies {
             $0.packagePIF = packages
             $0.out = CommandOutput { data, _, _ in log(data) }
