@@ -3,7 +3,7 @@ import Foundation
 /// CARHEADER block: 436-byte fixed-size header.
 ///
 /// Field layout, byte offsets, and constants verified by hex-dumping the
-/// reference Assets.car produced by actool (Xcode 26.0 (17A324), CoreUI 970,
+/// reference Assets.car produced by actool (Xcode 26.6, CoreUI 975,
 /// StorageVersion 17). The magic word is stored as an LE multi-char constant
 /// so it reads "RATC" forward on disk (CTAR -> 0x43544152 -> bytes R,A,T,C).
 enum CARHeaderBlock {
@@ -11,21 +11,17 @@ enum CARHeaderBlock {
     /// (matching the reference) when emitted via `writeLE`.
     static let magic: UInt32 = 0x43544152
 
-    /// CoreUI metadata strings written for actool-compatible Assets.car.
-    /// Both fields are opaque to CoreUI's binary parser (it walks them as
-    /// fixed-size buffers), but staying close to the reference format means
-    /// `assetutil --info` and Xcode-side tooling display them without
-    /// surprises.
-    static let defaultMainVersionString = "@(#)PROGRAM:CoreUI  PROJECT:CoreUI-970.1"
-    static let defaultVersionString = "xcasset-compiler clean-room CAR writer (Assets.car v1)"
+    /// The versions in the files of Xcode 26.6 (17F113).
+    static let mainVersionString = "@(#)PROGRAM:CoreUI  PROJECT:CoreUI-975"
+    static let versionString = "Xcode 26.6 (17F113) via AssetCatalogSimulatorAgent"
 
     static func data(
-        coreuiVersion: UInt32 = 970,
+        coreuiVersion: UInt32 = 975,
         storageVersion: UInt32 = 17,
         timestamp: UInt32 = 0,
         renditionCount: UInt32,
-        mainVersionString: String = defaultMainVersionString,
-        versionString: String = defaultVersionString,
+        mainVersionString: String = Self.mainVersionString,
+        versionString: String = Self.versionString,
         uuid: UUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)),
         colorSpaceID: UInt32 = 1,
         schemaVersion: UInt32 = 2,

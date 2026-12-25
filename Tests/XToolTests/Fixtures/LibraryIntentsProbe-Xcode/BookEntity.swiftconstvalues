@@ -1,10 +1,10 @@
 [
   {
-    "typeName": "Convoy.TripEntity",
-    "mangledTypeName": "6Convoy10TripEntityV",
+    "typeName": "LibraryIntentsProbe.BookEntity",
+    "mangledTypeName": "19LibraryIntentsProbe10BookEntityV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-    "line": 7,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+    "line": 4,
     "conformances": [
       "AppIntents.AppEntity",
       "AppIntents.AppValue",
@@ -21,54 +21,54 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppEntity",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.AppValue",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.DisplayRepresentable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Identifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.TypeDisplayRepresentable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._IntentValue",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.InstanceDisplayRepresentable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Foundation.CustomLocalizedStringResourceConvertible",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "DefaultQuery",
-        "substitutedTypeName": "Convoy.TripQuery",
-        "substitutedMangledTypeName": "6Convoy9TripQueryV"
+        "substitutedTypeName": "LibraryIntentsProbe.BookQuery",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe9BookQueryV"
       },
       {
         "typeAliasName": "ID",
@@ -77,18 +77,18 @@
       },
       {
         "typeAliasName": "ValueType",
-        "substitutedTypeName": "Convoy.TripEntity",
-        "substitutedMangledTypeName": "6Convoy10TripEntityV"
+        "substitutedTypeName": "LibraryIntentsProbe.BookEntity",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe10BookEntityV"
       },
       {
         "typeAliasName": "UnwrappedType",
-        "substitutedTypeName": "Convoy.TripEntity",
-        "substitutedMangledTypeName": "6Convoy10TripEntityV"
+        "substitutedTypeName": "LibraryIntentsProbe.BookEntity",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe10BookEntityV"
       },
       {
         "typeAliasName": "Specification",
-        "substitutedTypeName": "AppIntents.EmptyResolverSpecification<Convoy.TripEntity>",
-        "substitutedMangledTypeName": "10AppIntents26EmptyResolverSpecificationVy6Convoy10TripEntityVG"
+        "substitutedTypeName": "AppIntents.EmptyResolverSpecification<LibraryIntentsProbe.BookEntity>",
+        "substitutedMangledTypeName": "10AppIntents26EmptyResolverSpecificationVy07LibraryB5Probe10BookEntityVG"
       }
     ],
     "properties": [
@@ -98,28 +98,28 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 11,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 8,
         "valueKind": "Runtime"
       },
       {
-        "label": "name",
+        "label": "title",
         "type": "Swift.String",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 12,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 9,
         "valueKind": "Runtime"
       },
       {
-        "label": "date",
-        "type": "Foundation.Date",
+        "label": "author",
+        "type": "Swift.String",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 13,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 10,
         "valueKind": "Runtime"
       },
       {
@@ -128,8 +128,8 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 8,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 5,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.TypeDisplayRepresentation",
@@ -138,28 +138,27 @@
               "label": "name",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "numericFormat",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             }
           ]
         }
       },
       {
         "label": "defaultQuery",
-        "type": "Convoy.TripQuery",
+        "type": "LibraryIntentsProbe.BookQuery",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 9,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 6,
         "valueKind": "InitCall",
         "value": {
-          "type": "Convoy.TripQuery",
+          "type": "LibraryIntentsProbe.BookQuery",
           "arguments": []
         }
       },
@@ -169,8 +168,8 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 15,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 12,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.DisplayRepresentation",
@@ -206,31 +205,7 @@
                     "value": ""
                   },
                   {
-                    "valueKind": "StaticFunctionCall",
-                    "value": {
-                      "type": "Swift.String",
-                      "memberLabel": "formatted",
-                      "arguments": [
-                        {
-                          "label": "date",
-                          "type": "Foundation.Date.FormatStyle.DateStyle",
-                          "valueKind": "MemberReference",
-                          "value": {
-                            "baseType": "Foundation.Date.FormatStyle.DateStyle",
-                            "memberLabel": "abbreviated"
-                          }
-                        },
-                        {
-                          "label": "time",
-                          "type": "Foundation.Date.FormatStyle.TimeStyle",
-                          "valueKind": "MemberReference",
-                          "value": {
-                            "baseType": "Foundation.Date.FormatStyle.TimeStyle",
-                            "memberLabel": "shortened"
-                          }
-                        }
-                      ]
-                    }
+                    "valueKind": "Runtime"
                   },
                   {
                     "valueKind": "RawLiteral",
@@ -242,8 +217,7 @@
             {
               "label": "image",
               "type": "Swift.Optional<AppIntents.DisplayRepresentation.Image>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             }
           ]
         }
@@ -251,11 +225,11 @@
     ]
   },
   {
-    "typeName": "Convoy.TripQuery",
-    "mangledTypeName": "6Convoy9TripQueryV",
+    "typeName": "LibraryIntentsProbe.BookQuery",
+    "mangledTypeName": "19LibraryIntentsProbe9BookQueryV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-    "line": 23,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+    "line": 17,
     "conformances": [
       "AppIntents.EntityStringQuery",
       "AppIntents.EntityQuery",
@@ -269,67 +243,67 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.EntityStringQuery",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.EntityQuery",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.DynamicOptionsProvider",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.BitwiseCopyable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "Entity",
-        "substitutedTypeName": "Convoy.TripEntity",
-        "substitutedMangledTypeName": "6Convoy10TripEntityV"
+        "substitutedTypeName": "LibraryIntentsProbe.BookEntity",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe10BookEntityV"
       },
       {
         "typeAliasName": "Result",
-        "substitutedTypeName": "Swift.Array<Convoy.TripEntity>",
-        "substitutedMangledTypeName": "Say6Convoy10TripEntityVG"
+        "substitutedTypeName": "Swift.Array<LibraryIntentsProbe.BookEntity>",
+        "substitutedMangledTypeName": "Say19LibraryIntentsProbe10BookEntityVG"
       },
       {
         "typeAliasName": "Result",
-        "substitutedTypeName": "Swift.Array<Convoy.TripEntity>",
-        "substitutedMangledTypeName": "Say6Convoy10TripEntityVG"
+        "substitutedTypeName": "Swift.Array<LibraryIntentsProbe.BookEntity>",
+        "substitutedMangledTypeName": "Say19LibraryIntentsProbe10BookEntityVG"
       },
       {
         "typeAliasName": "DefaultValue",
-        "substitutedTypeName": "Convoy.TripEntity",
-        "substitutedMangledTypeName": "6Convoy10TripEntityV"
+        "substitutedTypeName": "LibraryIntentsProbe.BookEntity",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe10BookEntityV"
       }
     ],
     "properties": []
   },
   {
-    "typeName": "Convoy.ShortcutExpenseKind",
-    "mangledTypeName": "6Convoy19ShortcutExpenseKindO",
+    "typeName": "LibraryIntentsProbe.NoteKind",
+    "mangledTypeName": "19LibraryIntentsProbe8NoteKindO",
     "kind": "enum",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-    "line": 43,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+    "line": 31,
     "conformances": [
       "Swift.Equatable",
       "Swift.Hashable",
@@ -350,63 +324,63 @@
     "allConformances": [
       {
         "protocolName": "Swift.Equatable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Hashable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.RawRepresentable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.AppEnum",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.AppValue",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.StaticDisplayRepresentable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.TypeDisplayRepresentable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._IntentValue",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.CaseDisplayRepresentable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Foundation.CustomLocalizedStringResourceConvertible",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.CaseIterable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.BitwiseCopyable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
@@ -417,18 +391,18 @@
       },
       {
         "typeAliasName": "ValueType",
-        "substitutedTypeName": "Convoy.ShortcutExpenseKind",
-        "substitutedMangledTypeName": "6Convoy19ShortcutExpenseKindO"
+        "substitutedTypeName": "LibraryIntentsProbe.NoteKind",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe8NoteKindO"
       },
       {
         "typeAliasName": "UnwrappedType",
-        "substitutedTypeName": "Convoy.ShortcutExpenseKind",
-        "substitutedMangledTypeName": "6Convoy19ShortcutExpenseKindO"
+        "substitutedTypeName": "LibraryIntentsProbe.NoteKind",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe8NoteKindO"
       },
       {
         "typeAliasName": "Specification",
         "substitutedTypeName": "some AppIntents.ResolverSpecification",
-        "substitutedMangledTypeName": "10AppIntents0A4EnumPAAE28defaultResolverSpecificationQrvpZQOy6Convoy19ShortcutExpenseKindO_Qo_",
+        "substitutedMangledTypeName": "10AppIntents0A4EnumPAAE28defaultResolverSpecificationQrvpZQOy07LibraryB5Probe8NoteKindO_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ResolverSpecification"
         ],
@@ -436,8 +410,8 @@
       },
       {
         "typeAliasName": "AllCases",
-        "substitutedTypeName": "Swift.Array<Convoy.ShortcutExpenseKind>",
-        "substitutedMangledTypeName": "Say6Convoy19ShortcutExpenseKindOG"
+        "substitutedTypeName": "Swift.Array<LibraryIntentsProbe.NoteKind>",
+        "substitutedMangledTypeName": "Say19LibraryIntentsProbe8NoteKindOG"
       }
     ],
     "properties": [
@@ -447,8 +421,8 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 46,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 34,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.TypeDisplayRepresentation",
@@ -457,49 +431,48 @@
               "label": "name",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Expense type"
+              "value": "Note type"
             },
             {
               "label": "numericFormat",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             }
           ]
         }
       },
       {
         "label": "caseDisplayRepresentations",
-        "type": "Swift.Dictionary<Convoy.ShortcutExpenseKind, AppIntents.DisplayRepresentation>",
+        "type": "Swift.Dictionary<LibraryIntentsProbe.NoteKind, AppIntents.DisplayRepresentation>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 47,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/BookEntity.swift",
+        "line": 35,
         "valueKind": "Dictionary",
         "value": [
           {
             "key": {
               "valueKind": "Enum",
               "value": {
-                "name": "toll"
+                "name": "quote"
               }
             },
             "value": {
               "valueKind": "RawLiteral",
-              "value": "Toll"
+              "value": "Quote"
             }
           },
           {
             "key": {
               "valueKind": "Enum",
               "value": {
-                "name": "parking"
+                "name": "question"
               }
             },
             "value": {
               "valueKind": "RawLiteral",
-              "value": "Parking"
+              "value": "Question"
             }
           },
           {
@@ -517,18 +490,8 @@
         ]
       },
       {
-        "label": "title",
-        "type": "Swift.String",
-        "mangledTypeName": "n/a - deprecated",
-        "isStatic": "false",
-        "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/TripEntity.swift",
-        "line": 53,
-        "valueKind": "Runtime"
-      },
-      {
         "label": "allCases",
-        "type": "Swift.Array<Convoy.ShortcutExpenseKind>",
+        "type": "Swift.Array<LibraryIntentsProbe.NoteKind>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
@@ -537,13 +500,13 @@
           {
             "valueKind": "Enum",
             "value": {
-              "name": "toll"
+              "name": "quote"
             }
           },
           {
             "valueKind": "Enum",
             "value": {
-              "name": "parking"
+              "name": "question"
             }
           },
           {
@@ -565,12 +528,12 @@
     ],
     "cases": [
       {
-        "name": "toll",
-        "rawValue": "toll"
+        "name": "quote",
+        "rawValue": "quote"
       },
       {
-        "name": "parking",
-        "rawValue": "parking"
+        "name": "question",
+        "rawValue": "question"
       },
       {
         "name": "other",

@@ -1,10 +1,10 @@
 [
   {
-    "typeName": "Convoy.ConvoyShortcuts",
-    "mangledTypeName": "6Convoy0A9ShortcutsV",
+    "typeName": "LibraryIntentsProbe.LibraryShortcuts",
+    "mangledTypeName": "19LibraryIntentsProbe0A9ShortcutsV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyShortcuts.swift",
-    "line": 5,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryShortcuts.swift",
+    "line": 3,
     "conformances": [
       "AppIntents.AppShortcutsProvider",
       "Swift.Sendable",
@@ -14,19 +14,19 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppShortcutsProvider",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.BitwiseCopyable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [],
@@ -37,8 +37,8 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyShortcuts.swift",
-        "line": 6,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryShortcuts.swift",
+        "line": 4,
         "valueKind": "Builder",
         "value": {
           "type": "AppIntents.AppShortcutsBuilder",
@@ -52,16 +52,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.StartTripIntent",
+                      "type": "LibraryIntentsProbe.OpenBookIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.StartTripIntent",
+                        "type": "LibraryIntentsProbe.OpenBookIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.StartTripIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.OpenBookIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -70,7 +70,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Start a trip in "
+                                "value": "Open a book in "
                               },
                               {
                                 "valueKind": "Enum",
@@ -91,17 +91,17 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Start "
+                                "value": "Open "
                               },
                               {
                                 "valueKind": "KeyPath",
                                 "value": {
-                                  "path": "$trip",
-                                  "rootType": "Convoy.StartTripIntent",
+                                  "path": "$book",
+                                  "rootType": "LibraryIntentsProbe.OpenBookIntent",
                                   "components": [
                                     {
-                                      "label": "$trip",
-                                      "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>"
+                                      "label": "$book",
+                                      "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>"
                                     }
                                   ]
                                 }
@@ -129,7 +129,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Start my "
+                                "value": "Open my "
                               },
                               {
                                 "valueKind": "Enum",
@@ -139,7 +139,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " trip"
+                                "value": " book"
                               }
                             ]
                           }
@@ -150,13 +150,13 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "Start Trip"
+                      "value": "Open Book"
                     },
                     {
                       "label": "systemImageName",
                       "type": "Swift.String",
                       "valueKind": "RawLiteral",
-                      "value": "car.fill"
+                      "value": "book.fill"
                     }
                   ]
                 }
@@ -171,16 +171,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.EndTripIntent",
+                      "type": "LibraryIntentsProbe.CloseBookIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.EndTripIntent",
+                        "type": "LibraryIntentsProbe.CloseBookIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.EndTripIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.CloseBookIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -189,7 +189,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "End my "
+                                "value": "Close my "
                               },
                               {
                                 "valueKind": "Enum",
@@ -199,7 +199,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " trip"
+                                "value": " book"
                               }
                             ]
                           }
@@ -210,7 +210,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "End the trip in "
+                                "value": "Close the book in "
                               },
                               {
                                 "valueKind": "Enum",
@@ -231,13 +231,13 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "End Trip"
+                      "value": "Close Book"
                     },
                     {
                       "label": "systemImageName",
                       "type": "Swift.String",
                       "valueKind": "RawLiteral",
-                      "value": "flag.checkered"
+                      "value": "book.closed"
                     }
                   ]
                 }
@@ -252,16 +252,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.AddExpenseIntent",
+                      "type": "LibraryIntentsProbe.AddNoteIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.AddExpenseIntent",
+                        "type": "LibraryIntentsProbe.AddNoteIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.AddExpenseIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.AddNoteIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -270,7 +270,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Add an expense in "
+                                "value": "Add a note in "
                               },
                               {
                                 "valueKind": "Enum",
@@ -297,11 +297,11 @@
                                 "valueKind": "KeyPath",
                                 "value": {
                                   "path": "$kind",
-                                  "rootType": "Convoy.AddExpenseIntent",
+                                  "rootType": "LibraryIntentsProbe.AddNoteIntent",
                                   "components": [
                                     {
                                       "label": "$kind",
-                                      "type": "AppIntents.IntentParameter<Convoy.ShortcutExpenseKind>"
+                                      "type": "AppIntents.IntentParameter<LibraryIntentsProbe.NoteKind>"
                                     }
                                   ]
                                 }
@@ -329,13 +329,13 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "Add Expense"
+                      "value": "Add Note"
                     },
                     {
                       "label": "systemImageName",
                       "type": "Swift.String",
                       "valueKind": "RawLiteral",
-                      "value": "eurosign.circle"
+                      "value": "note.text"
                     }
                   ]
                 }
@@ -350,16 +350,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.TripCostIntent",
+                      "type": "LibraryIntentsProbe.PagesLeftIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.TripCostIntent",
+                        "type": "LibraryIntentsProbe.PagesLeftIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.TripCostIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.PagesLeftIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -368,7 +368,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "How much is my "
+                                "value": "How long is my "
                               },
                               {
                                 "valueKind": "Enum",
@@ -378,7 +378,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " trip"
+                                "value": " book"
                               }
                             ]
                           }
@@ -389,7 +389,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Trip cost in "
+                                "value": "Pages left in "
                               },
                               {
                                 "valueKind": "Enum",
@@ -410,7 +410,7 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "Trip Cost"
+                      "value": "Pages Left"
                     },
                     {
                       "label": "systemImageName",
@@ -431,16 +431,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.BalanceIntent",
+                      "type": "LibraryIntentsProbe.BookCountIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.BalanceIntent",
+                        "type": "LibraryIntentsProbe.BookCountIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.BalanceIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.BookCountIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -449,7 +449,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "What do I owe in "
+                                "value": "How many books do I have in "
                               },
                               {
                                 "valueKind": "Enum",
@@ -470,7 +470,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "My "
+                                "value": "Count my "
                               },
                               {
                                 "valueKind": "Enum",
@@ -480,7 +480,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " balance"
+                                "value": " books"
                               }
                             ]
                           }
@@ -491,13 +491,13 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "My Balance"
+                      "value": "My Books"
                     },
                     {
                       "label": "systemImageName",
                       "type": "Swift.String",
                       "valueKind": "RawLiteral",
-                      "value": "arrow.left.arrow.right"
+                      "value": "books.vertical"
                     }
                   ]
                 }
@@ -512,16 +512,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.OpenInWazeIntent",
+                      "type": "LibraryIntentsProbe.ShowOnShelfIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.OpenInWazeIntent",
+                        "type": "LibraryIntentsProbe.ShowOnShelfIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.OpenInWazeIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.ShowOnShelfIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -530,7 +530,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Open my "
+                                "value": "Show my "
                               },
                               {
                                 "valueKind": "Enum",
@@ -540,7 +540,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " trip in Waze"
+                                "value": " book on the shelf"
                               }
                             ]
                           }
@@ -551,7 +551,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Directions to my "
+                                "value": "Find my "
                               },
                               {
                                 "valueKind": "Enum",
@@ -561,7 +561,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " trip"
+                                "value": " book"
                               }
                             ]
                           }
@@ -572,13 +572,13 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "Open in Waze"
+                      "value": "Show on Shelf"
                     },
                     {
                       "label": "systemImageName",
                       "type": "Swift.String",
                       "valueKind": "RawLiteral",
-                      "value": "arrow.triangle.turn.up.right.diamond"
+                      "value": "square.stack"
                     }
                   ]
                 }
@@ -593,16 +593,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.NewTripIntent",
+                      "type": "LibraryIntentsProbe.NewBookIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.NewTripIntent",
+                        "type": "LibraryIntentsProbe.NewBookIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.NewTripIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.NewBookIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -611,7 +611,7 @@
                             "segments": [
                               {
                                 "valueKind": "RawLiteral",
-                                "value": "Plan a trip in "
+                                "value": "Add a book in "
                               },
                               {
                                 "valueKind": "Enum",
@@ -642,7 +642,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " trip"
+                                "value": " book"
                               }
                             ]
                           }
@@ -653,7 +653,7 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "Plan Trip"
+                      "value": "New Book"
                     },
                     {
                       "label": "systemImageName",
@@ -674,16 +674,16 @@
                   "arguments": [
                     {
                       "label": "intent",
-                      "type": "Convoy.InviteLinkIntent",
+                      "type": "LibraryIntentsProbe.BookLinkIntent",
                       "valueKind": "InitCall",
                       "value": {
-                        "type": "Convoy.InviteLinkIntent",
+                        "type": "LibraryIntentsProbe.BookLinkIntent",
                         "arguments": []
                       }
                     },
                     {
                       "label": "phrases",
-                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<Convoy.InviteLinkIntent>>",
+                      "type": "Swift.Array<AppIntents.AppShortcutPhrase<LibraryIntentsProbe.BookLinkIntent>>",
                       "valueKind": "Array",
                       "value": [
                         {
@@ -702,7 +702,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " invite link"
+                                "value": " book link"
                               }
                             ]
                           }
@@ -723,7 +723,7 @@
                               },
                               {
                                 "valueKind": "RawLiteral",
-                                "value": " trip"
+                                "value": " book"
                               }
                             ]
                           }
@@ -734,7 +734,7 @@
                       "label": "shortTitle",
                       "type": "Foundation.LocalizedStringResource",
                       "valueKind": "RawLiteral",
-                      "value": "Invite Link"
+                      "value": "Book Link"
                     },
                     {
                       "label": "systemImageName",

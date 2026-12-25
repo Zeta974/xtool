@@ -1,0 +1,26 @@
+# Small app whose extra script compiles many small asset catalogs with real actool, to learn
+# how Xcode numbers assets by name and which attributes it lists in a catalog's key format.
+# The app itself only gives xcode-reference.yml something to build.
+name: CatalogKeysProbe
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "26.6"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CatalogKeysProbe:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Hello # shared by all probes: free Apple accounts get few App IDs
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "" # XcodeGen asks for AppIcon otherwise

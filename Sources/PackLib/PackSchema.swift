@@ -1,3 +1,4 @@
+import AssetKit
 import Foundation
 import Yams
 import XUtils
@@ -60,6 +61,15 @@ public struct PackSchemaBase: Codable, Sendable {
         public var includeAll: Bool?
         /// Which icons are also written as PNGs: "default", "none" or "all".
         public var standalone: String?
+
+        package var selection: AppIconSelection {
+            AppIconSelection(
+                primary: primary,
+                alternates: alternates ?? [],
+                includesAll: includeAll ?? false,
+                standaloneIcons: standalone.flatMap(AppIconSelection.StandaloneIcons.init) ?? .default
+            )
+        }
     }
 
     public struct Extension: Codable, Sendable {

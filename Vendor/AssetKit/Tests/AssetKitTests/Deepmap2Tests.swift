@@ -52,6 +52,29 @@ struct Deepmap2Tests {
         #expect(Int(encoded[26]) | Int(encoded[27]) << 8 == 332)
     }
 
+    @Test("An image over 4 MB is cut into chunks of up to 4 MB", arguments: [
+        // As in IconVariantsProbe's reference: 2600x1800 in chunks of 403 rows (palette-large).
+        (width: 2600, height: 410, mode: 3, chunks: [403, 7]),
+        (width: 2600, height: 400, mode: 2, chunks: []),
+    ])
+    func chunks(width: Int, height: Int, mode: Int, chunks: [Int]) throws {
+        let pixels = [UInt8](repeating: 255, count: width * height * 4)
+        let data = try #require(MLECBody.deepmap2(
+            width: width, height: height, pixels: pixels, layout: .color, isOpaque: true
+        ))
+        func u32(_ offset: Int) -> Int {
+            Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).littleEndian })
+        }
+        #expect(u32(4) == mode)
+        var rows: [Int] = [], offset = 16
+        while !chunks.isEmpty, offset < data.count {
+            rows.append(u32(offset + 12))
+            offset += 20 + u32(offset + 16)
+        }
+        #expect(rows == chunks)
+        #expect(offset == (chunks.isEmpty ? 16 : data.count))
+    }
+
     @Test("The metadata describes actool's bitmap, and app icons stay LZFSE")
     func renditions() {
         /// The compression, the MLEC mode and the row length of a flat 32x32 image.

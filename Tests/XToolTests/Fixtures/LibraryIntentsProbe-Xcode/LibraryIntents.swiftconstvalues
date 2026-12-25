@@ -1,10 +1,10 @@
 [
   {
-    "typeName": "Convoy.StartTripIntent",
-    "mangledTypeName": "6Convoy15StartTripIntentV",
+    "typeName": "LibraryIntentsProbe.OpenBookIntent",
+    "mangledTypeName": "19LibraryIntentsProbe14OpenBookIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 12,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 5,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -15,30 +15,30 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.ProvidesDialog",
-        "substitutedMangledTypeName": "6Convoy15StartTripIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe14OpenBookIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ProvidesDialog"
         ],
@@ -47,7 +47,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "6Convoy15StartTripIntentV16parameterSummaryQrvpZQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe14OpenBookIntentV16parameterSummaryQrvpZQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -56,46 +56,42 @@
     ],
     "properties": [
       {
-        "label": "_trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "_book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 19,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 11,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -111,10 +107,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 13,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 6,
         "valueKind": "RawLiteral",
-        "value": "Start Trip"
+        "value": "Open Book"
       },
       {
         "label": "description",
@@ -122,10 +118,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 14,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 7,
         "valueKind": "RawLiteral",
-        "value": "Starts a planned trip. Without a trip, starts the next one planned."
+        "value": "Opens a book. Without a book, opens the last one read."
       },
       {
         "label": "openAppWhenRun",
@@ -133,52 +129,48 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 16,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 8,
         "valueKind": "RawLiteral",
         "value": "true"
       },
       {
-        "label": "trip",
-        "type": "Swift.Optional<Convoy.TripEntity>",
+        "label": "book",
+        "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 19,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 11,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -190,27 +182,27 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 18,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 10,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Trip"
+                "value": "Book"
               }
             ]
           }
         ]
       },
       {
-        "label": "$trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "$book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 19,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 11,
         "valueKind": "Runtime"
       },
       {
@@ -219,31 +211,31 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 21,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 13,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameterSummary<Convoy.StartTripIntent>",
+          "type": "AppIntents.IntentParameterSummary<LibraryIntentsProbe.OpenBookIntent>",
           "arguments": [
             {
               "label": "",
-              "type": "AppIntents.ParameterSummaryString<Convoy.StartTripIntent>",
+              "type": "AppIntents.ParameterSummaryString<LibraryIntentsProbe.OpenBookIntent>",
               "valueKind": "InterpolatedStringLiteral",
               "value": {
                 "segments": [
                   {
                     "valueKind": "RawLiteral",
-                    "value": "Start "
+                    "value": "Open "
                   },
                   {
                     "valueKind": "KeyPath",
                     "value": {
-                      "path": "$trip",
-                      "rootType": "Convoy.StartTripIntent",
+                      "path": "$book",
+                      "rootType": "LibraryIntentsProbe.OpenBookIntent",
                       "components": [
                         {
-                          "label": "$trip",
-                          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>"
+                          "label": "$book",
+                          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>"
                         }
                       ]
                     }
@@ -258,8 +250,7 @@
             {
               "label": "table",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             }
           ]
         }
@@ -267,11 +258,11 @@
     ]
   },
   {
-    "typeName": "Convoy.EndTripIntent",
-    "mangledTypeName": "6Convoy13EndTripIntentV",
+    "typeName": "LibraryIntentsProbe.CloseBookIntent",
+    "mangledTypeName": "19LibraryIntentsProbe15CloseBookIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 32,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 24,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -283,34 +274,34 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.BitwiseCopyable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.IntentResult",
-        "substitutedMangledTypeName": "6Convoy13EndTripIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe15CloseBookIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.IntentResult"
         ],
@@ -319,7 +310,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOy6Convoy07EndTripC0V_Qo_",
+        "substitutedMangledTypeName": "10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOy07LibraryB5Probe09CloseBookC0V_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -333,10 +324,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 33,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 25,
         "valueKind": "RawLiteral",
-        "value": "End Trip"
+        "value": "Close Book"
       },
       {
         "label": "description",
@@ -344,10 +335,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 34,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 26,
         "valueKind": "RawLiteral",
-        "value": "Opens the end screen of the running trip, to confirm its tolls and fuel."
+        "value": "Closes the open book, and keeps the page."
       },
       {
         "label": "openAppWhenRun",
@@ -355,19 +346,19 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 35,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 27,
         "valueKind": "RawLiteral",
         "value": "true"
       }
     ]
   },
   {
-    "typeName": "Convoy.AddExpenseIntent",
-    "mangledTypeName": "6Convoy16AddExpenseIntentV",
+    "typeName": "LibraryIntentsProbe.AddNoteIntent",
+    "mangledTypeName": "19LibraryIntentsProbe13AddNoteIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 44,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 36,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -378,30 +369,30 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.ProvidesDialog",
-        "substitutedMangledTypeName": "6Convoy16AddExpenseIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe13AddNoteIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ProvidesDialog"
         ],
@@ -410,7 +401,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "6Convoy16AddExpenseIntentV16parameterSummaryQrvpZQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe13AddNoteIntentV16parameterSummaryQrvpZQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -419,13 +410,13 @@
     ],
     "properties": [
       {
-        "label": "_amount",
+        "label": "_page",
         "type": "AppIntents.IntentParameter<Swift.Double>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 49,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 41,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Double>",
@@ -434,19 +425,18 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Amount"
+              "value": "Page"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "In euros."
+              "value": "The page number."
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.Double>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "controlStyle",
@@ -456,14 +446,12 @@
             {
               "label": "inclusiveRange",
               "type": "Swift.Optional<(lowerBound: Swift.Double, upperBound: Swift.Double)>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -475,15 +463,15 @@
       },
       {
         "label": "_kind",
-        "type": "AppIntents.IntentParameter<Convoy.ShortcutExpenseKind>",
+        "type": "AppIntents.IntentParameter<LibraryIntentsProbe.NoteKind>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 52,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 44,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Convoy.ShortcutExpenseKind>",
+          "type": "AppIntents.IntentParameter<LibraryIntentsProbe.NoteKind>",
           "arguments": [
             {
               "label": "title",
@@ -494,12 +482,11 @@
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.ShortcutExpenseKind>",
+              "type": "Swift.Optional<LibraryIntentsProbe.NoteKind>",
               "valueKind": "Enum",
               "value": {
                 "name": "other"
@@ -508,14 +495,12 @@
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -524,20 +509,20 @@
             },
             {
               "label": "supportedValues",
-              "type": "Swift.Array<Convoy.ShortcutExpenseKind>",
+              "type": "Swift.Array<LibraryIntentsProbe.NoteKind>",
               "valueKind": "Runtime"
             }
           ]
         }
       },
       {
-        "label": "_label",
+        "label": "_text",
         "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 55,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 47,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
@@ -546,31 +531,27 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "What was it?"
+              "value": "Text"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputOptions",
               "type": "Swift.Optional<Swift.String.IntentInputOptions>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -581,46 +562,43 @@
         }
       },
       {
-        "label": "_trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "_book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 58,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 50,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip when left empty."
+              "value": "The open book when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -636,10 +614,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 45,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 37,
         "valueKind": "RawLiteral",
-        "value": "Add Expense"
+        "value": "Add Note"
       },
       {
         "label": "description",
@@ -647,19 +625,19 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 46,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 38,
         "valueKind": "RawLiteral",
-        "value": "Adds a cost you paid to the running trip, or to the trip you pick. Fuel and charging are worked out when the trip ends."
+        "value": "Adds a note to the open book, or to the book you pick."
       },
       {
-        "label": "amount",
+        "label": "page",
         "type": "Swift.Double",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 49,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 41,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Double>",
@@ -668,19 +646,18 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Amount"
+              "value": "Page"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "In euros."
+              "value": "The page number."
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.Double>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "controlStyle",
@@ -690,14 +667,12 @@
             {
               "label": "inclusiveRange",
               "type": "Swift.Optional<(lowerBound: Swift.Double, upperBound: Swift.Double)>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -709,46 +684,46 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 48,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 40,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Amount"
+                "value": "Page"
               },
               {
                 "label": "description",
                 "type": "Swift.Optional<Foundation.LocalizedStringResource>",
                 "valueKind": "RawLiteral",
-                "value": "In euros."
+                "value": "The page number."
               }
             ]
           }
         ]
       },
       {
-        "label": "$amount",
+        "label": "$page",
         "type": "AppIntents.IntentParameter<Swift.Double>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 49,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 41,
         "valueKind": "Runtime"
       },
       {
         "label": "kind",
-        "type": "Convoy.ShortcutExpenseKind",
+        "type": "LibraryIntentsProbe.NoteKind",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 52,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 44,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Convoy.ShortcutExpenseKind>",
+          "type": "AppIntents.IntentParameter<LibraryIntentsProbe.NoteKind>",
           "arguments": [
             {
               "label": "title",
@@ -759,12 +734,11 @@
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.ShortcutExpenseKind>",
+              "type": "Swift.Optional<LibraryIntentsProbe.NoteKind>",
               "valueKind": "Enum",
               "value": {
                 "name": "other"
@@ -773,14 +747,12 @@
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -789,7 +761,7 @@
             },
             {
               "label": "supportedValues",
-              "type": "Swift.Array<Convoy.ShortcutExpenseKind>",
+              "type": "Swift.Array<LibraryIntentsProbe.NoteKind>",
               "valueKind": "Runtime"
             }
           ]
@@ -797,8 +769,8 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 51,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 43,
             "arguments": [
               {
                 "label": "title",
@@ -808,7 +780,7 @@
               },
               {
                 "label": "default",
-                "type": "Swift.Optional<Convoy.ShortcutExpenseKind>",
+                "type": "Swift.Optional<LibraryIntentsProbe.NoteKind>",
                 "valueKind": "Enum",
                 "value": {
                   "name": "other"
@@ -820,22 +792,22 @@
       },
       {
         "label": "$kind",
-        "type": "AppIntents.IntentParameter<Convoy.ShortcutExpenseKind>",
+        "type": "AppIntents.IntentParameter<LibraryIntentsProbe.NoteKind>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 52,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 44,
         "valueKind": "Runtime"
       },
       {
-        "label": "label",
+        "label": "text",
         "type": "Swift.Optional<Swift.String>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 55,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 47,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
@@ -844,31 +816,27 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "What was it?"
+              "value": "Text"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputOptions",
               "type": "Swift.Optional<Swift.String.IntentInputOptions>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -880,70 +848,67 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 54,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 46,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "What was it?"
+                "value": "Text"
               }
             ]
           }
         ]
       },
       {
-        "label": "$label",
+        "label": "$text",
         "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 55,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 47,
         "valueKind": "Runtime"
       },
       {
-        "label": "trip",
-        "type": "Swift.Optional<Convoy.TripEntity>",
+        "label": "book",
+        "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 58,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 50,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip when left empty."
+              "value": "The open book when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -955,33 +920,33 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 57,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 49,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Trip"
+                "value": "Book"
               },
               {
                 "label": "description",
                 "type": "Swift.Optional<Foundation.LocalizedStringResource>",
                 "valueKind": "RawLiteral",
-                "value": "The running trip when left empty."
+                "value": "The open book when left empty."
               }
             ]
           }
         ]
       },
       {
-        "label": "$trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "$book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 58,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 50,
         "valueKind": "Runtime"
       },
       {
@@ -990,48 +955,48 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 60,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 52,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameterSummary<Convoy.AddExpenseIntent>",
+          "type": "AppIntents.IntentParameterSummary<LibraryIntentsProbe.AddNoteIntent>",
           "arguments": [
             {
               "label": "",
-              "type": "AppIntents.ParameterSummaryString<Convoy.AddExpenseIntent>",
+              "type": "AppIntents.ParameterSummaryString<LibraryIntentsProbe.AddNoteIntent>",
               "valueKind": "InterpolatedStringLiteral",
               "value": {
                 "segments": [
                   {
                     "valueKind": "RawLiteral",
-                    "value": "Add "
+                    "value": "Add a "
                   },
                   {
                     "valueKind": "KeyPath",
                     "value": {
-                      "path": "$amount",
-                      "rootType": "Convoy.AddExpenseIntent",
+                      "path": "$kind",
+                      "rootType": "LibraryIntentsProbe.AddNoteIntent",
                       "components": [
                         {
-                          "label": "$amount",
-                          "type": "AppIntents.IntentParameter<Swift.Double>"
+                          "label": "$kind",
+                          "type": "AppIntents.IntentParameter<LibraryIntentsProbe.NoteKind>"
                         }
                       ]
                     }
                   },
                   {
                     "valueKind": "RawLiteral",
-                    "value": " € of "
+                    "value": " on page "
                   },
                   {
                     "valueKind": "KeyPath",
                     "value": {
-                      "path": "$kind",
-                      "rootType": "Convoy.AddExpenseIntent",
+                      "path": "$page",
+                      "rootType": "LibraryIntentsProbe.AddNoteIntent",
                       "components": [
                         {
-                          "label": "$kind",
-                          "type": "AppIntents.IntentParameter<Convoy.ShortcutExpenseKind>"
+                          "label": "$page",
+                          "type": "AppIntents.IntentParameter<Swift.Double>"
                         }
                       ]
                     }
@@ -1046,12 +1011,11 @@
             {
               "label": "table",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "",
-              "type": "() -> Swift.Array<Swift.PartialKeyPath<Convoy.AddExpenseIntent>>",
+              "type": "() -> Swift.Array<Swift.PartialKeyPath<LibraryIntentsProbe.AddNoteIntent>>",
               "valueKind": "Builder",
               "value": {
                 "type": "",
@@ -1061,11 +1025,11 @@
                     "element": {
                       "valueKind": "KeyPath",
                       "value": {
-                        "path": "$label",
-                        "rootType": "Convoy.AddExpenseIntent",
+                        "path": "$text",
+                        "rootType": "LibraryIntentsProbe.AddNoteIntent",
                         "components": [
                           {
-                            "label": "$label",
+                            "label": "$text",
                             "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>"
                           }
                         ]
@@ -1077,12 +1041,12 @@
                     "element": {
                       "valueKind": "KeyPath",
                       "value": {
-                        "path": "$trip",
-                        "rootType": "Convoy.AddExpenseIntent",
+                        "path": "$book",
+                        "rootType": "LibraryIntentsProbe.AddNoteIntent",
                         "components": [
                           {
-                            "label": "$trip",
-                            "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>"
+                            "label": "$book",
+                            "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>"
                           }
                         ]
                       }
@@ -1097,11 +1061,11 @@
     ]
   },
   {
-    "typeName": "Convoy.TripCostIntent",
-    "mangledTypeName": "6Convoy14TripCostIntentV",
+    "typeName": "LibraryIntentsProbe.PagesLeftIntent",
+    "mangledTypeName": "19LibraryIntentsProbe15PagesLeftIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 74,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 66,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -1112,30 +1076,30 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.ProvidesDialog & AppIntents.ReturnsValue<Swift.Double>",
-        "substitutedMangledTypeName": "6Convoy14TripCostIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe15PagesLeftIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ProvidesDialog",
           "AppIntents.ReturnsValue"
@@ -1151,7 +1115,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "6Convoy14TripCostIntentV16parameterSummaryQrvpZQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe15PagesLeftIntentV16parameterSummaryQrvpZQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -1160,46 +1124,43 @@
     ],
     "properties": [
       {
-        "label": "_trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "_book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 79,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 71,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip when left empty."
+              "value": "The open book when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -1215,10 +1176,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 75,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 67,
         "valueKind": "RawLiteral",
-        "value": "Get Trip Cost"
+        "value": "Get Pages Left"
       },
       {
         "label": "description",
@@ -1226,52 +1187,49 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 76,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 68,
         "valueKind": "RawLiteral",
-        "value": "Gives the running trip's cost so far and each person's share. For a planned trip, its estimate; for a finished one, what it cost."
+        "value": "Gives the number of pages left in a book."
       },
       {
-        "label": "trip",
-        "type": "Swift.Optional<Convoy.TripEntity>",
+        "label": "book",
+        "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 79,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 71,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip when left empty."
+              "value": "The open book when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -1283,33 +1241,33 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 78,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 70,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Trip"
+                "value": "Book"
               },
               {
                 "label": "description",
                 "type": "Swift.Optional<Foundation.LocalizedStringResource>",
                 "valueKind": "RawLiteral",
-                "value": "The running trip when left empty."
+                "value": "The open book when left empty."
               }
             ]
           }
         ]
       },
       {
-        "label": "$trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "$book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 79,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 71,
         "valueKind": "Runtime"
       },
       {
@@ -1318,31 +1276,31 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 81,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 73,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameterSummary<Convoy.TripCostIntent>",
+          "type": "AppIntents.IntentParameterSummary<LibraryIntentsProbe.PagesLeftIntent>",
           "arguments": [
             {
               "label": "",
-              "type": "AppIntents.ParameterSummaryString<Convoy.TripCostIntent>",
+              "type": "AppIntents.ParameterSummaryString<LibraryIntentsProbe.PagesLeftIntent>",
               "valueKind": "InterpolatedStringLiteral",
               "value": {
                 "segments": [
                   {
                     "valueKind": "RawLiteral",
-                    "value": "Get the cost of "
+                    "value": "Get the pages left in "
                   },
                   {
                     "valueKind": "KeyPath",
                     "value": {
-                      "path": "$trip",
-                      "rootType": "Convoy.TripCostIntent",
+                      "path": "$book",
+                      "rootType": "LibraryIntentsProbe.PagesLeftIntent",
                       "components": [
                         {
-                          "label": "$trip",
-                          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>"
+                          "label": "$book",
+                          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>"
                         }
                       ]
                     }
@@ -1357,8 +1315,7 @@
             {
               "label": "table",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             }
           ]
         }
@@ -1366,11 +1323,11 @@
     ]
   },
   {
-    "typeName": "Convoy.BalanceIntent",
-    "mangledTypeName": "6Convoy13BalanceIntentV",
+    "typeName": "LibraryIntentsProbe.BookCountIntent",
+    "mangledTypeName": "19LibraryIntentsProbe15BookCountIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 92,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 84,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -1382,34 +1339,34 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.BitwiseCopyable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.ProvidesDialog & AppIntents.ReturnsValue<Swift.Double>",
-        "substitutedMangledTypeName": "6Convoy13BalanceIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe15BookCountIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ProvidesDialog",
           "AppIntents.ReturnsValue"
@@ -1425,7 +1382,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOy6Convoy07BalanceC0V_Qo_",
+        "substitutedMangledTypeName": "10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOy07LibraryB5Probe09BookCountC0V_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -1439,10 +1396,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 93,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 85,
         "valueKind": "RawLiteral",
-        "value": "Get My Balance"
+        "value": "Count My Books"
       },
       {
         "label": "description",
@@ -1450,19 +1407,19 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 94,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 86,
         "valueKind": "RawLiteral",
-        "value": "Says what you owe or are owed over your finished trips. The number is negative when you owe money."
+        "value": "Says how many books you have."
       }
     ]
   },
   {
-    "typeName": "Convoy.OpenInWazeIntent",
-    "mangledTypeName": "6Convoy16OpenInWazeIntentV",
+    "typeName": "LibraryIntentsProbe.ShowOnShelfIntent",
+    "mangledTypeName": "19LibraryIntentsProbe17ShowOnShelfIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 103,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 95,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -1473,30 +1430,30 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.IntentResult",
-        "substitutedMangledTypeName": "6Convoy16OpenInWazeIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe17ShowOnShelfIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.IntentResult"
         ],
@@ -1505,7 +1462,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "6Convoy16OpenInWazeIntentV16parameterSummaryQrvpZQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe17ShowOnShelfIntentV16parameterSummaryQrvpZQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -1514,46 +1471,43 @@
     ],
     "properties": [
       {
-        "label": "_trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "_book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 110,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 101,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip, else the next one planned, when left empty."
+              "value": "The last book read when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -1569,10 +1523,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 104,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 96,
         "valueKind": "RawLiteral",
-        "value": "Open Trip in Waze"
+        "value": "Show Book on Shelf"
       },
       {
         "label": "description",
@@ -1580,10 +1534,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 105,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 97,
         "valueKind": "RawLiteral",
-        "value": "Opens Waze with directions to the running trip's destination, or the trip you pick."
+        "value": "Shows where a book is on the shelf."
       },
       {
         "label": "openAppWhenRun",
@@ -1591,52 +1545,49 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 107,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 98,
         "valueKind": "RawLiteral",
         "value": "true"
       },
       {
-        "label": "trip",
-        "type": "Swift.Optional<Convoy.TripEntity>",
+        "label": "book",
+        "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 110,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 101,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip, else the next one planned, when left empty."
+              "value": "The last book read when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -1648,33 +1599,33 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 109,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 100,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Trip"
+                "value": "Book"
               },
               {
                 "label": "description",
                 "type": "Swift.Optional<Foundation.LocalizedStringResource>",
                 "valueKind": "RawLiteral",
-                "value": "The running trip, else the next one planned, when left empty."
+                "value": "The last book read when left empty."
               }
             ]
           }
         ]
       },
       {
-        "label": "$trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "$book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 110,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 101,
         "valueKind": "Runtime"
       },
       {
@@ -1683,38 +1634,38 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 112,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 103,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameterSummary<Convoy.OpenInWazeIntent>",
+          "type": "AppIntents.IntentParameterSummary<LibraryIntentsProbe.ShowOnShelfIntent>",
           "arguments": [
             {
               "label": "",
-              "type": "AppIntents.ParameterSummaryString<Convoy.OpenInWazeIntent>",
+              "type": "AppIntents.ParameterSummaryString<LibraryIntentsProbe.ShowOnShelfIntent>",
               "valueKind": "InterpolatedStringLiteral",
               "value": {
                 "segments": [
                   {
                     "valueKind": "RawLiteral",
-                    "value": "Open "
+                    "value": "Show "
                   },
                   {
                     "valueKind": "KeyPath",
                     "value": {
-                      "path": "$trip",
-                      "rootType": "Convoy.OpenInWazeIntent",
+                      "path": "$book",
+                      "rootType": "LibraryIntentsProbe.ShowOnShelfIntent",
                       "components": [
                         {
-                          "label": "$trip",
-                          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>"
+                          "label": "$book",
+                          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>"
                         }
                       ]
                     }
                   },
                   {
                     "valueKind": "RawLiteral",
-                    "value": " in Waze"
+                    "value": " on the shelf"
                   }
                 ]
               }
@@ -1722,8 +1673,7 @@
             {
               "label": "table",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             }
           ]
         }
@@ -1731,11 +1681,11 @@
     ]
   },
   {
-    "typeName": "Convoy.NewTripIntent",
-    "mangledTypeName": "6Convoy13NewTripIntentV",
+    "typeName": "LibraryIntentsProbe.NewBookIntent",
+    "mangledTypeName": "19LibraryIntentsProbe13NewBookIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 123,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 114,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -1746,30 +1696,30 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.IntentResult",
-        "substitutedMangledTypeName": "6Convoy13NewTripIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe13NewBookIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.IntentResult"
         ],
@@ -1778,7 +1728,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "6Convoy13NewTripIntentV16parameterSummaryQrvpZQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe13NewBookIntentV16parameterSummaryQrvpZQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -1787,13 +1737,13 @@
     ],
     "properties": [
       {
-        "label": "_destination",
+        "label": "_bookTitle",
         "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 129,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 120,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
@@ -1802,31 +1752,27 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Destination"
+              "value": "Title"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputOptions",
               "type": "Swift.Optional<Swift.String.IntentInputOptions>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -1837,13 +1783,13 @@
         }
       },
       {
-        "label": "_name",
+        "label": "_author",
         "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 132,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 123,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
@@ -1852,31 +1798,28 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip name"
+              "value": "Author"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The destination when left empty."
+              "value": "Unknown when left empty."
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputOptions",
               "type": "Swift.Optional<Swift.String.IntentInputOptions>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -1892,10 +1835,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 124,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 115,
         "valueKind": "RawLiteral",
-        "value": "Plan Trip"
+        "value": "New Book"
       },
       {
         "label": "description",
@@ -1903,10 +1846,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 125,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 116,
         "valueKind": "RawLiteral",
-        "value": "Opens a new trip in Convoy, going to the place you give."
+        "value": "Adds a book to Library, with the title you give."
       },
       {
         "label": "openAppWhenRun",
@@ -1914,19 +1857,19 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 126,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 117,
         "valueKind": "RawLiteral",
         "value": "true"
       },
       {
-        "label": "destination",
+        "label": "bookTitle",
         "type": "Swift.Optional<Swift.String>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 129,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 120,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
@@ -1935,31 +1878,27 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Destination"
+              "value": "Title"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputOptions",
               "type": "Swift.Optional<Swift.String.IntentInputOptions>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -1971,37 +1910,37 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 128,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 119,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Destination"
+                "value": "Title"
               }
             ]
           }
         ]
       },
       {
-        "label": "$destination",
+        "label": "$bookTitle",
         "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 129,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 120,
         "valueKind": "Runtime"
       },
       {
-        "label": "name",
+        "label": "author",
         "type": "Swift.Optional<Swift.String>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 132,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 123,
         "valueKind": "InitCall",
         "value": {
           "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
@@ -2010,31 +1949,28 @@
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip name"
+              "value": "Author"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The destination when left empty."
+              "value": "Unknown when left empty."
             },
             {
               "label": "default",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputOptions",
               "type": "Swift.Optional<Swift.String.IntentInputOptions>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -2046,33 +1982,33 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 131,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 122,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Trip name"
+                "value": "Author"
               },
               {
                 "label": "description",
                 "type": "Swift.Optional<Foundation.LocalizedStringResource>",
                 "valueKind": "RawLiteral",
-                "value": "The destination when left empty."
+                "value": "Unknown when left empty."
               }
             ]
           }
         ]
       },
       {
-        "label": "$name",
+        "label": "$author",
         "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 132,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 123,
         "valueKind": "Runtime"
       },
       {
@@ -2081,30 +2017,30 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 134,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 125,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameterSummary<Convoy.NewTripIntent>",
+          "type": "AppIntents.IntentParameterSummary<LibraryIntentsProbe.NewBookIntent>",
           "arguments": [
             {
               "label": "",
-              "type": "AppIntents.ParameterSummaryString<Convoy.NewTripIntent>",
+              "type": "AppIntents.ParameterSummaryString<LibraryIntentsProbe.NewBookIntent>",
               "valueKind": "InterpolatedStringLiteral",
               "value": {
                 "segments": [
                   {
                     "valueKind": "RawLiteral",
-                    "value": "Plan a trip to "
+                    "value": "Add "
                   },
                   {
                     "valueKind": "KeyPath",
                     "value": {
-                      "path": "$destination",
-                      "rootType": "Convoy.NewTripIntent",
+                      "path": "$bookTitle",
+                      "rootType": "LibraryIntentsProbe.NewBookIntent",
                       "components": [
                         {
-                          "label": "$destination",
+                          "label": "$bookTitle",
                           "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>"
                         }
                       ]
@@ -2112,7 +2048,7 @@
                   },
                   {
                     "valueKind": "RawLiteral",
-                    "value": ""
+                    "value": " to the library"
                   }
                 ]
               }
@@ -2120,12 +2056,11 @@
             {
               "label": "table",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "",
-              "type": "() -> Swift.Array<Swift.PartialKeyPath<Convoy.NewTripIntent>>",
+              "type": "() -> Swift.Array<Swift.PartialKeyPath<LibraryIntentsProbe.NewBookIntent>>",
               "valueKind": "Builder",
               "value": {
                 "type": "",
@@ -2135,11 +2070,11 @@
                     "element": {
                       "valueKind": "KeyPath",
                       "value": {
-                        "path": "$name",
-                        "rootType": "Convoy.NewTripIntent",
+                        "path": "$author",
+                        "rootType": "LibraryIntentsProbe.NewBookIntent",
                         "components": [
                           {
-                            "label": "$name",
+                            "label": "$author",
                             "type": "AppIntents.IntentParameter<Swift.Optional<Swift.String>>"
                           }
                         ]
@@ -2155,11 +2090,11 @@
     ]
   },
   {
-    "typeName": "Convoy.InviteLinkIntent",
-    "mangledTypeName": "6Convoy16InviteLinkIntentV",
+    "typeName": "LibraryIntentsProbe.BookLinkIntent",
+    "mangledTypeName": "19LibraryIntentsProbe14BookLinkIntentV",
     "kind": "struct",
-    "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-    "line": 147,
+    "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+    "line": 138,
     "conformances": [
       "AppIntents.AppIntent",
       "AppIntents.PersistentlyIdentifiable",
@@ -2170,30 +2105,30 @@
     "allConformances": [
       {
         "protocolName": "AppIntents.AppIntent",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents.PersistentlyIdentifiable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "AppIntents._SupportsAppDependencies",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.Sendable",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       },
       {
         "protocolName": "Swift.SendableMetatype",
-        "conformanceDefiningModule": "Convoy"
+        "conformanceDefiningModule": "LibraryIntentsProbe"
       }
     ],
     "associatedTypeAliases": [
       {
         "typeAliasName": "PerformResult",
         "substitutedTypeName": "some AppIntents.ReturnsValue<Foundation.URL>",
-        "substitutedMangledTypeName": "6Convoy16InviteLinkIntentV7performQryYaKFQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe14BookLinkIntentV7performQryYaKFQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ReturnsValue"
         ],
@@ -2208,7 +2143,7 @@
       {
         "typeAliasName": "SummaryContent",
         "substitutedTypeName": "some AppIntents.ParameterSummary",
-        "substitutedMangledTypeName": "6Convoy16InviteLinkIntentV16parameterSummaryQrvpZQOy_Qo_",
+        "substitutedMangledTypeName": "19LibraryIntentsProbe14BookLinkIntentV16parameterSummaryQrvpZQOy_Qo_",
         "opaqueTypeProtocolRequirements": [
           "AppIntents.ParameterSummary"
         ],
@@ -2217,46 +2152,43 @@
     ],
     "properties": [
       {
-        "label": "_trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "_book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 152,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 143,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip, else the next one planned, when left empty."
+              "value": "The last book read when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -2272,10 +2204,10 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 148,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 139,
         "valueKind": "RawLiteral",
-        "value": "Get Invite Link"
+        "value": "Get Book Link"
       },
       {
         "label": "description",
@@ -2283,52 +2215,49 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "false",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 149,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 140,
         "valueKind": "RawLiteral",
-        "value": "Gives the link friends open to join a trip."
+        "value": "Gives a link to a book."
       },
       {
-        "label": "trip",
-        "type": "Swift.Optional<Convoy.TripEntity>",
+        "label": "book",
+        "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 152,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 143,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
           "arguments": [
             {
               "label": "title",
               "type": "Foundation.LocalizedStringResource",
               "valueKind": "RawLiteral",
-              "value": "Trip"
+              "value": "Book"
             },
             {
               "label": "description",
               "type": "Swift.Optional<Foundation.LocalizedStringResource>",
               "valueKind": "RawLiteral",
-              "value": "The running trip, else the next one planned, when left empty."
+              "value": "The last book read when left empty."
             },
             {
               "label": "default",
-              "type": "Swift.Optional<Convoy.TripEntity>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "type": "Swift.Optional<LibraryIntentsProbe.BookEntity>",
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestValueDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "requestDisambiguationDialog",
               "type": "Swift.Optional<AppIntents.IntentDialog>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             },
             {
               "label": "inputConnectionBehavior",
@@ -2340,33 +2269,33 @@
         "propertyWrappers": [
           {
             "type": "AppIntents.IntentParameter",
-            "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-            "line": 151,
+            "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+            "line": 142,
             "arguments": [
               {
                 "label": "title",
                 "type": "Foundation.LocalizedStringResource",
                 "valueKind": "RawLiteral",
-                "value": "Trip"
+                "value": "Book"
               },
               {
                 "label": "description",
                 "type": "Swift.Optional<Foundation.LocalizedStringResource>",
                 "valueKind": "RawLiteral",
-                "value": "The running trip, else the next one planned, when left empty."
+                "value": "The last book read when left empty."
               }
             ]
           }
         ]
       },
       {
-        "label": "$trip",
-        "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>",
+        "label": "$book",
+        "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>",
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "false",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 152,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 143,
         "valueKind": "Runtime"
       },
       {
@@ -2375,31 +2304,31 @@
         "mangledTypeName": "n/a - deprecated",
         "isStatic": "true",
         "isComputed": "true",
-        "file": "/Users/runner/work/xtool-android-port/xtool-android-port/app-repo/fixtures/ConvoyIntentsProbe/Convoy/ConvoyIntents.swift",
-        "line": 154,
+        "file": "/Users/runner/work/xtool/xtool/Tests/XToolTests/Fixtures/LibraryIntentsProbe/App/LibraryIntents.swift",
+        "line": 145,
         "valueKind": "InitCall",
         "value": {
-          "type": "AppIntents.IntentParameterSummary<Convoy.InviteLinkIntent>",
+          "type": "AppIntents.IntentParameterSummary<LibraryIntentsProbe.BookLinkIntent>",
           "arguments": [
             {
               "label": "",
-              "type": "AppIntents.ParameterSummaryString<Convoy.InviteLinkIntent>",
+              "type": "AppIntents.ParameterSummaryString<LibraryIntentsProbe.BookLinkIntent>",
               "valueKind": "InterpolatedStringLiteral",
               "value": {
                 "segments": [
                   {
                     "valueKind": "RawLiteral",
-                    "value": "Get the invite link of "
+                    "value": "Get the link of "
                   },
                   {
                     "valueKind": "KeyPath",
                     "value": {
-                      "path": "$trip",
-                      "rootType": "Convoy.InviteLinkIntent",
+                      "path": "$book",
+                      "rootType": "LibraryIntentsProbe.BookLinkIntent",
                       "components": [
                         {
-                          "label": "$trip",
-                          "type": "AppIntents.IntentParameter<Swift.Optional<Convoy.TripEntity>>"
+                          "label": "$book",
+                          "type": "AppIntents.IntentParameter<Swift.Optional<LibraryIntentsProbe.BookEntity>>"
                         }
                       ]
                     }
@@ -2414,8 +2343,7 @@
             {
               "label": "table",
               "type": "Swift.Optional<Swift.String>",
-              "valueKind": "RawLiteral",
-              "value": "nil"
+              "valueKind": "NilLiteral"
             }
           ]
         }

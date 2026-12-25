@@ -50,12 +50,23 @@ enum TVLEntry {
     /// to a 16-byte stride.
     case bytesPerRow(width: UInt32, bytesPerPixel: Int)
 
+    /// Type 1010: where in which atlas an image is. 'KLNI', a zero, the rectangle (origin at the
+    /// bottom left), the layout the image would have by itself, then the atlas's key as pairs of
+    /// attribute and value.
+    case atlasLink(AtlasLink, width: UInt32, height: UInt32, layout: UInt16)
+
     /// Type 1018: a symbol outline's flags (3, plus 4 when iOS can interpolate it), point
     /// size, baseline, cap line, template version, insets, and the bitmap sizes.
     case glyphMetrics(GlyphBody)
 
     /// Type 1019: 1, the symbol's rendering mode, and which layer kinds it has.
     case glyphLayers(GlyphBody)
+
+    /// The attributes of an atlas's key, in the order that links to it list them.
+    private static let linkAttributes: [AttributeID] = [
+        .element, .part, .dimension1, .scale, .appearance, .displayGamut, .deploymentTarget,
+        .localization, .idiom, .subtype, .widthClass, .heightClass, .memory, .graphicsFeatureSet,
+    ]
 
     func encode(into w: inout ByteWriter) {
         switch self {
@@ -79,6 +90,19 @@ enum TVLEntry {
             w.writeLE(UInt32(1))
             w.writeLE(glyph.renderingMode)
             w.writeLE(glyph.layerFlags)
+        case .atlasLink(let link, let width, let height, let layout):
+            let key = Self.linkAttributes.map { (UInt16($0.rawValue), link.atlas.value(for: $0)) }.filter { $0.1 != 0 }
+            w.writeLE(UInt32(1010))
+            w.writeLE(UInt32(30 + 4 * key.count + 4))
+            w.writeFourCC("KLNI")
+            for value in [0, link.x, link.y, width, height] { w.writeLE(value) }
+            w.writeLE(layout)
+            w.writeLE(UInt32(4 * key.count + 4))
+            for (attribute, value) in key {
+                w.writeLE(attribute)
+                w.writeLE(value)
+            }
+            w.writeLE(UInt32(0))
         case .bitmapDescriptor(let width, let height):
             w.writeLE(UInt32(1001))
             w.writeLE(UInt32(20))
