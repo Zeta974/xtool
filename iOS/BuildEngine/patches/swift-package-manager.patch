@@ -1,0 +1,323 @@
+diff --git a/Package.swift b/Package.swift
+index 1649ec9..0408d61 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -156,6 +156,7 @@ let package = Package(
+             ),
+         ]
+     } + [
++        .library(name: "XToolPackages", targets: ["SwiftBuildSupport", "Workspace"]),
+         .library(
+             name: "XCBuildSupport",
+             targets: ["XCBuildSupport"]
+@@ -1114,7 +1115,7 @@ let relatedDependenciesBranch = "release/6.4.x"
+ if ProcessInfo.processInfo.environment["SWIFTPM_LLBUILD_FWK"] == nil {
+     if ProcessInfo.processInfo.environment["SWIFTCI_USE_LOCAL_DEPS"] == nil {
+         package.dependencies += [
+-            .package(url: "https://github.com/swiftlang/swift-llbuild.git", branch: relatedDependenciesBranch),
++            .package(url: "https://github.com/xtool-org/swift-llbuild.git", branch: relatedDependenciesBranch),
+         ]
+     } else {
+         // In Swift CI, use a local path to llbuild to interoperate with tools
+@@ -1133,20 +1134,20 @@ if ProcessInfo.processInfo.environment["SWIFTCI_USE_LOCAL_DEPS"] == nil {
+         // These need to match the versions in the swiftlang/swift repo,
+         // utils/update_checkout/update-checkout-config.json
+         // They are used to build the official swift toolchain.
+-        .package(url: "https://github.com/swiftlang/swift-syntax.git", branch: relatedDependenciesBranch),
+-        .package(url: "https://github.com/apple/swift-argument-parser.git", revision: "1.6.1"),
+-        .package(url: "https://github.com/apple/swift-crypto.git", revision: "3.12.5"),
+-        .package(url: "https://github.com/apple/swift-system.git", revision: "1.5.0"),
+-        .package(url: "https://github.com/apple/swift-collections.git", revision: "1.1.6"),
+-        .package(url: "https://github.com/apple/swift-certificates.git", revision: "1.10.1"),
+-        .package(url: "https://github.com/swiftlang/swift-toolchain-sqlite.git", revision: "1.0.9"),
++        .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"700.0.0"),
++        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.6.1"),
++        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.0.0"),
++        .package(url: "https://github.com/apple/swift-system.git", from: "1.5.0"),
++        .package(url: "https://github.com/apple/swift-collections.git", from: "1.1.6"),
++        .package(url: "https://github.com/apple/swift-certificates.git", from: "1.10.1"),
++        .package(url: "https://github.com/swiftlang/swift-toolchain-sqlite.git", from: "1.0.9"),
+         // Not in toolchain, used for use in previewing documentation
+         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.1.0"),
+     ]
+     if !swiftDriverDeps.isEmpty {
+         package.dependencies += [
+             .package(url: "https://github.com/swiftlang/swift-tools-support-core.git", branch: relatedDependenciesBranch),
+-            .package(url: "https://github.com/swiftlang/swift-driver.git", branch: relatedDependenciesBranch),
++            .package(url: "https://github.com/xtool-org/swift-driver.git", branch: relatedDependenciesBranch),
+         ]
+     }
+ } else {
+@@ -1189,7 +1190,7 @@ if !shouldUseSwiftBuildFramework {
+ 
+     if ProcessInfo.processInfo.environment["SWIFTCI_USE_LOCAL_DEPS"] == nil {
+         package.dependencies += [
+-            .package(url: "https://github.com/swiftlang/swift-build.git", branch: relatedDependenciesBranch),
++            .package(url: "https://github.com/xtool-org/swift-build", revision: "b30f5fa923997760fa59431b83858d69cda67881"),
+             .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", branch: relatedDependenciesBranch),
+         ]
+     } else {
+diff --git a/Sources/Basics/Concurrency/AsyncProcess.swift b/Sources/Basics/Concurrency/AsyncProcess.swift
+index cf824ad..f363100 100644
+--- a/Sources/Basics/Concurrency/AsyncProcess.swift
++++ b/Sources/Basics/Concurrency/AsyncProcess.swift
+@@ -33,6 +33,7 @@ private import func TSCclibc.SPM_posix_spawn_file_actions_addchdir_np
+ #endif // #if USE_IMPL_ONLY_IMPORTS
+ #endif
+ 
++import class TSCBasic.BufferedOutputByteStream
+ import class TSCBasic.CStringArray
+ import class TSCBasic.LocalFileOutputByteStream
+ import enum TSCBasic.SystemError
+@@ -476,6 +477,22 @@ package final class AsyncProcess {
+             loggingHandler(self.arguments.map { $0.spm_shellEscaped() }.joined(separator: " "))
+         }
+ 
++        if let standIn = ProcessStandIn.current {
++            let answer = try standIn.run(.init(
++                arguments: self.arguments,
++                environment: self.environment,
++                workingDirectory: self.workingDirectory?.pathString
++            ))
++            let result = AsyncProcessResult(
++                arguments: self.arguments, environment: self.environment,
++                exitStatus: .terminated(code: answer.status),
++                output: .success(answer.output), stderrOutput: .success([])
++            )
++            self.outputRedirection.outputClosures?.stdoutClosure(answer.output)
++            self.stateLock.withLock { self.state = .complete(result) }
++            return BufferedOutputByteStream()
++        }
++
+         // Look for executable.
+         let executable = self.arguments[0]
+         guard let executablePath = AsyncProcess.findExecutable(executable, workingDirectory: workingDirectory) else {
+diff --git a/Sources/Basics/Concurrency/ProcessStandIn.swift b/Sources/Basics/Concurrency/ProcessStandIn.swift
+new file mode 100644
+index 0000000..15197c8
+--- /dev/null
++++ b/Sources/Basics/Concurrency/ProcessStandIn.swift
+@@ -0,0 +1,43 @@
++import Foundation
++import TSCBasic
++
++/// Runs in place of every process SwiftPM would start, for apps that can't start any.
++public struct ProcessStandIn: Sendable {
++    public struct Command: Sendable {
++        public var arguments: [String]
++        public var environment: Environment
++        public var workingDirectory: String?
++    }
++
++    public struct Answer: Sendable {
++        public var status: Int32
++        /// What the command wrote to stdout and stderr
++        public var output: [UInt8]
++
++        public init(status: Int32, output: [UInt8]) {
++            self.status = status
++            self.output = output
++        }
++    }
++
++    /// Set once, before SwiftPM is used.
++    public nonisolated(unsafe) static var current: ProcessStandIn?
++
++    public var run: @Sendable (Command) throws -> Answer
++
++    /// The app's folder, which iOS moves
++    public var home: String
++
++    public init(home: String, run: @escaping @Sendable (Command) throws -> Answer) {
++        self.home = home
++        self.run = run
++    }
++
++    /// What a cached manifest goes by: the package's location without the app's folder, unless the
++    /// manifest may ask for its own.
++    package func location(of package: String, manifest: ByteString) -> String {
++        let text = String(decoding: manifest.contents, as: UTF8.self)
++        let asks = ["packageDirectory", "#file", "currentDirectoryPath", "getcwd"].contains { text.contains($0) }
++        return asks ? package : package.replacingOccurrences(of: home, with: "")
++    }
++}
+diff --git a/Sources/PackageCollectionsSigning/PackageCollectionSigning.swift b/Sources/PackageCollectionsSigning/PackageCollectionSigning.swift
+index 0dbc770..442bb1c 100644
+--- a/Sources/PackageCollectionsSigning/PackageCollectionSigning.swift
++++ b/Sources/PackageCollectionsSigning/PackageCollectionSigning.swift
+@@ -18,11 +18,11 @@ import PackageCollectionsModel
+ import SwiftASN1
+ 
+ #if USE_IMPL_ONLY_IMPORTS
+-@_implementationOnly import _CryptoExtras
++@_implementationOnly import CryptoExtras
+ @_implementationOnly import Crypto
+ @_implementationOnly import X509
+ #else
+-import _CryptoExtras
++import CryptoExtras
+ import Crypto
+ import X509
+ #endif
+diff --git a/Sources/PackageCollectionsSigning/Signature.swift b/Sources/PackageCollectionsSigning/Signature.swift
+index 7a7ac50..87a1024 100644
+--- a/Sources/PackageCollectionsSigning/Signature.swift
++++ b/Sources/PackageCollectionsSigning/Signature.swift
+@@ -26,11 +26,11 @@
+ import Foundation
+ 
+ #if USE_IMPL_ONLY_IMPORTS
+-@_implementationOnly import _CryptoExtras
++@_implementationOnly import CryptoExtras
+ @_implementationOnly import Crypto
+ @_implementationOnly import X509
+ #else
+-import _CryptoExtras
++import CryptoExtras
+ import Crypto
+ import X509
+ #endif
+diff --git a/Sources/PackageLoading/ContextModel.swift b/Sources/PackageLoading/ContextModel.swift
+index c01935e..9f97046 100644
+--- a/Sources/PackageLoading/ContextModel.swift
++++ b/Sources/PackageLoading/ContextModel.swift
+@@ -39,7 +39,7 @@ extension ContextModel : Codable {
+     }
+ 
+     static func decode() throws -> ContextModel {
+-        var args = Array(ProcessInfo.processInfo.arguments[1...]).makeIterator()
++        var args = Array(manifestArguments[1...]).makeIterator()
+         while let arg = args.next() {
+             if arg == "-context", let json = args.next() {
+                 let decoder = JSONDecoder()
+diff --git a/Sources/PackageLoading/ManifestLoader.swift b/Sources/PackageLoading/ManifestLoader.swift
+index c3ee04f..55a5deb 100644
+--- a/Sources/PackageLoading/ManifestLoader.swift
++++ b/Sources/PackageLoading/ManifestLoader.swift
+@@ -476,12 +476,15 @@ public final class ManifestLoader: ManifestLoaderProtocol {
+         delegate: Delegate?,
+         delegateQueue: DispatchQueue?
+     ) async throws -> ManifestJSONParser.Result {
++        // An app's environment is another one whenever it's started, and its folder whenever it's updated.
++        let standIn = ProcessStandIn.current
+         let key = try CacheKey(
+             packageIdentity: packageIdentity,
+-            packageLocation: packageLocation,
++            packageLocation: standIn?.location(of: packageLocation, manifest: fileSystem.readFileContents(path))
++                ?? packageLocation,
+             manifestPath: path,
+             toolsVersion: toolsVersion,
+-            env: Environment.current.cachable,
++            env: standIn == nil ? Environment.current.cachable : [:],
+             swiftpmVersion: SwiftVersion.current.displayString,
+             extraManifestFlags: self.extraManifestFlags,
+             fileSystem: fileSystem
+@@ -1134,3 +1137,6 @@ extension ManifestLoader {
+         }
+     }
+ }
++
++/// PackageDescription has its own: ContextModel.swift belongs to both.
++var manifestArguments: [String] { ProcessInfo.processInfo.arguments }
+diff --git a/Sources/PackageModel/UserToolchain.swift b/Sources/PackageModel/UserToolchain.swift
+index 0bf36ad..d7f5dbc 100644
+--- a/Sources/PackageModel/UserToolchain.swift
++++ b/Sources/PackageModel/UserToolchain.swift
+@@ -168,7 +168,8 @@ public final class UserToolchain: Toolchain {
+ 
+         for dir in binDirectories {
+             let path = dir.appending(component: executableName)
+-            guard fileSystem.isExecutableFile(path) else {
++            // An app's files are never executable on an iPhone; the stand-in runs in their place.
++            guard fileSystem.isExecutableFile(path) || (ProcessStandIn.current != nil && fileSystem.isFile(path)) else {
+                 continue
+             }
+             toolPath = path
+diff --git a/Sources/Runtimes/PackageDescription/PackageDescription.swift b/Sources/Runtimes/PackageDescription/PackageDescription.swift
+index 60e2d76..20a802b 100644
+--- a/Sources/Runtimes/PackageDescription/PackageDescription.swift
++++ b/Sources/Runtimes/PackageDescription/PackageDescription.swift
+@@ -403,8 +403,9 @@ public final class Package {
+             }
+         }
+ #else
+-        if let optIdx = CommandLine.arguments.firstIndex(of: "-fileno") {
+-            if let jsonOutputFileDesc = Int32(CommandLine.arguments[optIdx + 1]) {
++        let arguments = manifestArguments
++        if let optIdx = arguments.firstIndex(of: "-fileno") {
++            if let jsonOutputFileDesc = Int32(arguments[optIdx + 1]) {
+                 dumpPackageAtExit(self, to: jsonOutputFileDesc)
+             }
+         }
+@@ -582,6 +583,34 @@ private func dumpPackageAtExit(_ package: Package, to fileDesc: Int32) {
+         fclose(fd)
+     }
+     dumpInfo = (package, fileDesc)
+-    atexit(dump)
++    // In an app, the manifest is a library: `xtool_manifest_end` takes the place of its exit.
++    if standInArguments == nil { atexit(dump) }
++}
++
++private var standInArguments: [String]?
++
++/// What the manifest was started with.
++var manifestArguments: [String] { standInArguments ?? CommandLine.arguments }
++
++/// Call this before the `main` of a manifest that was loaded as a library.
++@_cdecl("xtool_manifest_begin")
++public func _xtoolManifestBegin(_ count: Int32, _ arguments: UnsafePointer<UnsafePointer<CChar>>) {
++    dumpInfo = nil
++    standInArguments = (0..<Int(count)).map { String(cString: arguments[$0]) }
++}
++
++/// Writes the manifest's package to the file named by `-fileno`, which stays open. Returns false
++/// if it didn't make one.
++@_cdecl("xtool_manifest_end")
++public func _xtoolManifestEnd() -> Bool {
++    defer { dumpInfo = nil }
++    guard let dumpInfo else { return false }
++    var json = Array(manifestToJSON(dumpInfo.package).utf8)[...]
++    while !json.isEmpty {
++        let count = json.withUnsafeBytes { write(dumpInfo.fileDesc, $0.baseAddress, $0.count) }
++        guard count > 0 else { return false }
++        json = json.dropFirst(count)
++    }
++    return true
+ }
+ #endif
+diff --git a/Sources/Workspace/ManifestSigning/ManifestSigning.swift b/Sources/Workspace/ManifestSigning/ManifestSigning.swift
+index 4f3bb28..f67d008 100644
+--- a/Sources/Workspace/ManifestSigning/ManifestSigning.swift
++++ b/Sources/Workspace/ManifestSigning/ManifestSigning.swift
+@@ -17,11 +17,11 @@ import Foundation
+ import SwiftASN1
+ 
+ #if USE_IMPL_ONLY_IMPORTS
+-@_implementationOnly import _CryptoExtras
++@_implementationOnly import CryptoExtras
+ @_implementationOnly import Crypto
+ @_implementationOnly import X509
+ #else
+-import _CryptoExtras
++import CryptoExtras
+ import Crypto
+ import X509
+ #endif
+diff --git a/Sources/Workspace/ManifestSigning/Signature.swift b/Sources/Workspace/ManifestSigning/Signature.swift
+index 7a7ac50..87a1024 100644
+--- a/Sources/Workspace/ManifestSigning/Signature.swift
++++ b/Sources/Workspace/ManifestSigning/Signature.swift
+@@ -26,11 +26,11 @@
+ import Foundation
+ 
+ #if USE_IMPL_ONLY_IMPORTS
+-@_implementationOnly import _CryptoExtras
++@_implementationOnly import CryptoExtras
+ @_implementationOnly import Crypto
+ @_implementationOnly import X509
+ #else
+-import _CryptoExtras
++import CryptoExtras
+ import Crypto
+ import X509
+ #endif

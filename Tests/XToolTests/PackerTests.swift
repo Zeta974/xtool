@@ -30,7 +30,7 @@ import Testing
         type: .application, product: "Hello", deploymentTarget: "17.0",
         bundleID: "com.example.Hello", infoPlist: [:], resources: []
     )
-    let packer = Packer(
+    var packer = Packer(
         buildSettings: try await BuildSettings(configuration: .debug, triple: "arm64-apple-ios", buildSystem: .swiftPM),
         plan: Plan(app: app, extensions: [])
     )
@@ -43,5 +43,13 @@ import Testing
     try FileManager.default.removeItem(at: lockfile)
     try packer.writeBuilderPackage(of: root, in: package)
     #expect(!FileManager.default.fileExists(atPath: copy.path))
-    #expect(FileManager.default.fileExists(atPath: package.appendingPathComponent("Package.swift").path))
+
+    // SwiftPM plans the build again when the manifest changes, so it has to with the files.
+    let manifest = package.appendingPathComponent("Package.swift")
+    let old = try String(contentsOf: manifest, encoding: .utf8)
+    var plan = packer.plan
+    plan.files = ["hello/Sources/Hello/New.swift"]
+    packer = Packer(buildSettings: packer.buildSettings, plan: plan)
+    try packer.writeBuilderPackage(of: root, in: package)
+    #expect(try String(contentsOf: manifest, encoding: .utf8) != old)
 }

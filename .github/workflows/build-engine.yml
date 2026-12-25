@@ -1,0 +1,118 @@
+name: Build engine
+
+# Builds iOS/BuildEngine (SwiftBuild as a library for the iPhone app), and publishes new versions.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'iOS/BuildEngine/**'
+      - '.github/workflows/build-engine.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-engine:
+    runs-on: macos-26-intel
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: iOS/BuildEngine
+    steps:
+      - uses: actions/checkout@v4
+
+      # When only the test changed, it gets what was published.
+      - name: Look for a published version of the same code
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source version.env
+          tag="build-engine-$version"
+          source=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body \
+            | sed -n 's/.*Built from \([0-9a-f]\{40\}\)\..*/\1/p' || true)
+          if [ -n "$source" ] && git fetch -q --depth 1 origin "$source" \
+              && git diff --quiet "$source" HEAD -- . ../*.sh ../../Sources ../../Vendor ../../Package.swift \
+                  ../../Package.resolved ':!test' ':!README.md' \
+              && gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir out; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # AssetKit needs Swift 6.3 or later. The app doesn't care which Xcode made the library.
+      - name: Build with the newest Xcode
+        if: steps.published.outputs.same != 'true'
+        run: |
+          DEVELOPER_DIR=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n1)/Contents/Developer
+          export DEVELOPER_DIR
+          export MANIFESTS_DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          set -o pipefail
+          ./build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XToolBuild
+          path: iOS/BuildEngine/out/*.xcframework.zip
+
+      - name: Show errors
+        if: failure()
+        run: |
+          { grep -E "error: |Undefined symbols|referenced from|ld: " "$RUNNER_TEMP/build.log" || true; } \
+            | sort -u | head -n 40 | while IFS= read -r line; do echo "::error title=Build engine::${line//%/%25}"; done
+
+      # Published versions never change: XToolKit names their checksum. No --target:
+      # GitHub refuses it (HTTP 403) when the branch has newer commits by now. The notes name the commit.
+      - name: Publish if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source version.env
+          tag="build-engine-$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag is already published."
+            exit 0
+          fi
+          checksums=$(cd out && shasum -a 256 *.xcframework.zip)
+          gh release create "$tag" out/*.xcframework.zip --prerelease \
+            --repo "$GITHUB_REPOSITORY" --title "Build engine $version" \
+            --notes "SwiftBuild and SwiftPM as a library for the xtool iPhone app. Built from $GITHUB_SHA. Checksums:
+
+          $checksums"
+
+  # Not on an Intel Mac: the simulator has to run the iPhone's code.
+  test:
+    needs: build-engine
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: iOS/BuildEngine
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: XToolBuild
+          path: iOS/BuildEngine/out
+
+      # The compilers come from their newest release: see iOS/CompilerEngine.
+      - name: Build an app with it in the simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The newest SDK that these compilers can read
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          (cd out && for archive in *.zip; do unzip -q "$archive"; done)
+          source ../CompilerEngine/versions.env
+          if ! gh release download "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/compilers"; then
+            echo "::warning::Not tested: compiler engine $version isn't published yet."
+            exit 0
+          fi
+          cd "$RUNNER_TEMP/compilers"
+          for archive in *.zip; do unzip -q "$archive"; done
+          "$GITHUB_WORKSPACE/iOS/BuildEngine/test/run.sh" .

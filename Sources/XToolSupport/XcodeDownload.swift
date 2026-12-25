@@ -1,4 +1,5 @@
 import Foundation
+import XKit
 import XUtils
 import Dependencies
 import XCLIUtils
@@ -11,7 +12,7 @@ enum XcodeDownload {
     /// Apple's direct link to an Xcode release, e.g. ".../Xcode_26.3/Xcode_26.3.xip".
     /// It needs an Apple ID sign-in in the browser (Apple's download site sets a cookie).
     static func url(forXcode version: String) -> URL {
-        URL(string: "https://download.developer.apple.com/Developer_Tools/Xcode_\(version)/Xcode_\(version).xip")!
+        AppleDownloads.usualURL(forXcode: version)
     }
 
     /// Apple's list of every Xcode release, as a fallback when the direct link isn't right
@@ -125,12 +126,7 @@ struct DevSDKGetCommand: AsyncParsableCommand {
         do {
             let session = try AppleDeveloperDownload()
             d.out.print("Looking up Xcode \(xcode) with your Apple ID (\(session.appleID))")
-            let downloads = try await session.listDownloads()
-            // e.g. "Xcode 26.3"; its .xip's path, else the usual one.
-            let path = downloads.first { $0.name == "Xcode \(xcode)" }?.files?
-                .compactMap(\.remotePath).first { $0.hasSuffix(".xip") }
-            let url = path.flatMap { URL(string: "https://download.developer.apple.com\($0)") }
-                ?? XcodeDownload.url(forXcode: xcode)
+            let url = try await session.downloads.url(forXcode: xcode)
             d.out.print("Xcode \(xcode) has the iOS \(sdk) SDK (several GB to download).")
             let destination = XToolCache.directory
                 .appendingPathComponent("downloads", isDirectory: true)

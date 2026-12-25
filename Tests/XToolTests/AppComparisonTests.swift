@@ -60,6 +60,18 @@ import XKit
         }
     }
 
+    @Test func namesTheValuesOfNestedPlists() throws {
+        try withApps { reference, candidate in
+            let path = "Kit.bundle/Info.plist"
+            try write(["BuildMachineOSBuild": "1", "DTXcode": "2660", "Same": 1], to: reference, path)
+            try write(["DTXcode": "2630", "Same": 1], to: candidate, path)
+            let report = try AppComparison(reference: reference, candidate: candidate)
+            #expect(report.differences.map { "\($0.subject)|\($0.detail)" } == [
+                "Kit.bundle/Info.plist › DTXcode|\"2630\", Xcode has \"2660\"",
+            ])
+        }
+    }
+
     @Test func readsArchives() throws {
         try withApps { reference, candidate in
             let archive = candidate.deletingLastPathComponent().appendingPathComponent("App.zip")
@@ -74,6 +86,19 @@ import XKit
         let binary = try #require(MachO(data))
         #expect(throws: ByteReader.OutOfBounds.self) { try binary.unsigned() }
         #expect(throws: ByteReader.OutOfBounds.self) { try binary.entitlements() }
+    }
+
+    @Test func signaturesDontCountAsSize() throws {
+        func words(_ values: UInt32...) -> Data {
+            values.reduce(into: Data()) { data, value in withUnsafeBytes(of: value.littleEndian) { data += $0 } }
+        }
+        var data = words(0xFEED_FACF, 0x0100_000C, 0, 6, 2, 88, 0, 0)
+        data += words(0x19, 72) + Data("__LINKEDIT".utf8) + Data(count: 6)
+        data += words(0, 0, 0x4000, 0, 0, 0, 500, 0, 1, 1, 0, 0) // 500 bytes in the file, no sections
+        data += words(0x1D, 16, 320, 300) // the last 300 are the signature
+        let binary = try #require(MachO(data))
+        #expect(try binary.signatureSize() == 300)
+        #expect(try binary.sectionSizes() == ["__LINKEDIT": 200])
     }
 
     /// XTL_PARITY_APPS="<reference.app>:<candidate.app>" compares two real builds.

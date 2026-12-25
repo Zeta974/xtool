@@ -1,0 +1,31 @@
+# Shows a check mark for each kind of Swift package that works.
+name: PackageCheck
+options:
+  deploymentTarget:
+    iOS: "26.0"
+packages:
+  swift-collections:
+    url: https://github.com/apple/swift-collections
+    from: 1.1.0
+  Kingfisher:
+    url: https://github.com/onevcat/Kingfisher
+    from: 8.0.0
+  Note:
+    path: Note
+targets:
+  PackageCheck:
+    type: application
+    platform: iOS
+    sources: [Sources, Assets.xcassets]
+    dependencies:
+      - package: swift-collections
+        product: OrderedCollections
+      - package: Kingfisher
+      - package: Note
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Hello
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

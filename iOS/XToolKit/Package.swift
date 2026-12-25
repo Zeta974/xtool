@@ -13,6 +13,11 @@ let package = Package(
         .library(name: "XKit", targets: ["XKit"]),
         .library(name: "XWiFi", targets: ["XWiFi"]),
         .library(name: "AppParity", targets: ["AppParity"]),
+        .library(name: "XcodeSDK", targets: ["XcodeSDK"]),
+        .library(
+            name: "BuildEngine",
+            targets: ["XToolBuild", "XToolCompiler", "XToolMacros", "XToolManifests", "XMetal"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/xtool-org/swift-rcodesign", .upToNextMinor(from: "0.2.0")),
@@ -95,6 +100,7 @@ let package = Package(
             ]
         ),
         .target(name: "AppParity", dependencies: ["XKit"]),
+        .target(name: "XcodeSDK"),
 
         // Vendor/SwiftyMobileDevice and Vendor/xtool-core
         .target(
@@ -111,11 +117,38 @@ let package = Package(
             path: "Vendor/xtool-core/Sources/ProtoCodable"
         ),
         .target(name: "Superutils", path: "Vendor/xtool-core/Sources/Superutils"),
+        // Builds on the iPhone: see iOS/BuildEngine and iOS/CompilerEngine.
+        .binaryTarget(
+            name: "XToolBuild",
+            url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.5.1/XToolBuild.xcframework.zip",
+            checksum: "0ffdf448137d7e7f606365e52b9cd188e78d64f335eedbcb7bbf1e2daad9c836"
+        ),
+        .binaryTarget(
+            name: "XToolManifests",
+            url: "https://github.com/Zeta974/xtool/releases/download/build-engine-1.5.1/XToolManifests.xcframework.zip",
+            checksum: "510933a56dc202920ce23698bf9f8cb2e728263108f9fe204d80f02d97e1499c"
+        ),
+        .binaryTarget(
+            name: "XToolCompiler",
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.3/XToolCompiler.xcframework.zip",
+            checksum: "baab869433adcbb0424a6999d6aa9581bdcda2d05a084eaa0afc504a039a4df1"
+        ),
+        .binaryTarget(
+            name: "XToolMacros",
+            url: "https://github.com/Zeta974/xtool/releases/download/compiler-engine-1.0.3/XToolMacros.xcframework.zip",
+            checksum: "2a70d3ef66d6a1d44887befa5a517902785d9c664cb5d30bb1a77156af5f983b"
+        ),
+        // Runs Apple's Metal compiler: see iOS/MetalEngine.
+        .binaryTarget(
+            name: "XMetal",
+            url: "https://github.com/Zeta974/xtool/releases/download/metal-engine-1.0.2/XMetal.xcframework.zip",
+            checksum: "cdd46dec396a4cb0c8f9e400c3d317021ac560f9a4e6f2432d9f5186e934dd68"
+        ),
         // Pairing without a cable: see iOS/DeviceLink.
         .binaryTarget(
             name: "DeviceLink",
-            url: "https://github.com/Zeta974/xtool/releases/download/devicelink-1.0.0/DeviceLink.xcframework.zip",
-            checksum: "3da351818352bface2228c65787797dfc137771d240e17cfaea65435cab2741a"
+            url: "https://github.com/Zeta974/xtool/releases/download/devicelink-1.2.1/DeviceLink.xcframework.zip",
+            checksum: "69423271fff72aded70b71a69239ddde4aa961b41984a29a26a18b3b6e7e1a32"
         ),
         .binaryTarget(
             name: "plist",

@@ -41,6 +41,8 @@ enum EntitlementCatalog {
                    key: "com.apple.developer.default-data-protection", value: .fixed("NSFileProtectionComplete")),
         Capability(name: "healthkit", title: "HealthKit", key: "com.apple.developer.healthkit", value: .flag),
         Capability(name: "homekit", title: "HomeKit", key: "com.apple.developer.homekit", value: .flag),
+        Capability(name: "increased-memory-limit", title: "Increased Memory Limit",
+                   key: "com.apple.developer.kernel.increased-memory-limit", value: .flag),
         Capability(name: "inter-app-audio", title: "Inter-App Audio", key: "inter-app-audio", value: .flag),
         Capability(name: "multipath", title: "Multipath", key: "com.apple.developer.networking.multipath", value: .flag),
         Capability(name: "network-extensions", title: "Network Extensions",

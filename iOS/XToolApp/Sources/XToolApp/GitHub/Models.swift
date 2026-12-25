@@ -26,9 +26,40 @@ struct GitHubRepo: Codable, Hashable, Sendable, Identifiable {
     var language: String?
     var htmlURL: URL
     var pushedAt: Date?
+    var forksCount: Int?
+    var topics: [String]?
+    var license: License?
+    var archived: Bool?
+    /// What it was forked from. Only there when a single repo is fetched.
+    var parent: Parent?
+    /// What the signed-in user can do with it
+    var permissions: Permissions?
+
+    struct Permissions: Codable, Hashable, Sendable {
+        var push: Bool?
+    }
+
+    struct License: Codable, Hashable, Sendable {
+        var name: String?
+        var spdxID: String?
+        enum CodingKeys: String, CodingKey {
+            case name
+            case spdxID = "spdx_id"
+        }
+    }
+
+    struct Parent: Codable, Hashable, Sendable {
+        var fullName: String
+        var htmlURL: URL
+        enum CodingKeys: String, CodingKey {
+            case fullName = "full_name"
+            case htmlURL = "html_url"
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, owner, description, size, language
+        case id, name, owner, description, size, language, topics, license, archived, parent, permissions
+        case forksCount = "forks_count"
         case fullName = "full_name"
         case isPrivate = "private"
         case defaultBranch = "default_branch"
@@ -257,15 +288,31 @@ struct GitHubCommitSummary: Codable, Hashable, Sendable, Identifiable {
             var name: String?
             var date: Date?
         }
+        struct Verification: Codable, Hashable, Sendable { var verified: Bool }
         var message: String
         var author: Person?
+        var verification: Verification?
     }
+    /// GitHub leaves its fields out for people without an account.
+    struct Author: Codable, Hashable, Sendable {
+        var login: String?
+        var avatarURL: URL?
+        enum CodingKeys: String, CodingKey {
+            case login
+            case avatarURL = "avatar_url"
+        }
+    }
+    struct Parent: Codable, Hashable, Sendable { var sha: String }
     var sha: String
     var commit: Details
+    var author: Author?
+    var parents: [Parent]?
     var htmlURL: URL
     var id: String { sha }
+    var isMerge: Bool { (parents?.count ?? 0) > 1 }
+    var authorName: String { author?.login ?? commit.author?.name ?? "" }
     enum CodingKeys: String, CodingKey {
-        case sha, commit
+        case sha, commit, author, parents
         case htmlURL = "html_url"
     }
 }

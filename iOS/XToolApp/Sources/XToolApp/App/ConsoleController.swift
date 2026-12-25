@@ -7,12 +7,7 @@ import Observation
 @MainActor
 @Observable
 final class ConsoleController {
-    struct Line: Identifiable, Hashable {
-        var id: Int
-        var text: String
-    }
-
-    private(set) var lines: [Line] = []
+    private(set) var lines: [LogEntry] = []
     private(set) var isRunning = false
     var error: String?
     /// Only this process, e.g. "MyApp". Applies to lines as they arrive.
@@ -22,7 +17,7 @@ final class ConsoleController {
 
     @ObservationIgnored @Dependency(\.devices) private var client
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var pending: [Line] = []
+    @ObservationIgnored private var pending: [LogEntry] = []
     @ObservationIgnored private var nextID = 0
     @ObservationIgnored private var flushTask: Task<Void, Never>?
 
@@ -57,12 +52,12 @@ final class ConsoleController {
         pending = []
     }
 
-    var text: String { lines.map(\.text).joined(separator: "\n") }
+    var text: String { lines.map(\.line).joined(separator: "\n") }
 
     private func receive(_ line: String) {
         let process = process.trimmingCharacters(in: .whitespaces)
         if !process.isEmpty, !line.contains(" \(process)["), !line.contains(" \(process)(") { return }
-        pending.append(Line(id: nextID, text: line))
+        pending.append(LogEntry(id: nextID, syslog: line))
         nextID += 1
         guard flushTask == nil else { return }
         flushTask = Task {

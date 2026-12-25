@@ -22,7 +22,7 @@ actor RemoteDeviceTunnel: DeviceTunnel {
     }
 
     /// Closes the tunnel once nobody uses it.
-    private final class Handle: @unchecked Sendable {
+    final class Handle: @unchecked Sendable {
         let raw: OpaquePointer
         let services: [String: DeviceTunnelService]
 
@@ -49,8 +49,13 @@ actor RemoteDeviceTunnel: DeviceTunnel {
     }
 
     func services() async throws -> [String: DeviceTunnelService] {
-        if let handle, await isAlive(handle) { return handle.services }
-        return try await reopen().services
+        try await openHandle().services
+    }
+
+    /// The tunnel, opened again if it was lost.
+    func openHandle() async throws -> Handle {
+        if let handle, await isAlive(handle) { return handle }
+        return try await reopen()
     }
 
     func connect(to port: Int, checkIn: Bool) async throws -> CInt {

@@ -1,4 +1,5 @@
 #if !os(macOS)
+import Dependencies
 import Foundation
 import PackLib
 import XCLIUtils
@@ -186,11 +187,17 @@ extension XPIF.Project {
     /// The project with Run Script phases and build rules that work without macOS's shells and
     /// tool paths (see `MacScript`).
     func withAdaptedScripts(searchPath: String) throws -> XPIF.Project {
+        @Dependency(\.toolRunner) var toolRunner
         var project: XPIF.Project = self
         project.targets = try project.targets.map { base in
             var base = base
             base.common.buildPhases = try base.common.buildPhases.map { phase in
                 guard case .shellScript(var script) = phase else { return phase }
+                guard toolRunner.startsPrograms else {
+                    throw Console.Error("""
+                    '\(base.common.name)' has the Run Script '\(script.name)', which can't run on an iPhone.
+                    """)
+                }
                 guard let interpreter = MacScript.interpreter(shebang: script.shellPath, path: searchPath) else {
                     throw Console.Error("""
                     Run Script '\(script.name)' of '\(base.common.name)' needs \(script.shellPath), \

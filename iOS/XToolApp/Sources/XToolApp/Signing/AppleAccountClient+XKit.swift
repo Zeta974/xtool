@@ -2,6 +2,7 @@
 import Dependencies
 import Foundation
 import XKit
+import XWiFi
 
 extension DependencyValues {
     /// XKit keeps its secrets (the anisette identity, signing keys) in the Keychain here,
@@ -9,6 +10,7 @@ extension DependencyValues {
     mutating func useKeychainForXKit() {
         keyValueStorage = KeychainStorage(service: "sh.xtool.ios.signing")
         anisetteDataProvider = AnisetteClient.provider
+        devicePairingFile = { WiFiDeviceServer.pairingFile(udid: $0) }
     }
 }
 
@@ -23,7 +25,18 @@ extension AppleAccount {
     }
 
     struct NoTeam: LocalizedError {
-        var errorDescription: String? { String(localized: "Pick a team in Settings › Apple ID first.") }
+        var errorDescription: String? { String(localized: "Pick a team in Settings › Signing accounts first.") }
+    }
+}
+
+extension AppSigner {
+    func identity() throws -> IntegratedInstaller.Identity {
+        switch self {
+        case .account(let account): .developerServices(try account.authData())
+        case .certificate(let certificate): .profiles(try ProfileIdentity(
+            certificate: certificate.certificate, profiles: certificate.profiles
+        ))
+        }
     }
 }
 
@@ -66,8 +79,26 @@ extension AppleAccountClient {
                 }
             )
         },
-        importCertificate: { file, account in
-            try await SigningIdentityFile(auth: account.authData()).import(file)
+        importCertificate: { file, password, account in
+            do {
+                try await SigningIdentityFile(auth: account.authData()).import(file, password: password)
+            } catch SigningIdentityFile.Error.needsPassword {
+                throw CertificateNeedsPassword()
+            }
+        },
+        readCertificate: { file, password, profiles in
+            do {
+                let identity = try ProfileIdentity(certificate: file, password: password, profiles: profiles)
+                return ProfileCertificate(
+                    name: try identity.certificate.developerIdentity(),
+                    expiresAt: identity.expirationDate,
+                    bundleIDs: identity.profiles.map(\.bundleID),
+                    certificate: try identity.certificateFile(),
+                    profiles: profiles
+                )
+            } catch SigningIdentityFile.Error.needsPassword {
+                throw CertificateNeedsPassword()
+            }
         },
         resetDevice: {
             @Dependency(\.anisetteDataProvider) var anisette

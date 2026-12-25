@@ -35,13 +35,13 @@ struct AddProjectView: View {
                                 dismiss()
                             }
                         } label: {
-                            Label("Choose from my GitHub", systemImage: "person.crop.square")
+                            Label("Choose from my GitHub", octicon: .markGithub)
                         }
                     } else {
                         Button {
                             isSigningIn = true
                         } label: {
-                            Label("Choose from my GitHub", systemImage: "person.crop.square")
+                            Label("Choose from my GitHub", octicon: .markGithub)
                         }
                     }
                 } footer: {
@@ -77,7 +77,7 @@ struct AddProjectView: View {
                     }
                     if store.contains(repo.fullName) {
                         Section {
-                            Label("Already in your projects. Adding it again switches its branch.", systemImage: "info.circle")
+                            Label("Already in your projects. Adding it again switches its branch.", octicon: .info)
                                 .font(.footnote)
                         }
                     }
@@ -116,16 +116,16 @@ struct AddProjectView: View {
         case .idle:
             EmptyView()
         case .invalid:
-            Label("That isn't a GitHub repo link.", systemImage: "questionmark.circle")
+            Label("That isn't a GitHub repo link.", octicon: .question)
                 .foregroundStyle(.secondary)
         case .loading:
             HStack { ProgressView(); Text("Looking it up…").foregroundStyle(.secondary) }
         case .failed(let message):
-            Label(message, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+            Label(verbatim: message, octicon: .alert)
+                .foregroundStyle(Primer.attention)
         case .found(let repo):
             HStack(alignment: .top, spacing: 12) {
-                ProjectBadge(name: repo.name, size: 40)
+                Avatar(owner: repo.owner.login, size: 40, isRound: false)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(repo.fullName).font(.headline)
                     Text(repoFacts(repo))
@@ -136,7 +136,7 @@ struct AddProjectView: View {
                     }
                 }
                 Spacer(minLength: 0)
-                StatusChip(text: "Found", color: .green)
+                StatusChip(text: "Found", color: Primer.success)
             }
         }
     }
@@ -199,7 +199,7 @@ struct RepoPickerView: View {
                     pick(repo)
                 } label: {
                     HStack(spacing: 12) {
-                        ProjectBadge(name: repo.name)
+                        Avatar(owner: repo.owner.login, size: 40, isRound: false)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(repo.fullName).font(.headline).foregroundStyle(.primary)
                             Text(repo.pushedAt.map { String(localized: "Pushed \($0.relative)") } ?? repo.defaultBranch)
@@ -207,13 +207,14 @@ struct RepoPickerView: View {
                         }
                         Spacer()
                         if store.contains(repo.fullName) {
-                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                            Image(octicon: .check).foregroundStyle(.tint)
                         } else if repo.isPrivate {
-                            Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary)
+                            Image(octicon: .lock).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
             }
         }
         .overlay { if isLoading && repos.isEmpty { ProgressView() } }

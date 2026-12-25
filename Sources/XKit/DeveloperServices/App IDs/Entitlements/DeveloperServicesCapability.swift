@@ -165,6 +165,12 @@ extension WirelessAccessoryEntitlement: EntitlementWithCapability {
     }
 }
 
+extension IncreasedMemoryLimitEntitlement: EntitlementWithCapability {
+    var capability: DeveloperServicesCapability {
+        DeveloperServicesCapability(rawName: "INCREASED_MEMORY_LIMIT", isFree: true)
+    }
+}
+
 extension WiFiAwareEntitlement: EntitlementWithCapability {
     var capability: DeveloperServicesCapability {
         DeveloperServicesCapability(rawName: "WIFI_AWARE", isFree: false)

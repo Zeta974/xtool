@@ -55,7 +55,12 @@ public struct Mobileprovision: Sendable {
     }
 
     public func digest() throws -> Digest {
-        try PropertyListDecoder().decode(Digest.self, from: content)
+        try PropertyListDecoder().decode(Digest.self, from: digestData())
+    }
+
+    /// The property list inside the profile
+    func digestData() throws -> Data {
+        content
     }
 
     public func data() throws -> Data {

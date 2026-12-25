@@ -8,6 +8,7 @@ import libunxip
 import Subprocess
 import XKit // HTTPClient, stdoutSafe
 import PackLib
+import XcodeSDK
 import XUtils // System.File{Path,Descriptor}
 
 // swiftlint:disable:next type_body_length
@@ -79,6 +80,7 @@ struct SDKBuilder {
     let output: URL
     let arch: Arch
     let mode: Mode
+    private let contents = SDKContents()
 
     // bump this when the sdk builder logic changes
     static let sdkEpoch = 4
@@ -557,7 +559,7 @@ struct SDKBuilder {
             let contents = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey])
             for child in contents {
                 let path = "\(next)/\(child.lastPathComponent)"
-                guard Self.isWanted(path[...]) else { continue }
+                guard self.contents.includes(path[...]) else { continue }
 
                 count += 1
                 if let wanted {
@@ -589,14 +591,8 @@ struct SDKBuilder {
         }
 
         // Products record the Xcode version (DTXcode); slim SDKs don't keep Xcode.app.
-        let xcodeInfo = appDir.appendingPathComponent("Contents/Info.plist")
-        if let data = try? Data(contentsOf: xcodeInfo),
-           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
-            let keys = plist.filter { $0.key == "DTXcode" || $0.key == "DTXcodeBuild" }
-            if !keys.isEmpty {
-                try PropertyListSerialization.data(fromPropertyList: keys, format: .xml, options: 0)
-                    .write(to: output.appendingPathComponent(DarwinSDK.xcodeInfoFileName))
-            }
+        if let info = try SDKContents.xcodeInfo(infoPlist: appDir.appendingPathComponent("Contents/Info.plist")) {
+            try info.write(to: output.appendingPathComponent(DarwinSDK.xcodeInfoFileName))
         }
 
         if wanted != nil {
@@ -612,43 +608,9 @@ struct SDKBuilder {
 
         d.out.print("[Finalizing SDKs]")
 
-        for platform in ["iPhoneOS", "MacOSX", "iPhoneSimulator"] {
-            let lib = "../../../../../Library"
+        try contents.prepare(developer: dev)
+        for platform in contents.platforms {
             let platformDir = dev.appending(path: "Platforms/\(platform).platform")
-
-            try patchPlatformManifest(path: platformDir.appending(path: "Info.plist"))
-
-            /*
-             XCTest and Testing.framework are located in *.platform/Developer/{Library/Frameworks,usr/lib} rather than inside
-             the SDK. These search paths are explicitly included when building tests, which presumably ensures that normal
-             applications don't accidentally link against them in production.
-
-             SwiftPM makes no such affordances outside of macOS, so we add the usr/lib path as include/library search paths
-             in the SDK config, and symlink the frameworks into the SDKs (since there's no frameworkSearchPaths option).
-             While this drops a safeguard it's better than not having the testing libs at all.
-             */
-
-            let fwk = platformDir.appending(path: "Developer/SDKs/\(platform).sdk/System/Library/Frameworks").path
-
-            try FileManager.default.createSymbolicLink(
-                atPath: "\(fwk)/Testing.framework",
-                withDestinationPath: "\(lib)/Frameworks/Testing.framework"
-            )
-
-            try FileManager.default.createSymbolicLink(
-                atPath: "\(fwk)/XCTest.framework",
-                withDestinationPath: "\(lib)/Frameworks/XCTest.framework"
-            )
-
-            try FileManager.default.createSymbolicLink(
-                atPath: "\(fwk)/XCUIAutomation.framework",
-                withDestinationPath: "\(lib)/Frameworks/XCUIAutomation.framework"
-            )
-
-            try FileManager.default.createSymbolicLink(
-                atPath: "\(fwk)/XCTestCore.framework",
-                withDestinationPath: "\(lib)/PrivateFrameworks/XCTestCore.framework"
-            )
 
             /*
              Apply patches to load OpenAppleMacros as the swift-plugin-server
@@ -716,26 +678,6 @@ struct SDKBuilder {
         }.value
     }
 
-    private func patchPlatformManifest(path: URL) throws {
-        let data = try Data(contentsOf: path)
-        guard var plist = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
-            throw Console.Error("Could not read '\(path.path)'")
-        }
-
-        var defaultProperties = (plist["DefaultProperties"] as? [String: Any]) ?? [:]
-        defaultProperties["SWIFT_RESOURCE_DIR"] = "$(PLATFORM_DIR)/../../Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
-        defaultProperties["CLANG_RESOURCE_DIR"] = "$(SWIFT_RESOURCE_DIR)/clang"
-        defaultProperties["ALTERNATE_LINKER"] = "lld"
-        // stub out codesign as /bin/true (SwiftBuild often emits CodeSign tasks, e.g. when
-        // building for sim). we sign post-build.
-        defaultProperties["CODESIGN"] = "true"
-        plist["DefaultProperties"] = defaultProperties
-
-        let newData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        // a non-atomic write would modify the shared inode that's hard-linked from Xcode.app
-        try newData.write(to: path, options: .atomic)
-    }
-
     // returns the number of files we actually want to keep,
     // useful for computing progress % during fs traversal
     private func _extractXIP(inputPath: String, outDir: String) async throws -> Int {
@@ -793,35 +735,13 @@ struct SDKBuilder {
 
         var wanted = 0
         for try await file in filesToDisk {
-            wanted += Self.isWanted(file.name[...]) ? 1 : 0
+            wanted += contents.includes(file.name[...]) ? 1 : 0
         }
         _ = try await readTask
 
         d.out.print()
 
         return wanted
-    }
-
-    private static func isWanted(_ path: Substring) -> Bool {
-        var components = path.split(separator: "/")[...]
-        if components.first == "." {
-            components.removeFirst()
-        }
-        if components.first?.hasSuffix(".app") == true {
-            components.removeFirst()
-        }
-        guard SDKEntry.wanted.matches(components) else { return false }
-
-        // TODO: see if we can exclude most dylibs. Seems we need the XCTest ones though.
-
-        if components.count >= 10 && components[components.startIndex + 9] == "prebuilt-modules" && components.starts(
-            with: "Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
-                .split(separator: "/")
-        ) {
-            return false
-        }
-
-        return true
     }
 }
 
@@ -836,59 +756,4 @@ struct SDKDefinition: Encodable {
     }
     var schemaVersion: String
     var targetTriples: [String: Triple]
-}
-
-struct SDKEntry {
-    var names: Set<Substring>
-    var values: [SDKEntry] = []
-
-    // empty = wildcard
-    init(_ names: Set<Substring>, _ values: [SDKEntry] = []) {
-        self.names = names
-        self.values = values
-    }
-
-    init(_ name: Substring, _ values: [SDKEntry] = []) {
-        self.init([name], values)
-    }
-
-    func matches(_ path: ArraySlice<Substring>) -> Bool {
-        guard let first = path.first else { return true }
-        guard names.isEmpty || names.contains(first) else { return false }
-        if values.isEmpty { return true } // leaf, everything after is good
-        let afterName = path.dropFirst()
-        for value in values {
-            if value.matches(afterName) {
-                return true
-            }
-        }
-        return false
-    }
-
-    static func E(_ name: Substring?, _ values: [SDKEntry] = []) -> SDKEntry {
-        guard let name else { return SDKEntry([], values) }
-        let parts = name.split(separator: "/").reversed()
-        return parts.dropFirst().reduce(SDKEntry(parts.first!, values)) { SDKEntry($1, [$0]) }
-    }
-
-    static let wanted = E("Contents/Developer", [
-        E("Toolchains/XcodeDefault.xctoolchain/usr/lib", [
-            E("swift"),
-            E("swift_static"),
-            E("clang"),
-        ]),
-        E("Platforms", ["iPhoneOS", "MacOSX", "iPhoneSimulator"].map {
-            E("\($0).platform", [
-                E("Info.plist"),
-                E("Developer", [
-                    E("SDKs"),
-                    E("Library", [
-                        E("Frameworks"),
-                        E("PrivateFrameworks"),
-                    ]),
-                    E("usr/lib"),
-                ])
-            ])
-        }),
-    ])
 }

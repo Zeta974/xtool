@@ -39,6 +39,8 @@ struct GitHubAPI: Sendable {
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
+        // GitHub allows answers to be reused for a minute, which hides what was just pushed.
+        request.cachePolicy = .reloadRevalidatingCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         if let token = try await auth.validToken() {
@@ -110,6 +112,17 @@ extension GitHubAPI {
         try await get("repos/\(link.owner)/\(link.name)")
     }
 
+    func repo(_ fullName: String) async throws -> GitHubRepo {
+        try await get("repos/\(fullName)")
+    }
+
+    /// The languages of a repo's default branch, the most used one first, with their share of the code.
+    func languages(_ repo: String) async throws -> [(name: String, share: Double)] {
+        let bytes: [String: Int] = try await get("repos/\(repo)/languages")
+        let total = Double(max(bytes.values.reduce(0, +), 1))
+        return bytes.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { ($0.key, Double($0.value) / total) }
+    }
+
     func searchRepos(_ text: String) async throws -> [GitHubRepo] {
         let result: GitHubRepoSearch = try await get("search/repositories", query: [
             URLQueryItem(name: "q", value: text),
@@ -140,11 +153,30 @@ extension GitHubAPI {
         try await get("repos/\(repo)/contents/\(path)", query: [URLQueryItem(name: "ref", value: ref)])
     }
 
+    /// A file, if it's there
+    func existingFile(_ repo: String, path: String, ref: String) async throws -> GitHubContent? {
+        try await orNil { try await file(repo, path: path, ref: ref) }
+    }
+
     func commits(_ repo: String, branch: String) async throws -> [GitHubCommitSummary] {
         try await get("repos/\(repo)/commits", query: [
             URLQueryItem(name: "sha", value: branch),
-            URLQueryItem(name: "per_page", value: "30"),
+            URLQueryItem(name: "per_page", value: "50"),
         ])
+    }
+
+    /// How many commits lead up to this one, itself included
+    func commitCount(_ repo: String, upTo commit: String) async throws -> Int {
+        let (data, response) = try await request("GET", "repos/\(repo)/commits", query: [
+            URLQueryItem(name: "sha", value: commit),
+            URLQueryItem(name: "per_page", value: "1"),
+        ])
+        // With one commit per page, the last page's number is the count.
+        if let link = response.value(forHTTPHeaderField: "Link"),
+           let last = link.firstMatch(of: /[?&]page=([0-9]+)[^>]*>; *rel="last"/), let count = Int(last.1) {
+            return count
+        }
+        return try Self.decoder.decode([GitHubCommitSummary].self, from: data).count
     }
 
     func pullRequests(_ repo: String, state: String = "open") async throws -> [GitHubPullRequest] {
@@ -207,6 +239,41 @@ extension GitHubAPI {
         try await sendNoContent("POST", "repos/\(repo)/actions/workflows/\(workflow)/dispatches", body: Body(ref: ref))
     }
 
+    /// Starts a workflow with inputs.
+    /// - Returns: Its run. Older servers don't tell.
+    func dispatch(
+        _ repo: String, workflowFile: String, ref: String, inputs: [String: String]
+    ) async throws -> (id: Int, url: URL)? {
+        struct Body: Encodable, Sendable {
+            var ref: String
+            var inputs: [String: String]
+            var details = true
+            enum CodingKeys: String, CodingKey {
+                case ref, inputs
+                case details = "return_run_details"
+            }
+        }
+        struct Answer: Decodable {
+            var id: Int
+            var url: URL
+            enum CodingKeys: String, CodingKey {
+                case id = "workflow_run_id"
+                case url = "html_url"
+            }
+        }
+        let (data, _) = try await request(
+            "POST", "repos/\(repo)/actions/workflows/\(workflowFile)/dispatches", body: Body(ref: ref, inputs: inputs)
+        )
+        return (try? Self.decoder.decode(Answer.self, from: data)).map { ($0.id, $0.url) }
+    }
+
+    func runs(_ repo: String, workflowFile: String) async throws -> [GitHubRun] {
+        let list: GitHubRunList = try await get(
+            "repos/\(repo)/actions/workflows/\(workflowFile)/runs", query: Self.page(10)
+        )
+        return list.workflowRuns
+    }
+
     func cancel(_ repo: String, run: Int) async throws {
         try await sendNoContent("POST", "repos/\(repo)/actions/runs/\(run)/cancel")
     }
@@ -220,25 +287,60 @@ extension GitHubAPI {
         try await text("repos/\(repo)/actions/jobs/\(job)/logs")
     }
 
-    func releases(_ repo: String) async throws -> [GitHubRelease] {
-        try await get("repos/\(repo)/releases", query: Self.page(20))
+    func releases(_ repo: String, count: Int = 20) async throws -> [GitHubRelease] {
+        try await get("repos/\(repo)/releases", query: Self.page(count))
+    }
+
+    /// The release with this tag, if there's one
+    func release(_ repo: String, tag: String) async throws -> GitHubRelease? {
+        try await orNil { try await get("repos/\(repo)/releases/tags/\(tag)") }
+    }
+
+    /// Deletes a release and its tag.
+    func delete(_ release: GitHubRelease, from repo: String) async throws {
+        try await sendNoContent("DELETE", "repos/\(repo)/releases/\(release.id)")
+        try await sendNoContent("DELETE", "repos/\(repo)/git/refs/tags/\(release.tagName)")
+    }
+
+    /// Nil for what GitHub doesn't find
+    private func orNil<T>(_ load: () async throws -> T) async throws -> T? {
+        do { return try await load() } catch let error as GitHubError where error.status == 404 { return nil }
     }
 
     /// Downloads a release file into `directory`, keeping its name.
     func download(_ asset: GitHubRelease.Asset, from repo: String, into directory: URL) async throws -> URL {
+        let destination = directory.appending(path: asset.name)
+        try await download(
+            "repos/\(repo)/releases/assets/\(asset.id)", accept: "application/octet-stream", to: destination
+        )
+        return destination
+    }
+
+    /// The commit that a branch is at.
+    func newestCommit(_ repo: String, branch: String) async throws -> String {
+        struct Answer: Decodable {
+            struct Object: Decodable { var sha: String }
+            var object: Object
+        }
+        return try await get("repos/\(repo)/git/ref/heads/\(branch)", as: Answer.self).object.sha
+    }
+
+    /// Downloads all files of a commit as a zip.
+    func downloadSource(_ repo: String, commit: String, to destination: URL) async throws {
+        try await download("repos/\(repo)/zipball/\(commit)", accept: "application/vnd.github+json", to: destination)
+    }
+
+    private func download(_ path: String, accept: String, to destination: URL) async throws {
         @Dependency(\.gitHubAuth) var auth
-        var request = URLRequest(url: Self.base.appending(path: "repos/\(repo)/releases/assets/\(asset.id)"))
-        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        var request = URLRequest(url: Self.base.appending(path: path))
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         if let token = try await auth.validToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         let (file, response) = try await session.download(for: request, delegate: DropTokenOnRedirect())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw GitHubError(status: status, message: "") }
-
-        let destination = directory.appending(path: asset.name)
         try FileManager.default.moveItem(at: file, to: destination)
-        return destination
     }
 
     // MARK: Writing
@@ -250,14 +352,14 @@ extension GitHubAPI {
         try await send("POST", "repos/\(repo)/git/refs", body: Body(ref: "refs/heads/\(name)", sha: sha), as: Answer.self)
     }
 
-    /// Commits one file's new text to `branch`. `sha` is the blob being replaced.
+    /// Commits one file's new text to `branch`. `sha` is the blob being replaced, if there's one.
     func commitFile(
-        _ repo: String, path: String, text: String, sha: String, branch: String, message: String
+        _ repo: String, path: String, text: String, sha: String?, branch: String, message: String
     ) async throws {
         struct Body: Encodable, Sendable {
             var message: String
             var content: String
-            var sha: String
+            var sha: String?
             var branch: String
         }
         struct Answer: Decodable {}
