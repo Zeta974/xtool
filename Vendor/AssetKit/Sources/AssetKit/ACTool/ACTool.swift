@@ -305,9 +305,11 @@ public struct DefaultACToolCompiler: ACToolCompiler {
             try file.data.write(to: url)
             outputs.append(url)
         }
-        let car = outputDirectory.appendingPathComponent("Assets.car")
-        try compiled.carData.write(to: car)
-        outputs.append(car)
+        if let carData = compiled.carData {
+            let car = outputDirectory.appendingPathComponent("Assets.car")
+            try carData.write(to: car)
+            outputs.append(car)
+        }
         return ACToolCompileResult(
             infoPlistAdditions: icon?.infoPlistAdditions ?? [:],
             outputFiles: outputs,

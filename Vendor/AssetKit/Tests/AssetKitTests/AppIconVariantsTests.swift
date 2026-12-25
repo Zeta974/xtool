@@ -17,8 +17,8 @@ struct AppIconVariantsTests {
         let expected = try Data(contentsOf: fixtures.appendingPathComponent("Reference/IconVariants.car"))
         // 2 devices x (3 + 3 + 1 images, and the list of sizes of each icon)
         #expect(renditions(in: expected).values.reduce(0, +) == 20)
-        #expect(renditions(in: result.carData) == renditions(in: expected))
-        #expect(result.carData.range(of: Data("ISAppearanceTintable".utf8)) != nil)
+        #expect(renditions(in: try #require(result.carData)) == renditions(in: expected))
+        #expect(result.carData?.range(of: Data("ISAppearanceTintable".utf8)) != nil)
 
         let bundle = try #require(result.appIconBundle)
         #expect(bundle.primaryIconName == "AppIcon")
@@ -50,10 +50,14 @@ struct AppIconVariantsTests {
     func standaloneIcons(
         behavior: AppIconSelection.StandaloneIcons, files: [String], phone: [String]?, pad: [String]?
     ) throws {
-        let icon = try plainIcon(entries: "")
+        // actool only writes the 1024 pixel image for an icon with dark or tinted versions.
+        let icon = try plainIcon(entries: """
+        , { "appearances": [{ "appearance": "luminosity", "value": "tinted" }],
+            "filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }
+        """)
         defer { try? FileManager.default.removeItem(at: icon.directory) }
         let result = try AppIconPlistEmitter.emit(icon, standaloneIcons: behavior)
-        #expect(result.looseFiles?.map(\.name) == files)
+        #expect(Set(result.looseFiles.map(\.name)) == Set(files))
         for (key, expected) in [("CFBundleIcons", phone), ("CFBundleIcons~ipad", pad)] {
             let icons = result.infoPlistAdditions[key] as? [String: any Sendable]
             let primary = icons?["CFBundlePrimaryIcon"] as? [String: any Sendable]

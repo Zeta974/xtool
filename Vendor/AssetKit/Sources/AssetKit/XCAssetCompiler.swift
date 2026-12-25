@@ -3,7 +3,8 @@ import Foundation
 public struct CompileResult: Sendable {
     /// The compiled `Assets.car` bytes. Always present, even if the catalog
     /// contained no assets (callers receive a structurally valid empty CAR).
-    public var carData: Data
+    /// `nil` when the catalog has nothing to compile: actool writes no `Assets.car` then.
+    public var carData: Data?
 
     /// Glue needed to ship an `.appiconset` as part of an iOS app bundle.
     /// `nil` if the catalog doesn't have the primary icon of the compiler's `appIcons`.
@@ -12,7 +13,7 @@ public struct CompileResult: Sendable {
     /// What was left out of the car.
     public var warnings: [String]
 
-    public init(carData: Data, appIconBundle: AppIconBundle? = nil, warnings: [String] = []) {
+    public init(carData: Data?, appIconBundle: AppIconBundle? = nil, warnings: [String] = []) {
         self.carData = carData
         self.appIconBundle = appIconBundle
         self.warnings = warnings
@@ -121,23 +122,12 @@ public struct XCAssetCompiler: Sendable {
             renditions.append(contentsOf: Self.renditions(for: appIcon, plist: plist))
             warnings += plist.warnings
 
-            var looseFiles: [LooseFile] = plist.looseFiles ?? []
-            var seen: Set<String> = []
-            for file in plist.iconFiles where plist.looseFiles == nil {
-                let suffix = file.scale == 1 ? "" : "@\(file.scale)x"
-                let target = "\(file.outputName)\(suffix).png"
-                // iPhone and iPad entries can share a name (and, when generated, pixels).
-                if seen.insert(target).inserted {
-                    looseFiles.append(LooseFile(name: target, data: AppleIconPNG.encode(file.image)))
-                }
-            }
-
             var infoPlistAdditions = plist.infoPlistAdditions
             AppIconPlistEmitter.addAlternates(loaded.alternateAppIcons.map(\.name), to: &infoPlistAdditions)
             appIconBundle = AppIconBundle(
                 primaryIconName: plist.iconName,
                 infoPlistAdditions: infoPlistAdditions,
-                looseFiles: looseFiles
+                looseFiles: plist.looseFiles
             )
         }
         for alternate in loaded.alternateAppIcons {
@@ -147,17 +137,17 @@ public struct XCAssetCompiler: Sendable {
             warnings += plist.warnings
         }
 
-        let writer = CARWriter(deploymentTarget: deploymentTarget, renditions: renditions)
-        let bytes = try await writer.write()
-
-        return CompileResult(carData: bytes, appIconBundle: appIconBundle, warnings: warnings)
+        let carData = renditions.isEmpty
+            ? nil : try await CARWriter(deploymentTarget: deploymentTarget, renditions: renditions).write()
+        return CompileResult(carData: carData, appIconBundle: appIconBundle, warnings: warnings)
     }
 
     private static func renditions(for appIcon: LoadedAppIcon, plist: AppIconPlistResult) -> [Rendition] {
-        ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles) + plist.multiSizeIdioms.map { idiom in
+        ImageRenderer.appIconRenditions(for: appIcon, files: plist.iconFiles) + plist.multiSized.map { icon in
             Rendition(
-                name: appIcon.name, idiom: idiom, scale: .x1, appearance: 0, gamut: nil,
-                body: .multiSized(MultiSizedBody(sizes: plist.multiSizes))
+                name: appIcon.name, idiom: icon.idiom, scale: .x1, appearance: 0, gamut: nil,
+                body: .multiSized(MultiSizedBody(sizes: icon.sizes)),
+                variant: VariantTraits(subtype: icon.subtype)
             )
         }
     }

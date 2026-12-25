@@ -23,21 +23,18 @@ enum CSIWriter {
         let layout: Deepmap2.PixelLayout = body.widePixels != nil ? .wideColor : bytesPerPixel == 2 ? .grayAlpha : .color
         let payload: Data
         let describedBytesPerPixel: Int
-        if body.kind != .appIcon, let deepmap = MLECBody.deepmap2(
+        if !body.isAppIcon, let deepmap = MLECBody.deepmap2(
             width: Int(body.width), height: Int(body.height), pixels: pixels, layout: layout, isOpaque: body.isOpaque
         ) {
             payload = deepmap
             describedBytesPerPixel = layout == .grayAlpha ? (body.isOpaque ? 1 : 4) : bytesPerPixel
         } else {
-            // actool writes 1 in the MLEC field after the magic for images and 3
-            // for opaque app icons (see MLECBody). With 3, iOS draws an image's
-            // transparent pixels black.
             payload = MLECBody.encode(
                 width: body.width,
                 height: body.height,
                 pixels: pixels,
                 bytesPerPixel: bytesPerPixel,
-                pixelMode: body.kind == .appIcon && body.isOpaque ? .opaque : .alpha
+                isOpaque: body.isOpaque
             )
             describedBytesPerPixel = bytesPerPixel
         }
@@ -247,7 +244,7 @@ enum CSIWriter {
         return header + tvl + envelope
     }
 
-    /// Multi-sized image of a single-size app icon, like actool
+    /// Multi-sized image of an app icon, like actool
     /// (Xcode 26.3): an empty header with layout 1010, TVL 1004 (0, 0)
     /// and 1006, then "SISM", version 1, the count and each width, height and
     /// icon index (u16, then a zero u16).

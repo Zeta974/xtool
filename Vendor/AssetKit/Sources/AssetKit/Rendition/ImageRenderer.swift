@@ -155,25 +155,11 @@ enum ImageRenderer {
                 widePixels: gamut == .displayP3 ? file.image.widePixels : nil,
                 colorSpaceID: Gamut.sRGB.colorSpaceID,
                 kind: .appIcon,
-                iconIndex: file.iconIndex ?? iconIndex(idiom: file.idiom, pointSize: file.pointSize),
-                // actool uses the source filename here, not the asset name; the per-file
-                // outputName ("AppIcon60x60") is only for CFBundleIconFiles.
+                iconIndex: file.iconIndex,
+                // actool uses the source filename here, not the asset name.
                 renditionName: file.sourceName
-            ))
+            )),
+            variant: VariantTraits(subtype: file.subtype)
         )
-    }
-
-    /// See `BitmapBody.iconIndex`.
-    private static func iconIndex(idiom: Idiom, pointSize: Double) -> UInt16 {
-        if idiom == .marketing { return 8 }
-        switch pointSize {
-        case 20: return 1
-        case 29: return 2
-        case 40: return 3
-        case 60: return 4
-        case 76: return 5
-        case 83.5: return 6
-        default: return 1
-        }
     }
 }

@@ -5,10 +5,12 @@ import Foundation
 /// Layout verified against actool's reference Assets.car:
 ///
 ///   MLEC magic        4 bytes
-///   pixelMode         u32  (1 = with alpha, 3 = opaque, see PixelMode)
-///   compression       u32  (4 = LZFSE, 11 = deepmap2)
+///   mode              u32  (1 = in chunks, + 2 = opaque)
+///   compression       u32  (1 = plain rows, 4 = LZFSE, 11 = deepmap2)
 ///   chunkCount        u32
 ///   then chunkCount * KCBC chunks
+///
+/// or, for bodies in one piece, the length of the payload and the payload itself.
 ///
 /// Each KCBC chunk:
 ///
@@ -18,12 +20,11 @@ import Foundation
 ///   payloadSize       u32  (bytes of compressed payload following)
 ///   payload[]         LZFSE bvx2 stream
 ///
-/// Chunks cover a third of the rows, rounded down but at least 32, and one more
-/// takes the rows left over, like actool (Xcode 26.6 AppIconProbe reference):
-/// 1024 -> 341, 341, 341, 1; 180 -> 3x60; 64 -> 32, 32.
-///
-/// deepmap2 bodies of images up to 4 MB have one payload and no KCBC chunks; its length
-/// takes the place of the chunk count (see `deepmap2(width:height:pixels:layout:isOpaque:)`).
+/// LZFSE bodies are cut into thirds of the rows, rounded down, and one more chunk takes the
+/// rows left over, like actool's (Xcode 26.6, AppIconProbe and CatalogKeysProbe):
+/// 1024 -> 341, 341, 341, 1; 180 -> 3x60. Those under 20 KB are cut in two, and under 16 KB
+/// not at all, counting 4 bytes per pixel also for gray ones. deepmap2 bodies are cut at 4 MB (see
+/// `deepmap2(width:height:pixels:layout:isOpaque:)`).
 enum MLECBody {
     /// Rows are padded to a multiple of 32 bytes, like actool, and the
     /// `bytesPerRow` TLV says so. App Store Connect never finishes processing
@@ -33,24 +34,26 @@ enum MLECBody {
         (Int(width) * bytesPerPixel + 31) & ~31
     }
 
-    /// The u32 after the MLEC magic. actool writes 1 for every image with
-    /// transparency (534 of 534 renditions in Xcode's own catalogs) and 3 only
-    /// for opaque app icons (the store icon, icon atlases). iOS treats a 3
-    /// bitmap as opaque: its transparent pixels come out black.
-    enum PixelMode: UInt32 {
-        case alpha = 1
-        case opaque = 3
-    }
-
+    /// The pixels in LZFSE, or as plain rows when there are very few.
     static func encode(
         width: UInt32,
         height: UInt32,
         pixels: [UInt8],
         bytesPerPixel: Int = 4,
-        pixelMode: PixelMode = .alpha
+        isOpaque: Bool = false
     ) -> Data {
         let packedRow = Int(width) * bytesPerPixel
         let bytesPerRow = Self.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
+        // The numbers of pixels seen: stored plain 841, whole 1600...3784, halved 4096 and 4884,
+        // cut in thirds 5184 and more.
+        let pageCount = Int(width) * Int(height) * max(bytesPerPixel, 4) / 4096
+        if pageCount < 1 {
+            return whole(
+                PlainRows.encode(width: Int(width), height: Int(height), pixels: pixels, bytesPerPixel: bytesPerPixel),
+                compression: 1, isOpaque: isOpaque
+            )
+        }
+
         var padded = pixels
         if bytesPerRow != packedRow {
             padded = [UInt8](repeating: 0, count: bytesPerRow * Int(height))
@@ -61,24 +64,17 @@ enum MLECBody {
                 )
             }
         }
-        let rowsPerChunk = max(32, Int(height) / 3)
+        if pageCount < 4 {
+            return whole(LZFSE.encode(padded, streamed: true), compression: 4, isOpaque: isOpaque)
+        }
+        let rowsPerChunk = max(1, Int(height) / (pageCount < 5 ? 2 : 3))
         var chunks: [(rows: Int, payload: [UInt8])] = []
         for start in stride(from: 0, to: Int(height), by: rowsPerChunk) {
             let end = min(start + rowsPerChunk, Int(height))
             let slice = Array(padded[start * bytesPerRow..<end * bytesPerRow])
             chunks.append((rows: end - start, payload: LZFSE.encode(slice, streamed: true)))
         }
-
-        var w = ByteWriter()
-        w.writeFourCC("MLEC")
-        w.writeLE(pixelMode.rawValue)           // 1 = with alpha, 3 = opaque (app icons)
-        w.writeLE(UInt32(4))                    // compression: 4 = LZFSE
-        w.writeLE(UInt32(chunks.count))
-
-        for chunk in chunks {
-            writeChunk(rows: chunk.rows, payload: chunk.payload, to: &w)
-        }
-        return w.data
+        return chunked(chunks, compression: 4, isOpaque: isOpaque)
     }
 
     private static let deepmapLimit = 1 << 22
@@ -102,19 +98,31 @@ enum MLECBody {
             chunks.append((rows, payload))
         }
 
-        // The mode's lowest bit says that there are chunks, the next one that the image is opaque.
+        return chunks.count == 1
+            ? whole(chunks[0].payload, compression: 11, isOpaque: isOpaque)
+            : chunked(chunks, compression: 11, isOpaque: isOpaque)
+    }
+
+    private static func whole(_ payload: [UInt8], compression: UInt32, isOpaque: Bool) -> Data {
         var w = ByteWriter()
         w.writeFourCC("MLEC")
-        w.writeLE(UInt32((isOpaque ? 2 : 0) + (chunks.count > 1 ? 1 : 0)))
-        w.writeLE(UInt32(11))
-        if chunks.count == 1 {
-            w.writeLE(UInt32(chunks[0].payload.count))
-            w.write(chunks[0].payload)
-        } else {
-            w.writeLE(UInt32(chunks.count))
-            for chunk in chunks {
-                writeChunk(rows: chunk.rows, payload: chunk.payload, to: &w)
-            }
+        w.writeLE(UInt32(isOpaque ? 2 : 0))
+        w.writeLE(compression)
+        w.writeLE(UInt32(payload.count))
+        w.write(payload)
+        return w.data
+    }
+
+    private static func chunked(
+        _ chunks: [(rows: Int, payload: [UInt8])], compression: UInt32, isOpaque: Bool
+    ) -> Data {
+        var w = ByteWriter()
+        w.writeFourCC("MLEC")
+        w.writeLE(UInt32(isOpaque ? 3 : 1))
+        w.writeLE(compression)
+        w.writeLE(UInt32(chunks.count))
+        for chunk in chunks {
+            writeChunk(rows: chunk.rows, payload: chunk.payload, to: &w)
         }
         return w.data
     }

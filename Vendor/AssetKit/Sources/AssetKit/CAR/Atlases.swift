@@ -43,7 +43,7 @@ enum Atlases {
     static func pack(_ renditions: [KeyedRendition]) -> [KeyedRendition] {
         var groups: [Group: [Candidate]] = [:]
         for (index, item) in renditions.enumerated() {
-            guard case .bitmap(let body) = item.rendition.body, body.kind == .image,
+            guard case .bitmap(let body) = item.rendition.body, body.kind == .image || body.kind == .appIcon,
                   body.width > 0, body.height > 0, fits(body, scale: item.key.scale) else { continue }
             let group = Group(
                 key: item.key.atlasKey,
@@ -148,7 +148,8 @@ enum Atlases {
             pixelsBGRA: draw(4, background: background, \.pixelsBGRA),
             widePixels: isWide ? draw(8, background: [UInt8](repeating: 0, count: 8)) { $0.widenedPixels } : nil,
             colorSpaceID: candidates[0].body.colorSpaceID,
-            kind: .atlas(isOpaque: group.isOpaque),
+            // One that also has other images is compressed like those.
+            kind: .atlas(isOpaque: group.isOpaque, isAppIcon: candidates.allSatisfy(\.body.isAppIcon)),
             renditionName: group.name
         )
         return Rendition(

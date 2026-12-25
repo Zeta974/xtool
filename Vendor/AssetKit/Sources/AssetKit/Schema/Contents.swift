@@ -331,12 +331,6 @@ struct AppIconContents: Codable, Sendable {
                   let h = Double(parts[1]) else { return nil }
             return (w, h)
         }
-
-        /// A single 1024x1024 master that actool expands into every size the
-        /// target needs: universal idiom, no scale (or 1x).
-        var isSingleSizeMaster: Bool {
-            idiom == .universal && (scale ?? .x1) == .x1 && pointSize.map { $0 == (1024, 1024) } == true
-        }
     }
     var images: [Image]
     var info: CatalogContents.Info

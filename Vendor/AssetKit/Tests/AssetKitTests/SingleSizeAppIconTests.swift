@@ -14,7 +14,7 @@ struct SingleSizeAppIconTests {
 
         let result = try await XCAssetCompiler(deploymentTarget: "17.0", targetDevices: [.iphone])
             .compile(catalog: catalog)
-        #expect(result.carData.prefix(8) == Data("BOMStore".utf8))
+        #expect(result.carData?.prefix(8) == Data("BOMStore".utf8))
 
         // In the car: the master alone, as an iPhone icon at scale 1 with icon index 1.
         let appIcon = try loadAppIcon(at: catalog)
@@ -23,7 +23,7 @@ struct SingleSizeAppIconTests {
         #expect(renditions.count == 1)
         let key = RenditionKey(rendition: renditions[0])
         #expect(key.part == 220 && key.idiom == 1 && key.scale == 1 && key.dimension2 == 1)
-        #expect(plist.multiSizes == [.init(width: 1024, height: 1024, index: 1)])
+        #expect(plist.multiSized.allSatisfy { $0.sizes == [.init(width: 1024, height: 1024, index: 1)] })
 
         // Info.plist: Xcode 26.3's keys, no top-level CFBundleIconFiles / CFBundleIconName.
         let bundle = try #require(result.appIconBundle)
@@ -58,7 +58,7 @@ struct SingleSizeAppIconTests {
         for devices: Set<TargetDevice> in [[], [.iphone, .ipad]] {
             let plist = try AppIconPlistEmitter.emit(appIcon, targetDevices: devices)
             #expect(plist.iconFiles.map(\.idiom) == [.iphone, .ipad])
-            #expect(plist.multiSizeIdioms == [.iphone, .ipad])
+            #expect(Set(plist.multiSized.map(\.idiom)) == [.iphone, .ipad])
             let ipad = plist.infoPlistAdditions["CFBundleIcons~ipad"] as? [String: any Sendable]
             let primary = ipad?["CFBundlePrimaryIcon"] as? [String: any Sendable]
             #expect(primary?["CFBundleIconName"] as? String == "AppIcon")
@@ -103,15 +103,17 @@ struct SingleSizeAppIconTests {
         #expect(try AppIconPlistEmitter.emit(appIcon).iconFiles.count == 1)
     }
 
-    @Test("A master that is not 1024x1024 is rejected")
-    func wrongSizeThrows() throws {
+    @Test("A master that is not 1024x1024 is left out with a warning")
+    func wrongSize() throws {
         let catalog = try makeCatalog(entries: [
             #"{ "filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }"#,
         ], master: solidPNG(size: 64, rgba: (1, 2, 3, 255)))
         defer { try? FileManager.default.removeItem(at: catalog) }
 
         let appIcon = try loadAppIcon(at: catalog)
-        #expect(throws: XCAssetCompilerError.self) { _ = try AppIconPlistEmitter.emit(appIcon) }
+        let plist = try AppIconPlistEmitter.emit(appIcon)
+        #expect(plist.iconFiles.isEmpty && plist.looseFiles.isEmpty)
+        #expect(plist.warnings.first == "AppIcon.appiconset/icon.png is 64x64 but should be 1024x1024.")
     }
 
     @Test("A non-iOS platform is rejected")
@@ -148,11 +150,11 @@ private func makeCatalog(entries: [String], master: Data) throws -> URL {
 }
 
 /// The AppIconProbe icon. (Encoding a 1024 px PNG here takes a minute in a debug build.)
-private func masterPNG() throws -> Data {
+func masterPNG() throws -> Data {
     try Data(contentsOf: #require(Bundle.module.resourceURL).appendingPathComponent("Fixtures/AppIcon/AppIcon.png"))
 }
 
-private func solidPNG(size: Int, rgba: (UInt8, UInt8, UInt8, UInt8)) -> Data {
+func solidPNG(size: Int, rgba: (UInt8, UInt8, UInt8, UInt8)) -> Data {
     let pixel = PNG.RGBA<UInt8>(rgba.0, rgba.1, rgba.2, rgba.3)
     // swiftlint-free force try: a failure here is a broken test helper
     return try! encode([PNG.RGBA<UInt8>](repeating: pixel, count: size * size), size: size)

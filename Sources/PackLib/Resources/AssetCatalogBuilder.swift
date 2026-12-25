@@ -88,8 +88,13 @@ package struct AssetCatalogBuilder: Sendable {
             output.infoPlistAdditions.merge(icon.infoPlistAdditions) { $1 }
         }
         let car = directory.appendingPathComponent("Assets.car")
-        try result.carData.write(to: car)
-        output.outputFiles.append(car)
+        if let carData = result.carData {
+            try carData.write(to: car)
+            output.outputFiles.append(car)
+        } else {
+            // Not one of an earlier build either.
+            try? FileManager.default.removeItem(at: car)
+        }
         // Xcode's ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME and
         // ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME default to these names.
         let fileManager = FileManager.default
