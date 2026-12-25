@@ -50,8 +50,16 @@ IconVariantsProbe reference: Info.plist keys, rendition keys and rendition bytes
 Ported by hand from upstream `main` (21b630e): other idioms' entries and other platforms'
 asset folders skipped, color entries without a color dropped, entries thinned for the
 target devices. Not taken: errors located at the asset (bc6ad60; xtool's
-`AssetCatalogBuilder` already names the asset), HEIF images (9e869a0) and EXIF
-orientation (9acfdf5).
+`AssetCatalogBuilder` already names the asset); HEIF images (9e869a0) and EXIF orientation
+(9acfdf5), which xtool has in its own way, below.
+
+Local change (xtool): photos follow Xcode 26.6, checked against the PhotoProbe reference
+(109 of its 125 catalogs with one or more photos are byte-identical). `ImageOrientation` reads
+the EXIF orientation of PNG, JPEG and HEIC files; sliced photos keep their slices in the
+metadata. `HEICSource` writes the file in ImageIO's container (`HEIFWriter`; a file with parts
+it doesn't know stays as it is) and a dithered RGB555 bitmap (`FiveBitPixels`) from the values
+of an `HEVCDecoder` (libde265's `dec265`). Left out: the JPEG copy Xcode makes of see-through
+photos, and the EXIF and XMP that ImageIO derives from each other in camera photos.
 
 The only conflict (`MLECBody.swift`: both #6 and #8 fix the alpha flag) was resolved with
 #6's version, which was verified on an iPhone.

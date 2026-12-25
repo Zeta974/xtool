@@ -110,7 +110,7 @@ import Testing
 
     // Not supported: skipped with a warning instead of failing the build.
     try writeJSON(
-        ["images": [["idiom": "universal", "filename": "logo.heic"]], "info": ["author": "xcode", "version": 1]],
+        ["images": [["idiom": "universal", "filename": "logo.webp"]], "info": ["author": "xcode", "version": 1]],
         to: catalog.appendingPathComponent("Logo.imageset/Contents.json")
     )
     try writeJSON(

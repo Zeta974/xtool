@@ -6,14 +6,15 @@ import XUtils
 /// Xcode's `actool` does for a target, using the open-source AssetKit compiler so it works
 /// on Linux and Android.
 ///
-/// Supported: image sets (PNG, JPEG, SVG, PDF; 1x/2x/3x; light/dark; sRGB/P3;
+/// Supported: image sets (PNG, JPEG, HEIC, SVG, PDF; 1x/2x/3x; light/dark; sRGB/P3;
 /// slices), color sets (including colors that point at a system color such as
 /// systemTealColor), data sets (NSDataAsset), symbol sets (custom SF Symbols), app
 /// icon sets (single-size with dark and tinted versions, or per-size; also alternate
 /// icons), and `provides-namespace` folders.
 /// Anything AssetKit can't compile (sprite atlases, ...) is skipped with a warning
 /// instead of failing the build. So are PDF images when poppler's `pdftocairo`,
-/// which draws their bitmaps, isn't installed.
+/// which draws their bitmaps, isn't installed. HEIC photos only lack a bitmap for devices older
+/// than iOS 11 without libde265's `dec265`.
 package struct AssetCatalogBuilder: Sendable {
     package struct Output: Sendable {
         /// Keys to merge into the bundle's Info.plist (app icon, accent color, ...).
@@ -43,7 +44,7 @@ package struct AssetCatalogBuilder: Sendable {
     }
 
     private static let supportedIdioms: Set<String> = ["universal", "iphone", "ipad", "ios-marketing"]
-    private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "svg", "pdf"]
+    private static let supportedImageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "svg", "pdf"]
 
     /// Whether `pdftocairo` (AssetKit's default PDF rasterizer) is in PATH.
     private static let hasPDFRasterizer: Bool = {
@@ -170,7 +171,7 @@ package struct AssetCatalogBuilder: Sendable {
         let kept = images.filter { image in
             guard Self.supportedIdioms.contains(image["idiom"] as? String ?? "universal") else { return false }
             guard let filename = image["filename"] as? String else { return false }
-            let ext = URL(fileURLWithPath: filename).pathExtension.lowercased()
+            let ext = Self.fileExtension(of: image)
             guard Self.supportedImageExtensions.contains(ext) else {
                 skippedFormats.insert(ext)
                 return false
@@ -187,6 +188,14 @@ package struct AssetCatalogBuilder: Sendable {
             (Termux: pkg install poppler; Debian/Ubuntu: apt install poppler-utils; macOS: brew install poppler)
             """)
         }
+        #if !os(iOS)
+        if defaultHEVCDecoder() == nil, kept.contains(where: { ["heic", "heif"].contains(Self.fileExtension(of: $0)) }) {
+            warn("""
+            \(path): the HEIC images work, but without the copy for old devices that Xcode adds. Making it needs dec265 \
+            (Termux: pkg install libde265; Debian/Ubuntu: apt install libde265-examples; macOS: brew install libde265)
+            """)
+        }
+        #endif
         guard !kept.isEmpty else {
             if !skippedFormats.isEmpty {
                 warn("skipping \(path): .\(skippedFormats.sorted().joined(separator: "/.")) images aren't supported yet")
@@ -196,6 +205,11 @@ package struct AssetCatalogBuilder: Sendable {
         contents["images"] = kept
         try copyFiles(of: kept, from: source, to: target)
         try Self.writeJSON(contents, to: target.appendingPathComponent("Contents.json"))
+    }
+
+    /// Of an image set's entry, in lowercase.
+    private static func fileExtension(of image: [String: Any]) -> String {
+        URL(fileURLWithPath: image["filename"] as? String ?? "").pathExtension.lowercased()
     }
 
     private func stageColorSet(_ source: URL, to target: URL) throws {

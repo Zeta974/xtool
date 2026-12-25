@@ -35,6 +35,8 @@ struct BitmapBody: Sendable {
         /// `element=85, part=181`. Used by UIImage(named:) for generic image
         /// assets from an `.imageset`.
         case image
+        /// The bitmap of a HEIC photo, see `HEICSource`: like an image, but stored another way.
+        case photo
         /// An atlas of small images, see `Atlases`. The free pixels of an opaque one are
         /// transparent, so its pixels don't tell whether it's opaque.
         case atlas(isOpaque: Bool, isAppIcon: Bool)
@@ -67,6 +69,8 @@ struct BitmapBody: Sendable {
     var slicing: Slicing?
     /// Alignment insets, in pixels.
     var alignment = AlignmentInsets()
+    /// How the image has to be turned when it's drawn, see `ImageOrientation`.
+    var orientation: UInt32 = 1
     /// The source filename (e.g. "icon@2x.png"). Stored in the CSI header's
     /// 128-char name field; actool uses the filename here, not the asset name.
     var renditionName: String
@@ -97,18 +101,48 @@ struct ColorBody: Sendable {
 /// in the surrounding CSI header's `pixelFormat` and in `Format` below.
 struct PreservedSourceBody: Sendable {
     /// Source format plus the per-format data CoreUI needs alongside the
-    /// raw bytes. JPEG carries decoded pixel dimensions (populated by
-    /// `JPEGDimensions` and emitted into TVL types 1001 / 1003); SVG carries
+    /// raw bytes. JPEG carries its size and how it's drawn; SVG carries
     /// nothing extra (vector is scale-free and the reference Assets.car
     /// leaves the dimension TVL entries out for SVG renditions). Keeping
     /// these in the enum makes it unrepresentable to construct a JPEG body
     /// without dimensions.
     enum Format: Sendable {
         case svg
-        case jpeg(width: UInt32, height: UInt32)
+        case jpeg(Photo)
+        case heic(Photo)
         /// The PDF is the image's vector representation ("Preserve Vector
         /// Data") or only the source its bitmaps were drawn from.
         case pdf(preservesVectorRepresentation: Bool)
+    }
+
+    /// What the catalog says about a photo that it keeps as a file.
+    struct Photo: Sendable {
+        /// Of the pixels as they are stored, not turned; of the slices of a resizable image.
+        var width: UInt32
+        var height: UInt32
+        /// See `ImageOrientation`.
+        var orientation: UInt32 = 1
+        /// The file has the whole image nevertheless.
+        var slicing: Slicing?
+        /// How the slices grow (see `Slicing.layout`), nil for a one-part image.
+        var layout: UInt16?
+        var alignment = AlignmentInsets()
+
+        init(
+            width: UInt32, height: UInt32, orientation: UInt32 = 1,
+            resizing: ImageSetContents.Resizing? = nil, insets: ImageSetContents.Insets? = nil
+        ) {
+            self.width = width
+            self.height = height
+            self.orientation = orientation
+            if let resizing, let cut = Slicing.Cut(resizing, width: width, height: height) {
+                self.width = UInt32(cut.columns.count)
+                self.height = UInt32(cut.rows.count)
+                slicing = cut.slicing
+                layout = cut.slicing.layout
+            }
+            if let insets { alignment = AlignmentInsets(insets) }
+        }
     }
 
     var format: Format
@@ -139,7 +173,7 @@ extension BitmapBody {
     var isAppIcon: Bool {
         switch kind {
         case .appIcon, .atlas(_, isAppIcon: true): true
-        case .image, .atlas: false
+        case .image, .photo, .atlas: false
         }
     }
 

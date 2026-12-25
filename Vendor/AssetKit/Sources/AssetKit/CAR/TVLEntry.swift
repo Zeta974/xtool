@@ -19,10 +19,6 @@ enum TVLEntry {
     /// dims and seem to be what CoreUI consults during materialisation.
     case bitmapDescriptor(width: UInt32, height: UInt32)
 
-    /// Type 1003 (28-byte value): destination rect. Encoded fields are
-    /// `(1, 0, 0, 0, 0, width, height)` -- `(flags, x, y, z, w, w, h)`.
-    case destRect(width: UInt32, height: UInt32)
-
     /// Type 1001 for a resizable image: the slice count, then each slice's
     /// x, y, width, height (origin at the bottom left).
     case slices([Slicing.Rect])
@@ -41,9 +37,9 @@ enum TVLEntry {
     /// terminator, a zero, then the UTF-8 string and a NUL.
     case typeIdentifier(String)
 
-    /// Type 1006 (4-byte value): always 1 in the reference. Likely a
-    /// bitmap-count / has-mipmap-stages flag.
-    case bitmapFlag
+    /// Type 1006 (4-byte value): how the image has to be turned when it's drawn, as in EXIF.
+    /// 1 (not at all) for everything that isn't a photo.
+    case orientation(UInt32 = 1)
 
     /// Type 1007 (4-byte value): bytes per row, aligned up to 16. Caller
     /// passes the pixel width; encoding computes `width * 4` then rounds up
@@ -111,16 +107,6 @@ enum TVLEntry {
             w.writeLE(UInt32(0))
             w.writeLE(width)
             w.writeLE(height)
-        case .destRect(let width, let height):
-            w.writeLE(UInt32(1003))
-            w.writeLE(UInt32(28))
-            w.writeLE(UInt32(1))
-            w.writeLE(UInt32(0))
-            w.writeLE(UInt32(0))
-            w.writeLE(UInt32(0))
-            w.writeLE(UInt32(0))
-            w.writeLE(width)
-            w.writeLE(height)
         case .slices(let rects):
             w.writeLE(UInt32(1001))
             w.writeLE(UInt32(4 + 16 * rects.count))
@@ -157,10 +143,10 @@ enum TVLEntry {
             w.writeLE(UInt32(bytes.count))
             w.writeLE(UInt32(0))
             w.write(bytes)
-        case .bitmapFlag:
+        case .orientation(let orientation):
             w.writeLE(UInt32(1006))
             w.writeLE(UInt32(4))
-            w.writeLE(UInt32(1))
+            w.writeLE(orientation)
         case .bytesPerRow(let width, let bytesPerPixel):
             w.writeLE(UInt32(1007))
             w.writeLE(UInt32(4))

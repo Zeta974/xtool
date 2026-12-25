@@ -21,6 +21,9 @@ enum CSIHeader {
     /// `pixelFormat` = 'GA8 ' (trailing space): a gray and an alpha byte per pixel.
     static let pixelFormatGA8: UInt32 = 0x4741_3820
 
+    /// `pixelFormat` = 'RGB5': 5 bits per color in two bytes, red in the highest.
+    static let pixelFormatRGB5: UInt32 = 0x5247_4235
+
     /// `colorSpace` of a 'GA8 ' bitmap ("gray gamma 22" in assetutil).
     static let colorSpaceGray: UInt32 = 2
 
@@ -29,6 +32,9 @@ enum CSIHeader {
     /// dispatches on this constant to invoke its JPEG decoder on the
     /// DWAR-wrapped body.
     static let pixelFormatJPEG: UInt32 = 0x4A504547
+
+    /// `pixelFormat` = 'HEIF': a HEIC file in a DWAR envelope.
+    static let pixelFormatHEIF: UInt32 = 0x4845_4946
 
     /// `pixelFormat` = 'SVG ' (trailing space) as an LE multi-char constant.
     /// Produces file bytes space,G,V,S. Used for preserved-source SVG

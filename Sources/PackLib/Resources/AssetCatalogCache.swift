@@ -127,7 +127,7 @@ struct AssetCatalogCache: Sendable {
     /// xtool itself, and the tools it draws vector images with.
     private static let currentCompiler: String = {
         let path = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
-        let tools = ["rsvg-convert", "pdftocairo"].compactMap { tool in
+        let tools = ["rsvg-convert", "pdftocairo", "dec265", "libde265-dec265"].compactMap { tool in
             path.lazy.map { URL(fileURLWithPath: "\($0)/\(tool)") }
                 .first { FileManager.default.isExecutableFile(atPath: $0.path) }
         }

@@ -102,7 +102,7 @@ struct CARWriter: Sendable {
             let scaleFactor: UInt32 = {
                 switch body.format {
                 case .svg, .pdf: return 0
-                case .jpeg: return UInt32(rendition.scale?.factor ?? 1) * 100
+                case .jpeg, .heic: return UInt32(rendition.scale?.factor ?? 1) * 100
                 }
             }()
             return CSIWriter.preservedSource(

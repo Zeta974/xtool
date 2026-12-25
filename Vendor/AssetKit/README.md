@@ -36,6 +36,8 @@ if let bundle = result.appIconBundle {
   - PNG sources (1x/2x/3x scales, sRGB and display-P3, dark/light appearances)
   - SVG sources, each emitted as one preserved vector rendition (XML kept verbatim, LZFSE-compressed inside a DWAR envelope) plus three rasterised bitmap fallbacks at 1x/2x/3x (because `UIImage(named:)` reads the rasterised fallbacks; the vector rendition is what other CoreUI consumers and future iOS versions may prefer). Rasterisation is delegated to an injectable `SVGRasterizer`; the default shells out to `rsvg-convert`.
   - JPG sources stored as preserved raw renditions (JPEG bytes passed through; original compression preserved)
+  - HEIC sources stored as Xcode does: the photo itself, in the container ImageIO writes, plus a 16-bit bitmap for devices older than iOS 11. Decoding is delegated to an injectable `HEVCDecoder`; the default runs libde265's `dec265`, and without it the bitmap is left out.
+  - EXIF orientation of PNG, JPG and HEIC sources (stored next to the pixels, which stay unturned)
 - `.colorset` (sRGB and display-P3, hex or float components, dark/light appearances)
 - `.appiconset` (per-idiom and per-size, with the loose-PNG fallback that SpringBoard expects alongside `Assets.car`). PNG sources only; SVG/JPG are rejected because SpringBoard's icon-render pipeline requires PNG.
   - Single-size icons (Xcode 14+: one 1024x1024 `universal` / `platform: ios` entry): the iPhone, iPad and Settings/Spotlight/notification sizes are generated from the master by area-averaged downscaling, and the master is kept as the store icon. The master must be exactly 1024x1024. Dark and tinted (iOS 18) entries are skipped: the default icon is used for every appearance.

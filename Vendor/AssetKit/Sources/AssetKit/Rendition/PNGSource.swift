@@ -42,6 +42,7 @@ enum PNGSource {
             pixelsBGRA: image.pixelsBGRA,
             colorSpaceID: Gamut.sRGB.colorSpaceID,
             kind: context.kind,
+            orientation: context.kind == .image ? ImageOrientation.ofPNG(bytes) : 1,
             renditionName: context.filename
         )
         func rendition(_ body: BitmapBody, gamut: Gamut) -> Rendition {

@@ -48,7 +48,7 @@ Run `xtool-update` to get the latest build. [Android/README.md](Android/README.m
 
 ## Tools brought to Termux
 
-Building an iPhone app takes much more than a Swift compiler, and most of these tools never ran on Android. This is the harder part of the project. `xtool-update` installs all of it except Metal, and nothing needs root.
+Building an iPhone app takes much more than a Swift compiler, and most of these tools never ran on Android. This is the harder part of the project. `xtool-update` installs all of it except Metal and the PDF and HEIC tools, and nothing needs root.
 
 | Tool | What it does | How it runs on Android | Use it |
 |---|---|---|---|
@@ -57,6 +57,7 @@ Building an iPhone app takes much more than a Swift compiler, and most of these 
 | **Metal compiler** | Compiles `.metal` shaders | Apple's own compiler for Windows, run with Wine and the FEX emulator | [`xtool metal-toolchain install`](Android/README.md#metal-shaders) |
 | **Stand-ins for Xcode's tools** | `actool`, `ibtool`, `momc`, App Intents metadata, `xcstringstool`, `xcrun`, `PlistBuddy`, `lipo`, `ditto` | Written in Swift. The files they make are checked against Xcode's | Automatic |
 | **Linker and iOS SDK** | Links iPhone apps against Apple's SDK | xtool's [LLVM tools](https://github.com/xtool-org/darwin-tools-linux-llvm) and SDK, adapted to Termux. Xcode is downloaded and unpacked on the phone | `xtool sdk get 26.3` |
+| **PDF images and HEIC photos** | Draws the bitmaps Xcode puts next to them in asset catalogs | Termux's own `pdftocairo` (poppler) and `dec265` (libde265), called by xtool | `pkg install poppler libde265` |
 | **Code signing** | Signs apps without `codesign` | [rcodesign](https://github.com/indygreg/apple-platform-rs), built for Android | Automatic |
 | **USB without root** (`xtool-usbmuxd`) | Talks to an iPhone on a cable | `usbmuxd` [changed](Android/usbmuxd/fd-mode.patch) to take the USB connection Android hands to Termux:API | `xtool usb` |
 | **Wi-Fi connection** | Finds the iPhone and connects to it over Wi-Fi | A small `usbmuxd` replacement written in Swift | Automatic once paired |

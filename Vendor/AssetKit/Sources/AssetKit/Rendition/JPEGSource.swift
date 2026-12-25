@@ -10,6 +10,9 @@ enum JPEGSource {
         var idiom: Idiom
         var scale: Scale?
         var appearance: UInt16
+        var gamut: Gamut?
+        var resizing: ImageSetContents.Resizing?
+        var insets: ImageSetContents.Insets?
         var filename: String
     }
 
@@ -20,9 +23,15 @@ enum JPEGSource {
             idiom: context.idiom,
             scale: context.scale,
             appearance: context.appearance,
-            gamut: nil,
+            gamut: context.gamut,
             body: .preservedSource(PreservedSourceBody(
-                format: .jpeg(width: dims.width, height: dims.height),
+                format: .jpeg(.init(
+                    width: dims.width,
+                    height: dims.height,
+                    orientation: ImageOrientation.ofJPEG(bytes),
+                    resizing: context.resizing,
+                    insets: context.insets
+                )),
                 sourceData: bytes,
                 renditionName: context.filename
             ))
