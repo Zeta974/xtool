@@ -34,7 +34,7 @@ Run `xtool-update` to get the latest build. [Android/README.md](Android/README.m
 
 ## What works
 
-| | |
+| Area | What xtool handles |
 |---|---|
 | Projects | Swift packages, Xcode projects and workspaces, XcodeGen, app extensions and widgets, frameworks, Swift packages as dependencies |
 | Code | Swift, Objective-C, C, C++, Metal shaders, Swift macros including SwiftData's |
@@ -63,7 +63,7 @@ Building an iPhone app takes much more than a Swift compiler, and most of these 
 | **Pairing without a cable** | Pairs from the iPhone's Developer Mode settings (iOS 27 or later) | [DeviceLink](iOS/DeviceLink), a small library on top of [idevice](https://github.com/jkcoxson/idevice) | `xtool wifi pair --wireless` |
 | **App launch on iOS 17 and later** | Opens Apple's developer tunnel to start apps | [idevice](https://github.com/jkcoxson/idevice), built for Android | Automatic with `xtool dev` |
 
-Logging in, Swift Build, USB, Wi-Fi, cable-free pairing and launching have all been used on a real phone and iPhone. Metal shaders compile on the phone, but an app using them hasn't been confirmed on an iPhone yet. [Android/README.md](Android/README.md) explains each tool's setup.
+All of them have been used on a real Android device with a real iPhone. [Android/README.md](Android/README.md) explains each tool's setup.
 
 ## In this repository
 
