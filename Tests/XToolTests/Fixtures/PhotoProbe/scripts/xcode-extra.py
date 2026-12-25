@@ -10,6 +10,8 @@ out = os.path.abspath(sys.argv[2])
 INFO = {"info": {"author": "xcode", "version": 1}}
 photos = {os.path.basename(os.path.dirname(p))[:-len('.imageset')]: p
           for p in sorted(glob.glob(os.path.join(assets, '*.imageset', '*'))) if not p.endswith('.json')}
+extra = {os.path.basename(p): p for p in sorted(glob.glob(os.path.join(os.path.abspath(sys.argv[1]), 'Extra', '*')))}
+photos.update(extra)
 
 
 def write(path, value):
@@ -47,8 +49,8 @@ def catalog(name, sets, target='18.0', devices=('iphone', 'ipad'), properties=No
         os.rename(car, car + '.compiled')
 
 
-for photo in photos:
-    catalog('one-' + photo, {'Photo': [(photo, {})]})
+for photo in photos:  # one-JPEG6, or extra-grid.heic for the files in Extra
+    catalog(('extra-' if photo in extra else 'one-') + photo, {'Photo': [(photo, {})]})
 
 slices = {"resizing": {"mode": "9-part", "cap-insets": {"top": 8, "left": 12, "bottom": 16, "right": 20},
                        "center": {"mode": "tile", "width": 10, "height": 6}}}
