@@ -49,6 +49,13 @@ final class SDKController {
     /// Not the newest: most projects still get built with this one.
     var version = "26.3"
     var error: String?
+    /// The Xcode version that the person wants the Metal compiler for too, once its SDK is here
+    private var metalVersion: String? {
+        get { UserDefaults.standard.string(forKey: "sdk.metal") }
+        set { UserDefaults.standard.set(newValue, forKey: "sdk.metal") }
+    }
+    /// Gets an SDK's Metal compiler
+    @ObservationIgnored var getMetal: ((InstalledSDK) -> Void)?
 
     @ObservationIgnored @Dependency(\.sdks) private var client
     @ObservationIgnored private let download = BackgroundDownload(destination: SDKClient.download)
@@ -140,8 +147,9 @@ final class SDKController {
 
     // MARK: - Download
 
-    func download(with account: AppleAccount) {
+    func download(with account: AppleAccount, metal: Bool) {
         guard activity == nil, let session else { return }
+        metalVersion = metal ? version : nil
         error = nil
         let version = version
         name = "Xcode \(version)"
@@ -238,6 +246,10 @@ final class SDKController {
             if isScoped { xip.stopAccessingSecurityScopedResource() }
             await refresh()
             task = nil
+            if let version = metalVersion, let sdk = installed.first(where: { $0.xcodeVersion == version }) {
+                metalVersion = nil
+                getMetal?(sdk)
+            }
         }
     }
 

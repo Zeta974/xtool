@@ -1,15 +1,19 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings › SDK: get Xcode's iPhone SDK, which apps are built with.
+/// Settings › SDK: the Xcodes whose iPhone SDK is here, and what else there is to get.
 ///
-/// Only has the choices. Once one is made it closes, and ``SDKProgress`` takes the place of its link.
+/// Only has the choices. Once an SDK is on its way it closes, and ``SDKProgress`` takes the place of its link.
 struct SDKView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(SDKController.self) private var controller
     @Environment(AccountController.self) private var account
     @Environment(MetalController.self) private var metal
     @State private var isPickingFile = false
+    @State private var isAdding = false
+    /// What was chosen in the download page. Starts once that has closed, because this page closes too then.
+    @State private var wanted: SDKDownload?
+    @State private var opened: Set<InstalledSDK.ID> = []
     @State private var removing: InstalledSDK?
 
     var body: some View {
@@ -20,8 +24,8 @@ struct SDKView: View {
                 }
             } else {
                 installed
-                if MetalCompiler.isAvailable, !controller.installed.isEmpty { shaders }
-                actions
+                if !metal.unused.isEmpty { unused }
+                add
             }
             if let error = controller.error {
                 Section {
@@ -35,47 +39,81 @@ struct SDKView: View {
         .task(id: controller.installed) { await metal.refresh(controller.installed) }
         .navigationTitle("SDK")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $isAdding, onDismiss: startDownload) {
+            SDKDownloadView(version: controller.version) { wanted = $0 }
+        }
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [UTType(filenameExtension: "xip") ?? .data]) {
             if case .success(let file) = $0 { controller.unpack(file) }
         }
     }
+
+    // MARK: - On this iPhone
 
     @ViewBuilder
     private var installed: some View {
         if !controller.installed.isEmpty {
             Section {
                 ForEach(controller.installed) { sdk in
-                    LabeledContent(sdk.name, value: sdk.size.byteCount)
-                        .swipeActions { Button("Remove", role: .destructive) { removing = sdk } }
-                        .contextMenu { Button("Remove", role: .destructive) { removing = sdk } }
+                    DisclosureGroup(isExpanded: isOpened(sdk)) {
+                        parts(of: sdk)
+                    } label: {
+                        header(of: sdk)
+                    }
                 }
             } header: {
                 Text("On this iPhone")
             } footer: {
-                Text("Swipe to remove one. With several, the Build page lets you pick one for each project.")
+                if controller.installed.count > 1 { Text("The Build page lets you pick one for each project.") }
             }
             .confirmationDialog(
-                "Remove the SDK of \(removing?.name ?? "Xcode")?",
+                "Remove \(removing?.name ?? "Xcode") from this iPhone?",
                 isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } },
                 titleVisibility: .visible, presenting: removing
             ) { sdk in
-                Button("Remove SDK", role: .destructive) { Task { await controller.remove(sdk) } }
+                Button("Remove", role: .destructive) { Task { await remove(sdk) } }
             }
         }
     }
 
-    private var shaders: some View {
-        Section {
-            ForEach(metal.installed) { compiler in
-                LabeledContent("Metal \(compiler.build)", value: compiler.size.byteCount)
-                    .swipeActions {
-                        Button("Remove", role: .destructive) { remove(compiler) }
+    private func isOpened(_ sdk: InstalledSDK) -> Binding<Bool> {
+        Binding { opened.contains(sdk.id) } set: { isOpen in
+            if isOpen { opened.insert(sdk.id) } else { opened.remove(sdk.id) }
+        }
+    }
+
+    private func header(of sdk: InstalledSDK) -> some View {
+        HStack(spacing: 12) {
+            XcodeIcon()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: sdk.name).fontWeight(.semibold)
+                Group {
+                    if metal.current == sdk.id {
+                        Text("Getting Metal")
+                    } else if metal.compilers[sdk.id] != nil {
+                        Text("iPhone SDK, Metal")
+                    } else {
+                        Text("iPhone SDK")
                     }
-                    .contextMenu { Button("Remove", role: .destructive) { remove(compiler) } }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
-            if let progress = metal.progress {
+            Spacer(minLength: 8)
+            Text(verbatim: (sdk.size + (metal.compilers[sdk.id]?.size ?? 0)).byteCount)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .foregroundStyle(Color.primary)
+    }
+
+    @ViewBuilder
+    private func parts(of sdk: InstalledSDK) -> some View {
+        LabeledContent("iPhone SDK", value: sdk.size.byteCount)
+        if MetalCompiler.isAvailable {
+            if let progress = metal.progress, metal.current == sdk.id {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
+                        Text("Metal shaders")
                         ProgressView(value: progress.fraction).progressViewStyle(.linear)
                         Text(verbatim: progress.text)
                             .font(.footnote)
@@ -86,21 +124,41 @@ struct SDKView: View {
                         .font(.footnote)
                         .buttonStyle(.borderless)
                 }
+            } else if let compiler = metal.compilers[sdk.id] {
+                LabeledContent("Metal shaders", value: compiler.size.byteCount)
             } else {
-                ForEach(controller.installed.filter { !metal.complete.contains($0.id) }) { sdk in
-                    Button("Download for \(sdk.name)") { metal.download(for: sdk, of: controller.installed) }
+                LabeledContent("Metal shaders") {
+                    Button("Get · 700 MB") { metal.download(for: sdk, of: controller.installed) }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .disabled(metal.progress != nil)
                 }
             }
-            if let error = metal.error {
+            if let error = metal.error, metal.compilers[sdk.id] == nil, metal.failed == sdk.id {
                 Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
             }
+        }
+        Button("Remove", role: .destructive) { removing = sdk }
+            .disabled(metal.current == sdk.id)
+    }
+
+    private func remove(_ sdk: InstalledSDK) async {
+        await metal.removeCompiler(of: sdk, of: controller.installed)
+        await controller.remove(sdk)
+    }
+
+    private var unused: some View {
+        Section {
+            ForEach(metal.unused) { compiler in
+                LabeledContent("Metal \(compiler.build)", value: compiler.size.byteCount)
+                    .swipeActions { Button("Remove", role: .destructive) { remove(compiler) } }
+                    .contextMenu { Button("Remove", role: .destructive) { remove(compiler) } }
+            }
         } header: {
-            Text("Metal compiler")
+            Text("Not used by an Xcode here")
         } footer: {
-            Text("""
-            Apple's compiler for shaders, about 700 MB to download. Projects with .metal files get it by themselves. \
-            Get it here if only a Swift package has shaders.
-            """)
+            Text("Swipe to remove it.")
         }
     }
 
@@ -108,41 +166,177 @@ struct SDKView: View {
         Task { await metal.remove(compiler, of: controller.installed) }
     }
 
+    // MARK: - Add
+
     @ViewBuilder
-    private var actions: some View {
+    private var add: some View {
         if controller.hasDownload {
             Section {
-                Button("Unpack downloaded Xcode") { controller.unpack() }
+                Button("Unpack downloaded Xcode", octicon: .package) { controller.unpack() }
                 Button("Delete download", role: .destructive) { controller.removeDownload() }
             }
-        } else {
-            download
         }
-        Section {
-            Button("Choose a file…") { isPickingFile = true }
-        } footer: {
-            Text("An Xcode .xip that you have already.")
+        Section("Add") {
+            if !controller.hasDownload {
+                Button("Download from Apple", octicon: .download) { isAdding = true }
+            }
+            Button("Choose a .xip from Files", octicon: .fileDirectory) { isPickingFile = true }
         }
     }
 
-    private var download: some View {
-        Section {
-            @Bindable var controller = controller
-            Picker("Xcode", selection: $controller.version) {
-                ForEach(SDKClient.versions, id: \.self) { Text($0).tag($0) }
-            }
-            if let account = account.account {
-                Button("Download from Apple") { controller.download(with: account) }
-                    .fontWeight(.semibold)
-            } else {
-                NavigationLink("Sign in with your Apple ID") { AppleAccountView() }
-            }
-        } footer: {
-            Text("""
-            About 3 GB. Only the iPhone SDK in it is kept, so the rest is deleted afterwards. \
-            To match a build made with Xcode, use the same version.
-            """)
+    private func startDownload() {
+        guard let wanted else { return }
+        self.wanted = nil
+        controller.version = wanted.version
+        if let sdk = controller.installed.first(where: { $0.xcodeVersion == wanted.version }) {
+            opened.insert(sdk.id)
+            metal.download(for: sdk, of: controller.installed)
+        } else if let account = account.account {
+            controller.download(with: account, metal: wanted.metal)
         }
+    }
+}
+
+/// What to get from Apple
+struct SDKDownload: Hashable {
+    var version: String
+    /// The Metal compiler too
+    var metal: Bool
+}
+
+/// Picks an Xcode version, and what to get of it.
+struct SDKDownloadView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(SDKController.self) private var controller
+    @Environment(AccountController.self) private var account
+    @Environment(MetalController.self) private var metal
+    var choose: (SDKDownload) -> Void
+
+    @State private var version: String
+    @State private var wantsMetal = false
+    /// The major version whose others are shown
+    @State private var opened: String?
+
+    init(version: String, choose: @escaping (SDKDownload) -> Void) {
+        self.choose = choose
+        _version = State(initialValue: version)
+        _opened = State(initialValue: Self.major(of: version))
+    }
+
+    private static func major(of version: String) -> String { String(version.prefix { $0 != "." }) }
+
+    /// Newest first
+    private var majors: [String] {
+        SDKClient.versions.map(Self.major).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private func installed(_ version: String) -> InstalledSDK? {
+        controller.installed.first { $0.xcodeVersion == version }
+    }
+
+    private func isComplete(_ version: String) -> Bool {
+        installed(version).map { !MetalCompiler.isAvailable || metal.compilers[$0.id] != nil } ?? false
+    }
+
+    private var hasSDK: Bool { installed(version) != nil }
+
+    private var canStart: Bool {
+        if hasSDK { !isComplete(version) && metal.progress == nil } else { true }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(majors, id: \.self) { major in
+                        DisclosureGroup(isExpanded: isOpened(major)) {
+                            ForEach(SDKClient.versions.filter { Self.major(of: $0) == major }, id: \.self) { row($0) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                XcodeIcon()
+                                Text("Xcode \(major)").fontWeight(.semibold).foregroundStyle(Color.primary)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("To match a build made with Xcode, use the same version.")
+                }
+
+                Section {
+                    LabeledContent("iPhone SDK") {
+                        if hasSDK { Text("On this iPhone") } else { Text("about 3 GB") }
+                    }
+                    if MetalCompiler.isAvailable {
+                        if hasSDK {
+                            LabeledContent("Metal shaders") {
+                                if isComplete(version) { Text("On this iPhone") } else { Text("700 MB") }
+                            }
+                        } else {
+                            Toggle(isOn: $wantsMetal) {
+                                Text("Metal shaders")
+                                Text("700 MB")
+                            }
+                        }
+                    }
+                } footer: {
+                    if !hasSDK {
+                        Text("Only the SDK is kept. Builds get Metal by themselves when a project has shaders.")
+                    }
+                }
+
+                Section {
+                    if hasSDK || account.account != nil {
+                        Button {
+                            choose(SDKDownload(version: version, metal: wantsMetal))
+                            dismiss()
+                        } label: {
+                            Group {
+                                if hasSDK { Text("Download Metal for \(version)") } else { Text("Download Xcode \(version)") }
+                            }
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                        }
+                        .primaryButton()
+                        .controlSize(.large)
+                        .disabled(!canStart)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    } else {
+                        NavigationLink("Sign in with your Apple ID") { AppleAccountView() }
+                    }
+                }
+            }
+            .navigationTitle("Download from Apple")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+    }
+
+    private func isOpened(_ major: String) -> Binding<Bool> {
+        Binding { opened == major } set: { opened = $0 ? major : nil }
+    }
+
+    private func row(_ version: String) -> some View {
+        Button {
+            self.version = version
+        } label: {
+            HStack {
+                Text(verbatim: version)
+                Spacer()
+                if self.version == version {
+                    Image(octicon: .check).foregroundStyle(.tint)
+                } else if isComplete(version) {
+                    Text("On this iPhone").foregroundStyle(.secondary)
+                } else if installed(version) != nil {
+                    Text("Metal missing").foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(self.version == version ? .isSelected : [])
     }
 }
 

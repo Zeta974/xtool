@@ -53,7 +53,12 @@ struct XToolApp: App {
                     model.sdk.appBecameActive()
                 }
                 .task { await model.refreshAccount() }
-                .task { await model.sdk.start() }
+                .task {
+                    model.sdk.getMetal = { [sdk = model.sdk, metal = model.metal] in
+                        metal.download(for: $0, of: sdk.installed)
+                    }
+                    await model.sdk.start()
+                }
                 .task {
                     await model.devices.findNames()
                     await model.refreshDueApps()
