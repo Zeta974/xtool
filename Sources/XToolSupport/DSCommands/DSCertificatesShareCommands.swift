@@ -29,7 +29,7 @@ struct DSCertificatesExportCommand: AsyncParsableCommand {
         ) else { throw Console.Error("Could not write \(url.path)") }
         d.out.print("""
         Wrote \(url.path).
-        In the iPhone app: Settings > Signing > Use a certificate from another xtool.
+        In the iPhone app: Settings > Signing and profiles > Import a certificate.
         In another xtool: xtool ds certificates import <file>
         It includes the private key: delete it once it's imported.
         """)
@@ -39,14 +39,25 @@ struct DSCertificatesExportCommand: AsyncParsableCommand {
 struct DSCertificatesImportCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "import",
-        abstract: "Sign with the certificate of another xtool (see `export`)"
+        abstract: "Sign with a .p12 certificate, or with another xtool's (see `export`)",
+        discussion: """
+        The certificate must be an active development certificate of the team you're signed in to. \
+        If a .p12 file has a password, xtool asks for it.
+        """
     )
 
-    @Argument(help: "The file written by `xtool ds certificates export`") var file: String
+    @Argument(help: "A .p12 file, or one written by `xtool ds certificates export`") var file: String
 
     func run() async throws {
         let data = try Data(contentsOf: URL(fileURLWithPath: file))
-        let certificate = try await SigningIdentityFile(auth: AuthToken.saved().authData()).import(data)
+        let identity = try SigningIdentityFile(auth: AuthToken.saved().authData())
+        let certificate: Certificate
+        do {
+            certificate = try await identity.import(data)
+        } catch SigningIdentityFile.Error.needsPassword {
+            let password = try await Console.getPassword("Password of \(file): ")
+            certificate = try await identity.import(data, password: password)
+        }
         d.out.print("xtool now signs with \(try certificate.developerIdentity()) (\(certificate.serialNumber())).")
     }
 }

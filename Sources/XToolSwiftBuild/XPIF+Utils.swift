@@ -1,4 +1,6 @@
+import Dependencies
 import XPIF
+import XUtils
 
 extension XPIF.Container.Workspace {
     static let umbrellaTargetGUID: XPIF.GUID = "xtool:UMBRELLA"
@@ -33,5 +35,22 @@ extension XPIF.Container.Workspace {
         })
         // including the dynamic variants in the umbrella causes duplicate-target collisions
         return targets.filter { !dynamicVariants.contains($0.id) }
+    }
+}
+
+extension XPIF.Container {
+    /// The linker in the iPhone app can't merge objects (`-r`), which `commonStaticArchive` relies
+    /// on, so package code is linked as separate objects there.
+    func withoutUnsupportedLinkage() -> Self {
+        guard !d.toolRunner.startsPrograms else { return self }
+        var container = self
+        for project in container.workspace.projects.indices {
+            container.workspace.projects[project].targets = container.workspace.projects[project].targets.map { base in
+                guard case .target(var target) = base, target.productType == .commonStaticArchive else { return base }
+                target.productType = .objectLibrary
+                return .target(target)
+            }
+        }
+        return container
     }
 }

@@ -57,5 +57,5 @@ jobs:
           fi
           checksum=$(sha256sum out/DeviceLink.xcframework.zip | cut -d' ' -f1)
           gh release create "$tag" out/DeviceLink.xcframework.zip --prerelease \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DeviceLink $version" \
-            --notes "Cable-free pairing library for the xtool iPhone app. Checksum: \`$checksum\`"
+            --repo "$GITHUB_REPOSITORY" --title "DeviceLink $version" \
+            --notes "Cable-free pairing library for the xtool iPhone app. Built from $GITHUB_SHA. Checksum: \`$checksum\`"

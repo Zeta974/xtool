@@ -62,7 +62,7 @@ struct XcodeBuildDescriber {
     }
 
     func describe(pif: XPIF.Container) throws -> XPIF.Container {
-        var pif = pif
+        var pif = pif.withoutUnsupportedLinkage()
         #if !os(macOS)
         let searchPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
         pif.workspace.projects = try pif.workspace.projects.map {

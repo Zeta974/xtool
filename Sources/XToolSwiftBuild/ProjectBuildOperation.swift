@@ -23,10 +23,12 @@ struct ProjectBuildOperation {
 
         let operation = try await buildCoordinator.createBuildOperation()
         let failures = FailedTaskReporter()
+        var phases = BuildPhaseTracker()
         var timings = TaskTimings()
         try await withTaskCancellationHandler {
             for await event in try await operation.start() {
                 printEvent(event)
+                if let (phase, state) = phases.handle(event) { d.buildPhaseHandler(phase, state) }
                 if StepTimer.isEnabled { timings.handle(event) }
                 if !verbose, let report = failures.handle(event) {
                     d.out.print(report)

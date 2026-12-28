@@ -17,7 +17,7 @@ import XUtils
 struct MetalInstallerDownload {
     static let pageURL = "https://developer.apple.com/download/all/?q=metal%20developer%20tools%20for%20windows"
 
-    var log: (String) -> Void
+    var log: @Sendable (String) -> Void
 
     func fetch(into directory: URL, useAppleID: Bool) async throws -> URL {
         if useAppleID {
@@ -38,7 +38,7 @@ struct MetalInstallerDownload {
     func fetchWithAppleID(into directory: URL) async throws -> URL {
         let session = try AppleDeveloperDownload(log: log)
         log("Looking up Metal Developer Tools for Windows with your Apple ID (\(session.appleID))")
-        let candidates = try await session.listDownloads().filter {
+        let candidates = try await session.downloads.list().filter {
             $0.name.localizedCaseInsensitiveContains("metal developer tools")
                 && $0.name.localizedCaseInsensitiveContains("windows")
         }

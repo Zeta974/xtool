@@ -244,10 +244,13 @@ let package = Package(
             dependencies: ["XKit"],
             swiftSettings: swiftSettings,
         ),
+        // Makes iPhone SDKs from Xcode, also in the iPhone app
+        .target(name: "XcodeSDK", swiftSettings: swiftSettings),
         .testTarget(
             name: "XToolTests",
             dependencies: [
                 "AppParity",
+                "XcodeSDK",
                 "XKit",
                 "XWiFi",
                 "XToolSupport",
@@ -267,6 +270,11 @@ let package = Package(
             swiftSettings: swiftSettings,
         ),
         // apart from XToolTests: only these need SwiftBuild compiled
+        .testTarget(
+            name: "XToolBuildTests",
+            dependencies: ["XToolBuild"],
+            swiftSettings: swiftSettings,
+        ),
         .testTarget(
             name: "XToolSwiftBuildTests",
             dependencies: [
@@ -290,6 +298,19 @@ let package = Package(
             ],
             swiftSettings: swiftSettings,
         ),
+        // Makes an .xcodeproj from an XcodeGen project.yml.
+        .target(
+            name: "XcodeGenerator",
+            dependencies: [
+                "XCLIUtils",
+                "XUtils",
+                .product(name: "XcodeGenKit", package: "XcodeGen"),
+                .product(name: "ProjectSpec", package: "XcodeGen"),
+                .product(name: "PathKit", package: "PathKit"),
+                .product(name: "Version", package: "Version"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
         .target(
             name: "XToolSupport",
             dependencies: [
@@ -299,14 +320,12 @@ let package = Package(
                 "XWiFi",
                 "XCLIUtils",
                 "PackLib",
+                "XcodeSDK",
                 .product(name: "AssetKit", package: "AssetKit"),
                 "StringCatalogs",
                 "XcodeProjects",
                 "XEmulatedTools",
-                .product(name: "XcodeGenKit", package: "XcodeGen"),
-                .product(name: "ProjectSpec", package: "XcodeGen"),
-                .product(name: "PathKit", package: "PathKit"),
-                .product(name: "Version", package: "Version"),
+                "XcodeGenerator",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SystemPackage", package: "swift-system"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
@@ -350,6 +369,20 @@ let package = Package(
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "SystemPackage", package: "swift-system"),
+            ],
+            cSettings: cSettings,
+            swiftSettings: swiftSettings,
+        ),
+        // SwiftBuild for the iPhone app, which has the compilers as a library (iOS/BuildEngine)
+        .target(
+            name: "XToolBuild",
+            dependencies: [
+                "PackLib",
+                "XUtils",
+                "XEmulatedTools",
+                "XToolSwiftBuild",
+                "XcodeGenerator",
+                .product(name: "Dependencies", package: "swift-dependencies"),
             ],
             cSettings: cSettings,
             swiftSettings: swiftSettings,
@@ -405,3 +438,31 @@ let package = Package(
         ),
     ]
 )
+
+// Only for iOS/BuildEngine: `swift build` would link SwiftBuild once more for everyone else.
+if Context.environment["XTL_BUILD_ENGINE"] == "1" {
+    // The app has some of the same Swift code: only the C functions may be seen outside the library.
+    package.targets.first { $0.name == "XToolBuild" }?.linkerSettings = [
+        .unsafeFlags(["-Xlinker", "-exported_symbol", "-Xlinker", "_xtool_build_*"], .when(platforms: [.iOS])),
+    ]
+    package.products.append(.library(name: "XToolBuild", type: .dynamic, targets: ["XToolBuild"]))
+    // SwiftPM as a library, patched by iOS/BuildEngine/get-swiftpm.sh
+    package.dependencies.append(.package(path: "iOS/BuildEngine/.work/swift-package-manager"))
+    package.targets += [
+        .systemLibrary(name: "CZ"),
+        .target(
+            name: "XToolPackages",
+            dependencies: [
+                "CZ",
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "XToolPackages", package: "swift-package-manager"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
+        .testTarget(name: "XToolPackagesTests", dependencies: ["XToolPackages"], swiftSettings: swiftSettings),
+    ]
+    package.targets.first { $0.name == "XToolBuild" }?.dependencies.append("XToolPackages")
+    for target in package.targets where ["XToolBuild", "XToolBuildTests"].contains(target.name) {
+        target.swiftSettings = swiftSettings + [.define("XTL_SWIFT_PACKAGES")]
+    }
+}

@@ -22,6 +22,12 @@ struct Project: Codable, Hashable, Sendable, Identifiable {
     var lastOpenedAt: Date?
     /// The Actions workflow the Build tab runs for this project.
     var buildWorkflowID: Int?
+    /// What to build, if the repo has several projects: a path in it.
+    var projectFile: String?
+    /// The app to build, if that has several: a target's name.
+    var target: String?
+    /// Which SDK to build it with: the ID of an ``InstalledSDK``.
+    var sdk: String?
 
     var id: String { fullName }
     var fullName: String { "\(owner)/\(name)" }

@@ -67,6 +67,9 @@ enum WiFiAutoConnect {
             case .tunnel(let tunnel):
                 // Opens it again if it was lost.
                 guard (try? await tunnel.services()) != nil else { return nil }
+            case .sockets:
+                // Only the iPhone app connects to devices this way.
+                return nil
             }
         }
         let paired = Set(WiFiPairings.all().map(\.udid) + RemotePairings.all().map(\.udid))

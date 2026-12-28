@@ -28,16 +28,26 @@ struct DevicesView: View {
                 } footer: {
                     Text("Devices must be unlocked and on the same Wi-Fi as this iPhone.")
                 }
+
+                Section {
+                    NavigationLink("Install without Wi-Fi") { MobileDataView() }
+                } footer: {
+                    Text("How to install on this iPhone over mobile data.")
+                }
+            }
+
+            if let step = controller.step {
+                Section { ConnectionStepLabel(step: step) }
             }
 
             if let error = controller.error {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention)
                 }
             }
 
             Section {
-                Button("Pair without a cable", systemImage: "wifi") { isPairing = true }
+                Button("Pair without a cable", octicon: .broadcast) { isPairing = true }
                     .disabled(!controller.isAvailable)
             } header: {
                 Text("Add a device")
@@ -46,7 +56,7 @@ struct DevicesView: View {
             }
 
             Section {
-                Button("Add a pairing file", systemImage: "plus") { isImporting = true }
+                Button("Add a pairing file", octicon: .plus) { isImporting = true }
                     .disabled(!controller.isAvailable)
             } footer: {
                 Text("""
@@ -63,7 +73,7 @@ struct DevicesView: View {
             if controller.isSearching {
                 ProgressView()
             } else {
-                Button("Look again", systemImage: "arrow.clockwise") { Task { await controller.search() } }
+                Button("Look again", octicon: .sync) { Task { await controller.search() } }
                     .disabled(controller.paired.isEmpty)
             }
         }
@@ -95,7 +105,7 @@ struct DeviceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "iphone").font(.title2).foregroundStyle(.secondary)
+            Image(octicon: .deviceMobile, size: 24).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.name(of: device.udid))
                 Text(status).font(.caption).foregroundStyle(.secondary)
@@ -103,7 +113,7 @@ struct DeviceRow: View {
             Spacer()
             if controller.found[device.udid] != nil {
                 Circle()
-                    .fill(controller.found[device.udid]?.problem == nil ? Color.green : .orange)
+                    .fill(controller.found[device.udid]?.problem == nil ? Primer.success : Primer.attention)
                     .frame(width: 8, height: 8)
                     .accessibilityHidden(true)
             }
@@ -113,7 +123,7 @@ struct DeviceRow: View {
     private var status: String {
         if let found = controller.found[device.udid] {
             if let problem = found.problem { return problem }
-            return device.isThisDevice
+            return device.isThisDevice || found.isDirect
                 ? String(localized: "This iPhone")
                 : String(localized: "On the network at \(found.address)")
         }
@@ -130,6 +140,9 @@ private struct DeviceView: View {
     var udid: String
     @State private var address = ""
 
+    private var pairings: Set<PairedDevice.Pairing> {
+        controller.paired.first { $0.udid == udid }?.pairings ?? []
+    }
     private var isThisDevice: Bool { controller.paired.contains { $0.udid == udid && $0.isThisDevice } }
 
     var body: some View {
@@ -143,12 +156,41 @@ private struct DeviceView: View {
                     LabeledContent("Address", value: found.address)
                     LabeledContent("Found by", value: found.method)
                     if let problem = found.problem {
-                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(verbatim: problem, octicon: .alert).foregroundStyle(Primer.attention)
                     }
                     if found.needsVPN {
                         LoopbackVPNButton { await controller.search() }
                     }
+                    if let step = controller.step {
+                        ConnectionStepLabel(step: step)
+                    } else if found.needsMobileDataOff {
+                        Button("Connect over mobile data") { Task { await controller.connect(to: udid) } }
+                    }
                 }
+                if pairings.contains(.usb), let status = controller.directStatus {
+                    LabeledContent("Without a VPN", value: status)
+                }
+            }
+            Section {
+                PairingRow(
+                    title: "Without a cable", detail: "Needed for the debugger",
+                    isThere: pairings.contains(.wireless)
+                ) {
+                    controller.forget(udid, [.wireless])
+                }
+                PairingRow(
+                    title: "Over USB", detail: "Lets this iPhone reach itself without a VPN",
+                    isThere: pairings.contains(.usb)
+                ) {
+                    controller.forget(udid, [.usb])
+                }
+            } header: {
+                Text("Pairings")
+            } footer: {
+                Text("""
+                A device can have both, and xtool uses the one that works. Adding one keeps the other. Add the \
+                missing one in Settings › Devices.
+                """)
             }
             Section {
                 TextField("192.168.0.75", text: $address)
@@ -175,5 +217,28 @@ private struct DeviceView: View {
         }
         .navigationTitle(controller.name(of: udid))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Whether a device has one kind of pairing, with a way to remove just that one
+private struct PairingRow: View {
+    var title: LocalizedStringKey
+    var detail: LocalizedStringKey
+    var isThere: Bool
+    var remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(octicon: isThere ? .checkCircleFill : .dash, size: 18)
+                .foregroundStyle(isThere ? Color.primary : Color.secondary)
+                .accessibilityLabel(isThere ? "Paired" : "Not paired")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .swipeActions {
+            if isThere { Button("Remove", role: .destructive, action: remove) }
+        }
     }
 }

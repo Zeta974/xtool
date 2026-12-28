@@ -50,7 +50,7 @@ struct SearchView: View {
                         }
                     }
                     if let error {
-                        Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                        Section { Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention) }
                     }
                 }
             }
@@ -61,15 +61,19 @@ struct SearchView: View {
                     ContentUnavailableView.search(text: query)
                 }
             }
+            .safeAreaBar(edge: .top) {
+                ChipBar {
+                    ChipPicker(selection: $scope, options: [
+                        ChipOption(.all, String(localized: "All")),
+                        ChipOption(.projects, String(localized: "Projects"), .repo),
+                        ChipOption(.code, String(localized: "Code"), .code),
+                        ChipOption(.gitHub, "GitHub", .markGithub),
+                    ])
+                }
+            }
             .navigationTitle("Search")
             .navigationDestination(for: Project.ID.self) { ProjectDetailView(projectID: $0) }
             .searchable(text: $query, prompt: "Projects, code, GitHub")
-            .searchScopes($scope) {
-                Text("All").tag(Scope.all)
-                Text("Projects").tag(Scope.projects)
-                Text("Code").tag(Scope.code)
-                Text("GitHub").tag(Scope.gitHub)
-            }
             .task(id: query) { await search() }
         }
     }
@@ -83,7 +87,8 @@ struct SearchView: View {
                         FileView(project: project(for: item.repository), path: item.path)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label(item.name, systemImage: FilesView.symbol(for: item.name)).font(.subheadline.weight(.semibold))
+                            Label { Text(item.name) } icon: { FileIcon(name: item.name) }
+                                .font(.subheadline.weight(.semibold))
                             Text("\(item.repository.name) · \(item.path)")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -99,15 +104,21 @@ struct SearchView: View {
 
     private func repoRow(_ repo: GitHubRepo) -> some View {
         HStack(spacing: 12) {
-            ProjectBadge(name: repo.name, size: 32)
+            Avatar(owner: repo.owner.login, size: 36, isRound: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(repo.fullName).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("★ \(repo.stargazersCount ?? 0)\(repo.language.map { " · \($0)" } ?? "")")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        Image(octicon: .starFill, size: 12).foregroundStyle(Primer.attention)
+                        Text((repo.stargazersCount ?? 0).formatted(.number.notation(.compactName)))
+                    }
+                    if let language = repo.language { LanguageTag(name: language) }
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if store.contains(repo.fullName) {
-                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Added")
+                Image(octicon: .check).foregroundStyle(.tint).accessibilityLabel("Added")
             } else {
                 Button("Add") { store.add(Project(repo: repo, source: .link)) }
                     .buttonStyle(.bordered)

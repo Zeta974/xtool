@@ -17,12 +17,17 @@ public protocol IntegratedInstallerDelegate: AnyObject, Sendable {
 
     // defaults to always returning true
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool
+
+    /// Something that didn't stop the install, but that the person should know
+    func installerDidNote(_ note: IntegratedInstaller.Note)
 }
 
 extension IntegratedInstallerDelegate {
     public func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool {
         true
     }
+
+    public func installerDidNote(_ note: IntegratedInstaller.Note) {}
 }
 
 public actor IntegratedInstaller {
@@ -46,7 +51,26 @@ public actor IntegratedInstaller {
         case unlockDevice
     }
 
-    let auth: DeveloperAPIAuthData
+    public enum Note: Sendable {
+        /// The app is signed without these entitlements, because the provisioning profiles don't have them.
+        case leftOut(entitlements: [String])
+        case handedOver
+        /// The app is installed, but it didn't get the files it was meant to.
+        case handoverFailed(any Swift.Error)
+        case nothingToHandOver
+        /// The app that's about to be installed takes the place of this one, so iOS may end this one any time.
+        case replacesThisApp
+        /// The device has the whole app and is installing it. Comes again with each step, named as the device does.
+        case deviceStatus(String)
+    }
+
+    /// Who signs the apps
+    public enum Identity: Sendable {
+        case developerServices(DeveloperAPIAuthData)
+        case profiles(ProfileIdentity)
+    }
+
+    let identity: Identity
     public weak var delegate: IntegratedInstallerDelegate?
 
     @Dependency(\.zipCompressor) private var compressor
@@ -103,7 +127,14 @@ public actor IntegratedInstaller {
         auth: DeveloperAPIAuthData,
         delegate: IntegratedInstallerDelegate
     ) {
-        self.auth = auth
+        self.init(identity: .developerServices(auth), delegate: delegate)
+    }
+
+    public init(
+        identity: Identity,
+        delegate: IntegratedInstallerDelegate
+    ) {
+        self.identity = identity
         self.delegate = delegate
     }
 
@@ -164,6 +195,8 @@ public actor IntegratedInstaller {
         udid: String,
         lookupMode: LookupMode,
         configureDevice: Bool,
+        handover: AppHandover = .nothing,
+        onThisDevice: Bool = false
     ) async throws -> String {
         try await self.updateStage(to: "Unpacking app", initialProgress: nil)
 
@@ -230,9 +263,14 @@ public actor IntegratedInstaller {
             targetDevice: .init(udid: udid, name: deviceName),
         )
 
+        let replacesThisApp = onThisDevice && bundleID == Bundle.main.bundleIdentifier
+        if replacesThisApp { queueUpdateTask { $0.delegate?.installerDidNote(.replacesThisApp) } }
+
         let appInstaller = AppInstaller(
             ipa: { try await self.package(payload) },
-            appDirectory: appDir,
+            // The device has to go on after this app ended. That's known to work once it has the whole
+            // .ipa, as AltStore and SideStore do it.
+            appDirectory: replacesThisApp ? nil : appDir,
             udid: udid,
             connectionPreferences: .init(lookupMode: lookupMode)
         )
@@ -244,6 +282,9 @@ public actor IntegratedInstaller {
                         self.queueUpdateTask {
                             $0.updateStageIgnoringCancellation(to: stage.displayName)
                             $0.updateProgressIgnoringCancellation(to: stage.displayProgress)
+                            if case .installing(let status, _) = stage {
+                                $0.delegate?.installerDidNote(.deviceStatus(status))
+                            }
                         }
                     }
                 )
@@ -253,6 +294,11 @@ public actor IntegratedInstaller {
             ProvisioningCache().removeAll()
             throw error
         }
+        // It keeps this app's data, so it has everything.
+        guard !replacesThisApp else { return bundleID }
+        try await self.handOver(
+            handover, app: appDir, bundleID: bundleID, udid: udid, preferences: .init(lookupMode: lookupMode)
+        )
         return bundleID
     }
 
@@ -272,18 +318,52 @@ public actor IntegratedInstaller {
         return ipa
     }
 
+    private func handOver(
+        _ handover: AppHandover, app: URL, bundleID: String, udid: String, preferences: Connection.Preferences
+    ) async throws {
+        guard handover != .nothing else { return }
+        let identityID: String? = if case .developerServices(let auth) = identity { auth.identityID } else { nil }
+        var operation = AppHandoverOperation(handover: handover, app: app, udid: udid, identityID: identityID)
+        let note: Note
+        do {
+            if try operation.files().isEmpty {
+                // Nothing was asked for if it's about xtool only and this isn't.
+                guard handover != .toXTool else { return }
+                note = .nothingToHandOver
+            } else {
+                try await updateStage(to: "Setting up the app", initialProgress: nil)
+                let connection = try await Connection.connection(forUDID: udid, preferences: preferences) { _ in }
+                operation.deviceName = try? connection.client.deviceName()
+                try await operation.copy(operation.files(), to: bundleID, over: connection)
+                note = .handedOver
+            }
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            note = .handoverFailed(error)
+        }
+        queueUpdateTask { $0.delegate?.installerDidNote(note) }
+    }
+
     @discardableResult
     public func signInPlace(
         app: URL,
         targetDevice: SigningContext.TargetDevice? = nil,
     ) async throws -> String {
-        let context = SigningContext(
-            auth: auth,
-            targetDevice: targetDevice,
-        )
-
-        let signer = AutoSigner(context: context) { certs in
-            await self.delegate?.confirmRevocation(of: certs) ?? false
+        let signer: AutoSigner
+        switch identity {
+        case .developerServices(let auth):
+            let context = SigningContext(
+                auth: auth,
+                targetDevice: targetDevice,
+            )
+            signer = AutoSigner(context: context) { certs in
+                await self.delegate?.confirmRevocation(of: certs) ?? false
+            }
+        case .profiles(let profiles):
+            signer = AutoSigner(identity: profiles, udid: targetDevice?.udid) { entitlements in
+                self.queueUpdateTask { $0.delegate?.installerDidNote(.leftOut(entitlements: entitlements)) }
+            }
         }
 
         return try await signer.sign(

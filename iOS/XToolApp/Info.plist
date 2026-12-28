@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>xtool</string>
+	<key>XToolReadsSetup</key>
+	<true/>
 	<key>XToolGitHubClientID</key>
 	<string></string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -70,6 +72,16 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>sh.xtool.ios.progress.*</string>
+		<string>sh.xtool.ios.refresh</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

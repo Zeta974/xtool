@@ -1,0 +1,4 @@
+framework module XToolBuild {
+  header "XToolBuild.h"
+  export *
+}

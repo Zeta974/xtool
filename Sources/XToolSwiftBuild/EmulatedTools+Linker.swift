@@ -1,6 +1,6 @@
 #if !os(macOS)
+import Dependencies
 import Foundation
-import Subprocess
 import XEmulatedTools
 import XUtils
 
@@ -11,12 +11,14 @@ import XUtils
 /// `_NSExtensionMain` from Foundation, and lld can't alias a symbol from another dylib
 /// ("TODO: support aliasing to symbols of kind 3"). This links a trampoline under that
 /// name instead (`b _NSExtensionMain`), which the previews stub executor calls the same way.
-struct LinkerTool: EmulatedTool {
-    var name: String { "ld64.lld" }
+public struct LinkerTool: EmulatedTool {
+    public var name: String { "ld64.lld" }
+
+    public init() {}
 
     static let debugEntryPoint = "___debug_main_executable_dylib_entry_point"
 
-    func execute(
+    public func execute(
         commandLine: [String],
         workingDirectory: String?,
         environment: [String: String]
@@ -60,15 +62,10 @@ struct LinkerTool: EmulatedTool {
             }
         }
 
-        let result = try await Subprocess.run(
-            .path(FilePath(linker.path)),
-            arguments: Arguments(executablePathOverride: "ld64.lld", remainingValues: arguments),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
-            output: .data(limit: .max),
-            error: .data(limit: .max),
+        let result = try await d.toolRunner(
+            linker.path, name: "ld64.lld", arguments: arguments,
+            workingDirectory: workingDirectory, environment: environment
         )
-        .emulatedToolResult
         if let linkMap, case .result(.exit(0), _, _) = result, let output = Self.output(of: arguments) {
             try Self.restoreDebugMap(of: merged, linkMap: linkMap, in: Self.url(output.relativePath, workingDirectory))
         }
@@ -165,15 +162,15 @@ struct LinkerTool: EmulatedTool {
         let source = directory.appendingPathComponent("debug-entry-point.s")
         let object = directory.appendingPathComponent("debug-entry-point.o")
         try Data(trampolineSource(to: target).utf8).write(to: source)
-        let result = try await Subprocess.run(
-            .name("clang"),
+        let result = try await d.toolRunner(
+            "clang",
             arguments: ["-c", "-target", triple, "-x", "assembler", source.path, "-o", object.path],
-            environment: Environment(environment),
-            output: .discarded,
-            error: .string(limit: .max),
+            environment: environment
         )
-        guard result.terminationStatus.isSuccess else {
-            throw TrampolineError(message: result.standardError)
+        guard case .result(.exit(0), _, _) = result else {
+            var message = ""
+            if case .result(_, _, let error) = result { message = String(decoding: error, as: UTF8.self) }
+            throw TrampolineError(message: message)
         }
         return object
     }

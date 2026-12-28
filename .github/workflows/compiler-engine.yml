@@ -1,0 +1,340 @@
+name: Compiler engine
+
+# Builds iOS/CompilerEngine (Swift, Clang and LLD as a library for the iPhone app), and publishes
+# new versions. One job may take 6 hours at most, so a first one that isn't done hands what it compiled
+# to the next. Waiting for a Mac can take an hour, so everything that can runs elsewhere.
+# Both use Intel Macs, which GitHub has more of. Only the test needs the other kind: the simulator
+# has to run the iPhone's code. Each versions*.env is a compiler of its own; published ones are skipped.
+# ci-cache.sh keeps what was compiled, and stops builds that would start from zero by accident.
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - 'iOS/CompilerEngine/**'
+      - 'iOS/make-xcframework.sh'
+      - '.github/workflows/compiler-engine.yml'
+  workflow_dispatch:
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 4G
+  CCACHE_COMPILERCHECK: content
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_NOHASHDIR: 'true'
+
+defaults:
+  run:
+    working-directory: iOS/CompilerEngine
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.new.outputs.files }}
+      unsaved: ${{ steps.new.outputs.unsaved }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the versions that aren't published yet
+        id: new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=()
+          unsaved=()
+          # Smaller ones are from builds that stopped early.
+          saved=$(gh release view compiler-engine-cache --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[] | select(.size > 50000000) | .name' 2> /dev/null || true)
+          for file in versions*.env; do
+            version=$(sed -n 's/^version=//p' "$file")
+            isSaved=yes
+            grep -qx "ccache-${file%.env}.tar" <<< "$saved" || { isSaved=no; unsaved+=("$file"); }
+            if gh release view "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              continue
+            fi
+            if [ $isSaved = no ] && ! grep -qx "from_scratch=$version" "$file"; then
+              echo "::notice::$file waits for an earlier version's build, so that it doesn't start from zero."
+              continue
+            fi
+            files+=("$file")
+          done
+          echo "unsaved=$(jq -cn '$ARGS.positional' --args "${unsaved[@]}")" | tee -a "$GITHUB_OUTPUT"
+          echo "files=$(jq -cn '$ARGS.positional' --args "${files[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+  compile:
+    needs: versions
+    if: needs.versions.outputs.new != '[]'
+    strategy:
+      # What one version's job did must not be lost because of the other's.
+      fail-fast: false
+      matrix: &matrix
+        versions: ${{ fromJSON(needs.versions.outputs.new) }}
+    # A build can have hours of work behind it. The next push waits.
+    concurrency:
+      group: compiler-engine-${{ matrix.versions }}
+      cancel-in-progress: false
+    runs-on: macos-26-intel
+    timeout-minutes: 350
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          source "$XTOOL_COMPILER_VERSIONS"
+          echo "DEVELOPER_DIR=/Applications/Xcode_$xcode.app/Contents/Developer" >> "$GITHUB_ENV"
+
+      # Not from Homebrew: it has no builds for Intel Macs any more, and would spend hours compiling.
+      - name: Install ccache
+        timeout-minutes: 5
+        run: |
+          name=ccache-4.13.6-darwin
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v4.13.6/$name.tar.gz"
+          echo "0274210ec9c9936ed5711d59b0de3167a51216a588ddde35f6bc828f366fe6d9  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ${{ matrix.versions }}-${{ github.run_id }}-compile
+          restore-keys: ${{ matrix.versions }}-
+
+      - name: Make sure there is something to reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh restore
+
+      - name: Configure
+        run: |
+          swift --version
+          set -o pipefail
+          ./build.sh configure 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # Whatever isn't done after 5 hours is left to the next job.
+      - name: Compile
+        id: compile
+        run: |
+          set -o pipefail
+          ./ci-cache.sh compile 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Package
+        if: steps.compile.outputs.finished == 'yes'
+        run: |
+          set -o pipefail
+          ./build.sh package 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.compile.outputs.finished == 'yes'
+        with:
+          name: XToolCompiler-${{ matrix.versions }}
+          path: iOS/CompilerEngine/out/*.zip
+
+      - name: Show errors
+        if: failure()
+        run: |
+          { grep -E "error:|Error at|FAILED:" -A3 "$RUNNER_TEMP/build.log" || true; } | head -n 60 \
+            | while IFS= read -r line; do echo "::error title=Compiler engine::${line//%/%25}"; done
+
+      - name: Show what the cache holds
+        if: always()
+        run: ccache --show-stats; df -h . | tail -n1
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: ${{ matrix.versions }}-${{ github.run_id }}-compile
+
+      - name: Keep it for all branches
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh save
+
+  unfinished:
+    needs: [versions, compile]
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.unfinished.outputs.files }}
+    permissions:
+      actions: read
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Find the versions that need another job
+        id: unfinished
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ needs.versions.outputs.new }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            | jq -c --argjson new "$NEW" '$new - [.artifacts[].name | ltrimstr("XToolCompiler-")] | "files=\(.)"' -r \
+            | tee -a "$GITHUB_OUTPUT"
+
+  library:
+    needs: unfinished
+    if: needs.unfinished.outputs.files != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        versions: ${{ fromJSON(needs.unfinished.outputs.files) }}
+    runs-on: macos-26-intel
+    timeout-minutes: 350
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          source "$XTOOL_COMPILER_VERSIONS"
+          echo "DEVELOPER_DIR=/Applications/Xcode_$xcode.app/Contents/Developer" >> "$GITHUB_ENV"
+
+      # Not from Homebrew: it has no builds for Intel Macs any more, and would spend hours compiling.
+      - name: Install ccache
+        timeout-minutes: 5
+        run: |
+          name=ccache-4.13.6-darwin
+          curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v4.13.6/$name.tar.gz"
+          echo "0274210ec9c9936ed5711d59b0de3167a51216a588ddde35f6bc828f366fe6d9  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ${{ matrix.versions }}-${{ github.run_id }}-compile
+
+      - name: Build
+        run: |
+          set -o pipefail
+          ./build.sh all 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Keep what was compiled
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh save
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XToolCompiler-${{ matrix.versions }}
+          path: iOS/CompilerEngine/out/*.zip
+
+      - name: Show errors
+        if: failure()
+        run: |
+          { grep -E "error:|Error at|FAILED:" -A3 "$RUNNER_TEMP/build.log" || true; } | head -n 60 \
+            | while IFS= read -r line; do echo "::error title=Compiler engine::${line//%/%25}"; done
+
+  # A job of its own: when GitHub refuses the release, only this has to run again.
+  publish:
+    needs: [versions, unfinished, library]
+    if: ${{ !cancelled() && needs.unfinished.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.library.result) }}
+    strategy:
+      fail-fast: false
+      matrix: *matrix
+    runs-on: ubuntu-latest
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: XToolCompiler-${{ matrix.versions }}
+          path: iOS/CompilerEngine/out
+
+      # Published versions never change: XToolKit names their checksum. The release's tag isn't on
+      # this commit, since GitHub can refuse that.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source "$XTOOL_COMPILER_VERSIONS"
+          tag="compiler-engine-$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag is already published."
+            exit 0
+          fi
+          checksums=$(cd out && sha256sum ./*.zip | sed 's/^/    /')
+          gh release create "$tag" out/*.zip --prerelease \
+            --repo "$GITHUB_REPOSITORY" --title "Compiler engine $version" \
+            --notes "Swift $swift, Clang and LLD as a library for the xtool iPhone app. Built from $GITHUB_SHA.
+
+          $checksums"
+
+  test:
+    needs: [versions, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: *matrix
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          source "$XTOOL_COMPILER_VERSIONS"
+          echo "DEVELOPER_DIR=/Applications/Xcode_$xcode.app/Contents/Developer" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: XToolCompiler-${{ matrix.versions }}
+          path: iOS/CompilerEngine/out
+
+      - name: Compile an app with it in the simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -e out/XToolMacros.xcframework.zip ]; then
+            source versions.env
+            gh release download "compiler-engine-$version" --repo "$GITHUB_REPOSITORY" \
+              --pattern XToolMacros.xcframework.zip --dir out
+          fi
+          (cd out && for archive in *.zip; do unzip -q "$archive"; done)
+          ./test/run.sh
+
+  # For versions that were built before ci-cache.sh, or whose saved work got lost.
+  keep:
+    needs: versions
+    if: needs.versions.outputs.new == '[]' && needs.versions.outputs.unsaved != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        versions: ${{ fromJSON(needs.versions.outputs.unsaved) }}
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    env:
+      XTOOL_COMPILER_VERSIONS: ${{ matrix.versions }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ${{ matrix.versions }}-${{ github.run_id }}-keep
+          restore-keys: ${{ matrix.versions }}-
+
+      - name: Keep what was compiled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./ci-cache.sh save

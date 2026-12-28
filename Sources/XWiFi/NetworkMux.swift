@@ -13,6 +13,9 @@ package struct NetworkMuxDevice: Sendable {
         case address(SocketAddress)
         /// For a device paired from its own settings (iOS 27).
         case tunnel(any DeviceTunnel)
+        /// For a device that takes a pair record, but that only this process can connect to.
+        /// Returns a connected socket that the caller closes.
+        case sockets(@Sendable (_ port: Int) async throws -> CInt)
     }
 
     package var route: Route
@@ -26,13 +29,19 @@ package struct NetworkMuxDevice: Sendable {
     var pairRecordURL: URL?
 
     package init(id: Int, address: SocketAddress, pairRecord: Data, pairRecordURL: URL?, udid: String? = nil) throws {
+        try self.init(
+            id: id, route: .address(address), pairRecord: pairRecord, pairRecordURL: pairRecordURL, udid: udid
+        )
+    }
+
+    package init(id: Int, route: Route, pairRecord: Data, pairRecordURL: URL?, udid: String? = nil) throws {
         var format: PropertyListSerialization.PropertyListFormat = .xml
         let object = try PropertyListSerialization.propertyList(from: pairRecord, options: [], format: &format)
         guard let plist = object as? [String: Any] else { throw NetworkMux.Error.invalidPairingFile }
         guard let udid = udid ?? (plist["UDID"] as? String) else { throw NetworkMux.Error.missingUDID }
         self.id = id
         self.udid = udid
-        self.route = .address(address)
+        self.route = route
         self.pairRecord = pairRecord
         self.systemBUID = plist["SystemBUID"] as? String
         self.pairRecordURL = pairRecordURL
@@ -55,7 +64,7 @@ package struct NetworkMuxDevice: Sendable {
 /// configured devices as network devices and serves their pair records; libimobiledevice
 /// then connects to lockdown (and every service it starts) on the device directly.
 /// `Connect` requests are proxied over TCP too, for clients that go through usbmuxd.
-/// Devices behind a ``DeviceTunnel`` have no address clients can use, so they're always listed
+/// Devices without an address clients can use, like those behind a ``DeviceTunnel``, are always listed
 /// as USB devices, which makes every connection to them such a request.
 ///
 /// This is the same job netmuxd does, without mDNS discovery: the device address is given.
@@ -227,6 +236,9 @@ package final class NetworkMux: Sendable {
         case .address(let address):
             let target = try address.withPort(port)
             return (try await bootstrap.connect(to: target, channelInitializer: wrap), nil)
+        case .sockets(let open):
+            // NIO closes the socket from here on, also when this fails.
+            return (try await bootstrap.withConnectedSocket(await open(port), channelInitializer: wrap), nil)
         case .tunnel(let tunnel):
             let isLockdown = port == Int(SockaddrLayout.lockdownPort)
             let services = try await tunnel.services()
@@ -345,7 +357,7 @@ package final class NetworkMux: Sendable {
             properties["NetworkAddress"] = Data(sockaddrLayout.encode(address) ?? [])
             properties["EscapedFullServiceName"] = "\(device.udid)._apple-mobdev2._tcp.local."
             properties["InterfaceIndex"] = 0
-        case (.usb, _), (_, .tunnel):
+        case (.usb, _), (_, .tunnel), (_, .sockets):
             properties["ConnectionType"] = "USB"
             properties["ConnectionSpeed"] = 480_000_000
             properties["LocationID"] = device.id

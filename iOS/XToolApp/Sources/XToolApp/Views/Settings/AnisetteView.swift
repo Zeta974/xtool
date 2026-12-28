@@ -47,7 +47,7 @@ struct AnisetteView: View {
             Button("Sign out", role: .destructive) { apply(choice) }
             Button("Cancel", role: .cancel) { load() }
         } message: { _ in
-            Text("Apple will see a new device, so you'll have to sign in again.")
+            Text("Apple will see a new device, so you'll have to sign in again with every Apple ID.")
         }
     }
 
@@ -85,9 +85,9 @@ struct AnisetteView: View {
             case nil: EmptyView()
             case .checking: Text("Connecting…")
             case .searching: Text("Looking for xtool-adi on this Wi-Fi…")
-            case .connected: Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            case .connected: Label("Connected", octicon: .checkCircleFill).foregroundStyle(Primer.success)
             case .nothingFound: Text("No server found. Check that it runs with --host 0.0.0.0 on the same Wi-Fi.")
-            case .failed(let message): Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            case .failed(let message): Label(verbatim: message, octicon: .alert).foregroundStyle(Primer.attention)
             }
         }
     }
@@ -130,7 +130,7 @@ struct AnisetteView: View {
     /// Asks first when the change ends the sign-in.
     private func request(_ choice: AnisetteChoice) {
         guard choice != controller.anisetteSource else { return }
-        if controller.account != nil, !client.sharesLogin(controller.anisetteSource, choice) {
+        if !controller.accounts.isEmpty, !client.sharesLogin(controller.anisetteSource, choice) {
             pending = choice
         } else {
             apply(choice)
@@ -138,6 +138,6 @@ struct AnisetteView: View {
     }
 
     private func apply(_ choice: AnisetteChoice) {
-        Task { await controller.use(choice) }
+        controller.use(choice)
     }
 }

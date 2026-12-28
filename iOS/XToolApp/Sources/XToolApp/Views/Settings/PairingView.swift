@@ -23,7 +23,7 @@ struct PairingView: View {
                         Text("It needs iOS 27 and the same Wi-Fi as this iPhone.")
                     }
                     Section {
-                        Button("Open Settings", systemImage: "gear") {
+                        Button("Open Settings", octicon: .gear) {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         }
                     } header: {
@@ -57,7 +57,7 @@ struct PairingView: View {
         case .waiting(let name):
             working("Waiting for a device to pick “\(name)”…")
             if let hint = pairing.hint {
-                Label(hint, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(verbatim: hint, octicon: .alert).foregroundStyle(Primer.attention)
             }
         case .code(let code):
             VStack(spacing: 6) {
@@ -69,16 +69,16 @@ struct PairingView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
         case .paired(let device):
-            Label("Paired with \(device.name ?? device.udid)", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+            Label("Paired with \(device.name ?? device.udid)", octicon: .checkCircleFill)
+                .foregroundStyle(Primer.success)
             if device.isThisDevice {
                 Text("To install on this iPhone or read its logs, xtool turns on LocalDevVPN for you.")
                     .font(.footnote)
                 LoopbackVPNButton()
             }
         case .failed(let message):
-            Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            Button("Start again", systemImage: "arrow.clockwise", action: start)
+            Label(verbatim: message, octicon: .alert).foregroundStyle(Primer.attention)
+            Button("Start again", octicon: .sync, action: start)
         }
     }
 

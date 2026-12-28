@@ -1,0 +1,4 @@
+framework module XToolCompiler {
+    umbrella header "XToolCompiler.h"
+    export *
+}

@@ -1,7 +1,6 @@
 import Dependencies
 import Foundation
 import XEmulatedTools
-import Subprocess
 import XUtils
 
 /// swift-frontend proxy that applies some fixes to hot-reloadable builds.
@@ -25,15 +24,11 @@ struct SwiftCompilerTool: EmulatedTool {
         let arguments = try Self.expandResponseFiles(Array(commandLine.dropFirst()))
         guard arguments.first == "-frontend", arguments.contains("-c") else { return .deferred }
 
-        let result = try await Subprocess.run(
-            .path(FilePath(commandLine[0])),
-            arguments: Arguments(Array(commandLine.dropFirst())),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
-            output: .data(limit: .max),
-            error: .data(limit: .max),
+        let result = try await d.toolRunner(
+            commandLine[0], arguments: Array(commandLine.dropFirst()),
+            workingDirectory: workingDirectory, environment: environment
         )
-        guard result.terminationStatus.isSuccess else { return result.emulatedToolResult }
+        guard case .result(.exit(0), _, _) = result else { return result }
 
         let base = workingDirectory.map { URL(filePath: $0, directoryHint: .isDirectory) }
         // one -o per primary file
@@ -43,7 +38,7 @@ struct SwiftCompilerTool: EmulatedTool {
                 in: URL(filePath: arguments[index + 1], relativeTo: base)
             )
         }
-        return result.emulatedToolResult
+        return result
     }
 
     // The driver moves arguments into a response file when they exceed `ARG_MAX`.

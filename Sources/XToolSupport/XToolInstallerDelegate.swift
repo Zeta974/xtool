@@ -77,6 +77,22 @@ actor XToolInstallerDelegate: IntegratedInstallerDelegate {
         }
     }
 
+    nonisolated func installerDidNote(_ note: IntegratedInstaller.Note) {
+        switch note {
+        case .leftOut(let entitlements):
+            output.print("\nwarning: The profiles don't have these entitlements, so the app is signed without them:")
+            for entitlement in entitlements { output.print("- \(entitlement)") }
+        case .handedOver:
+            output.print("\nThe app got its files. It reads them when it's opened.")
+        case .handoverFailed(let error):
+            output.print("\nwarning: The app is installed, but couldn't get its files: \(error)")
+        case .replacesThisApp, .deviceStatus:
+            break
+        case .nothingToHandOver:
+            output.print("\nwarning: There was nothing to give the app. Pair the device with `xtool wifi pair` first.")
+        }
+    }
+
     func confirmRevocation(of certificates: [DeveloperServicesCertificate]) async -> Bool {
         output.print("\nThe following certificates must be revoked:")
         output.print(

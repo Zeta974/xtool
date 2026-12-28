@@ -7,6 +7,8 @@ public struct Plan: Sendable {
     public var extensions: [Product]
     /// Frameworks embedded in the app (`Frameworks/<product>.framework`).
     public var frameworks: [Product] = []
+    /// The code files and resources of all packages that the app is built from
+    var files: [String] = []
 
     public var allProducts: [Product] {
         [app] + extensions

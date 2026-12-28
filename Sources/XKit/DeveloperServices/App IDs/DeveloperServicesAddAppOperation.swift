@@ -7,7 +7,6 @@
 //
 
 import Foundation
-import DeveloperAPI
 import Dependencies
 
 public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
@@ -44,122 +43,6 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
         self.context = context
         self.signingInfo = signingInfo
         self.root = root
-    }
-
-    /// Registers the app with the given entitlements
-    private func upsertApp(
-        bundleID: String,
-        entitlements: Entitlements,
-        isFreeTeam: Bool
-    ) async throws -> Components.Schemas.BundleId {
-        let newBundleID = ProvisioningIdentifiers.identifier(fromSanitized: bundleID, context: self.context)
-
-        let existing = try await context.developerAPIClient
-            .bundleIdsGetCollection(query: .init(
-                filter_lbrack_identifier_rbrack_: [bundleID]
-            ))
-            .ok.body.json.data
-            // filter[identifier] is a prefix filter so we need to manually upgrade to equality
-            .first(where: { $0.attributes?.identifier == newBundleID })
-
-        let appID: Components.Schemas.BundleId
-        if let existing {
-            appID = existing
-        } else {
-            let name = ProvisioningIdentifiers.appName(fromSanitized: bundleID)
-            let createResponse = try await context.developerAPIClient.bundleIdsCreateInstance(
-                body: .json(
-                    .init(
-                        data: .init(
-                            _type: .bundleIds,
-                            attributes: .init(
-                                name: name,
-                                platform: .init(.ios),
-                                identifier: newBundleID
-                            )
-                        )
-                    )
-                )
-            )
-            appID = try createResponse.created.body.json.data
-        }
-
-        let existingCapabilitiesList = try await context.developerAPIClient
-            .bundleIdsBundleIdCapabilitiesGetToManyRelated(.init(path: .init(id: appID.id)))
-            .ok.body.json.data
-        let existingCapabilities = [Components.Schemas.CapabilityType: Components.Schemas.BundleIdCapability](
-            existingCapabilitiesList.compactMap { cap in
-                (cap.attributes?.capabilityType).map { ($0, cap) }
-            },
-            uniquingKeysWith: { $1 }
-        )
-
-        let wantedCapabilitiesList = try entitlements.entitlements().compactMap(\.anyCapability)
-        let wantedCapabilities = [Components.Schemas.CapabilityType: [Components.Schemas.CapabilitySetting]](
-            wantedCapabilitiesList.map { ($0.capabilityType, $0.settings ?? []) },
-            uniquingKeysWith: { $1 }
-        )
-
-        for (typ, cap) in existingCapabilities {
-            if let wantedSettings = wantedCapabilities[typ] {
-                if wantedSettings != (cap.attributes?.settings ?? []) {
-                    _ = try await context.developerAPIClient.bundleIdCapabilitiesUpdateInstance(
-                        path: .init(id: cap.id),
-                        body: .json(
-                            .init(
-                                data: .init(
-                                    _type: .bundleIdCapabilities,
-                                    id: cap.id,
-                                    attributes: .init(
-                                        capabilityType: typ,
-                                        settings: wantedSettings
-                                    )
-                                )
-                            )
-                        )
-                    )
-                    .ok
-                }
-            } else {
-                // DeveloperServices doesn't allow deleting these capabilities
-                let requiredCapabilities: Set<Components.Schemas.CapabilityType.Value1Payload> = [.inAppPurchase]
-                if let capType = cap.attributes?.capabilityType?.value1, !requiredCapabilities.contains(capType) {
-                    _ = try await context.developerAPIClient
-                        .bundleIdCapabilitiesDeleteInstance(path: .init(id: cap.id))
-                        .noContent
-                }
-            }
-        }
-        for (typ, settings) in wantedCapabilities {
-            guard existingCapabilities[typ] == nil else { continue }
-            _ = try await context.developerAPIClient.bundleIdCapabilitiesCreateInstance(
-                body: .json(.init(data: .init(
-                    _type: .bundleIdCapabilities,
-                    attributes: .init(
-                        capabilityType: typ,
-                        settings: settings
-                    ),
-                    relationships: .init(
-                        bundleId: .init(
-                            data: .init(
-                                _type: .bundleIds,
-                                id: appID.id
-                            )
-                        ),
-                        // not public but required iff using ds2 API
-                        capability: context.auth.isPublicAPI ? nil : .init(
-                            data: .init(
-                                _type: .capabilities,
-                                id: typ
-                            )
-                        )
-                    )
-                )))
-            )
-            .created.body
-        }
-
-        return appID
     }
 
     /// The bundle ID and entitlements that the app was built with.
@@ -205,7 +88,12 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
             entitlements = try Entitlements(entitlements: [])
         }
 
-        let appID = try await upsertApp(bundleID: bundleID, entitlements: entitlements, isFreeTeam: isFreeTeam)
+        let appID = try await DeveloperServicesRegisterAppOperation(
+            context: context,
+            identifier: ProvisioningIdentifiers.identifier(fromSanitized: bundleID, context: context),
+            name: ProvisioningIdentifiers.appName(fromSanitized: bundleID),
+            entitlements: entitlements
+        ).perform()
         let newBundleID = appID.attributes!.identifier!
 
         let teamID = try signingInfo.certificate.teamID()
@@ -241,7 +129,7 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
         let mobileprovision = try await DeveloperServicesFetchProfileOperation(
             context: self.context,
             bundleID: newBundleID,
-            signingInfo: signingInfo
+            certificates: [signingInfo.certificate]
         ).perform()
 
         let info = ProvisioningInfo(
@@ -277,16 +165,7 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
     }
 
     /// The app and its extensions.
-    private var appBundles: [URL] {
-        var apps: [URL] = [root]
-
-        for pluginsDir in ["PlugIns", "Extensions"] {
-            let plugins = root.appendingPathComponent(pluginsDir)
-            guard plugins.dirExists else { continue }
-            apps += plugins.implicitContents.filter { $0.pathExtension.lowercased() == "appex" }
-        }
-        return apps
-    }
+    private var appBundles: [URL] { [root] + root.appExtensions }
 
     /// Registers the app + its extensions, returning the profile and entitlements of each
     public func perform() async throws -> [URL: ProvisioningInfo] {

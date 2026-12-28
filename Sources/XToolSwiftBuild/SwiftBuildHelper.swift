@@ -16,6 +16,8 @@ import XUtils
 /// lives in this separate executable, which CI builds only when its sources change. Xcode
 /// also runs its build service (SWBBuildService) as a process of its own.
 public enum SwiftBuildHelper {
+    #if !os(iOS)
+    // Swift 6.3, the newest in GitHub's Xcodes, can't compile the `await` in `defer`.
     public static func main() async {
         StepTimer.setup()
         TemporaryDirectory.prepare()
@@ -42,6 +44,7 @@ public enum SwiftBuildHelper {
         source.resume()
         await task.value
     }
+    #endif
 
     /// Builds the app of an .xcodeproj, .xcworkspace or Package.swift (with its xtool.yml) with SwiftBuild, in this process
     /// (what `xtool-swb build` runs; an iOS xtool, which can't spawn helpers, can call it).

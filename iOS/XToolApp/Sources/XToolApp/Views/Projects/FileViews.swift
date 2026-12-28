@@ -27,7 +27,7 @@ struct FilesView: View {
                     LabeledContent {
                         if let size = item.size, !item.isDirectory { Text(size.byteCount) }
                     } label: {
-                        Label(item.name, systemImage: item.isDirectory ? "folder.fill" : Self.symbol(for: item.name))
+                        Label { Text(item.name) } icon: { FileIcon(name: item.name, isDirectory: item.isDirectory) }
                     }
                 }
             }
@@ -50,16 +50,32 @@ struct FilesView: View {
             self.error = error.localizedDescription
         }
     }
+}
 
-    static func symbol(for name: String) -> String {
-        switch (name as NSString).pathExtension.lowercased() {
-        case "swift": "swift"
-        case "png", "jpg", "jpeg", "heic", "pdf": "photo"
-        case "plist", "json", "yml", "yaml", "xcconfig": "list.bullet.rectangle"
-        case "md", "txt": "doc.text"
-        case "storyboard", "xib": "rectangle.on.rectangle"
-        case "metal": "cube"
-        default: "doc"
+/// Folders in GitHub's blue, Swift files with Swift's own logo.
+struct FileIcon: View {
+    var name: String
+    var isDirectory = false
+
+    var body: some View {
+        if isDirectory {
+            Image(octicon: .fileDirectoryFill).foregroundStyle(Primer.accent)
+        } else if fileExtension == "swift" {
+            Image(systemName: "swift").foregroundStyle(Color(language: "Swift"))
+        } else {
+            Image(octicon: octicon).foregroundStyle(Primer.muted)
+        }
+    }
+
+    private var fileExtension: String { (name as NSString).pathExtension.lowercased() }
+
+    private var octicon: Octicon {
+        switch fileExtension {
+        case "png", "jpg", "jpeg", "heic", "pdf", "svg": .image
+        case "md": .markdown
+        case "plist", "json", "yml", "yaml", "xcconfig", "metal", "c", "h", "m", "mm", "cpp", "sh", "py", "js": .fileCode
+        case "storyboard", "xib": .browser
+        default: .file
         }
     }
 }
@@ -77,26 +93,29 @@ struct FileView: View {
     @State private var isEditing = false
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            if let text {
-                Text(text)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+        Group {
+            if let text, !text.isEmpty {
+                CodeView(text: text, fileName: path)
+            } else if text != nil {
+                EmptyState("This file is empty", octicon: .file)
             } else if let error {
                 ErrorRow(message: error) { await load() }.padding()
             } else if file != nil {
-                ContentUnavailableView("Can't show this file", systemImage: "doc.questionmark",
-                                       description: Text("It isn't text, or it's larger than 1 MB."))
+                EmptyState(
+                    "Can't show this file", octicon: .file, message: "It isn't text, or it's larger than 1 MB."
+                )
             } else {
                 ProgressView().padding(40)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle((path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if text != nil {
+            if let text {
+                ToolbarItem(placement: .primaryAction) {
+                    CodeMenu(text: text, name: (path as NSString).lastPathComponent)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Edit") { isEditing = true }
                         .disabled(!model.isSignedIn)
@@ -188,7 +207,6 @@ struct CommitView: View {
                 ForEach(diff.prefix(80)) { line in
                     Text(line.text.isEmpty ? " " : line.text)
                         .font(.system(.caption, design: .monospaced))
-                        .lineLimit(1)
                         .listRowBackground(line.kind.color)
                 }
             } header: {
@@ -210,7 +228,7 @@ struct CommitView: View {
                 }
             }
             if let error {
-                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                Section { Label(verbatim: error, octicon: .alert).foregroundStyle(Primer.attention) }
             }
             Section {
                 Button {
@@ -270,8 +288,8 @@ struct DiffLine: Identifiable, Hashable {
         var color: Color? {
             switch self {
             case .same: nil
-            case .added: Color.green.opacity(0.15)
-            case .removed: Color.red.opacity(0.15)
+            case .added: Primer.success.opacity(0.15)
+            case .removed: Primer.danger.opacity(0.15)
             }
         }
     }

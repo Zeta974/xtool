@@ -4,7 +4,6 @@ import XCLIUtils
 import XPIF
 import Foundation
 import XUtils
-import Subprocess
 import SwiftBuild
 
 public actor BuildCoordinator {
@@ -45,10 +44,12 @@ public actor BuildCoordinator {
             #else
             self.darwinSwiftc = nil
             #endif
-            #if os(macOS)
+            #if os(macOS) || !canImport(Subprocess)
             self.moduleCache = nil
             #else
-            self.moduleCache = try await SharedModuleCache.directory(sdk: sessionManager.darwinSDK)
+            // It's named after the compiler programs, and the iPhone app has a library instead.
+            self.moduleCache = d.toolRunner.startsPrograms
+                ? try await SharedModuleCache.directory(sdk: sessionManager.darwinSDK) : nil
             #endif
         } catch {
             await sessionManager.close()
@@ -118,6 +119,25 @@ public actor BuildCoordinator {
         return FileManager.default.fileExists(atPath: new) ? new : "\(bundle)/OpenAppleMacrosPlugins"
     }
 
+    #if !os(macOS)
+    /// Turns off what needs tools that our toolset doesn't have.
+    private var settingsWithoutMissingTools: [String: String] {
+        // tapi, and macOS's sandbox-exec for Run Script phases
+        var settings = [
+            "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
+            "EAGER_LINKING": "NO",
+            "GENERATE_TEXT_BASED_STUBS": "NO",
+            "GENERATE_INTERMEDIATE_TEXT_BASED_STUBS": "NO",
+            "SUPPORTS_TEXT_BASED_API": "NO",
+        ]
+        if !d.toolRunner.startsPrograms {
+            // The compiler library has no dsymutil.
+            settings["DEBUG_INFORMATION_FORMAT"] = "dwarf"
+        }
+        return settings
+    }
+    #endif
+
     /// Xcode's defaults, except that Xcode's DerivedData is the same for all projects.
     private var moduleCacheSettings: [String: String] {
         guard let moduleCache else { return [:] }
@@ -127,7 +147,6 @@ public actor BuildCoordinator {
         ]
     }
 
-    // swiftlint:disable:next function_body_length
     func makeBuildRequest() -> SWBBuildRequest {
         // buildTargetInfo validates the triple's structure. Like SwiftPM's archName,
         // preserve the architecture spelling from its first component.
@@ -208,13 +227,7 @@ public actor BuildCoordinator {
 
         #if !os(macOS)
         let bundle = sessionManager.darwinSDK.bundle.path
-        // Run Script phases would run in macOS's sandbox-exec, which doesn't exist here.
-        overrides["ENABLE_USER_SCRIPT_SANDBOXING"] = "NO"
-        // Our toolset doesn't yet include the tapi tool
-        overrides["EAGER_LINKING"] = "NO"
-        overrides["GENERATE_TEXT_BASED_STUBS"] = "NO"
-        overrides["GENERATE_INTERMEDIATE_TEXT_BASED_STUBS"] = "NO"
-        overrides["SUPPORTS_TEXT_BASED_API"] = "NO"
+        overrides.merge(settingsWithoutMissingTools) { $1 }
         // equivalent of our SwiftPM-era `toolset.json` config
         let bin = "\(bundle)/toolset/bin"
         let emulatedBin = "\(bundle)/toolset/xtool-emulated"
