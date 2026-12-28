@@ -15,8 +15,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # GitHub drops a job that gets no Mac within 15 minutes, so ask for both kinds.
+  # The first one to finish publishes.
   build-engine:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26-intel, macos-26]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 180
     permissions:
       contents: write
@@ -58,6 +64,7 @@ jobs:
         with:
           name: XToolBuild
           path: iOS/BuildEngine/out/*.xcframework.zip
+          overwrite: true
 
       - name: Show errors
         if: failure()
@@ -87,6 +94,8 @@ jobs:
   # Not on an Intel Mac: the simulator has to run the iPhone's code.
   test:
     needs: build-engine
+    # One of the two is enough. Without any, there is nothing to download.
+    if: ${{ !cancelled() }}
     runs-on: macos-26
     timeout-minutes: 60
     defaults:
