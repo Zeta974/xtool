@@ -11,10 +11,13 @@ work=$(cd "$(mktemp -d)" && pwd -P)
 mkdir "$work/Frameworks"
 cp -R "$engine"/XTool{Compiler,Macros}.xcframework/ios-arm64/*.framework \
     ../out/XTool{Build,Manifests}.xcframework/ios-arm64/*.framework "$work/Frameworks/"
+for_simulator() {
+    vtool -arch arm64 -set-build-version iossim 26.0 26.0 -replace -output "$work/library" "$1" \
+        && mv "$work/library" "$1"
+}
 for name in XToolCompiler XToolMacros XToolBuild XToolManifests; do
     framework=$work/Frameworks/$name.framework
-    vtool -arch arm64 -set-build-version iossim 26.0 26.0 -replace -output "$work/library" "$framework/$name"
-    mv "$work/library" "$framework/$name"
+    for_simulator "$framework/$name"
     codesign -f -s - "$framework"
 done
 
@@ -61,6 +64,17 @@ device=$(xcrun simctl list devices available -j \
 xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" > /dev/null
 
+# Does what the app's `sign` does on an iPhone, for the libraries that a build makes: see main.c.
+mkfifo "$work/request" "$work/reply"
+while :; do
+    IFS= read -r file < "$work/request" || continue
+    if for_simulator "$file" && codesign -f -s - "$file"; then answer=signed; else answer="can't sign $file"; fi
+    echo "$answer" > "$work/reply"
+done > "$work/sign.log" 2>&1 &
+signer=$!
+trap 'kill $signer' EXIT
+export SIMCTL_CHILD_XTL_SIGN_REQUEST=$work/request SIMCTL_CHILD_XTL_SIGN_REPLY=$work/reply
+
 cp -R Hello PackageCheck "$work/"
 xcrun --sdk iphonesimulator clang -target arm64-apple-ios26.0-simulator -I ../include main.c \
     -Wl,-rpath,"$work/Frameworks" -o "$work/test"
@@ -90,3 +104,32 @@ P
     find "$output"/*.app -type f -exec ls -l {} +
     for app in "$output"/*.app; do vtool -show-build "$app/$(basename "$app" .app)"; done
 done
+
+# What Settings › Update does first: xtool's own packages, with several compilers and nothing to use again.
+app=$(cd ../../XToolApp && pwd)
+request=$(python3 - "$work" "$app" <<'P'
+import json, sys
+work, app = sys.argv[1:]
+library = lambda name: f"{work}/Frameworks/{name}.framework/{name}"
+print(json.dumps({
+    "project": f"{app}/Package.swift", "root": app, "configuration": "debug",
+    "triple": "arm64-apple-ios", "output": f"{work}/XToolApp", "jobs": 4,
+    "configurationDirectory": f"{work}/Support", "compiler": library("XToolCompiler"),
+    "macros": library("XToolMacros"),
+    "manifests": library("XToolManifests"), "cache": f"{work}/UpdateCache",
+    "resources": f"{work}/Frameworks/XToolBuild.framework",
+}))
+P
+)
+echo "Reading the packages of the xtool app..."
+# The rest of that build would take too long here.
+SIMCTL_CHILD_PATH=/nowhere xcrun simctl spawn "$device" "$work/test" "$work/Frameworks/XToolBuild.framework/XToolBuild" "$request" 2>&1 \
+    | tr '\r' '\n' > "$work/update.log" &
+for ((second = 0; second < 900; second++)); do
+    if grep -qE "^(Packages|error):" "$work/update.log"; then break; fi
+    sleep 1
+done
+cat "$work/update.log"
+xcrun simctl shutdown "$device" || true
+grep "^Packages:" "$work/update.log"
+if grep "^error:" "$work/update.log"; then exit 1; fi
