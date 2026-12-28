@@ -22,6 +22,31 @@ import Testing
         #expect(PackageUsage.download(in: "downloading binary artifact for https://a.b/A.zip to cache at /c") == nil)
     }
 
+    @Test func namesWhatTakesLong() {
+        let usage = PackageUsage { _ in }
+        let first = usage.begin("compiling")
+        _ = usage.begin("asking")
+        #expect(usage.slowActivities(at: Date()).isEmpty)
+        #expect(usage.slowActivities(at: Date(timeIntervalSinceNow: 60)).count == 2)
+        first.end()
+        #expect(usage.slowActivities(at: Date(timeIntervalSinceNow: 60.5)) == ["asking (60 s)"])
+        usage.finish()
+    }
+
+    /// iOS moves the app's files when it updates the app.
+    @Test func findsMovedRepositories() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("moved-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = folder.appendingPathComponent("repositories/a-1/commits/abc")
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        try Data("new".utf8).write(to: files.appendingPathComponent("file"))
+        let checkout = PackageCheckout(folder: try .init(validating: folder.appendingPathComponent("checkouts/a").path))
+        try FileManager.default.createDirectory(at: checkout.folder.asURL, withIntermediateDirectories: true)
+        try Data("/old/place/repositories/a-1".utf8).write(to: PackageCheckout.sourceFile(checkout.folder))
+        try checkout.checkout(revision: .init(identifier: "abc"))
+        #expect(try String(contentsOf: checkout.folder.appending("file").asURL, encoding: .utf8) == "new")
+    }
+
     /// Made with Python's zipfile: a packed file that can be run, a link to it, and a stored one.
     @Test func unpacksZip() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("unzip-\(UUID().uuidString)")

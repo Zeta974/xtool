@@ -135,7 +135,10 @@ struct PackageCheckout: WorkingCheckout {
     private var commitFile: URL { Self.file(folder, "commit") }
 
     private func repository() throws -> AbsolutePath {
-        try AbsolutePath(validating: String(contentsOf: Self.sourceFile(folder), encoding: .utf8))
+        let saved = try AbsolutePath(validating: String(contentsOf: Self.sourceFile(folder), encoding: .utf8))
+        if localFileSystem.exists(saved) { return saved }
+        // iOS moved the app's files. SwiftPM has both in .build.
+        return folder.parentDirectory.parentDirectory.appending(components: "repositories", saved.basename)
     }
 
     private func references() throws -> [String: String] {

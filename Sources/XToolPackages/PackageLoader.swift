@@ -57,18 +57,20 @@ public struct PackageLoader: Sendable {
     /// Returns the PIF of a package and all that it uses, as JSON.
     public func pif(of package: URL) async throws -> Data {
         // SwiftPM only knows one for the whole process, and an app has one build at a time.
-        let usage = PackageUsage()
+        let usage = PackageUsage(log: log)
+        PackageUsage.current = usage
         ProcessStandIn.current = ProcessStandIn(home: NSHomeDirectory()) { command in
             usage.measure(command) { answer(command) }
         }
         defer {
             ProcessStandIn.current = nil
-            log(usage.description)
+            PackageUsage.current = nil
+            usage.finish()
         }
 
         let observability = ObservabilitySystem { [log] _, diagnostic in
             guard diagnostic.severity >= .warning else {
-                if let file = PackageUsage.download(in: diagnostic.message) { log("Downloading \(file)") }
+                usage.read(diagnostic.message)
                 return
             }
             // What the compiler says about other people's Package.swift is theirs to fix. Xcode hides it too.
@@ -156,6 +158,7 @@ public struct PackageLoader: Sendable {
 
     private func answer(_ command: ProcessStandIn.Command) -> ProcessStandIn.Answer {
         do {
+            try Task.checkCancellation()
             return .init(status: 0, output: Array(try output(of: command).utf8))
         } catch {
             return .init(status: 1, output: Array("\(error)".utf8))
@@ -182,49 +185,6 @@ public struct PackageLoader: Sendable {
         }
         // It also asks git about versions, where no answer is fine.
         throw Failure(description: "\(program) can't run on this device")
-    }
-}
-
-/// Where the time goes until the packages are known.
-final class PackageUsage: @unchecked Sendable, CustomStringConvertible {
-    private let lock = NSLock()
-    private let start = Date()
-    private var manifests = 0
-    private var compiling: TimeInterval = 0
-    private var loading: TimeInterval = 0
-    private var unpacking: TimeInterval = 0
-
-    func measure<Result>(_ command: ProcessStandIn.Command, _ work: () -> Result) -> Result {
-        let start = Date()
-        let result = work()
-        let time = Date().timeIntervalSince(start)
-        lock.withLock {
-            if command.arguments.contains("-package-description-version") {
-                manifests += 1
-                compiling += time
-            } else if command.arguments.contains("-fileno") {
-                loading += time
-            } else if command.arguments[0].hasSuffix("unzip") {
-                unpacking += time
-            }
-        }
-        return result
-    }
-
-    /// Some of it happens at the same time, so the parts can be more than the whole.
-    var description: String {
-        lock.withLock {
-            func seconds(_ time: TimeInterval) -> String { String(format: "%.1f s", time) }
-            return "Packages: \(seconds(Date().timeIntervalSince(start))), "
-                + "\(manifests) Package.swift files compiled (\(seconds(compiling))) "
-                + "and run (\(seconds(loading))), libraries unpacked (\(seconds(unpacking)))"
-        }
-    }
-
-    /// The library that one of SwiftPM's debug messages is about, when its download starts
-    static func download(in message: String) -> String? {
-        guard let match = message.wholeMatch(of: /downloading (https:\S+) to .*/) else { return nil }
-        return URL(string: String(match.1))?.lastPathComponent
     }
 }
 

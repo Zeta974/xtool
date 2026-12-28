@@ -88,10 +88,14 @@ struct GitRemote: Sendable {
         request.setValue("version=2", forHTTPHeaderField: "Git-Protocol")
         request.setValue("application/x-git-upload-pack-request", forHTTPHeaderField: "Content-Type")
         request.setValue("git/2.0 (xtool)", forHTTPHeaderField: "User-Agent")
+        // For each part of the answer, not for all of it
+        request.timeoutInterval = 30
+        let activity = PackageUsage.current?.begin("asking \(url) for its \(command == "fetch" ? "files" : "versions")")
+        defer { activity?.end() }
         // SwiftPM asks for tags and files without `await`, on queues of its own.
         let done = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result: Result<Data, Error> = .success(Data())
-        URLSession.shared.dataTask(with: request) { [url] data, response, error in
+        let task = URLSession.shared.dataTask(with: request) { [url] data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if let error {
                 result = .failure(error)
@@ -104,8 +108,12 @@ struct GitRemote: Sendable {
                 ))
             }
             done.signal()
-        }.resume()
-        done.wait()
+        }
+        task.resume()
+        while done.wait(timeout: .now() + .milliseconds(500)) == .timedOut {
+            if Task.isCancelled { task.cancel() }
+        }
+        try Task.checkCancellation()
         return try result.get()
     }
 
